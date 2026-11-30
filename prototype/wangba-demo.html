@@ -1,0 +1,1447 @@
+<title>网吧搬砖模拟器</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+QingKe+HuangYou&family=VT323&family=Noto+Sans+SC:wght@400;700&display=swap">
+<style>
+/* 布局：竖屏单屏 —— 顶部状态栏 → 像素场景 → 日志 → 操作区；最大宽 460px 居中。深夜网吧单一暗色调。 */
+:root{
+  --bg:#0e0c20; --panel:#1a1636; --panel-2:#241f47; --line:#3a3268; --ink:#0a0818;
+  --fg:#ebe7ff; --dim:#9890c4;
+  --cash:#ffc145; --crt:#4ff0d6; --neon:#ff4f8b; --good:#7fe08a; --bad:#ff5d6c; --warn:#ffa24a;
+  --display:'ZCOOL QingKe HuangYou','PingFang SC','Microsoft YaHei',sans-serif;
+  --body:'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+  --num:'VT323',ui-monospace,'SFMono-Regular',monospace;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--body);margin:0;overflow:hidden}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit}
+#app{height:100%;max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:8px;padding-block:8px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));overflow-y:auto}
+
+/* 状态栏 */
+.hud{background:var(--panel);box-shadow:0 0 0 2px var(--line),inset 0 -2px 0 #0006;padding:8px 10px;display:flex;flex-direction:column;gap:6px;flex:none;border:0;text-align:left;cursor:pointer;width:100%}
+.hud:focus-visible{outline:2px solid var(--crt);outline-offset:3px}
+.row1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.clock{font-family:var(--num);font-size:22px;line-height:1;color:var(--crt);white-space:nowrap}
+.cash{font-family:var(--num);font-size:28px;line-height:1;color:var(--cash);font-variant-numeric:tabular-nums}
+.bars{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.bar{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--dim);min-width:0}
+.bar span{display:flex;justify-content:space-between}
+.bar em{font-style:normal;font-family:var(--num);font-size:14px;line-height:1}
+.bar b{display:block;height:6px;background:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.bar b i{display:block;height:100%;transition:width .3s}
+.inv{font-size:12px;color:var(--dim);display:flex;flex-wrap:wrap;gap:2px 12px}
+.inv b{color:var(--fg);font-weight:400;font-family:var(--num);font-size:15px}
+.goal{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+.goal .gb{flex:1;height:5px;background:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.goal .gb i{display:block;height:100%;background:linear-gradient(90deg,var(--neon),var(--cash))}
+
+/* 场景 */
+.scene{position:relative;aspect-ratio:270/170;width:100%;max-width:100%;box-shadow:0 0 0 2px var(--line);background:#000;flex:none;overflow:hidden}
+.scene canvas{width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.float{position:absolute;transform:translate(-50%,-100%);font:700 13px var(--body);pointer-events:none;animation:up 1.4s ease-out forwards;white-space:nowrap;
+  text-shadow:1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000,-1px -1px 0 #000}
+@keyframes up{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-30px}}
+.actlabel{position:absolute;left:6px;top:6px;background:#0a0818cc;padding:2px 8px;font-size:12px;color:var(--crt);box-shadow:0 0 0 1px var(--line)}
+.stopbtn{position:absolute;right:6px;bottom:6px;background:var(--neon);color:#1a0010;border:0;padding:4px 12px;font:400 16px var(--display);box-shadow:0 0 0 2px var(--ink),inset -2px -2px 0 #0004;cursor:pointer}
+.where{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:8px;flex:none;margin-top:-2px}
+.where b{color:var(--fg);font-weight:400}
+
+/* 日志 */
+.log{flex:1 1 auto;min-height:76px;overflow-y:auto;background:var(--panel);box-shadow:0 0 0 2px var(--line);padding:6px 10px;font-size:13px}
+.log p{margin:0 0 3px}
+.log time{font-family:var(--num);color:var(--dim);margin-right:6px;font-size:15px}
+.good{color:var(--good)} .bad{color:var(--bad)} .money{color:var(--cash)} .event{color:var(--crt)}
+.log p.day{color:var(--neon);text-align:center;font-family:var(--display);font-size:15px;margin:4px 0}
+
+/* 操作区 */
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:none}
+.btn{background:var(--panel-2);border:0;padding:9px 6px 8px;box-shadow:0 0 0 2px var(--ink),inset -2px -3px 0 #0007,inset 2px 2px 0 #ffffff14;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:0;min-width:0}
+.btn strong{font-family:var(--display);font-size:19px;font-weight:400;letter-spacing:1px;line-height:1.2}
+.btn small{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn:focus-visible{outline:2px solid var(--crt);outline-offset:2px}
+.btn.hot{background:#4a2a10}
+.btn.hot strong{color:var(--cash)}
+
+/* 底部弹层 */
+.sheet-back{position:fixed;inset:0;background:#05031099;display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{width:100%;max-width:460px;max-height:84%;overflow:auto;background:var(--panel);box-shadow:0 0 0 2px var(--line),0 -8px 30px #0008;
+  padding-top:14px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));animation:rise .16s ease-out}
+@keyframes rise{from{transform:translateY(24px);opacity:.4}}
+.sh-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.sh-head h2{font:400 23px var(--display);margin:0;color:var(--cash);letter-spacing:1px}
+.x{background:none;border:0;color:var(--dim);font-size:13px;cursor:pointer;padding:4px 6px}
+.list{display:flex;flex-direction:column;gap:8px}
+.opt{display:flex;gap:10px;align-items:center;padding:9px 10px;background:var(--panel-2);box-shadow:0 0 0 1px var(--line)}
+.opt .t{flex:1;min-width:0}
+.opt .t b{display:block;font-weight:700}
+.opt .t span{display:block;font-size:12px;color:var(--dim)}
+.opt .t .fx{color:var(--crt)}
+.mini{background:var(--ink);color:var(--fg);border:0;padding:6px 10px;box-shadow:0 0 0 1px var(--line),inset -1px -2px 0 #0008;cursor:pointer;white-space:nowrap;font-size:13px}
+.mini.buy{background:#3b2a0e;color:var(--cash)}
+.mini.go{background:#0f3a35;color:var(--crt)}
+.mini.warn{background:#3a0f1c;color:var(--neon)}
+.mini:disabled{opacity:.35;cursor:not-allowed}
+.mini:focus-visible{outline:2px solid var(--crt)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.sec{font:400 16px var(--display);color:var(--crt);margin:12px 0 6px;letter-spacing:1px}
+.note{font-size:12px;color:var(--dim);margin:6px 0 0}
+.story{font-size:15px;line-height:1.7;margin:0 0 12px}
+.story q{color:var(--cash)}
+.ask{display:flex;flex-direction:column;gap:8px}
+.ask .mini{text-align:left;padding:10px 12px;font-size:14px}
+.ask .mini small{display:block;color:var(--dim);font-size:12px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+.kv dt{color:var(--dim)} .kv dd{margin:0;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:11px;padding:0 5px;box-shadow:0 0 0 1px currentColor;margin-left:4px;vertical-align:1px}
+canvas.spark{width:72px;height:22px;image-rendering:pixelated;flex:none}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper output{font-family:var(--num);font-size:20px;min-width:44px;text-align:center;color:var(--cash)}
+.quote{font-size:13px;padding:5px 8px;background:var(--ink);margin:0;box-shadow:0 0 0 1px var(--line)}
+.quote small{color:var(--dim);margin-left:6px}
+
+/* 标题 */
+.title{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow-y:auto;
+  padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.title canvas{width:min(100%,460px);aspect-ratio:270/170;image-rendering:pixelated;box-shadow:0 0 0 2px var(--line)}
+.title h1{font:400 clamp(34px,10vw,46px) var(--display);color:var(--cash);margin:0;letter-spacing:3px;text-shadow:3px 3px 0 #7a1a3d;text-wrap:balance;text-align:center}
+.title p{margin:0;color:var(--dim);text-align:center;max-width:34em;font-size:13px}
+.title .menu{display:flex;flex-direction:column;gap:10px;width:min(100%,320px)}
+.title .btn{flex-direction:row;justify-content:center;gap:8px;padding:12px}
+@media (prefers-reduced-motion:reduce){.float,.sheet{animation:none}}
+</style>
+
+<div id="app">
+  <button class="hud" id="hud" type="button" aria-label="查看状态详情"></button>
+  <div class="scene" id="sceneWrap">
+    <canvas id="scene" width="270" height="170" aria-label="网吧像素场景"></canvas>
+    <div class="actlabel" id="actLabel" hidden></div>
+    <button class="stopbtn" id="stopBtn" type="button" hidden>停下</button>
+  </div>
+  <div class="where" id="where"></div>
+  <div class="log" id="log" aria-live="polite"></div>
+  <nav class="actions" id="actions"></nav>
+</div>
+
+<div class="sheet-back" id="sheetBack" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<div class="title" id="title">
+  <canvas id="titleCv" width="270" height="170"></canvas>
+  <h1>网吧搬砖模拟器</h1>
+  <p>兜里 68 块，从大厅椅子上开始。打金、跑刀、接代练，攒够八万首付，盘下老王的网吧。</p>
+  <div class="menu" id="titleMenu"></div>
+  <p>Demo v0.1 · 用来定调玩法和美术方向</p>
+</div>
+
+<script>
+'use strict';
+/* ============================== 工具 ============================== */
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ri=(a,b)=>Math.floor(a+Math.random()*(b-a+1));
+const chance=p=>Math.random()<p;
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const money=v=>'¥'+(Math.round(v*10)/10).toLocaleString('zh-CN',{maximumFractionDigits:1});
+const fmtW=v=>(v>=100?Math.round(v).toLocaleString('zh-CN'):(Math.round(v*10)/10))+'万';
+function hash(n){n=(n^61)^(n>>>16);n=n+(n<<3);n=n^(n>>>4);n=Math.imul(n,0x27d4eb2d);n=n^(n>>>15);return (n>>>0)/4294967295;}
+function h(tag,attrs,...kids){
+  const e=document.createElement(tag);
+  if(attrs)for(const k in attrs){const v=attrs[k];
+    if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);
+    else if(k==='html')e.innerHTML=v;else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v);}
+  for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)));}
+  return e;
+}
+const dayOf=t=>Math.floor(t/1440)+1;
+const hmOf=t=>((t%1440)+1440)%1440;
+const WEEK=['周五','周六','周日','周一','周二','周三','周四'];
+const fmtHM=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.floor(m%60)).padStart(2,'0');
+const nextAt=(t,hour)=>{const b=Math.floor(t/1440)*1440+hour*60;return b>t?b:b+1440;};
+const isNightHM=m=>m>=22*60||m<6*60;
+const lateNight=m=>m>=2*60&&m<6*60;
+
+/* ============================== 配置（数值见 docs/设计方案.md） ============================== */
+const GOAL=80000;
+const SEATS={
+  hall:{name:'大厅',price:4,night:18,eff:1.0,skill:1.0,dual:false,mo:-1,theft:0.10,enRate:6,heRate:-0.4,moEnd:-5,desc:'吵，烟味大，机器带不动双开。便宜。'},
+  esports:{name:'电竞区',price:7,night:28,eff:1.2,skill:1.25,dual:true,mo:0,theft:0.06,enRate:5.5,heRate:-0.4,moEnd:-4,desc:'144Hz 显示器，能双开。灯太亮，不好睡。'},
+  booth:{name:'包间',price:12,night:45,eff:1.15,skill:1.15,dual:true,mo:1,theft:0,enRate:8,heRate:0,moEnd:2,desc:'安静，能双开，有沙发能躺，东西不会丢。'}
+};
+const SLEEPS={
+  bath:{name:'洗浴中心',cost:48,enRate:11,heRate:0.6,moEnd:10,hyEnd:100,fuEnd:15,desc:'能冲个热水澡，有水果自助。精力恢复好，卫生拉满。'},
+  hostel:{name:'青旅床位',cost:35,enRate:10,heRate:0.3,moEnd:3,hyAdd:40,desc:'八人间上下铺，公共浴室，早上要退房。'},
+  home:{name:'回出租屋',cost:0,enRate:11,heRate:0.5,moEnd:6,hyEnd:100,desc:'城中村单间，自己的床，自己的热水器。'}
+};
+const BAR=[
+  {name:'泡面',price:6,fx:{fu:30,mo:2},tag:'红烧牛肉味',food:'noodle'},
+  {name:'泡面加肠加蛋',price:10,fx:{fu:45,mo:5},tag:'网吧顶配',food:'noodle'},
+  {name:'网吧炒饭',price:15,fx:{fu:60,mo:4,he:1},tag:'网管现炒，油有点多',food:'box'},
+  {name:'外卖猪脚饭',price:22,fx:{fu:75,mo:8,he:1},tag:'骑手直接送到座位',food:'box'},
+  {name:'红牛',price:7,fx:{en:25,he:-2},tag:'续命',drink:'can'},
+  {name:'冰可乐',price:4,fx:{mo:4,fu:5},tag:'快乐水',drink:'cola'},
+  {name:'矿泉水',price:2,fx:{he:1},tag:''},
+  {name:'烟（一包）',price:16,fx:{mo:12,he:-3},tag:'之后会自己续上，邻座会来借',smoke:true},
+];
+const STORE=[
+  {name:'泡面',price:4,fx:{fu:30,mo:2},food:'noodle'},
+  {name:'包子豆浆',price:4,fx:{fu:35,he:2},morning:true,tag:'只有早上 6–10 点有'},
+  {name:'面包',price:5,fx:{fu:25}},
+  {name:'红牛',price:6,fx:{en:25,he:-2},drink:'can'},
+  {name:'矿泉水',price:1.5,fx:{he:1}},
+  {name:'烟（一包）',price:15,fx:{mo:12,he:-3},smoke:true},
+];
+const GEAR=[
+  {id:'kb',name:'二手机械键盘',price:89,desc:'青轴，少了个 Esc 键帽。跑刀、代练成功率 +3%'},
+  {id:'hs',name:'游戏耳机',price:129,desc:'能听清脚步。跑刀成功率 +5%，代练 +2%'},
+  {id:'acct',name:'《勇者地牢》小号',price:80,desc:'在电竞区或包间可双开打金，产出 ×1.8，封号风险变高'},
+];
+const LOADOUTS=[
+  {id:'naked',name:'裸跑',cost:0,base:0.62,loot:[15,70],desc:'一把手枪进场，摸点小物资'},
+  {id:'half',name:'半装',cost:60,base:0.52,loot:[80,320],desc:'三级头三级甲，能打能跑'},
+  {id:'full',name:'满配',cost:240,base:0.38,loot:[220,1100],desc:'全身大红，死了血亏'},
+];
+const TIERS=[
+  {t:'黄金→铂金 3 颗星',req:15,h:2,pay:26,dep:10},
+  {t:'钻石→星耀',req:35,h:3,pay:58,dep:20},
+  {t:'星耀→王者',req:55,h:4,pay:118,dep:50},
+  {t:'王者 50 星冲百星',req:78,h:5,pay:268,dep:120},
+];
+const STAT_NAMES={en:'精力',fu:'饱腹',mo:'心情',he:'健康',hy:'卫生'};
+const SPEED=520;
+
+/* ============================== 状态 ============================== */
+let S=null;          // 第一阶段存档
+let S2=null;         // 第二阶段预览
+let mode='title';    // title | s1 | s2
+let dispT=0;
+const RUN={busy:false,stop:false};
+const SAVE_KEY='wangba_demo_v1';
+
+function newState(){
+  const t=14*60;
+  const s={v:1,t,cash:68,pending:[],frozen:[],
+    st:{en:72,fu:45,mo:62,he:85,hy:58},
+    skill:{gold:5,raid:15,boost:28},
+    inv:{gold:0,raid:0},
+    price:{gold:1.2,raid:7.0},
+    hist:{gold:[1.18,1.25,1.21,1.14,1.19,1.22,1.2],raid:[6.4,6.9,7.3,7.1,6.6,6.8,7.0]},
+    seat:null,nightPass:0,loc:'cafe',accounts:1,gear:{kb:false,hs:false},rep:0,phoneLostUntil:0,
+    homeUntil:0,cont:0,orders:[],flags:{cd:{}},nextMom:2*1440+19*60+30,rain:false,
+    ateAt:-999,ateKind:null,drankAt:-999,drankKind:null,smokes:0,borrow:null,
+    activity:null,actOpt:null,sleepKind:null,
+    lastRefresh:Math.floor((t-480)/1440),lastOrder:Math.floor((t-1200)/1440),lastNight:Math.floor((t-1380)/1440),
+    earned:0,log:[]};
+  return s;
+}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}}
+function loadSave(){try{const r=localStorage.getItem(SAVE_KEY);if(!r)return null;const s=JSON.parse(r);return s&&s.v===1?s:null;}catch(e){return null;}}
+function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
+
+/* ============================== 日志与飘字 ============================== */
+function log(text,cls=''){
+  const L=mode==='s2'?S2.log:S.log;
+  const t=mode==='s2'?S2.simMin:S.t;
+  L.unshift({t,text,cls});if(L.length>60)L.pop();
+  renderLog();
+}
+function renderLog(){
+  const L=mode==='s2'?S2.log:S.log;const el=$('#log');el.innerHTML='';
+  for(const e of L){
+    if(e.cls==='day'){el.append(h('p',{class:'day'},e.text));continue;}
+    el.append(h('p',{class:e.cls},h('time',null,fmtHM(hmOf(e.t))),e.text));
+  }
+}
+let anchor={x:50,y:100};
+let floatStack=0;
+function float(text,cls='money'){
+  const el=h('div',{class:'float '+cls},text);
+  el.style.left=(anchor.x/270*100)+'%';
+  el.style.top=((anchor.y-6-floatStack*12)/170*100)+'%';
+  floatStack=(floatStack+1)%3;
+  $('#sceneWrap').append(el);setTimeout(()=>el.remove(),1450);
+}
+
+/* ============================== 弹层 ============================== */
+let sheetResolve=null;
+function openSheet(title,build,opts={}){
+  const sb=$('#sheetBack'),sh=$('#sheet');sb.hidden=false;sh.innerHTML='';
+  const head=h('div',{class:'sh-head'},h('h2',null,title));
+  if(!opts.noClose)head.append(h('button',{class:'x',type:'button',onclick:closeSheet},'关闭 ✕'));
+  const body=h('div');sh.append(head,body);
+  const re=()=>{body.innerHTML='';build(body,re);};re();
+  sb.onclick=opts.noClose?null:(e=>{if(e.target===sb)closeSheet();});
+}
+function closeSheet(){$('#sheetBack').hidden=true;$('#sheet').innerHTML='';}
+function ask(title,text,options){
+  return new Promise(res=>{
+    openSheet(title,body=>{
+      body.append(h('p',{class:'story',html:text}));
+      const box=h('div',{class:'ask'});
+      options.forEach((o,i)=>box.append(h('button',{class:'mini '+(o.cls||''),type:'button',disabled:!!o.disabled,
+        onclick:()=>{closeSheet();res(i);}},o.label,o.sub?h('small',null,o.sub):null)));
+      body.append(box);
+    },{noClose:true});
+  });
+}
+
+/* ============================== 核心公式 ============================== */
+function clampSt(){for(const k in S.st)S.st[k]=clamp(S.st[k],0,100);}
+function applyFx(fx){for(const k in fx)S.st[k]+=fx[k];clampSt();}
+function effState(){
+  const s=S.st;let e=0.35+0.65*(0.45*s.en+0.3*s.fu+0.25*s.mo)/100;
+  if(s.he<30)e*=0.75;if(s.hy<25)e*=0.92;if(s.en<15)e*=0.6;
+  return clamp(e,0.2,1.0);
+}
+function seatObj(){return S.seat?SEATS[S.seat]:null;}
+function dualActive(){const s=seatObj();return !!(s&&s.dual&&S.accounts>=2);}
+function goldPerSlice(){const s=seatObj();if(!s)return 0;return 6.5*(0.6+S.skill.gold/80)*s.eff*effState()*(dualActive()?1.8:1);}
+function goldYuanPerHour(){return goldPerSlice()*2*S.price.gold;}
+function raidP(lo){const s=seatObj()||SEATS.hall;let p=lo.base+(S.skill.raid-40)/220+(S.gear.hs?0.05:0)+(S.gear.kb?0.03:0)+(s.skill-1)*0.2;p*=0.75+0.25*effState();return clamp(p,0.08,0.9);}
+function boostP(o){const s=seatObj()||SEATS.hall;let p=0.62+(S.skill.boost-o.req)/70+(s.skill-1)*0.3+(S.gear.kb?0.03:0)+(S.gear.hs?0.02:0);p*=0.7+0.3*effState();return clamp(p,0.08,0.95);}
+function raidYuan(w){return w/100*S.price.raid;}
+function assets(){return S.cash+S.pending.reduce((a,p)=>a+p.amt,0)+S.frozen.reduce((a,p)=>a+p.amt,0);}
+function phoneLost(){return S.phoneLostUntil>S.t;}
+function skillUp(k,v){S.skill[k]=clamp(S.skill[k]+v*(1-S.skill[k]/130),0,100);}
+
+/* ============================== 时间推进 ============================== */
+function genOrders(){
+  const out=[];
+  for(let i=0;i<3;i++){
+    let ti=0;const r=Math.random(),sk=S.skill.boost;
+    if(sk>=60&&r<0.3)ti=3;else if(sk>=40&&r<0.55)ti=2;else if(r<0.6)ti=1;else ti=0;
+    if(i===0)ti=Math.min(ti,sk>=50?2:sk>=30?1:0);
+    const T=TIERS[ti];
+    out.push({...T,id:Math.random().toString(36).slice(2,7),pay:Math.round(T.pay*rnd(0.85,1.2))});
+  }
+  S.orders=out;
+}
+function marketStep(){
+  let g=S.price.gold;g=g*rnd(0.93,1.07)+(1.2-g)*0.15;
+  if(chance(0.06)){g*=0.75;log('【圈内消息】《勇者地牢》版本更新，新副本爆率上调，金价跳水。','event');}
+  else if(chance(0.05)){g*=1.2;log('【圈内消息】周末活动开启，土豪都在收金，金价涨了。','event');}
+  S.price.gold=clamp(g,0.5,2.2);
+  let r=S.price.raid;r=r*rnd(0.9,1.1)+(7-r)*0.15;
+  if(chance(0.05)){r*=1.3;log('【圈内消息】大主播开播玩《禁区撤离》，禁区币需求暴涨。','event');}
+  else if(chance(0.05)){r*=0.75;log('【圈内消息】官方严打外挂，物资贬值。','event');}
+  S.price.raid=clamp(r,3,15);
+  S.hist.gold.push(S.price.gold);S.hist.raid.push(S.price.raid);
+  if(S.hist.gold.length>7)S.hist.gold.shift();if(S.hist.raid.length>7)S.hist.raid.shift();
+}
+function dailyRefresh(){
+  log(`第 ${dayOf(S.t)} 天 · ${WEEK[(dayOf(S.t)-1)%7]}`,'day');
+  marketStep();genOrders();
+  S.rain=chance(0.25);if(S.rain)log('外面下雨了。楼下包子铺的棚子收起来一半。');
+  if(chance(0.04)){S.flags.banWaveUntil=S.t+2*1440;log('【圈内消息】《勇者地牢》开始新一轮封号，工作室都在停机观望。','bad');}
+  if(S.homeUntil&&S.t>S.homeUntil){S.homeUntil=0;log('出租屋到期了，房东把你的东西堆在了门口。','bad');}
+}
+function advanceChecks(){
+  for(const p of S.pending.filter(p=>p.at<=S.t)){S.cash+=p.amt;log(`${p.src} 到账 ${money(p.amt)}`,'money');float('+'+money(p.amt));}
+  S.pending=S.pending.filter(p=>p.at>S.t);
+  for(const p of S.frozen.filter(p=>p.at<=S.t)){S.cash+=p.amt;log(`银行卡解冻了，${money(p.amt)} 可以用了。`,'money');}
+  S.frozen=S.frozen.filter(p=>p.at>S.t);
+  const rIdx=Math.floor((S.t-480)/1440);if(rIdx!==S.lastRefresh){S.lastRefresh=rIdx;dailyRefresh();}
+  const oIdx=Math.floor((S.t-1200)/1440);if(oIdx!==S.lastOrder){S.lastOrder=oIdx;genOrders();log('代练平台刷新了一批晚间订单。','event');}
+  if(S.nightPass&&S.t>=S.nightPass){S.nightPass=0;if(S.seat)log('包夜到点了，开始按小时计费。');}
+  if(S.borrow&&S.t>=S.borrow.due){
+    if(S.borrow.repay){S.cash+=120;log('老李居然还钱了，还多塞给你二十：“够意思吧兄弟。”','good');}
+    else log('老李这几天都没在网吧出现。那一百块大概是没了。','bad');
+    S.borrow=null;
+  }
+}
+async function tick(ctx={}){
+  S.t+=30;const m=hmOf(S.t);
+  // 网费
+  const s=seatObj();
+  if(s&&!(S.nightPass&&S.t<=S.nightPass)){
+    const c=s.price/2;
+    if(S.cash>=c)S.cash-=c;
+    else{S.seat=null;S.nightPass=0;RUN.stop=true;log('余额不足，电脑自动下机了。网管小刘冲你摆了摆手。','bad');float('下机了','bad');}
+  }
+  // 状态变化
+  if(ctx.sleep){
+    const c=ctx.sleep;S.st.en+=c.enRate*0.5;S.st.he+=c.heRate*0.5;S.st.fu-=1;
+  }else{
+    const k=ctx.drain||1;
+    S.st.en-=3*k;S.st.fu-=2.5*(isNightHM(m)?1.2:1);S.st.hy-=1;
+    if(S.seat&&S.loc==='cafe')S.st.mo+=SEATS[S.seat].mo*0.5;
+    if(lateNight(m))S.st.he-=0.6;
+    if(S.st.en<20||S.st.fu<20)S.st.he-=0.8;
+    if(S.st.fu<=0)S.st.he-=1.5;
+    if(S.smokes>0&&chance(0.1)){S.smokes--;S.st.mo+=3;S.st.he-=0.8;}
+    S.cont+=0.5;
+  }
+  clampSt();
+  advanceChecks();
+  const nIdx=Math.floor((S.t-1380)/1440);
+  if(nIdx!==S.lastNight){S.lastNight=nIdx;if(S.seat&&!ctx.sleep&&!(S.nightPass>S.t))await nightPrompt();}
+  if(!ctx.sleep&&!ctx.quiet){await randomEvents();await sickCheck();}
+  render();save();
+}
+async function nightPrompt(){
+  const s=seatObj();if(!s)return;
+  const i=await ask('网管小刘',`小刘端着泡面走过来：<q>“哥们，十一点了，包夜不？${s.name}包夜 ¥${s.night}，到早上八点。”</q>`,
+    [{label:`包夜 ¥${s.night}`,sub:'今晚到早上 8 点不再按小时扣费',disabled:S.cash<s.night,cls:'buy'},{label:'不包，按小时算',sub:`继续 ¥${s.price}/小时`}]);
+  if(i===0){S.cash-=s.night;S.nightPass=nextAt(S.t,8);log(`开了${s.name}包夜，${money(s.night)}。`);}
+}
+
+/* ============================== 随机事件 ============================== */
+const EVENTS=[
+  {p:0.006,c:()=>S.seat,run:async()=>{S.flags.outage=1;S.st.mo-=4;log('全场断网了。网管小刘对着路由器骂了半天电信，这半小时白干。','bad');float('断网','bad');}},
+  {p:0.012,c:()=>isNightHM(hmOf(S.t))&&S.loc==='cafe',run:async()=>{
+    const i=await ask('邻座的黄毛','隔壁染着黄毛的小伙子递过来一根烟：<q>“兄弟，来一根？熬夜不抽烟扛不住。”</q>',[{label:'接过来点上',sub:'心情 +4，健康 -1'},{label:'摆摆手'}]);
+    if(i===0){applyFx({mo:4,he:-1});log('你俩一起吞云吐雾，他说他在这打了两年金了。');}}},
+  {p:0.012,c:()=>S.smokes>0&&S.loc==='cafe',run:async()=>{
+    const i=await ask('后排老哥','后排一个光膀子的老哥拍拍你：<q>“兄弟借根烟，回头还你。”</q>',[{label:'给他一根',sub:'心情 +2'},{label:'说抽完了',sub:'心情 -1'}]);
+    if(i===0){S.smokes--;applyFx({mo:2});S.flags.friend=(S.flags.friend||0)+1;log('老哥冲你竖了个大拇指。');}else applyFx({mo:-1});}},
+  {p:0.008,c:()=>{const m=hmOf(S.t);return (m>=23*60||m<2*60)&&S.loc==='cafe';},run:async()=>{
+    log('文化执法夜查，全场掏身份证。','event');
+    if(S.st.hy<30){applyFx({mo:-3});log('执法的大哥多看了你两眼，往后退了一步。','bad');}}},
+  {id:'smelly',cd:600,p:0.06,c:()=>S.st.hy<25&&S.loc==='cafe',run:async()=>{applyFx({mo:-6});log('邻座捂着鼻子换了位置。小刘过来小声说：“哥，抽空洗个澡吧。”','bad');}},
+  {id:'neck',cd:720,p:1,c:()=>S.cont>=10,run:async()=>{applyFx({he:-3});log('你扭了一下脖子，颈椎“咔”的一声。已经连着坐了十个小时。','bad');}},
+  {id:'scam',cd:2880,p:0.012,c:()=>S.inv.gold>=40,run:async()=>{
+    const i=await ask('陌生人私聊',`<q>“高价收金，¥2 一万，比市场高多了。你先发货，我马上转账。”</q><br>现在市价是 ¥${S.price.gold.toFixed(2)}/万。`,
+      [{label:`发货 ${fmtW(S.inv.gold)}`,sub:'能卖到 '+money(S.inv.gold*2)},{label:'拉黑',sub:'天上不会掉馅饼'}]);
+    if(i===0){const g=S.inv.gold;S.inv.gold=0;applyFx({mo:-20});log(`${fmtW(g)}金币发过去，对方秒回一个“收到”，然后把你删了。`,'bad');float('被骗了','bad');}
+    else{applyFx({mo:1});log('¥2 一万？拉黑。');}}},
+  {p:1,c:()=>{const m=hmOf(S.t);return S.t>=S.nextMom&&m>=19*60&&m<22*60;},run:async()=>{
+    S.nextMom=S.t+ri(3,5)*1440;
+    const i=await ask('妈','手机响了，是老家的号码。<br><q>“在外面吃得好不？钱够不够用？你爸腰又疼了……没事没事，你别担心，就是问问你。”</q>',
+      [{label:'转给她 ¥200',sub:'“我这边挺好的，给爸买点药。”',disabled:S.cash<200,cls:'buy'},{label:'说挺好的，在公司上班',sub:'心情 -4'},{label:'说信号不好，挂了',sub:'心情 -12'}]);
+    if(i===0){S.cash-=200;applyFx({mo:15});S.flags.momSent=(S.flags.momSent||0)+1;log('你转了 ¥200。妈在电话那头半天没说话。','good');}
+    else if(i===1){applyFx({mo:-4});log('“在公司上班，挺好的，包吃包住。”你看着屏幕上的地牢说。');}
+    else{applyFx({mo:-12});log('你挂了电话，盯着天花板看了很久。','bad');}}},
+  {p:1,c:()=>dayOf(S.t)>=2&&!S.flags.wang&&S.loc==='cafe'&&hmOf(S.t)>=14*60&&hmOf(S.t)<18*60,run:async()=>{
+    S.flags.wang=1;
+    await ask('老王','老王坐在吧台后面抽烟，冲你招招手：<q>“小伙子天天来啊。我这店干了十二年，干不动了，儿子在深圳也不让我干了。年底谁能拿出八万首付，我就盘给谁，剩下的慢慢给。”</q><br>他吐了口烟：<q>“你？你先把网费交上再说吧。”</q>',[{label:'……先把网费交上'}]);
+    applyFx({mo:5});log('八万。你记住了这个数。','event');}},
+  {p:0.05,c:()=>dayOf(S.t)>=3&&!S.flags.li&&S.cash>=150,run:async()=>{
+    S.flags.li=1;
+    const i=await ask('挂壁哥老李','在网吧住了三年的老李凑过来，身上一股泡面味：<q>“兄弟，借我一百，明天就还，我发誓。我号里的东西明天就出手了。”</q>',[{label:'借他 ¥100',sub:'也许会还？'},{label:'不借',sub:'心情 -2'}]);
+    if(i===0){S.cash-=100;S.borrow={due:S.t+ri(1,4)*1440,repay:chance(0.4)};log('老李接过钱，拍了拍你的肩膀。');}else applyFx({mo:-2});}},
+  {p:0.002,c:()=>S.loc==='cafe',run:async()=>{S.cash+=20;log('你在椅子缝里摸到一张别人的会员卡，网管说可以把余额转给你。+¥20','money');float('+¥20');}},
+  {p:0.01,c:()=>S.seat==='hall'&&isNightHM(hmOf(S.t)),run:async()=>{applyFx({mo:-3});log('后排有人打游戏输了在骂街，整个大厅都听得见。');}},
+];
+async function randomEvents(){
+  for(const e of EVENTS){if(e.id&&S.flags.cd[e.id]>S.t)continue;if(e.c()&&chance(e.p)){if(e.id)S.flags.cd[e.id]=S.t+e.cd;await e.run();clampSt();return;}}
+}
+async function sickCheck(){
+  if(S.st.he>=18)return;
+  const i=await ask('发烧了','你浑身发冷，额头烫手，键盘都敲不动了。小刘说楼下有个社区诊所。',
+    [{label:'去诊所 ¥120',sub:'挂两瓶水，睡一整天',disabled:S.cash<120,cls:'buy'},{label:'硬扛',sub:'买盒退烧药 ¥15，状态很差'}]);
+  if(i===0){S.cash-=120;S.seat=null;S.nightPass=0;S.loc='out';S.t=nextAt(S.t+600,8);
+    S.st.he=65;S.st.en=80;S.st.fu=45;applyFx({mo:-5});S.cont=0;advanceChecks();
+    log('在诊所挂了两瓶水，睡到了第二天早上。医生说你再这么熬下去要出事。','bad');}
+  else{S.cash=Math.max(0,S.cash-15);applyFx({he:8,mo:-10});log('你吃了两片退烧药，裹紧外套继续。','bad');}
+}
+
+/* ============================== 开工 ============================== */
+async function runWork(kind,slices,opt={}){
+  if(RUN.busy)return;
+  RUN.busy=true;RUN.stop=false;S.activity=kind;S.actOpt=opt;closeSheet();render();
+  let done=0;
+  for(let i=0;i<slices;i++){
+    if(RUN.stop||!S.seat)break;
+    const r=produce(kind,opt);
+    await wait(SPEED);
+    await tick({drain:kind==='boost'?1.5:1});
+    done++;
+    if(r==='abort')break;
+    if(S.st.en<=0){log('你眼前一黑，趴在键盘上睡着了。','bad');break;}
+  }
+  if(kind==='boost')settleBoost(opt.order,done>=slices);
+  S.activity=null;S.actOpt=null;RUN.busy=false;RUN.stop=false;render();save();
+  if(S.st.en<=0)await doSleep('chair',true);
+  checkGoal();
+}
+function produce(kind,opt){
+  if(S.flags.outage){S.flags.outage=0;return;}
+  if(kind==='gold'){
+    const g=goldPerSlice()*rnd(0.85,1.15);S.inv.gold+=g;skillUp('gold',0.8);
+    float('+'+fmtW(g)+'金','event');
+    let p=dualActive()?0.01:0.0015;if(S.flags.banWaveUntil>S.t)p*=5;
+    if(chance(p)){const lost=S.inv.gold/2;S.inv.gold-=lost;applyFx({mo:-18});
+      log(`号被封了！仓库里 ${fmtW(lost)} 金币跟着没了。申诉邮件石沉大海。`,'bad');float('封号','bad');
+      if(S.accounts>1)S.accounts--;return 'abort';}
+  }else if(kind==='raid'){
+    const lo=opt.lo;
+    if(lo.cost>0){
+      if(S.inv.raid>=lo.cost)S.inv.raid-=lo.cost;
+      else{const y=raidYuan(lo.cost)*1.2;if(S.cash<y){log('钱不够配装了，只能停手。','bad');return 'abort';}S.cash-=y;}
+    }
+    if(chance(raidP(lo))){
+      let loot=ri(lo.loot[0],lo.loot[1]);const jp=chance(0.03);if(jp)loot*=6;
+      S.inv.raid+=loot;skillUp('raid',1.6);applyFx({mo:jp?20:3});
+      float((jp?'大红！':'撤离 ')+'+'+fmtW(loot),jp?'money':'event');
+      if(jp)log(`摸到大红！这一把出了 ${fmtW(loot)} 禁区币，后排老哥都站起来看了。`,'money');
+    }else{skillUp('raid',1.0);applyFx({mo:lo.id==='full'?-8:-4});float(lo.cost?'阵亡，装备没了':'阵亡','bad');}
+  }else if(kind==='boost'){
+    skillUp('boost',1.2);
+  }else if(kind==='escort'){
+    const e=9*(0.7+0.3*effState());S.cash+=e;applyFx({mo:-2.5});let txt='+'+money(e);
+    if(chance(0.08)){const tip=ri(10,52);S.cash+=tip;txt=`老板打赏 +¥${tip}`;log(`陪玩的老板心情好，打赏了 ¥${tip}。`,'money');}
+    float(txt);
+  }
+}
+function settleBoost(o,finished){
+  if(!o)return;
+  if(!finished){log(`代练单「${o.t}」没打完，超时判负，押金 ¥${o.dep} 没了。`,'bad');applyFx({mo:-10});return;}
+  if(chance(boostP(o))){
+    S.pending.push({amt:o.pay,at:S.t+120,src:'代练平台结算'});applyFx({mo:6});
+    log(`代练单「${o.t}」打上去了！¥${o.pay} 两小时后由平台结算，押金退回。`,'good');S.cash+=o.dep;float('上分成功','good');
+  }else{applyFx({mo:-12});log(`代练单「${o.t}」连跪掉星，老板投诉，押金 ¥${o.dep} 被扣。`,'bad');float('掉星了','bad');}
+}
+
+/* ============================== 过夜 ============================== */
+async function doSleep(kind,forced){
+  if(RUN.busy&&!forced)return;
+  RUN.busy=true;closeSheet();
+  const m=hmOf(S.t);
+  let target=(m>=18*60||m<6*60)?nextAt(S.t,8):S.t+(kind==='chair'?240:360);
+  if(target-S.t<180)target=S.t+180;
+  let conf;
+  if(kind==='chair'){
+    const s=seatObj();
+    if(!s){ // 没座位：网吧门口台阶
+      conf={enRate:4,heRate:-1.2,moEnd:-10};S.loc='out';
+      log('你被请出了网吧，在门口台阶上靠着墙睡着了。','bad');
+    }else{
+      conf={enRate:s.enRate,heRate:s.heRate,moEnd:s.moEnd};
+      if(!forced&&(m>=20*60||m<6*60)&&!(S.nightPass>S.t)&&S.cash>=s.night){S.cash-=s.night;S.nightPass=nextAt(S.t,8);log(`开了${s.name}包夜 ${money(s.night)}，趴下睡了。`);}
+    }
+  }else{
+    conf=SLEEPS[kind];S.cash-=conf.cost;S.seat=null;S.nightPass=0;S.loc='out';
+    log(kind==='home'?'你回到城中村的出租屋，倒头就睡。':`你去了${conf.name}，花了 ${money(conf.cost)}。`);
+  }
+  S.activity='sleep';S.sleepKind=kind;render();
+  const slices=Math.max(1,Math.round((target-S.t)/30));
+  for(let i=0;i<slices;i++){
+    await wait(110);await tick({sleep:conf});
+    if(kind==='chair'&&S.loc==='cafe'&&!S.seat){log('你被小刘拍醒了：余额不够了。','bad');break;}
+  }
+  applyFx({mo:conf.moEnd||0});
+  if(conf.hyEnd)S.st.hy=conf.hyEnd;if(conf.hyAdd)applyFx({hy:conf.hyAdd});if(conf.fuEnd)applyFx({fu:conf.fuEnd});
+  S.cont=0;
+  if(kind==='chair'){
+    const th=S.seat?SEATS[S.seat].theft:0.25;
+    if(chance(th)){
+      if(chance(0.5)&&S.cash>20){const lost=Math.min(200,Math.round(S.cash*0.4));S.cash-=lost;log(`醒来发现裤兜被掏了，少了 ${money(lost)}。监控“刚好坏了”。`,'bad');}
+      else{S.phoneLostUntil=S.t+1440;log('醒来手机不见了！一天内没法用平台提现，只能找阿彪线下出。','bad');}
+      applyFx({mo:-12});
+    }
+  }
+  S.activity=null;S.sleepKind=null;RUN.busy=false;
+  log(`醒了。精力 ${Math.round(S.st.en)}，健康 ${Math.round(S.st.he)}。`);
+  render();save();
+}
+
+/* ============================== 出金 ============================== */
+async function sell(cur,ch,portion){
+  const amt=S.inv[cur]*portion;if(amt<0.5)return;
+  const base=cur==='gold'?amt*S.price.gold:raidYuan(amt);
+  const nm=cur==='gold'?'金币':'禁区币';
+  if(ch==='plat'){
+    const val=base*0.92;S.inv[cur]-=amt;
+    let at=Math.floor(S.t/1440)*1440+1440+600;
+    if(chance(0.02)){at+=2880;log('易金阁提示：本笔交易触发风控审核，预计延迟 2 天到账。','bad');}
+    S.pending.push({amt:val,at,src:'易金阁提现'});
+    log(`在易金阁挂单卖出 ${fmtW(amt)}${nm}，扣 8% 手续费后 ${money(val)}，明天上午 10 点到账。`,'money');
+    closeSheet();render();save();return;
+  }
+  closeSheet();
+  if(ch==='prepay'&&S.rep<3){log('阿彪在微信里回：“新人先给货，规矩。”他没下楼。','bad');return;}
+  RUN.busy=true;log('你下楼去找阿彪。');render();await wait(500);await tick({});RUN.busy=false;
+  const mult=ch==='prepay'?1.05:Math.min(1.15,1.08+S.rep*0.01);
+  S.inv[cur]-=amt;
+  if(ch==='cod'&&chance(Math.max(0.03,0.15-S.rep*0.015))){
+    applyFx({mo:-20});log(`你把 ${fmtW(amt)}${nm}转了过去，对方回了个“收到”，然后把你拉黑了。那个号根本不是阿彪。`,'bad');float('被骗了','bad');render();save();return;
+  }
+  const val=base*mult;S.rep++;
+  if(chance(0.03)){S.frozen.push({amt:val,at:S.t+3*1440});log(`阿彪转了 ${money(val)}，半小时后银行发来短信：账户涉嫌异常交易，冻结 3 天。`,'bad');float('卡被冻结','bad');}
+  else{S.cash+=val;log(`和阿彪当面交易，${fmtW(amt)}${nm}换了 ${money(val)} 现金。`,'money');float('+'+money(val));}
+  render();save();checkGoal();
+}
+
+/* ============================== 弹层：各菜单 ============================== */
+function needSeatMsg(body){body.append(h('p',{class:'note'},S.loc!=='cafe'?'你现在不在网吧。先去「座位」回网吧开机。':'还没开机。先去「座位」选个位置。'));}
+function fxText(fx){return Object.entries(fx).map(([k,v])=>`${STAT_NAMES[k]}${v>0?'+':''}${v}`).join(' ');}
+
+function openWork(){
+  openSheet('开工',(b,re)=>{
+    if(!S.seat||S.loc!=='cafe'){needSeatMsg(b);return;}
+    const s=seatObj();
+    // 打金
+    b.append(h('div',{class:'sec'},'《勇者地牢》打金'));
+    const yph=goldYuanPerHour();
+    const dualTxt=dualActive()?'双开中 ×1.8':(S.accounts>=2?'大厅机器带不动双开':'单开（可在「出门 · 闲鱼」买小号）');
+    b.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`预计 ${money(yph)}/小时`),
+      h('span',null,`熟练 ${Math.round(S.skill.gold)} · ${dualTxt} · 今日金价 ¥${S.price.gold.toFixed(2)}/万`),
+      h('span',null,`网费 ¥${s.price}/小时${S.flags.banWaveUntil>S.t?' · 封号潮中，风险 ×5':''}`)),
+      h('div',{class:'row'},...[2,4,8].map(n=>h('button',{class:'mini go',type:'button',onclick:()=>runWork('gold',n*2)},n+'h')))));
+    // 跑刀
+    b.append(h('div',{class:'sec'},'《禁区撤离》跑刀'));
+    for(const lo of LOADOUTS){
+      const p=raidP(lo);const costTxt=lo.cost?`配装 ${fmtW(lo.cost)}（不够就花 ${money(raidYuan(lo.cost)*1.2)} 现买）`:'不用配装';
+      b.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`${lo.name} · 撤离率 ${Math.round(p*100)}%`),
+        h('span',null,`${lo.desc}。${costTxt}`),h('span',null,`成功带出 ${lo.loot[0]}–${lo.loot[1]} 万 ≈ ${money(raidYuan(lo.loot[0]))}–${money(raidYuan(lo.loot[1]))}`)),
+        h('div',{class:'row'},...[1,4].map(n=>h('button',{class:'mini go',type:'button',onclick:()=>runWork('raid',n,{lo})},n+'把')))));
+    }
+    b.append(h('p',{class:'note'},`枪法 ${Math.round(S.skill.raid)} · 一把 30 分钟 · 3% 概率摸到大红`));
+    // 代练
+    b.append(h('div',{class:'sec'},'《峡谷争锋》代练接单'));
+    for(const o of S.orders){
+      const p=boostP(o);const can=S.cash>=o.dep;
+      b.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`${o.t} · 到手 ¥${o.pay}`),
+        h('span',null,`要 ${o.h} 小时 · 押金 ¥${o.dep} · 建议技术 ${o.req} · 成功率 ${Math.round(p*100)}%`)),
+        h('button',{class:'mini go',type:'button',disabled:!can,onclick:()=>{
+          S.cash-=o.dep;S.orders=S.orders.filter(x=>x.id!==o.id);log(`接了代练单「${o.t}」，交押金 ¥${o.dep}。`);runWork('boost',o.h*2,{order:o});}},can?'接单':'押金不够')));
+    }
+    if(!S.orders.length)b.append(h('p',{class:'note'},'订单都被抢光了，早 8 点和晚 8 点会刷新。'));
+    b.append(h('p',{class:'note'},`技术 ${Math.round(S.skill.boost)} · 代练很费精力（×1.5）· 中途停下算超时`));
+    // 陪玩
+    b.append(h('div',{class:'sec'},'语音陪玩'));
+    const ok=S.st.mo>=45;
+    b.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,'约 ¥9/半小时 + 偶尔打赏'),
+      h('span',null,ok?'陪老板打游戏聊天，很耗心情':'心情太差，声音没精神，没老板点你（需要心情 ≥45）')),
+      h('div',{class:'row'},...[1,2].map(n=>h('button',{class:'mini go',type:'button',disabled:!ok,onclick:()=>runWork('escort',n*2)},n+'h')))));
+  });
+}
+function buyItem(it,where){
+  if(S.cash<it.price)return;
+  S.cash-=it.price;const fx={...it.fx};
+  if(it.food==='noodle'&&isNightHM(hmOf(S.t))){fx.mo=(fx.mo||0)+4;}
+  applyFx(fx);
+  if(it.food){S.ateAt=S.t;S.ateKind=it.food;}
+  if(it.drink){S.drankAt=S.t;S.drankKind=it.drink;}
+  if(it.smoke)S.smokes+=19;
+  log(`${where}买了${it.name}，${money(it.price)}。${it.food==='noodle'&&isNightHM(hmOf(S.t))?'深夜的泡面最香。':''}`);
+  float(fxText(fx),'good');render();save();
+}
+function openBar(){
+  openSheet('吧台',(b,re)=>{
+    if(S.loc!=='cafe'){b.append(h('p',{class:'note'},'你现在不在网吧。'));return;}
+    b.append(h('p',{class:'note'},'网吧的东西比楼下便利店贵一两块，但不用离座。'));
+    const L=h('div',{class:'list'});
+    for(const it of BAR){
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,it.name),h('span',{class:'fx'},fxText(it.fx)),it.tag?h('span',null,it.tag):null),
+        h('button',{class:'mini buy',type:'button',disabled:S.cash<it.price,onclick:()=>{buyItem(it,'在吧台');re();}},'¥'+it.price)));
+    }
+    b.append(L);
+  });
+}
+function openSell(){
+  let portion=1;
+  openSheet('出金',(b,re)=>{
+    b.append(h('div',{class:'row'},h('button',{class:'mini'+(portion===1?' go':''),type:'button',onclick:()=>{portion=1;re();}},'全部卖'),
+      h('button',{class:'mini'+(portion===0.5?' go':''),type:'button',onclick:()=>{portion=0.5;re();}},'卖一半')));
+    for(const cur of ['gold','raid']){
+      const amt=S.inv[cur]*portion;const nm=cur==='gold'?'《勇者地牢》金币':'《禁区撤离》禁区币';
+      const pr=cur==='gold'?`¥${S.price.gold.toFixed(2)}/万`:`¥${S.price.raid.toFixed(1)}/百万`;
+      const hist=S.hist[cur];const up=hist[hist.length-1]>=hist[hist.length-2];
+      const base=cur==='gold'?amt*S.price.gold:raidYuan(amt);
+      const sp=h('canvas',{class:'spark',width:36,height:11});drawSpark(sp,hist);
+      b.append(h('div',{class:'sec'},nm));
+      b.append(h('div',{class:'opt'},sp,h('div',{class:'t'},h('b',null,`库存 ${fmtW(S.inv[cur])} · ${pr} `,h('span',{class:'tag',style:`color:var(${up?'--good':'--bad'})`},up?'涨':'跌')),
+        h('span',null,`本次卖 ${fmtW(amt)} · 市值 ${money(base)}`))));
+      const dis=amt<0.5;
+      const L=h('div',{class:'list'});
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`平台「易金阁」 ${money(base*0.92)}`),h('span',null,phoneLost()?'手机丢了，登不上':'扣 8% 手续费，明天上午 10 点到账，安全')),
+        h('button',{class:'mini go',type:'button',disabled:dis||phoneLost(),onclick:()=>sell(cur,'plat',portion)},'挂单')));
+      const sc=Math.round(Math.max(0.03,0.15-S.rep*0.015)*100);
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`线下阿彪 · 先货后款 ${money(base*Math.min(1.15,1.08+S.rep*0.01))}`),h('span',null,`当面给现金，要下楼 30 分钟。被骗概率约 ${sc}%`)),
+        h('button',{class:'mini buy',type:'button',disabled:dis,onclick:()=>sell(cur,'cod',portion)},'约他')));
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`线下阿彪 · 先款后货 ${money(base*1.05)}`),h('span',null,S.rep>=3?'不会被骗，价格低一点':`阿彪只跟熟人这么做（信誉 ${S.rep}/3）`)),
+        h('button',{class:'mini buy',type:'button',disabled:dis,onclick:()=>sell(cur,'prepay',portion)},'约他')));
+      b.append(L);
+    }
+    b.append(h('p',{class:'note'},'任何线下交易都有约 3% 概率收到来路不明的钱，银行卡会被冻结 3 天。'));
+  });
+}
+function drawSpark(cv,arr){
+  const c=cv.getContext('2d');const w=cv.width,hh=cv.height;const mn=Math.min(...arr),mx=Math.max(...arr);
+  c.fillStyle='#0a0818';c.fillRect(0,0,w,hh);
+  arr.forEach((v,i)=>{const x=Math.round(i*(w-3)/(arr.length-1));const y=Math.round((hh-2)-(v-mn)/((mx-mn)||1)*(hh-4));
+    c.fillStyle=i===arr.length-1?'#ffc145':'#4ff0d6';c.fillRect(x,y,3,2);if(i>0){c.fillStyle='#4ff0d633';c.fillRect(x,y+2,3,hh-y);}});
+}
+function openSeat(){
+  openSheet('座位',(b,re)=>{
+    if(S.loc!=='cafe'){
+      b.append(h('p',{class:'note'},'你在街上。极速网吧就在火车站路口，招牌缺了一个笔画。'));
+      b.append(h('button',{class:'mini go',type:'button',onclick:()=>{S.loc='cafe';log('你推开极速网吧的玻璃门，一股烟味和泡面味。');render();re();}},'走回极速网吧'));
+      return;
+    }
+    const m=hmOf(S.t);const nightNow=m>=23*60||m<8*60;
+    const L=h('div',{class:'list'});
+    for(const k in SEATS){
+      const s=SEATS[k];const cur=S.seat===k;
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`${s.name} ¥${s.price}/小时`,cur?h('span',{class:'tag',style:'color:var(--crt)'},'当前'):null),
+        h('span',null,s.desc),h('span',null,`包夜 ¥${s.night} · 效率 ×${s.eff}${s.skill>1?` · 技术类 ×${s.skill}`:''}`)),
+        h('div',{class:'row'},
+          h('button',{class:'mini go',type:'button',disabled:cur||S.cash<s.price/2||RUN.busy,onclick:()=>{
+            const was=S.seat;S.seat=k;if(was)S.nightPass=0;log(`${was?'换到':'开了'}${s.name}的机子，¥${s.price}/小时。`);closeSheet();render();save();}},cur?'坐着呢':'开机'),
+          nightNow?h('button',{class:'mini buy',type:'button',disabled:S.cash<s.night||RUN.busy||(cur&&S.nightPass>S.t),onclick:()=>{
+            S.cash-=s.night;S.seat=k;S.nightPass=nextAt(S.t,8);log(`开了${s.name}包夜，${money(s.night)}，到早上八点。`);closeSheet();render();save();}},'包夜'):null)));
+    }
+    b.append(L);
+    if(S.seat)b.append(h('p',{class:'note'},h('button',{class:'mini warn',type:'button',disabled:RUN.busy,onclick:()=>{S.seat=null;S.nightPass=0;log('你下机了。');closeSheet();render();save();}},'下机')));
+  });
+}
+function openOut(){
+  openSheet('出门',(b,re)=>{
+    const m=hmOf(S.t);
+    b.append(h('div',{class:'sec'},'楼下便利店'));
+    b.append(h('p',{class:'note'},'比网吧吧台便宜，下楼一趟要 30 分钟（网费照扣）。'));
+    b.append(h('button',{class:'mini go',type:'button',disabled:RUN.busy,onclick:async()=>{
+      closeSheet();RUN.busy=true;const back=S.loc;S.loc='out';log('你下楼去便利店。');render();await wait(450);await tick({});S.loc=back;RUN.busy=false;render();openStore();}},'下楼去便利店'));
+    b.append(h('div',{class:'sec'},'闲鱼'));
+    const L=h('div',{class:'list'});
+    for(const g of GEAR){
+      const owned=g.id==='acct'?S.accounts>=2:S.gear[g.id];
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,g.name),h('span',null,g.desc)),
+        h('button',{class:'mini buy',type:'button',disabled:owned||S.cash<g.price,onclick:()=>{
+          S.cash-=g.price;if(g.id==='acct')S.accounts=2;else S.gear[g.id]=true;log(`在闲鱼上买了${g.name}，${money(g.price)}。`,'good');render();save();re();}},owned?'已有':'¥'+g.price)));
+    }
+    b.append(L);
+    b.append(h('div',{class:'sec'},'人力市场'));
+    const morning=m>=5*60&&m<9*60;
+    b.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,'工地日结 ¥160'),h('span',null,morning?'搬一天砖（真的砖），干到晚上 6 点。很累，很脏，但钱稳。':'日结只有早上 5–9 点在人力市场门口招人')),
+      h('button',{class:'mini buy',type:'button',disabled:!morning||RUN.busy,onclick:async()=>{
+        closeSheet();RUN.busy=true;S.seat=null;S.nightPass=0;S.loc='out';S.activity='labor';log('你在人力市场门口上了一辆面包车。');render();
+        const n=Math.round((18*60-hmOf(S.t))/30);
+        for(let i=0;i<n;i++){await wait(120);await tick({drain:1.1,quiet:true});}
+        S.cash+=160;applyFx({hy:-25,he:-4});S.activity=null;RUN.busy=false;log('工头数了 160 块给你。手上磨了两个泡。','money');float('+¥160');render();save();}},'去干')));
+    b.append(h('div',{class:'sec'},'城中村租房'));
+    const home=S.homeUntil>S.t;
+    b.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,'单间 月租 ¥600'),h('span',null,home?`租到第 ${dayOf(S.homeUntil)} 天。睡觉免费，能洗热水澡。`:'押一付一要 ¥1,200。有了它就不用天天挂壁了。')),
+      h('button',{class:'mini buy',type:'button',disabled:home||S.cash<1200,onclick:()=>{S.cash-=1200;S.homeUntil=S.t+30*1440;log('你租下了城中村一个 8 平米的单间。窗户对着隔壁的墙。','good');render();save();re();}},home?'已租':'¥1,200')));
+  });
+}
+function openStore(){
+  openSheet('便利店',(b,re)=>{
+    const m=hmOf(S.t);const L=h('div',{class:'list'});
+    for(const it of STORE){
+      const avail=!it.morning||(m>=6*60&&m<10*60);
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,it.name),h('span',{class:'fx'},fxText(it.fx)),it.tag?h('span',null,it.tag):null),
+        h('button',{class:'mini buy',type:'button',disabled:!avail||S.cash<it.price,onclick:()=>{buyItem(it,'在便利店');re();}},avail?'¥'+it.price:'卖完了')));
+    }
+    b.append(L);b.append(h('p',{class:'note'},'买完关掉就回到座位上。'));
+  });
+}
+function openSleep(){
+  openSheet('过夜',(b,re)=>{
+    const m=hmOf(S.t);const nightish=m>=18*60||m<6*60;
+    b.append(h('p',{class:'note'},nightish?'睡到早上 8 点。':'白天补觉：座位上睡 4 小时，其他地方 6 小时。'));
+    const L=h('div',{class:'list'});
+    const s=seatObj();
+    if(S.loc==='cafe'&&s){
+      const passTxt=S.nightPass>S.t?'已包夜':(m>=20*60||m<6*60)?`会自动开包夜 ¥${s.night}`:'按小时扣网费';
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,S.seat==='booth'?'躺包间沙发':'趴在座位上'),
+        h('span',null,`精力 +${s.enRate}/小时 · 健康 ${s.heRate}/小时 · ${passTxt}`),h('span',null,s.theft?`醒来可能被偷（${Math.round(s.theft*100)}%）`:'门能反锁，东西不会丢')),
+        h('button',{class:'mini go',type:'button',onclick:()=>doSleep('chair')},'睡')));
+    }
+    for(const k of ['bath','hostel','home']){
+      const c=SLEEPS[k];if(k==='home'&&!(S.homeUntil>S.t))continue;
+      L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`${c.name}${c.cost?' ¥'+c.cost:''}`),h('span',null,c.desc),h('span',null,`精力 +${c.enRate}/小时 · 健康 +${c.heRate}/小时 · 会下机离开网吧`)),
+        h('button',{class:'mini go',type:'button',disabled:S.cash<c.cost,onclick:()=>doSleep(k)},'去')));
+    }
+    b.append(L);
+    if(!(S.homeUntil>S.t))b.append(h('p',{class:'note'},'在「出门 · 城中村租房」可以租个单间。'));
+  });
+}
+function openStatus(){
+  openSheet('状态',(b,re)=>{
+    const dl=h('dl',{class:'kv'});
+    const add=(k,v)=>dl.append(h('dt',null,k),h('dd',null,v));
+    add('现金',money(S.cash));
+    add('待到账',S.pending.length?S.pending.map(p=>`${money(p.amt)}（第${dayOf(p.at)}天 ${fmtHM(hmOf(p.at))}）`).join('，'):'无');
+    if(S.frozen.length)add('冻结中',S.frozen.map(p=>money(p.amt)).join('，'));
+    add('打金熟练',Math.round(S.skill.gold));add('跑刀枪法',Math.round(S.skill.raid));add('代练技术',Math.round(S.skill.boost));
+    add('游戏账号',S.accounts+' 个');add('外设',[S.gear.kb?'机械键盘':null,S.gear.hs?'游戏耳机':null].filter(Boolean).join('、')||'网吧的');
+    add('阿彪信誉',S.rep+(S.rep>=3?'（可先款后货）':''));
+    add('住处',S.homeUntil>S.t?`城中村单间（到第 ${dayOf(S.homeUntil)} 天）`:'没有');
+    add('烟',S.smokes>0?`还剩 ${S.smokes} 根`:'没有');
+    add('手机',phoneLost()?'丢了':'在');
+    add('当前效率',Math.round(effState()*100)+'%');
+    b.append(dl);
+    b.append(h('p',{class:'note'},'效率 = 精力、饱腹、心情的加权；健康和卫生太低会再打折。所有收入都乘以效率。'));
+    b.append(h('div',{class:'row',style:'margin-top:12px'},
+      h('button',{class:'mini',type:'button',onclick:()=>{closeSheet();showTitle();}},'回到标题'),
+      h('button',{class:'mini warn',type:'button',onclick:async()=>{const i=await ask('重新开始','确定要重新开始吗？当前进度会被清掉。',[{label:'重新开始',cls:'warn'},{label:'算了'}]);if(i===0){clearSave();startNew();}}},'重新开始')));
+  });
+}
+function checkGoal(){
+  if(mode!=='s1'||S.flags.goalShown||assets()<GOAL)return;
+  S.flags.goalShown=1;save();
+  ask('八万','你数了数卡里的钱，八万出头。你走到吧台，老王抬头看了你一眼，把烟掐了。<br><q>“小伙子，真攒够了？”</q>',[{label:'交首付，盘下网吧',cls:'buy'},{label:'再等等'}]).then(i=>{
+    if(i===0){const extra=assets()-GOAL;startS2(30000+Math.round(extra));}else S.flags.goalShown=0;
+  });
+}
+
+/* ============================== 渲染 UI（第一阶段） ============================== */
+function barColor(v){return v<20?'var(--bad)':v<45?'var(--warn)':'var(--good)';}
+function renderHUD(){
+  const hud=$('#hud');
+  if(mode==='s1'){
+    const pend=S.pending.reduce((a,p)=>a+p.amt,0);
+    hud.innerHTML='';
+    hud.append(h('div',{class:'row1'},h('span',{class:'clock',id:'clock'},''),h('span',{class:'cash'},money(S.cash))));
+    const bars=h('div',{class:'bars'});
+    for(const k of ['en','fu','mo','he','hy']){const v=Math.round(S.st[k]);
+      bars.append(h('div',{class:'bar'},h('span',null,STAT_NAMES[k],h('em',null,v)),h('b',null,h('i',{style:`width:${v}%;background:${barColor(v)}`}))));}
+    hud.append(bars);
+    hud.append(h('div',{class:'inv'},h('span',null,'金币 ',h('b',null,fmtW(S.inv.gold))),h('span',null,'禁区币 ',h('b',null,fmtW(S.inv.raid))),
+      pend?h('span',null,'待到账 ',h('b',null,money(pend))):null,S.frozen.length?h('span',{class:'bad'},'冻结 '+money(S.frozen.reduce((a,p)=>a+p.amt,0))):null));
+    const a=assets();
+    hud.append(h('div',{class:'goal'},h('span',null,'盘店首付'),h('div',{class:'gb'},h('i',{style:`width:${clamp(a/GOAL*100,0.5,100)}%`})),h('span',null,`${money(a)} / ¥80,000`)));
+  }else if(mode==='s2'){
+    hud.innerHTML='';
+    hud.append(h('div',{class:'row1'},h('span',{class:'clock',id:'clock'},''),h('span',{class:'cash'},money(S2.cash))));
+    hud.append(h('div',{class:'inv'},h('span',null,'点评 ',h('b',null,'★'+S2.rep.toFixed(1))),h('span',null,'会员余额(负债) ',h('b',null,money(S2.liability))),
+      h('span',null,'在店 ',h('b',null,(S2.D?S2.D.inStore:0)+' 人')),h('span',null,'今日营收 ',h('b',null,money(S2.D?S2.D.rev:0)))));
+    hud.append(h('div',{class:'inv'},h('span',null,`大厅 ¥${S2.hallPrice}/h · 包间 ¥${S2.boothPrice}/h · 网管 ${S2.staff} 人 · 空调${S2.ac?'开':'关'} · 授权${S2.license?'有':'无'}`)));
+  }
+  updateClock();
+}
+function updateClock(){
+  const el=document.getElementById('clock');if(!el)return;
+  if(mode==='s1'){const t=Math.round(dispT);el.textContent=`第${dayOf(t)}天 ${WEEK[(dayOf(t)-1)%7]} ${fmtHM(hmOf(t))}`;}
+  else if(mode==='s2'){el.textContent=`经营第${S2.day}天 `+(S2.running?fmtHM(hmOf(S2.simMin)):'未营业');}
+}
+function renderWhere(){
+  const w=$('#where');w.innerHTML='';
+  if(mode==='s2'){w.append(h('span',null,h('b',null,'你的网吧'),' · 原极速网吧 · 12 台大厅 + 2 个包间'),h('span',null,'七月，很热'));return;}
+  let left,right='';
+  if(S.activity==='sleep')left=h('span',null,h('b',null,S.sleepKind==='chair'?'睡在网吧':SLEEPS[S.sleepKind]?SLEEPS[S.sleepKind].name:'睡觉'),' · Zzz…');
+  else if(S.activity==='labor')left=h('span',null,h('b',null,'工地'),' · 搬砖（真的砖）');
+  else if(S.loc!=='cafe')left=h('span',null,h('b',null,'南城 · 火车站路'),' · 街上');
+  else if(S.seat){const s=seatObj();left=h('span',null,h('b',null,'极速网吧 · '+s.name),` · ¥${s.price}/h${S.nightPass>S.t?' · 包夜中':''}`);right=`效率 ${Math.round(effState()*100)}%`;}
+  else left=h('span',null,h('b',null,'极速网吧'),' · 还没开机');
+  w.append(left,h('span',null,right));
+}
+const ACT_LABEL={gold:'打金中',raid:'跑刀中',boost:'代练中',escort:'陪玩中',sleep:'睡觉中',labor:'工地搬砖中'};
+function renderActions(){
+  const a=$('#actions');a.innerHTML='';
+  const busy=RUN.busy;
+  if(mode==='s1'){
+    const B=(t,sub,fn,dis,hot)=>h('button',{class:'btn'+(hot?' hot':''),type:'button',disabled:busy||dis,onclick:fn},h('strong',null,t),h('small',null,sub));
+    const noSeat=!S.seat||S.loc!=='cafe';
+    a.append(B('开工','打金·跑刀·代练',openWork,false,!noSeat),B('吧台','泡面·红牛·烟',openBar,S.loc!=='cafe'),B('出金','平台·线下',openSell,S.inv.gold<0.5&&S.inv.raid<0.5),
+      B('座位',S.loc!=='cafe'?'回网吧':S.seat?'换座·下机':'开机',openSeat,false,noSeat),B('出门','便利店·闲鱼·日结',openOut),B('过夜','睡哪里',openSleep));
+    $('#stopBtn').hidden=!(busy&&S.activity&&S.activity!=='sleep'&&S.activity!=='labor');
+    const al=$('#actLabel');
+    if(S.activity){al.hidden=false;let t=ACT_LABEL[S.activity]||'';if(S.activity==='gold'&&dualActive())t+=' · 双开';if(S.activity==='raid'&&S.actOpt)t+=' · '+S.actOpt.lo.name;if(S.activity==='boost'&&S.actOpt)t+=' · '+S.actOpt.order.t;al.textContent=t;}
+    else al.hidden=true;
+  }else if(mode==='s2'){
+    const B=(t,sub,fn,dis,hot)=>h('button',{class:'btn'+(hot?' hot':''),type:'button',disabled:dis,onclick:fn},h('strong',null,t),h('small',null,sub));
+    const r=S2.running;
+    a.append(B('营业设置','定价·排班·活动',openS2Settings,r),B('设备','升级·维修',openS2Gear,r),
+      r?B(S2.fast?'正常速度':'加速','营业中',()=>{S2.fast=!S2.fast;renderActions();},false):B('开门营业',`第${S2.day}天`,runS2Day,false,true),
+      B('上一份日报','',()=>S2.lastReport&&showReport(S2.lastReport),r||!S2.lastReport),B('第一阶段','回去挂壁',()=>{if(S){mode='s1';enterS1UI();}else startNew();},r),B('回到标题','',showTitle,r));
+    $('#stopBtn').hidden=true;
+    const al=$('#actLabel');al.hidden=!r;al.textContent=r?'营业中'+(S2.fast?' ×3':''):'';
+  }
+}
+function render(){if(mode==='title')return;renderHUD();renderWhere();renderActions();}
+
+/* ============================== 像素绘制 ============================== */
+const W=270,H=170;
+const mainCx=$('#scene').getContext('2d');
+const titleCx=$('#titleCv').getContext('2d');
+let cx=mainCx;
+let frame=0;
+function R(x,y,w,hh,c){cx.fillStyle=c;cx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(hh));}
+const _rgb={};
+function rgb(hx){if(_rgb[hx])return _rgb[hx];const n=parseInt(hx.slice(1),16);return _rgb[hx]=[(n>>16)&255,(n>>8)&255,n&255];}
+function mix(a,b,t){t=clamp(t,0,1);const A=rgb(a),B=rgb(b);return `rgb(${A[0]+(B[0]-A[0])*t|0},${A[1]+(B[1]-A[1])*t|0},${A[2]+(B[2]-A[2])*t|0})`;}
+let glows=[];
+function glow(x,y,r,col,a){glows.push([x,y,r,col,a]);}
+function flushGlows(){
+  cx.save();cx.globalCompositeOperation='lighter';
+  for(const [x,y,r,col,a] of glows){const c=rgb(col);const g=cx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,`rgba(${c[0]},${c[1]},${c[2]},${a})`);g.addColorStop(1,`rgba(${c[0]},${c[1]},${c[2]},0)`);cx.fillStyle=g;cx.fillRect(x-r,y-r,r*2,r*2);}
+  cx.restore();glows=[];
+}
+let parts=[];
+function spawn(x,y,vx,vy,life,col,size=1){if(parts.length<160)parts.push({x,y,vx,vy,life,max:life,col,size});}
+function drawParts(){
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.life--;const a=p.life/p.max;cx.globalAlpha=a*0.8;R(p.x,p.y,p.size,p.size,p.col);}
+  cx.globalAlpha=1;parts=parts.filter(p=>p.life>0);
+}
+function dayLight(m){const x=m/60;if(x<5)return 0;if(x<7)return (x-5)/2;if(x<17)return 1;if(x<19.5)return 1-(x-17)/2.5;return 0;}
+function skyCol(l){return l<0.5?mix('#0b1030','#c8665a',l*2):mix('#c8665a','#86c6f0',(l-0.5)*2);}
+
+const G_WANG=['111111111','100000001','100000001','110101011','101000101','110101011','100000001','100000001','100000011'];
+const G_BA=['000000000','000011111','111010101','101010101','101011111','101010000','111010001','000011111','000000000'];
+const MINI={'0':'111101101101111','1':'010110010010111','2':'111001111100111','4':'101101111001001','H':'101101111101101'};
+function glyph(g,x,y,s,col,skip){for(let r=0;r<g.length;r++)for(let c=0;c<g[r].length;c++)if(g[r][c]==='1'&&!(skip&&skip(r,c)))R(x+c*s,y+r*s,s,s,col);}
+function miniText(str,x,y,col){for(const ch of str){const g=MINI[ch];if(g)for(let i=0;i<15;i++)if(g[i]==='1')R(x+i%3,y+Math.floor(i/3),1,1,col);x+=4;}}
+
+function drawScreen(x,y,w,hh,kind,seed){
+  switch(kind){
+    case 'gold':{R(x,y,w,hh,'#2b1a12');R(x,y+hh-3,w,3,'#5e3b22');R(x+2,y+2,3,4,'#3a2618');R(x+w-6,y+1,4,5,'#3a2618');
+      const hx=x+((frame>>2)+seed*5)%(w-2);R(hx,y+hh-6,2,3,'#ffd36b');R(x+((seed*7)%(w-3)),y+hh-5,2,2,'#ff4a4a');
+      if((frame+seed)%14<4)R(x+((frame*3+seed)%w),y+2+(seed%4),1,1,'#fff6a0');return '#ffb050';}
+    case 'raid':{R(x,y,w,hh,'#1b2620');R(x,y+hh-4,w,4,'#2f4536');R(x+3,y+2,4,hh-6,'#26352c');R(x+w-7,y+3,5,hh-7,'#223028');
+      R(x+(w>>1),y+(hh>>1)-1,1,3,'#e8fff0');R(x+(w>>1)-1,y+(hh>>1),3,1,'#e8fff0');if((frame+seed*3)%30<2)R(x+(w>>1)+2,y+(hh>>1)+1,2,1,'#ffe080');return '#7fc79a';}
+    case 'moba':{R(x,y,w,hh,'#10343a');for(let i=0;i<w;i++)R(x+i,y+hh-1-Math.floor(i*(hh-1)/w),1,1,'#2f7a66');
+      R(x+2+((frame>>3)+seed)%6,y+hh-4,2,2,'#5fb8ff');R(x+w-5-((frame>>3)+seed)%6,y+3,2,2,'#ff5f6a');return '#4fe0c8';}
+    case 'escort':{R(x,y,w,hh,'#2a1840');R(x+2,y+2,5,5,'#ff8fc8');R(x+3,y+3,3,2,'#ffd0e8');
+      for(let k=0;k<5;k++){const v=1+((frame>>1)+k*3+seed)%5;R(x+9+k*2,y+hh-2-v,1,v,'#ff7fc0');}return '#ff7fc0';}
+    case 'video':{const cs=['#3b5bdb','#e8590c','#2b8a3e','#c2255c'];const c=cs[(Math.floor(frame/40)+seed)%4];R(x,y,w,hh,c);R(x+2,y+hh-3,w-4,1,'#ffffff88');return c;}
+    case 'login':{R(x,y,w,hh,'#13204a');R(x+(w>>1)-4,y+(hh>>1)-2,8,4,'#c8d4ff');return '#4060c0';}
+    case 'desktop':{R(x,y,w,hh,'#2a62c8');for(let i=0;i<3;i++)R(x+2,y+2+i*3,2,2,'#e8f0ff');R(x,y+hh-2,w,2,'#1a2e5a');return '#6aa0ff';}
+    case 'broken':{R(x,y,w,hh,'#140608');for(let i=0;i<Math.min(w,hh);i++){R(x+3+i,y+i,1,1,'#ff3040');R(x+w-4-i,y+i,1,1,'#ff3040');}return null;}
+    default:R(x,y,w,hh,'#06060c');return null;
+  }
+}
+const HAIRS=['#1a1418','#2a1d14','#c9a23a','#1a1418','#6b3a2a','#101018'];
+const SHIRTS=['#2b2e4a','#3a2430','#1f3a3a','#4a3a2a','#2a2a2a','#3a3a5a'];
+const SCREENS=['gold','moba','video','raid','gold','escort','desktop'];
+
+function drawPerson(x,y,info,typing){
+  const hx=x+7,hy=y+10+(info.sleep?4:0);
+  R(x+3,y+17,14,7,info.shirt);R(x+4,y+16,12,1,info.shirt);
+  if(info.sleep){R(x+2,y+15,16,3,info.shirt);}
+  else{const t=typing?((frame>>2)+(info.seed||0))%2:0;R(x+3,y+16-t,2,2,'#d8b090');R(x+15,y+16-(1-t),2,2,'#d8b090');}
+  R(hx+2,hy+5,2,2,'#2a1c1c');
+  R(hx,hy,6,6,info.hair);R(hx+1,hy-1,4,1,info.hair);
+  if(info.tuft)R(hx+2,hy-2,3,1,info.hair);
+  if(info.rim&&!info.sleep)R(hx+1,hy-1,4,1,mix(info.hair,info.rim,0.55));
+}
+function station(x,y,info,opt){
+  const zone=opt.zone||'hall';
+  const deskTop=zone==='esports'?'#3a2d5a':opt.deskTop;const deskFront=zone==='esports'?'#221a3a':opt.deskFront;
+  R(x,y,20,13,'#0b0a16');
+  const scol=drawScreen(x+1,y+1,18,11,info?info.screen:(opt.empty||'off'),opt.seed);
+  R(x+9,y+13,2,3,'#0b0a16');
+  if(opt.dual){R(x+20,y+3,11,9,'#0b0a16');const c2=drawScreen(x+21,y+4,9,7,'gold',opt.seed+3);if(c2)glow(x+26,y+8,10,c2,0.14);}
+  R(x-4,y+16,28,3,deskTop);R(x-4,y+19,28,7,deskFront);R(x-4,y+19,28,1,'#00000055');
+  if(zone==='esports'){cx.fillStyle=`hsl(${(frame*4+opt.seed*50)%360},90%,60%)`;cx.fillRect(x-4,y+19,28,1);}
+  if(opt.items){
+    if(opt.items.food==='noodle'){R(x+19,y+12,4,4,'#f2efe6');R(x+19,y+13,4,1,'#d23a2a');if(frame%6===0)spawn(x+20+Math.random()*2,y+11,rnd(-0.1,0.1),-0.25,30,'#e8e4f0');}
+    if(opt.items.food==='box'){R(x+18,y+13,6,3,'#f2efe6');R(x+18,y+13,6,1,'#c8c0a8');}
+    if(opt.items.drink==='can'){R(x-3,y+12,2,4,'#2950c8');R(x-3,y+12,2,1,'#c8d0e0');}
+    if(opt.items.drink==='cola'){R(x-3,y+12,2,4,'#d02030');R(x-3,y+12,2,1,'#c8d0e0');}
+  }
+  if(info){info.rim=scol;drawPerson(x,y,info,!!scol);}
+  const chair=opt.chair||'#2a1f3d';R(x+2,y+22,16,8,chair);R(x+2,y+22,16,1,mix(chair,'#ffffff',0.2));
+  if(zone==='esports'){R(x+8,y+23,4,6,'#e8e8f0');}
+  if(scol)glow(x+10,y+6,18,scol,0.17);
+}
+function drawWindow(x,y,w,hh,l){
+  R(x-2,y-2,w+4,hh+4,'#2d2858');R(x,y,w,hh,skyCol(l));
+  if(l<0.4)for(let i=0;i<8;i++){const sx=x+Math.floor(hash(i*13)*w),sy=y+Math.floor(hash(i*7+3)*hh*0.5);if((frame+i*9)%60>8)R(sx,sy,1,1,'#ffffffaa');}
+  const bc=mix('#0a0c1e','#4a5878',l);
+  R(x,y+hh-12,10,12,bc);R(x+11,y+hh-18,9,18,bc);R(x+21,y+hh-9,12,9,bc);R(x+34,y+hh-15,w-34,15,bc);
+  if(l<0.6){for(let i=0;i<14;i++){if(hash(i*31+dayOf(Math.round(dispT||0)))<0.55){const wx=x+1+Math.floor(hash(i*17)*(w-2)),wy=y+hh-2-Math.floor(hash(i*5+1)*10);R(wx,wy,1,1,i%3?'#ffd86b':'#7fd0ff');}}}
+  if(S&&S.rain&&mode==='s1'){cx.fillStyle='#9fb8ff66';for(let i=0;i<10;i++){const rx=x+((i*7+frame*2)%w),ry=y+((i*11+frame*3)%hh);cx.fillRect(rx,ry,1,3);}}
+  R(x+(w>>1)-1,y,2,hh,'#2d2858');R(x,y+(hh>>1)-1,w,1,'#2d2858');
+}
+function drawPoster(x,y,w,hh,c1,c2,kind){
+  R(x,y,w,hh,c2);R(x,y,w,1,'#ffffff22');
+  if(kind===0){R(x+5,y+5,4,8,c1);R(x+4,y+4,6,3,c1);R(x+10,y+3,1,12,'#e8e8f0');}
+  else if(kind===1){R(x+4,y+6,6,7,c1);R(x+5,y+3,4,3,'#d8b090');R(x+9,y+8,4,1,'#202020');}
+  else{R(x+2,y+3,w-4,6,c1);R(x+3,y+11,w-6,1,'#ffffff');R(x+3,y+13,w-8,1,'#ffffff');}
+  R(x+1,y+hh-4,w-2,3,'#0a0818');
+}
+function drawNeon(x,y,on){
+  R(x,y,64,26,'#0c0a1c');R(x,y,64,1,'#2a2550');
+  const pulse=0.75+0.25*Math.sin(frame/9);
+  const col=mix('#5a1030','#ff4f8b',pulse*on);
+  glyph(G_WANG,x+4,y+4,2,col);
+  const broken=(frame%90)<50;
+  glyph(G_BA,x+24,y+4,2,col,(r,c)=>broken&&r===7&&c>=6);
+  miniText('24H',x+46,y+10,mix('#103a3a','#4ff0d6',on));
+  glow(x+22,y+13,30,'#ff4f8b',0.22*pulse*on);glow(x+51,y+12,10,'#4ff0d6',0.2*on);
+}
+function drawDoor(x,y,lit,num){
+  R(x,y,16,32,'#2c2448');R(x,y,16,1,'#3b3266');R(x,y,1,32,'#3b3266');
+  R(x+5,y+6,6,4,lit?'#ffcf7a':'#0e0c1e');if(lit)glow(x+8,y+8,8,'#ffcf7a',0.25);
+  miniText(num,x+6,y+13,'#8a80c0');R(x+12,y+17,2,2,'#c8b070');
+}
+function drawFridge(x,y){
+  R(x,y,40,38,'#2b3050');R(x+2,y+2,36,34,'#bde9f2');
+  const cans=['#d02030','#2950c8','#30a050','#e8b020','#ff7a3d'];
+  for(let r=0;r<4;r++){R(x+2,y+9+r*8,36,1,'#7aa8b8');for(let c=0;c<8;c++)R(x+4+c*4,y+4+r*8,2,5,cans[(r*3+c)%5]);}
+  R(x+19,y+2,1,34,'#7aa8b8');glow(x+20,y+19,30,'#bdf6ff',0.2);
+}
+function drawCounter(x,y,staffN,bossHere){
+  for(let i=0;i<staffN;i++){const sx=x+10+i*16;R(sx,y-12,6,6,i===0?'#1a1418':'#3a2418');R(sx-3,y-6,12,8,'#151515');R(sx+1,y-13,4,1,i===0?'#1a1418':'#3a2418');}
+  if(bossHere){const bx=x+52;R(bx,y-14,6,6,'#1b1422');R(bx+2,y-15,3,1,'#1b1422');R(bx-3,y-8,12,9,'#ff8a3d');}
+  R(x,y,66,3,'#5b4250');R(x,y+3,66,34,'#3b2a36');
+  for(let i=0;i<4;i++)R(x+4+i*16,y+8,12,24,'#33232e');
+  R(x+38,y-9,10,8,'#0b0a16');R(x+39,y-8,8,6,'#1a3a20');glow(x+43,y-5,10,'#40ff80',0.18);
+  R(x+30,y-3,3,3,'#e8e0d0');
+  R(x+28,y-36,1,20,'#2a2550');R(x+24,y-17,9,3,'#3a2a20');glow(x+28,y-10,30,'#ffb547',0.22);
+}
+function drawCeiling(on){
+  R(0,0,W,12,'#141130');
+  for(let i=0;i<3;i++){const x=24+i*80;const fl=i===1&&(frame%120)<6;R(x,6,26,2,on&&!fl?'#d8ecff':'#3a3a50');if(on&&!fl)glow(x+13,8,26,'#cfe8ff',0.12);}
+}
+function hallBase(l){
+  cx.fillStyle=mix('#141130','#3a3566',l*0.7);cx.fillRect(0,0,W,H);
+  drawCeiling(true);
+  R(0,46,W,12,mix('#1e1a40','#4a4478',l*0.6));R(0,46,W,1,'#2f2a5a');
+  R(0,58,W,H-58,mix('#110f26','#2e2a4a',l*0.5));
+  for(let i=0;i<8;i++)R(0,64+i*14,W,1,'#ffffff08');
+  for(let i=0;i<14;i++)R(i*20,58,1,H,'#ffffff05');
+}
+// 第一阶段：大厅
+function drawHallS1(){
+  const m=hmOf(Math.round(dispT)),l=dayLight(m);
+  hallBase(l);
+  drawWindow(8,16,46,26,l);
+  drawPoster(60,16,16,24,'#ff7a3d','#2b1a4a',0);drawPoster(80,18,14,22,'#4fb0ff','#1a2440',1);
+  drawNeon(100,16,1);
+  const occ=occFrac(m),dd=dayOf(Math.round(dispT));
+  drawDoor(176,16,hash(dd*3)<occ||S.seat==='booth','1');drawDoor(196,16,hash(dd*3+1)<occ,'2');
+  drawFridge(224,20);
+  const sleeping=S.activity==='sleep'&&S.sleepKind==='chair';
+  const pIdx=S.loc==='cafe'&&S.seat==='hall'?1:S.loc==='cafe'&&S.seat==='esports'?4:-1;
+  const smokers=[];
+  for(let row=0;row<2;row++){
+    const y=row===0?50:92;
+    for(let i=0;i<6;i++){
+      const x=12+i*30,seed=row*10+i,zone=row===1&&i>=3?'esports':'hall';
+      let info=null,opt={seed,zone,deskTop:'#3a3360',deskFront:'#241f42',chair:zone==='esports'?'#8a1f3a':'#2a1f3d'};
+      if(row===1&&i===pIdx){
+        info={hair:'#1b1422',shirt:'#ff8a3d',tuft:true,screen:sleeping?'off':(S.activity?({gold:'gold',raid:'raid',boost:'moba',escort:'escort'}[S.activity]):'desktop'),sleep:sleeping,seed:1};
+        opt.dual=S.activity==='gold'&&dualActive();
+        opt.items={food:S.t-S.ateAt<90?S.ateKind:null,drink:S.t-S.drankAt<150?S.drankKind:null};
+        anchor={x:x+10,y:y+4};
+      }else if(hash(seed*7+dd*13)<occ){
+        info={hair:HAIRS[seed%6],shirt:SHIRTS[(seed*5)%6],screen:SCREENS[(seed*3+dd)%7],seed};
+        if(hash(seed*11+dd)<0.3&&isNightHM(m))smokers.push([x+10,y+8]);
+      }
+      station(x,y,info,opt);
+      if(row===1&&i===pIdx){
+        if(sleeping){if(frame%40===0)spawn(x+14,y+6,0.15,-0.3,50,'#c8c0ff',2);}
+        else{const b=Math.floor(frame/8)%2;R(x+7,y-2+b,6,1,'#ffc145');R(x+8,y-1+b,4,1,'#ffc145');R(x+9,y+b,2,1,'#ffc145');}
+      }
+    }
+  }
+  for(const [sx,sy] of smokers)if(frame%10===0)spawn(sx+rnd(-1,1),sy,rnd(-0.15,0.15),-0.3,60,'#b8b4d0');
+  drawCounter(204,104,1,false);
+  R(6,128,8,12,'#2a2a40');R(6,128,8,2,'#3a3a58');
+  drawParts();
+  flushGlows();
+}
+function occFrac(m){const x=m/60;if(x<3)return 0.7;if(x<8)return 0.25;if(x<12)return 0.35;if(x<18)return 0.55;if(x<22)return 0.85;return 0.75;}
+// 第一阶段：包间
+function drawBooth(){
+  const m=hmOf(Math.round(dispT));
+  cx.fillStyle='#2a2050';cx.fillRect(0,0,W,H);
+  R(0,0,W,10,'#1e1640');
+  for(let i=0;i<W;i+=12)R(i,10,1,90,'#ffffff06');
+  R(0,100,W,70,'#34203e');for(let y=104;y<H;y+=6)for(let x=(y/6%2)*6;x<W;x+=12)R(x,y,6,1,'#3e2848');
+  R(14,14,40,14,'#e8e8f0');R(16,16,36,10,'#d0d4e0');R(18,27,32,1,'#a0a8b8');
+  drawPoster(70,22,22,30,'#ff4f8b','#2b1a4a',2);
+  R(236,40,28,62,'#3b2e5a');R(240,46,20,10,'#ffcf7a55');R(258,72,3,3,'#c8b070');
+  R(214,26,4,8,'#ffb547');glow(216,30,30,'#ffb547',0.25);
+  const sleeping=S.activity==='sleep'&&S.sleepKind==='chair';
+  R(8,86,76,30,'#6a1f2e');R(8,80,76,10,'#7e2838');R(8,80,8,36,'#5a1826');R(76,80,8,36,'#5a1826');
+  if(sleeping){R(18,82,48,10,'#8888c0');R(60,80,10,8,'#1b1422');if(frame%40===0)spawn(64,76,0.15,-0.3,50,'#c8c0ff',2);anchor={x:64,y:78};}
+  R(96,104,140,4,'#4a3a68');R(100,108,132,30,'#2e2448');
+  const scr=sleeping?'off':(S.activity?({gold:'gold',raid:'raid',boost:'moba',escort:'escort'}[S.activity]):'desktop');
+  R(124,66,36,26,'#0b0a16');const c1=drawScreen(126,68,32,22,scr,2);R(140,92,4,12,'#0b0a16');if(c1)glow(142,80,40,c1,0.2);
+  if(S.activity==='gold'&&dualActive()){R(164,72,26,20,'#0b0a16');const c2=drawScreen(166,74,22,16,'gold',5);R(176,92,3,12,'#0b0a16');if(c2)glow(177,82,26,c2,0.16);}
+  if(S.t-S.ateAt<90&&S.ateKind==='noodle'){R(200,96,7,7,'#f2efe6');R(200,98,7,2,'#d23a2a');if(frame%5===0)spawn(202+Math.random()*3,94,rnd(-0.1,0.1),-0.3,36,'#e8e4f0');}
+  if(S.t-S.drankAt<150&&S.drankKind){R(108,96,4,8,S.drankKind==='can'?'#2950c8':'#d02030');R(108,96,4,2,'#c8d0e0');}
+  if(!sleeping){
+    const t=(frame>>2)%2;
+    R(126,112,32,14,'#ff8a3d');R(128,108,28,6,'#ff8a3d');
+    R(124,106-t,4,4,'#d8b090');R(156,106-(1-t),4,4,'#d8b090');
+    R(136,92,12,13,'#1b1422');R(138,90,8,2,'#1b1422');R(140,89,5,1,'#1b1422');
+    if(c1)R(137,91,10,1,mix('#1b1422',c1,0.5));
+    R(122,124,40,16,'#3a1f4a');
+    const b=Math.floor(frame/8)%2;R(139,81+b,6,1,'#ffc145');R(140,82+b,4,1,'#ffc145');R(141,83+b,2,1,'#ffc145');
+    anchor={x:142,y:86};
+  }else{R(122,124,40,16,'#3a1f4a');}
+  drawParts();flushGlows();
+  const dk=isNightHM(m)?0.15:0;if(dk){cx.fillStyle=`rgba(5,3,20,${dk})`;cx.fillRect(0,0,W,H);}
+}
+// 街景
+let rider={x:-30,next:200};
+function drawStreet(forTitle){
+  const tt=forTitle?22*60+30:hmOf(Math.round(dispT));const l=dayLight(tt);
+  const sky=skyCol(l);
+  for(let y=0;y<60;y++){R(0,y,W,1,mix(sky,'#0a0818',y/120));}
+  if(l<0.4)for(let i=0;i<24;i++){if((frame+i*7)%80>6)R(Math.floor(hash(i*19)*W),Math.floor(hash(i*23)*40),1,1,'#ffffffbb');}
+  const bc=mix('#0c0e22','#5a6a8a',l);
+  for(let i=0;i<9;i++){const bw=20+Math.floor(hash(i*3)*20),bh=20+Math.floor(hash(i*5)*30),bx=i*32-6;R(bx,60-bh,bw,bh+4,bc);
+    if(l<0.6)for(let k=0;k<6;k++)if(hash(i*40+k)<0.5)R(bx+2+Math.floor(hash(i*9+k)*(bw-4)),60-bh+3+Math.floor(hash(i*7+k*3)*(bh-6)),2,2,'#ffd86b');}
+  R(0,56,W,80,mix('#1c1830','#5a5068',l));
+  // 网吧门面
+  R(6,62,96,66,'#221c3a');drawNeon(22,64,1);
+  R(14,94,40,34,'#10203a');R(16,96,36,32,'#2a4a8a');glow(34,110,30,'#4f8fff',0.25);R(34,96,1,32,'#10203a');
+  R(60,96,36,20,'#10203a');R(62,98,32,16,'#3a5aa0');
+  // 便利店
+  R(108,62,64,66,'#e8e8e8');for(let i=0;i<8;i++)R(108+i*8,62,4,10,'#30a050');R(108,62,64,1,'#208040');
+  R(112,76,56,52,'#f8fff8');for(let r=0;r<3;r++){R(114,84+r*12,52,1,'#c0c8c0');for(let c=0;c<12;c++)R(115+c*4,79+r*12,3,5,['#d02030','#2950c8','#e8b020','#30a050'][(r+c)%4]);}
+  glow(140,100,40,'#f0fff0',0.2);
+  // 洗浴
+  R(178,62,86,66,'#3a2420');R(184,66,74,14,'#2a1410');
+  const sc='#ffa24a';R(212,72,14,2,sc);R(214,68,1,3,sc);R(218,67,1,4,sc);R(222,68,1,3,sc);R(210,74,18,4,sc);glow(219,72,20,sc,0.3);
+  R(196,90,50,38,'#5a3020');R(198,92,46,36,'#ffb070');glow(221,110,30,'#ffb070',0.2);
+  if(frame%14===0)spawn(rnd(200,240),62,rnd(-0.1,0.1),-0.2,70,'#e8d8d0',2);
+  // 人行道和路
+  R(0,128,W,16,mix('#2a2638','#6a6478',l));for(let i=0;i<W;i+=18)R(i,128,1,16,'#ffffff10');
+  R(0,144,W,26,mix('#16141e','#3a3844',l));
+  for(let i=0;i<10;i++)R(i*30,156,14,1,'#c8c090');
+  // 路灯
+  R(104,70,2,58,'#2a2a3a');R(100,68,10,3,'#3a3a4a');if(l<0.5){R(102,71,6,1,'#ffe8a0');glow(105,74,34,'#ffe0a0',0.28);}
+  // 外卖骑手
+  rider.next--;if(rider.next<0&&rider.x<-20){rider.x=W+10;rider.next=ri(300,600);}
+  if(rider.x>-20){rider.x-=1.6;const rx=rider.x;R(rx,150,12,3,'#2a2a2a');R(rx+1,153,3,3,'#111');R(rx+9,153,3,3,'#111');R(rx+6,143,7,7,'#ffd23a');R(rx+3,144,3,6,'#2060c0');R(rx+3,141,3,3,'#ffd23a');}
+  // 主角
+  if(!forTitle&&S){
+    const px=150,py=126;
+    if(S.activity==='sleep'){
+      if(S.sleepKind==='chair'){R(px-10,py-6,16,6,'#ff8a3d');R(px-14,py-8,5,5,'#1b1422');if(frame%40===0)spawn(px-12,py-12,0.15,-0.3,50,'#c8c0ff',2);anchor={x:px-10,y:py-14};}
+      else{cx.fillStyle='rgba(5,3,20,0.45)';cx.fillRect(0,0,W,H);anchor={x:220,y:104};if(frame%40===0)spawn(222,96,0.15,-0.3,50,'#c8c0ff',2);}
+    }else if(S.activity==='labor'){
+      R(px-2,py-16,6,6,'#1b1422');R(px-3,py-10,8,8,'#ff8a3d');R(px-2,py-2,2,2,'#2a2a3a');R(px+2,py-2,2,2,'#2a2a3a');R(px+5,py-12,6,4,'#b04a30');
+      anchor={x:px+1,y:py-18};
+    }else{
+      const b=Math.floor(frame/12)%2;
+      R(px-3,py-17+b*0,6,6,'#1b1422');R(px-1,py-18,3,1,'#1b1422');R(px-2,py-15,4,3,'#d8b090');
+      R(px-4,py-11,8,8,'#ff8a3d');R(px-3,py-3,2,3,'#2a2a3a');R(px+1,py-3,2,3,'#2a2a3a');
+      if(frame%50===0&&tt<9*60)spawn(px+3,py-14,0.2,-0.1,30,'#e8e8f0',2);
+      const bb=Math.floor(frame/8)%2;R(px-3,py-25+bb,6,1,'#ffc145');R(px-2,py-24+bb,4,1,'#ffc145');R(px-1,py-23+bb,2,1,'#ffc145');
+      anchor={x:px,y:py-20};
+    }
+  }
+  if(S&&S.rain&&!forTitle){cx.fillStyle='#9fb8ff55';for(let i=0;i<40;i++){cx.fillRect((i*37+frame*3)%W,(i*53+frame*5)%H,1,4);}}
+  drawParts();flushGlows();
+}
+
+/* ============================== 第二阶段：经营预览 ============================== */
+const S2TYPES={
+  student:{name:'学生党',shirt:'#3d7fd9',hair:'#1a1418',tol:5,need:0,stay:[2,4],screen:'moba',snack:0.4},
+  worker:{name:'打工人',shirt:'#c79a3d',hair:'#2a1d14',tol:7,need:1,stay:[2,4],screen:'video',snack:0.6},
+  farmer:{name:'搬砖党',shirt:'#5a8a3d',hair:'#1a1418',tol:4.5,need:0,stay:[8,12],screen:'gold',snack:0.3},
+  squad:{name:'开黑团',shirt:'#c23d7a',hair:'#c9a23a',tolB:20,need:1,stay:[3,5],booth:true,license:true,screen:'moba',snack:0.8,size:3},
+  couple:{name:'小情侣',shirt:'#e07a8a',hair:'#3a2420',tolB:17,need:0,stay:[2,4],booth:true,screen:'video',snack:0.7,size:2},
+};
+const S2LAMBDA=[1.2,0.9,0.6,0.3,0.2,0.2,0.3,0.5,0.9,1.0,1.1,1.3,1.8,1.9,2.0,2.1,2.6,2.8,3.4,4.0,4.2,4.0,3.2,2.2];
+function s2Mix(hr){
+  if(hr>=8&&hr<12)return {farmer:3,worker:1,student:0.5};
+  if(hr>=12&&hr<16)return {farmer:2,student:1.5,worker:1,couple:0.5};
+  if(hr>=16&&hr<19)return {student:3,farmer:1.5,worker:1,couple:1,squad:0.6};
+  if(hr>=19&&hr<24)return {worker:3,squad:1.6,couple:1.5,student:1.2,farmer:1.5};
+  return {farmer:3,worker:1,squad:0.6};
+}
+const Q_BAD={
+  price:['一小时{p}块？抢钱啊','隔壁才 4 块，下次不来了','这价格都够去电竞酒店了'],
+  tier:['这破机器开个游戏卡成 PPT','显卡还是上个时代的吧','打团直接掉帧，气死'],
+  ac:['热死了，空调呢？','七月份不开空调，蒸桑拿呢','汗把鼠标都泡滑了'],
+  clean:['键盘上全是泡面渣','烟味大得能熏腊肉','厕所没纸，喊了半天没人理'],
+  crash:['打到一半蓝屏了，钱还照收','坐下去机器开不了机，换了两台'],
+  license:['连《峡谷争锋》的网吧特权都没有？','没正版授权，开黑玩个寂寞'],
+};
+const Q_GOOD=['机器挺流畅，下次还来','网管小哥人不错','价格公道，老板实在','包间挺干净，下次还订','泡面加蛋，绝了','空调够凉快，舒服'];
+const HALL_UP=[2000,3500],BOOTH_UP=[2200,3800];
+function newS2(cash){return {day:1,cash,rep:2.6,liability:0,hallPrice:5,boothPrice:15,ac:false,staff:1,snack:true,license:false,promo:0,
+  hallTier:0,boothTier:0,broken:[],log:[],running:false,fast:false,simMin:8*60,D:null,lastReport:null,
+  hall:Array(12).fill(null),rooms:[null,null],agents:[]};}
+function startS2(cash){
+  S2=newS2(cash);mode='s2';$('#title').hidden=true;
+  S2.log=[];log('你接手了老王的网吧。账本上油乎乎的，机器一半是八年前的。','event');
+  log('现在是七月，空调坏了一台，你没舍得修。','event');
+  render();renderLog();
+}
+function s2DailyCost(){return 300+40+S2.staff*110+(S2.ac?120:0)+(S2.license?60:0);}
+function stepper(label,val,min,max,step,on,fmt){
+  return h('div',{class:'opt'},h('div',{class:'t'},h('b',null,label)),
+    h('div',{class:'stepper'},h('button',{class:'mini',type:'button',disabled:val<=min,onclick:()=>on(Math.max(min,val-step))},'−'),
+      h('output',null,fmt?fmt(val):val),h('button',{class:'mini',type:'button',disabled:val>=max,onclick:()=>on(Math.min(max,val+step))},'+')));
+}
+function toggle(label,desc,val,on){
+  return h('div',{class:'opt'},h('div',{class:'t'},h('b',null,label),h('span',null,desc)),
+    h('button',{class:'mini '+(val?'go':''),type:'button',onclick:()=>on(!val)},val?'开':'关'));
+}
+function openS2Settings(){
+  openSheet('营业设置',(b,re)=>{
+    const set=(k)=>v=>{S2[k]=v;render();re();};
+    b.append(h('div',{class:'sec'},'定价'));
+    b.append(stepper('大厅 每小时',S2.hallPrice,3,12,0.5,set('hallPrice'),v=>'¥'+v));
+    b.append(stepper('包间 每人每小时',S2.boothPrice,8,30,1,set('boothPrice'),v=>'¥'+v));
+    b.append(h('p',{class:'note'},'学生和搬砖党心理价位约 ¥4.5–5，打工人约 ¥7；开黑团包间约 ¥20，小情侣约 ¥17。'));
+    b.append(h('div',{class:'sec'},'人手和服务'));
+    b.append(stepper('网管人数（¥110/人/天）',S2.staff,0,3,1,set('staff')));
+    b.append(toggle('空调','电费 +¥120/天。七月不开，所有客人满意度 -14',S2.ac,set('ac')));
+    b.append(toggle('水吧','卖饮料泡面，毛利 60%。需要至少 1 个网管',S2.snack,set('snack')));
+    b.append(toggle('正版游戏授权包','¥60/天。没有的话开黑团进门就走',S2.license,set('license')));
+    b.append(h('div',{class:'sec'},'充值活动'));
+    const pr=['不做活动','充 100 送 20','充 100 送 50'];
+    b.append(h('div',{class:'row'},...pr.map((t,i)=>h('button',{class:'mini'+(S2.promo===i?' go':''),type:'button',onclick:()=>{S2.promo=i;re();}},t))));
+    b.append(h('p',{class:'note'},'活动带来预收现金和一点客流，但送出去的钱会变成会员余额负债，客人以后用余额上网就不再付现金。'));
+    b.append(h('p',{class:'note'},`每日固定支出约 ${money(s2DailyCost())}（房租 ¥300 · 带宽 ¥40 · 工资 · 空调 · 授权），另有电费按机时计。`));
+  });
+}
+function openS2Gear(){
+  openSheet('设备',(b,re)=>{
+    const TN=['老旧（八年前）','主流','电竞'];
+    const L=h('div',{class:'list'});
+    const hc=S2.hallTier<2?HALL_UP[S2.hallTier]*12:0;
+    L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`大厅 12 台 · ${TN[S2.hallTier]}`),h('span',null,S2.hallTier<2?`升级到「${TN[S2.hallTier+1]}」：${money(hc)}`:'已经是顶配'),h('span',null,'打工人和开黑团在意配置；老旧机器每天约 5% 坏一台')),
+      h('button',{class:'mini buy',type:'button',disabled:S2.hallTier>=2||S2.cash<hc,onclick:()=>{S2.cash-=hc;S2.hallTier++;S2.broken=S2.broken.filter(k=>k[0]!=='h');log(`大厅 12 台全部换成了${TN[S2.hallTier]}配置。`,'good');render();re();}},'升级')));
+    const bc=S2.boothTier<2?BOOTH_UP[S2.boothTier]*6:0;
+    L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`包间 2 间 6 台 · ${TN[S2.boothTier]}`),h('span',null,S2.boothTier<2?`升级到「${TN[S2.boothTier+1]}」：${money(bc)}`:'已经是顶配')),
+      h('button',{class:'mini buy',type:'button',disabled:S2.boothTier>=2||S2.cash<bc,onclick:()=>{S2.cash-=bc;S2.boothTier++;S2.broken=S2.broken.filter(k=>k[0]!=='r');log(`包间换成了${TN[S2.boothTier]}配置。`,'good');render();re();}},'升级')));
+    const n=S2.broken.length;
+    L.append(h('div',{class:'opt'},h('div',{class:'t'},h('b',null,`坏机器 ${n} 台`),h('span',null,n?`修一台 ¥150：${S2.broken.map(k=>k[0]==='h'?'大厅'+(+k.slice(1)+1)+'号':'包间'+(+k.slice(1)+1)).join('、')}`:'都能开机')),
+      h('button',{class:'mini buy',type:'button',disabled:!n||S2.cash<150*n,onclick:()=>{S2.cash-=150*n;S2.broken=[];log(`修好了 ${n} 台机器，花了 ${money(150*n)}。`);render();re();}},n?`全修 ¥${150*n}`:'—')));
+    b.append(L);
+  });
+}
+function pickType(hr){const mx=s2Mix(hr);let tot=0;for(const k in mx)tot+=mx[k];let r=Math.random()*tot;for(const k in mx){r-=mx[k];if(r<=0)return k;}return 'farmer';}
+function addQuote(D,kind,type,bad){
+  if(bad){const q=pick(Q_BAD[kind]).replace('{p}',S2.hallPrice);D.bad.push({q,who:S2TYPES[type].name});}
+  else D.good.push({q:pick(Q_GOOD),who:S2TYPES[type].name});
+}
+const DOOR_XY=[[184,50],[204,50]];
+function hallXY(i){const row=i<6?0:1,c=i%6;return {x:12+c*30+10,y:row===0?88:130,row};}
+function makeAgent(c){
+  const T=S2TYPES[c.type];const pts=[[262,168],[236,148],[196,138]];
+  let dest;
+  if(c.room!=null){pts.push([196,88]);pts.push([DOOR_XY[c.room][0],88]);pts.push(DOOR_XY[c.room]);}
+  else{const p=hallXY(c.seat);if(p.row===0){pts.push([196,88]);pts.push([p.x,88]);pts.push([p.x,80]);}else{pts.push([p.x,138]);pts.push([p.x,128]);}}
+  const n=c.room!=null?(T.size||1):1;
+  for(let k=0;k<n;k++)S2.agents.push({c,x:262+k*6,y:168+k*3,path:pts.map(p=>[p[0]+k*3,p[1]]),state:'in',col:T.shirt,hair:T.hair,delay:k*8});
+}
+function leaveAgent(c){
+  for(const a of S2.agents)if(a.c===c){a.state='out';const back=[[a.x,a.y]];
+    if(c.room!=null){back.push([DOOR_XY[c.room][0],88]);back.push([196,88]);}else{const p=hallXY(c.seat);if(p.row===0){back.push([p.x,88]);back.push([196,88]);}else back.push([p.x,138]);}
+    back.push([196,138],[236,148],[262,172]);a.path=back;}
+}
+function s2Arrive(type,simMin){
+  const T=S2TYPES[type];const D=S2.D;D.arrivals++;
+  const noise=rnd(0.8,1.25);
+  let c={type,enter:simMin,leave:simMin+ri(T.stay[0],T.stay[1])*60,size:T.size||1,member:false};
+  if(T.booth){
+    if(T.license&&!S2.license){D.leftLicense++;if(chance(0.5))addQuote(D,'license',type,true);return;}
+    if(S2.boothPrice>T.tolB*noise){D.leftPrice++;if(chance(0.35))addQuote(D,'price',type,true);return;}
+    const r=S2.rooms.findIndex((x,i)=>!x&&!S2.broken.includes('r'+i));
+    if(r<0){D.leftFull++;return;}
+    c.room=r;S2.rooms[r]=c;
+  }else{
+    if(S2.hallPrice>T.tol*noise){D.leftPrice++;if(chance(0.25))addQuote(D,'price',type,true);return;}
+    const free=[];S2.hall.forEach((x,i)=>{if(!x&&!S2.broken.includes('h'+i))free.push(i);});
+    if(!free.length){D.leftFull++;return;}
+    c.seat=pick(free);S2.hall[c.seat]=c;
+  }
+  D.served+=c.size;D.inStore+=c.size;
+  const promoP=[0,0.12,0.25][S2.promo];
+  if(promoP&&chance(promoP)){c.member=true;S2.cash+=100;D.recharge+=100;S2.liability+=S2.promo===1?120:150;}
+  if(S2.snack&&S2.staff>0&&chance(T.snack)){const v=ri(5,15)*c.size;D.snack+=v;S2.cash+=v;}
+  makeAgent(c);
+  return c;
+}
+function s2Leave(c){
+  const T=S2TYPES[c.type];const D=S2.D;
+  const hours=(c.leave-c.enter)/60;const price=T.booth?S2.boothPrice:S2.hallPrice;const spend=hours*price*c.size;
+  const tier=T.booth?S2.boothTier:S2.hallTier;
+  D.pcHours+=hours*c.size*(0.5+0.25*tier);
+  if(c.member){const fromBal=Math.min(S2.liability,spend);S2.liability-=fromBal;const rest=spend-fromBal;S2.cash+=rest;D.rev+=rest;D.memberSpend+=fromBal;}
+  else{S2.cash+=spend;D.rev+=spend;}
+  if(tier===0&&chance(0.05))c.crash=true;
+  // 满意度
+  let s=62;const f=[];
+  const dt=tier-T.need;s+=dt*14;if(dt<0)f.push(['tier',dt*14]);
+  if(!S2.ac){s-=14;f.push(['ac',-14]);}
+  const load=D.inStore/18;const cl=S2.staff===0?-18:S2.staff===1?(load>0.6?-8:0):6;s+=cl;if(cl<0)f.push(['clean',cl]);
+  const tol=T.booth?T.tolB:T.tol;const pf=(tol-price)/tol*30;s+=pf;if(pf<-3)f.push(['price',pf]);
+  if(c.crash){s-=30;f.push(['crash',-30]);}
+  if(S2.snack&&S2.staff>0)s+=3;if(T.license&&S2.license)s+=5;
+  s+=rnd(-8,8);
+  D.sat.push(s);
+  if(s<45&&f.length){f.sort((a,b)=>a[1]-b[1]);if(chance(0.6))addQuote(D,f[0][0],c.type,true);}
+  else if(s>75&&chance(0.4))addQuote(D,'',c.type,false);
+  D.inStore-=c.size;
+  if(c.room!=null)S2.rooms[c.room]=null;else S2.hall[c.seat]=null;
+  leaveAgent(c);
+}
+async function runS2Day(){
+  if(S2.running)return;
+  S2.running=true;S2.simMin=8*60;S2.agents=[];S2.hall=Array(12).fill(null);S2.rooms=[null,null];
+  const D=S2.D={arrivals:0,served:0,leftPrice:0,leftFull:0,leftLicense:0,rev:0,snack:0,recharge:0,memberSpend:0,pcHours:0,sat:[],bad:[],good:[],inStore:0,fine:0,minor:null,repBefore:S2.rep};
+  // 设备故障
+  const brk=[0.05,0.02,0.01];
+  for(let i=0;i<12;i++)if(!S2.broken.includes('h'+i)&&chance(brk[S2.hallTier]))S2.broken.push('h'+i);
+  for(let i=0;i<2;i++)if(!S2.broken.includes('r'+i)&&chance(brk[S2.boothTier]*2))S2.broken.push('r'+i);
+  if(S2.broken.length)log(`今天有 ${S2.broken.length} 台机器开不了机。`,'bad');
+  log(`第 ${S2.day} 天，开门营业。`,'day');
+  const repF=0.45+S2.rep*0.2,promoF=[1,1.08,1.18][S2.promo];
+  const minorAt=ri(15,21)*60;
+  const live=[];
+  render();
+  for(let t=8*60;t<32*60;t+=10){
+    S2.simMin=t;const hr=Math.floor(t/60)%24;
+    let lam=S2LAMBDA[hr]/6*repF*promoF;
+    while(lam>0){if(Math.random()<Math.min(lam,1)){const c=s2Arrive(pickType(hr),t);if(c)live.push(c);}lam-=1;}
+    for(const c of live.slice())if(c.leave<=t){s2Leave(c);live.splice(live.indexOf(c),1);}
+    if(t===minorAt)await s2Minor();
+    if(t%60===0)render();
+    await wait(S2.fast?45:140);
+  }
+  for(const c of live.slice()){c.leave=Math.min(c.leave,32*60);s2Leave(c);}
+  // 结算
+  const elec=Math.round(D.pcHours*1.0);
+  const costs={rent:300,net:40,staff:S2.staff*110,ac:S2.ac?120:0,license:S2.license?60:0,elec,snackCost:Math.round(D.snack*0.4),fine:D.fine};
+  const totalCost=Object.values(costs).reduce((a,b)=>a+b,0);S2.cash-=totalCost;
+  const avg=D.sat.length?D.sat.reduce((a,b)=>a+b,0)/D.sat.length:55;
+  S2.rep=clamp(S2.rep+clamp((avg-60)/60,-0.5,0.4),0.5,5);
+  const rep={day:S2.day,D,costs,totalCost,avg,repAfter:S2.rep,net:D.rev+D.snack+D.recharge-totalCost};
+  S2.lastReport=rep;S2.day++;S2.running=false;S2.agents=[];
+  log(`打烊。今天现金流 ${rep.net>=0?'+':''}${money(rep.net)}，点评 ★${S2.rep.toFixed(1)}。`,rep.net>=0?'money':'bad');
+  render();showReport(rep);
+}
+async function s2Minor(){
+  const D=S2.D;
+  if(S2.staff>0&&chance(Math.min(0.9,0.6+S2.staff*0.15))){log('网管拦下了一个背书包的初中生，让他回家写作业。','event');return;}
+  const i=await ask('吧台前','一个背着书包的孩子走到吧台：<q>“老板，开台机子，我成年了，身份证忘带了。”</q><br>他看着最多十四岁。'+(S2.staff===0?'<br>今天没排网管，只有你在吧台。':''),
+    [{label:'让他上机',sub:'多收十几块'},{label:'不行，回家去',sub:'合规第一'}]);
+  if(i===0){D.rev+=15;S2.cash+=15;if(chance(0.3)){D.fine=5000;D.minor='fined';log('文化执法突击检查，发现接纳未成年人。罚款 ¥5,000，警告一次。','bad');}else{D.minor='lucky';log('孩子玩了两个小时走了。你心里有点不踏实。');}}
+  else{D.minor='refused';log('孩子撇撇嘴走了。');}
+}
+function showReport(r){
+  const D=r.D;
+  openSheet(`第 ${r.day} 天 日报`,b=>{
+    const dl=h('dl',{class:'kv'});const add=(k,v,cls)=>dl.append(h('dt',null,k),h('dd',{class:cls||''},v));
+    add('进店',`${D.served} 人（来了 ${D.arrivals} 拨）`);
+    add('嫌贵走了',D.leftPrice+' 拨',D.leftPrice>4?'bad':'');add('满座走了',D.leftFull+' 拨');
+    if(D.leftLicense)add('没授权走了',D.leftLicense+' 拨开黑团','bad');
+    add('网费收入',money(D.rev),'money');add('水吧收入',money(D.snack),'money');
+    if(D.recharge)add('充值预收',money(D.recharge)+'（会员用余额消费 '+money(D.memberSpend)+'）','money');
+    add('支出',`${money(r.totalCost)}（房租 300 · 带宽 40 · 工资 ${r.costs.staff} · 电费 ${r.costs.elec}${r.costs.ac?' · 空调 120':''}${r.costs.license?' · 授权 60':''}${r.costs.snackCost?' · 水吧进货 '+r.costs.snackCost:''}${r.costs.fine?' · 罚款 '+r.costs.fine:''}）`);
+    add('今日现金流',(r.net>=0?'+':'')+money(r.net),r.net>=0?'good':'bad');
+    add('会员余额负债',money(S2.liability));
+    add('点评',`★${D.repBefore.toFixed(1)} → ★${r.repAfter.toFixed(1)}（平均满意度 ${Math.round(r.avg)}）`);
+    b.append(dl);
+    const quotes=(arr,n,title)=>{if(!arr.length)return;const m=new Map();for(const q of arr){const k=q.q;if(!m.has(k))m.set(k,{...q,n:0});m.get(k).n++;}
+      b.append(h('div',{class:'sec'},title));const L=h('div',{class:'list'});
+      [...m.values()].sort((a,c)=>c.n-a.n).slice(0,n).forEach(q=>L.append(h('p',{class:'quote'},'“'+q.q+'”',h('small',null,'—— '+q.who+(q.n>1?' ×'+q.n:'')))));b.append(L);};
+    quotes(D.bad,5,'差评');quotes(D.good,3,'好评');
+    b.append(h('div',{class:'sec'},'小刘说'));
+    b.append(h('p',{class:'story'},s2Tip(r)));
+  });
+}
+function s2Tip(r){
+  const D=r.D;
+  if(D.minor==='fined')return '“老板，那孩子的事……以后还是让我在吧台守着吧，这罚一次半个月白干。”';
+  if(!S2.ac)return '“老板，七月了，不开空调真不行，差评一大半都在骂热。”';
+  if(D.leftLicense>=2)return `“晚上来了 ${D.leftLicense} 拨开黑的，一听没授权扭头就走。包间那么贵，就指着他们。”`;
+  if(D.leftPrice>=6)return `“今天 ${D.leftPrice} 拨人站门口看了眼价格就走了。隔壁大厅才 ¥4。”`;
+  if(S2.hallTier===0&&D.bad.some(q=>/PPT|显卡|掉帧/.test(q.q)))return '“这批机器真该换了，打工人下了班来玩，卡一下就不来了。”';
+  if(S2.staff===0)return '“一个网管都不排，地都没人拖，水吧也开不了。”';
+  if(S2.staff===1&&D.served>40)return '“人多的时候我一个人真顾不过来，泡面都来不及泡。”';
+  if(S2.promo&&S2.liability>800)return `“充值活动钱是收了不少，可会员卡里还挂着 ${money(S2.liability)} 呢，这都是以后要还的。”`;
+  if(r.net>0)return '“今天还行！照这样下去，老王那边的尾款能早点结了。”';
+  return '“慢慢来吧老板，老王那会儿也是这么熬过来的。”';
+}
+function drawAgent(a){
+  const leg=Math.floor(frame/4)%2;
+  R(a.x-2,a.y-12,4,4,a.hair);R(a.x-2,a.y-9,4,1,'#d8b090');R(a.x-3,a.y-8,6,5,a.col);
+  R(a.x-2,a.y-3,2,3-leg,'#2a2a3a');R(a.x+1,a.y-3,2,2+leg,'#2a2a3a');
+}
+function updateAgents(){
+  const sp=S2.fast?3.2:1.6;
+  for(const a of S2.agents){
+    if(a.delay>0){a.delay--;continue;}
+    if(!a.path.length){if(a.state==='in')a.state='seated';else a.state='gone';continue;}
+    const [tx,ty]=a.path[0];const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy);
+    if(d<=sp){a.x=tx;a.y=ty;a.path.shift();}else{a.x+=dx/d*sp;a.y+=dy/d*sp;}
+  }
+  S2.agents=S2.agents.filter(a=>a.state!=='gone');
+}
+function drawHallS2(){
+  const m=hmOf(S2.running?S2.simMin:20*60),l=dayLight(m);
+  hallBase(l);
+  drawWindow(8,16,46,26,l);
+  drawPoster(60,16,16,24,'#ff7a3d','#2b1a4a',0);drawPoster(80,18,14,22,'#4fb0ff','#1a2440',1);
+  drawNeon(100,16,1);
+  const seatedRoom=i=>S2.rooms[i]&&S2.agents.some(a=>a.c===S2.rooms[i]&&a.state==='seated');
+  drawDoor(176,16,seatedRoom(0),'1');drawDoor(196,16,seatedRoom(1),'2');
+  if(S2.broken.includes('r0'))R(181,22,6,4,'#ff3040');if(S2.broken.includes('r1'))R(201,22,6,4,'#ff3040');
+  drawFridge(224,20);
+  const tierDesk=[['#3a3360','#241f42','#2a1f3d'],['#3a4060','#22283f','#2a3048'],['#3a2d5a','#221a3a','#8a1f3a']][S2.hallTier];
+  for(let idx=0;idx<12;idx++){
+    const row=idx<6?0:1,i=idx%6,x=12+i*30,y=row===0?50:92,seed=idx;
+    const c=S2.hall[idx];const seated=c&&S2.agents.some(a=>a.c===c&&a.state==='seated');
+    const T=c?S2TYPES[c.type]:null;
+    const info=seated?{hair:T.hair,shirt:T.shirt,screen:T.screen,seed}:null;
+    const br=S2.broken.includes('h'+idx);
+    station(x,y,info,{seed,zone:S2.hallTier===2?'esports':'hall',deskTop:tierDesk[0],deskFront:tierDesk[1],chair:tierDesk[2],empty:br?'broken':'login'});
+  }
+  drawCounter(204,104,S2.staff,true);
+  updateAgents();
+  for(const a of S2.agents.filter(a=>a.state!=='seated'&&a.delay<=0).sort((p,q)=>p.y-q.y))drawAgent(a);
+  if(!S2.ac&&frame%20===0)spawn(rnd(20,180),rnd(80,130),0,-0.15,50,'#ff9a6a44',1);
+  drawParts();flushGlows();
+  if(!S2.running){cx.fillStyle='rgba(5,3,20,0.35)';cx.fillRect(0,0,W,H);}
+}
+
+/* ============================== 主循环与入口 ============================== */
+let lastTs=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  if(ts-lastTs<33)return;lastTs=ts;frame++;
+  if(mode==='title'){cx=titleCx;drawStreet(true);cx=mainCx;return;}
+  if(mode==='s1'&&S){
+    const d=S.t-dispT;dispT+=Math.abs(d)<1?d:d*0.25;
+    cx=mainCx;
+    if(S.loc==='cafe'&&S.seat==='booth')drawBooth();
+    else if(S.loc==='cafe')drawHallS1();
+    else drawStreet(false);
+    updateClock();
+  }else if(mode==='s2'&&S2){cx=mainCx;drawHallS2();if(frame%10===0)updateClock();}
+}
+function resumeS1(){if(!S.flags.cd)S.flags.cd={};S.activity=null;S.actOpt=null;S.sleepKind=null;RUN.busy=false;RUN.stop=false;mode='s1';enterS1UI();}
+function enterS1UI(){$('#title').hidden=true;dispT=S.t;parts=[];render();renderLog();}
+async function startNew(){
+  closeSheet();S=newState();mode='s1';genOrders();enterS1UI();
+  const lines=[
+    '南城，十一月。你从老家坐了十四个小时的绿皮车过来，兜里还剩 <q>68 块</q>。',
+    '工地太累，厂里要体检。你在火车站旁边找到一家通宵网吧——<q>极速网吧</q>。门口的灯箱缺了一个笔画。',
+    '听说在网吧打金、跑刀、接代练，一天能挣一两百。<br>也听说有人在这住了三年，还在吃挂逼面。',
+    '先开台机子，活下去再说。',
+  ];
+  for(let i=0;i<lines.length;i++)await ask(i===0?'落地南城':' ',lines[i],[{label:i<lines.length-1?'继续':'开始'}]);
+  log('第 1 天 · 周五','day');
+  log('你走进极速网吧。大厅 ¥4 一小时，包间 ¥12。','event');
+  log('提示：先点「座位」开机，再点「开工」。注意别饿着，晚上记得找地方睡。','event');
+  save();render();
+}
+function showTitle(){
+  if(RUN.busy)return;
+  mode='title';$('#title').hidden=false;closeSheet();
+  const m=$('#titleMenu');m.innerHTML='';
+  const sv=S||loadSave();
+  if(sv)m.append(h('button',{class:'btn hot',type:'button',onclick:()=>{S=sv;resumeS1();}},h('strong',null,'继续'),h('small',null,`第 ${dayOf(sv.t)} 天 · ${money(sv.cash)}`)));
+  m.append(h('button',{class:'btn'+(sv?'':' hot'),type:'button',onclick:async()=>{
+    if(!sv){startNew();return;}
+    S=sv;resumeS1();
+    const i=await ask('新的人生','重新开始会清掉当前进度（第 '+dayOf(sv.t)+' 天）。',[{label:'重新开始',cls:'warn'},{label:'算了，继续玩'}]);
+    if(i===0){clearSave();startNew();}
+  }},h('strong',null,'新的人生'),h('small',null,'第一阶段 · 挂壁篇')));
+  m.append(h('button',{class:'btn',type:'button',onclick:()=>{if(S2){mode='s2';$('#title').hidden=true;render();renderLog();}else startS2(30000);}},h('strong',null,'当老板'),h('small',null,'第二阶段 · 经营预览')));
+}
+$('#hud').addEventListener('click',()=>{if(mode==='s1'&&!RUN.busy)openStatus();});
+$('#stopBtn').addEventListener('click',()=>{RUN.stop=true;$('#stopBtn').hidden=true;log('你打算这一轮打完就停。');});
+
+function boot(data){
+  if(data&&data.S){S=data.S;S2=data.S2||null;}
+  showTitle();
+  requestAnimationFrame(loop);
+}
+try{window.claude?.hot?.snapshot?.(()=>({S,S2}));}catch(e){}
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+</script>
