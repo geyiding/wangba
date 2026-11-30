@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/project.schema.json",
+  "project_id": "m_b81h",
+  "author": {
+    "id": "675344608",
+    "name": "geyiding"
+  },
+  "entry": "main.lua",
+  "version": "1.0.0",
+  "taptap_publish": {
+    "title": "网吧搬砖模拟器",
+    "description": "网吧搬砖模拟器",
+    "category": "simulation",
+    "screen_orientation": "portrait",
+    "collection_type": "simulation",
+    "trial_note": "",
+    "app_platforms": "1,2",
+    "app_id": 1115199,
+    "developer_id": 381865,
+    "miniapp_id": "tapmca6ee3gtfgvwsj"
+  },
+  "assets": {
+    "icon": "",
+    "screenshots": [],
+    "promotional_image": ""
+  },
+  "name": "网吧搬砖模拟器",
+  "description": {
+    "short": "网吧搬砖模拟器",
+    "long": "网吧搬砖模拟器"
+  }
+}
