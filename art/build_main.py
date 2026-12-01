@@ -115,7 +115,7 @@ def addL(p, col, I, r, d=None, cone=0, shadow=False):
 # ---------------------------------------------------------------------------
 # 场景
 # ---------------------------------------------------------------------------
-def booth(W, x0, y0, w, d, idx, F, occupied, face="y"):
+def booth(W, x0, y0, w, d, idx, F, occupied, label=True):
     """包厢：三面隔断，前面矮墙 + 门洞，内部桌子两台电脑 + 沙发。face="y" 面朝 +y。"""
     part = "#433668"
     W.box(x0, x0 + w, y0, y0 + d, -1, 0, carpet)
@@ -128,8 +128,9 @@ def booth(W, x0, y0, w, d, idx, F, occupied, face="y"):
     W.box(x0, x0 + w, y0 + d - 2, y0 + d, 10, 11, "#8878ae")
     W.clear(x0 + w - 18, x0 + w - 6, y0 + d - 2, y0 + d, 0, 11)      # 门洞
     # 门牌灯
-    W.box(x0 + 4, x0 + 16, y0 + d - 1, y0 + d, 4, 8, "#120f22")
-    W.paint_emi_face_y(x0 + 5, 4, y0 + d, text_bitmap(str(idx), 8), "#ffd27e" if occupied else "#6e6e84")
+    if label:
+        W.box(x0 + 4, x0 + 16, y0 + d - 1, y0 + d, 4, 8, "#120f22")
+        W.paint_emi_face_y(x0 + 5, 4, y0 + d, text_bitmap(str(idx), 8), "#ffd27e" if occupied else "#6e6e84")
     # 桌 + 两台电脑
     W.box(x0 + 2, x0 + w - 2, y0 + 2, y0 + 12, 12, 14, "#3e3e50")
     kinds = [SCREENS[(idx * 3) % 8], SCREENS[(idx * 5 + 1) % 8]]
@@ -149,194 +150,286 @@ def booth(W, x0, y0, w, d, idx, F, occupied, face="y"):
             A.character(W, x0 + 3 * w // 4 - 2, y0 + 2, pair[1], F)
         W.box(x0 + w // 2 - 2, x0 + w // 2 + 2, y0 + 3, y0 + 5, 24, 27, "#ffd27e", emi="#f2a94a")
         addL((x0 + w // 2, y0 + 10, 28), "#ffd27e", 0.9, 16)
-        if idx in (2, 10):
+        if idx in (2, 8):
             FLOATS.append(("coin", (x0 + w // 2, y0 + 16, 44)))
+
+
+def stamp_swapped(W, fn, ox, oy, tw, th):
+    """在临时小世界里按"朝 +y"搭好，再交换 x/y 贴进主世界，得到"朝 +x"的版本（左墙一侧的包厢用）。"""
+    saved = (A.X0, A.X1, A.Y0, A.Y1, A.SX, A.SY)
+    A.X0, A.X1, A.Y0, A.Y1 = 0, tw, 0, th
+    A.SX, A.SY = tw, th
+    nL, nF = len(LIGHTS), len(FLOATS)
+    T = World()
+    fn(T)
+    A.X0, A.X1, A.Y0, A.Y1, A.SX, A.SY = saved
+    for Lt in LIGHTS[nL:]:
+        p = Lt["p"]
+        Lt["p"] = np.array([ox + p[1], oy + p[0], p[2]], np.float32)
+        if Lt["d"] is not None:
+            d = Lt["d"]
+            Lt["d"] = np.array([d[1], d[0], d[2]], np.float32)
+    for i in range(nF, len(FLOATS)):
+        k, (x, y, z) = FLOATS[i]
+        FLOATS[i] = (k, (ox + y, oy + x, z))
+    s = W.sl(ox, ox + th, oy, oy + tw, A.Z0, A.Z1)
+    m = T.occ.transpose(1, 0, 2)
+    for name in ("occ", "obj", "wet", "flat"):
+        arr = getattr(W, name)
+        arr[s] = np.where(m, getattr(T, name).transpose(1, 0, 2), arr[s])
+    for name in ("alb", "emi"):
+        arr = getattr(W, name)
+        arr[s] = np.where(m[..., None], getattr(T, name).transpose(1, 0, 2, 3), arr[s])
+
+
+def station_row(W, em, ry, xa, n, esports, seed0, coin_budget):
+    """一排机位：从 xa 开始连续 n 台，朝 -y。"""
+    for k in range(n):
+        x = xa + k * ST_W
+        sid = seed0 + k
+        occ = hash3(sid, 3, 5) < 0.72
+        info = None
+        if occ:
+            who = CUSTOMERS[int(hash3(sid, 2, 9) * len(CUSTOMERS)) % len(CUSTOMERS)]
+            info = dict(who=who, screen=SCREENS[sid % 8])
+            if coin_budget[0] > 0 and hash3(sid, 7, 1) < 0.18:
+                coin_budget[0] -= 1
+                FLOATS.append(("coin", (x + 11, ry + 18, 42)))
+        if esports:
+            W.box(x, x + ST_W, ry - 2, ry + 26, -1, 0, esport_floor)
+        A.station(W, 0, 0, info, F_CUR[0], em, esports=esports, ry=ry, sx0=x)
+        kind = info["screen"] if info else "login"
+        addL((x + 11, ry + 5, 24), A.SCREEN_COL[kind], 1.1 if info else 0.55, 14, d=(0, 1, -0.25), cone=1.6)
+        if esports:
+            addL((x + 11, ry + 14, 10), ["#ee5294", "#3eb4a6", "#4a84d8"][sid % 3], 0.5, 8)
+
+
+F_CUR = [0]
+
+
+def walker(W, cx, y0, who):
+    """站立的客人（面朝 +y）"""
+    st = A.CHAR_STYLE[who]
+    O = A.OBJ_CHAR
+    W.box(cx - 4, cx - 1, y0, y0 + 3, 0, 13, "#1c1c26", obj=O)
+    W.box(cx + 1, cx + 4, y0 + 1, y0 + 4, 0, 13, "#1c1c26", obj=O)
+    W.box(cx - 5, cx + 5, y0 - 1, y0 + 4, 13, 26, st["top"], obj=O)
+    W.box(cx - 7, cx - 5, y0, y0 + 3, 15, 25, st["top"], obj=O)
+    W.box(cx + 5, cx + 7, y0, y0 + 3, 15, 25, st["top"], obj=O)
+    W.box(cx + 5, cx + 7, y0 + 1, y0 + 4, 13, 15, st["skin"], obj=O)
+    W.box(cx - 3, cx + 3, y0 - 1, y0 + 5, 26, 32, st["skin"], obj=O)
+    W.box(cx - 3, cx + 3, y0 - 1, y0 + 2, 30, 34, st["hair"], obj=O)
+    W.box(cx - 3, cx + 3, y0 - 1, y0 + 5, 32, 34, st["hair"], obj=O)
+    W.box(cx - 2, cx - 1, y0 + 5, y0 + 6, 28, 29, "#0c0a17", obj=O)
+    W.box(cx + 1, cx + 2, y0 + 5, y0 + 6, 28, 29, "#0c0a17", obj=O)
 
 
 def build(F):
     LIGHTS.clear()
     FLOATS.clear()
+    F_CUR[0] = F
     W = World()
     em = {"smoke": [], "steam": [], "player": None}
 
-    # 街道（门口）
+    # ---------- 门外人行道 ----------
     W.box(-8, L + 24, L, L + 40, -12, -8, walk_col, wet=1)
     W.box(L, L + 24, -8, L, -12, -8, walk_col, wet=1)
     W.box(-8, L + 24, L + 34, L + 36, -12, -6, "#525266")
     W.box(-6, L, -6, L, -12, -1, "#3c3c4e")
-
-    # 地面：包厢区地毯 / 大厅瓷砖
     W.box(0, L, 0, L, -1, 0, floor_tiles)
 
-    # 后墙
+    # ---------- 后墙 + 墙面装饰 ----------
     W.box(-6, L, -6, 0, -1, WH, wall_col)
     W.box(-6, 0, -6, L, -1, WH, wall_col)
     W.box(-6, L, -6, 0, WH, WH + 2, "#6e6e84")
     W.box(-6, 0, -6, L, WH, WH + 2, "#6e6e84")
-    # 墙上：大招牌（右墙）+ 海报 + 空调 + 霓虹（左墙）
-    W.box(34, 150, 0, 3, 46, 76, "#0c0a17")
-    for (a, b, c, d) in [(34, 150, 46, 47), (34, 150, 75, 76), (34, 35, 46, 76), (149, 150, 46, 76)]:
+    W.box(56, 172, 0, 3, 50, 80, "#0c0a17")
+    for (a, b, c, d) in [(56, 172, 50, 51), (56, 172, 79, 80), (56, 57, 50, 80), (171, 172, 50, 80)]:
         W.box(a, b, 3, 4, c, d, "#cc3784", emi="#cc3784")
-    W.paint_emi_face_y(42, 49, 4, text_bitmap("极速网吧", 12), "#ff86b4", scale=2)
-    addL((92, 14, 62), "#ff86b4", 2.0, 34)
-    W.box(160, 196, 0, 6, 70, 78, "#bcbccc")
-    W.box(162, 194, 6, 7, 70, 72, "#6e6e84")
-    W.box(6, 9, 0, 1, 48, 50, "#7ec86a", emi="#7ec86a")
-    A.poster(W, 0, 0, 0, 0, "c", face="x", ya=40, yb=24, za=44, zb=66)
-    W.box(0, 3, 60, 130, 50, 64, "#120f22")
-    W.paint_emi_face_x(120, 51, 3, text_bitmap("包厢区", 12), "#ffd27e")
-    addL((8, 95, 56), "#ffd27e", 1.0, 26)
-    W.box(0, 3, 150, 200, 44, 70, "#0c0a17")
-    tvimg = A.screen_image("moba", 46, 24, F, 4)
-    for i in range(46):
-        for k in range(24):
-            W.box(3, 4, 198 - i - 1, 198 - i, 68 - k - 1, 68 - k, "#101018", emi=tvimg[k, i] * 0.9)
-    addL((10, 175, 56), "#3eb4a6", 1.0, 24, d=(1, 0, -0.4), cone=1.0)
+    W.paint_emi_face_y(64, 53, 4, text_bitmap("极速网吧", 12), "#ff86b4", scale=2)
+    addL((114, 14, 66), "#ff86b4", 2.0, 34)
+    W.box(184, 220, 0, 6, 74, 82, "#bcbccc")
+    W.box(186, 218, 6, 7, 74, 76, "#6e6e84")
+    W.box(0, 3, 64, 140, 54, 68, "#120f22")
+    W.paint_emi_face_x(126, 55, 3, text_bitmap("包厢区", 12), "#ffd27e")
+    addL((8, 100, 60), "#ffd27e", 1.0, 26)
+    A.poster(W, 0, 0, 0, 0, "c", face="x", ya=196, yb=178, za=50, zb=72)
 
-    # ---------- 包厢区：两排 ----------
     bw, bd = 52, 44
-    n = 0
-    plan = []
-    plan += [(i * bw, 0) for i in range(4)]                       # 第 1 排：贴后墙
-    plan += [(0, bd + 6 + j * (bd + 6)) for j in range(3)]       # 左墙一列
-    plan += [(66 + i * bw, 66) for i in range(3)]                # 第 2 排
-    plan += [(66 + i * bw, 132) for i in range(4)]               # 第 3 排
-    occ_set = {1, 2, 4, 5, 7, 8, 10, 11, 12, 14}
-    for k, (bx, by) in enumerate(plan):
-        n = k + 1
-        booth(W, bx, by, bw, bd, n, F, occupied=(n in occ_set))
-    # 包厢区与大厅之间的玻璃护栏（V 形）
-    for x in range(52, 330, 6):
-        W.box(x, x + 1, 186, 187, 0, 14, "#8eaab4")
-    W.box(52, 330, 186, 187, 14, 15, "#bcbccc")
+    n = [0]
+    occ_set = {1, 2, 4, 5, 6, 8, 9, 11, 12}
 
-    # ---------- 大厅 ----------
-    rows = [204, 258, 312, 366, 420]
-    seat_i = 0
-    coin_left = 5
-    for r, ry in enumerate(rows):
-        for block, (dlo, dhi, esports) in enumerate([(-128, -30, False), (14, 134, True)]):
-            x = ry + dlo
-            while x + ST_W <= ry + dhi:
-                seat_i += 1
-                occ = hash3(seat_i, r, 5) < 0.7
-                info = None
-                if occ:
-                    who = CUSTOMERS[int(hash3(seat_i, 2, 9) * len(CUSTOMERS)) % len(CUSTOMERS)]
-                    info = dict(who=who, screen=SCREENS[seat_i % 8])
-                    if coin_left > 0 and hash3(seat_i, 7, 1) < 0.16:
-                        coin_left -= 1
-                        FLOATS.append(("coin", (x + 11, ry + 18, 42)))
-                if esports:
-                    W.box(x, x + ST_W, ry - 2, ry + 26, -1, 0, esport_floor)
-                A.station(W, 0, 0, info, F, em, esports=esports, ry=ry, sx0=x)
-                kind = info["screen"] if info else "login"
-                addL((x + 11, ry + 5, 24), A.SCREEN_COL[kind], 1.1 if info else 0.55, 14, d=(0, 1, -0.25), cone=1.6)
-                if esports:
-                    addL((x + 11, ry + 14, 10), ["#ee5294", "#3eb4a6", "#4a84d8"][seat_i % 3], 0.5, 8)
-                x += ST_W
-    # 区域地标：电竞区立牌
-    W.box(214, 216, 222, 224, 0, 30, "#2a2a38")
-    W.box(200, 230, 222, 224, 30, 42, "#0c0a17")
-    W.paint_emi_face_y(203, 32, 224, text_bitmap("电竞区", 8), "#ee5294")
-    addL((215, 226, 36), "#ee5294", 0.8, 16)
-    FLOATS.append(("alert", (312 + 36 + 11, 312 + 18, 44)))
+    def put_y(x0, y0):          # 朝 +y 的包厢
+        n[0] += 1
+        booth(W, x0, y0, bw, bd, n[0], F, occupied=(n[0] in occ_set))
 
+    def put_x(x0, y0):          # 朝 +x 的包厢（镜像拼装）
+        n[0] += 1
+        idx = n[0]
+        stamp_swapped(W, lambda T: booth(T, 0, 0, bw, bd, idx, F, occupied=(idx in occ_set), label=False),
+                      x0, y0, bw, bd)
+        W.box(x0 + bd - 1, x0 + bd, y0 + bw - 16, y0 + bw - 4, 4, 8, "#120f22")
+        W.paint_emi_face_x(y0 + bw - 6, 4, x0 + bd, text_bitmap(str(idx), 8), "#ffd27e" if idx in occ_set else "#6e6e84")
 
-    # ---------- 前台（左下，入口旁） ----------
+    # 第一圈：贴墙（墙角留一个饮水/杂物角）
+    for i in range(3):
+        put_y(50 + i * bw, 0)
+    for j in range(3):
+        put_x(0, 50 + j * bw)
+    W.box(4, 12, 4, 12, 0, 26, "#e6e6f0")
+    W.box(5, 11, 5, 11, 26, 36, "#72a8f0", emi=lambda X, Y, Z: np.broadcast_to(hexc("#4a84d8") * 0.35, X.shape + (3,)))
+    W.box(20, 23, 2, 5, 0, 9, "#d8444e")
+    W.box(28, 36, 28, 36, 0, 8, "#663524")
+    for k in range(9):
+        a = k * 0.7
+        W.box(int(32 + math.cos(a) * (2 + k % 3)), int(34 + math.cos(a) * (2 + k % 3)),
+              int(32 + math.sin(a) * (2 + k % 3)), int(34 + math.sin(a) * (2 + k % 3)),
+              8 + k * 2, 11 + k * 2, "#2a6636" if k % 2 else "#46944a")
+    # 第二圈：L 形岛
+    for i in range(4):
+        put_y(66 + i * bw, 66)
+    for j in range(2):
+        put_x(66, 116 + j * bw)
+    # 包厢区玻璃隔断
+    for x in range(110, 276, 6):
+        W.box(x, x + 1, 114, 115, 0, 16, "#8eaab4")
+    W.box(110, 276, 114, 115, 16, 17, "#bcbccc")
+    for y in range(114, 222, 6):
+        W.box(114, 115, y, y + 1, 0, 16, "#8eaab4")
+    W.box(114, 115, 114, 222, 16, 17, "#bcbccc")
+
+    coins = [4]
+    # ---------- 普通区：4 排 × 8 台，整齐对齐 ----------
+    for r, ry in enumerate([132, 178, 224, 270]):
+        station_row(W, em, ry, 126, 8, False, 100 + r * 10, coins)
+    W.box(126, 302, 128, 130, -1, 0, "#3e5a70")
+
+    # ---------- 水吧（右侧） ----------
     def counter_col(X, Y, Z):
         c = np.broadcast_to(hexc("#352b58"), X.shape + (3,)).copy()
         c[(X % 6 == 0) & (Z < 20)] = hexc("#2a2249")
         c[Z >= 20] = hexc("#54447a")
         return c
 
-    fx, fy = 420, 572
-    W.box(fx, fx + 64, fy, fy + 10, 0, 22, counter_col)              # 正面吧台（面朝 +y）
-    W.box(fx + 54, fx + 64, fy - 34, fy, 0, 22, counter_col)         # 侧翼
-    W.box(fx - 2, fx + 66, fy - 2, fy + 12, 22, 24, "#8878ae")
-    W.box(fx + 52, fx + 66, fy - 36, fy, 22, 24, "#8878ae")
-    W.box(fx, fx + 64, fy + 10, fy + 11, 4, 6, "#62d4bc", emi="#3eb4a6")
-    W.box(fx + 6, fx + 18, fy - 2, fy, 24, 33, "#120f22")             # 收银机
-    W.box(fx + 7, fx + 17, fy, fy + 1, 25, 32, "#101018",
+    bx0, by0 = 316, 236            # 水吧：吧台在 by0，后柜在 by0-22
+    W.box(bx0, bx0 + 50, by0, by0 + 10, 0, 22, counter_col)
+    W.box(bx0 - 2, bx0 + 52, by0 - 2, by0 + 12, 22, 24, "#8878ae")
+    W.box(bx0, bx0 + 50, by0 + 10, by0 + 11, 4, 6, "#ee5294", emi="#ee5294")
+    for k in range(4):
+        sx_ = bx0 + 4 + k * 12
+        W.box(sx_ + 2, sx_ + 4, by0 + 18, by0 + 20, 0, 12, "#2a2a38")
+        W.box(sx_, sx_ + 6, by0 + 16, by0 + 22, 12, 14, "#b22a3e")
+    W.box(bx0, bx0 + 50, by0 - 26, by0 - 20, 0, 40, "#211b3b")
+    for i in range(3):
+        W.box(bx0 + 2, bx0 + 48, by0 - 20, by0 - 16, 12 + i * 9, 13 + i * 9, "#525266")
+        for j in range(6):
+            cx_ = bx0 + 4 + j * 7
+            W.box(cx_, cx_ + 4, by0 - 20, by0 - 17, 13 + i * 9, 18 + i * 9, ["#d8444e", "#f2a94a", "#cc3784", "#46944a", "#3460b4"][(i + j) % 5])
+    W.box(bx0 + 8, bx0 + 42, by0 - 21, by0 - 20, 40, 50, "#0c0a17")
+    W.paint_emi_face_y(bx0 + 15, 42, by0 - 20, text_bitmap("水吧", 8), "#62d4bc")
+    A.character(W, bx0 + 25, by0 - 10, "staff", F, standing=True)
+    for lx in (bx0 + 12, bx0 + 38):
+        W.box(lx - 3, lx + 4, by0 + 1, by0 + 8, 50, 53, "#1c1c26")
+        W.box(lx - 2, lx + 3, by0 + 2, by0 + 7, 49, 50, "#101018", emi="#ffd27e")
+        W.box(lx, lx + 1, by0 + 4, by0 + 5, 53, WH, "#1c1c26")
+        addL((lx, by0 + 5, 46), "#ffd27e", 1.3, 22, shadow=True)
+
+    # ---------- 电竞区：2 排 × 7 台 ----------
+    W.box(290, 446, 312, 394, -1, 0, esport_floor)
+    for r, ry in enumerate([318, 364]):
+        station_row(W, em, ry, 292, 7, True, 300 + r * 10, coins)
+    W.box(282, 284, 330, 332, 0, 30, "#2a2a38")
+    W.box(268, 298, 330, 332, 30, 42, "#0c0a17")
+    W.paint_emi_face_y(271, 32, 332, text_bitmap("电竞区", 8), "#ee5294")
+    addL((283, 334, 36), "#ee5294", 0.8, 16)
+    FLOATS.append(("alert", (292 + 3 * ST_W + 11, 318 + 18, 44)))
+
+    # ---------- 前台（左下，入口旁） ----------
+    fx, fy = 430, 540
+    W.box(fx, fx + 70, fy, fy + 10, 0, 22, counter_col)
+    W.box(fx - 2, fx + 72, fy - 2, fy + 12, 22, 24, "#8878ae")
+    W.box(fx, fx + 70, fy + 10, fy + 11, 4, 6, "#62d4bc", emi="#3eb4a6")
+    W.box(fx + 8, fx + 20, fy - 2, fy, 24, 33, "#120f22")
+    W.box(fx + 9, fx + 19, fy, fy + 1, 25, 32, "#101018",
           emi=lambda X, Y, Z: np.broadcast_to(hexc("#7ec86a") * 0.8, X.shape + (3,)))
-    W.box(fx + 30, fx + 36, fy + 2, fy + 8, 24, 30, "#e6e6f0")         # 泡面
-    W.box(fx + 30, fx + 36, fy + 2, fy + 8, 27, 28, "#d8444e")
-    A.character(W, fx + 30, fy - 16, "staff", F, standing=True)
-    # 后柜：饮料冰柜 + 货架 + 背景墙招牌
-    W.box(fx - 6, fx + 70, fy - 46, fy - 40, 0, 58, "#211b3b")
-    W.box(fx, fx + 26, fy - 40, fy - 32, 0, 44, "#3c3c4e")
+    W.box(fx + 34, fx + 40, fy + 2, fy + 8, 24, 30, "#e6e6f0")
+    W.box(fx + 34, fx + 40, fy + 2, fy + 8, 27, 28, "#d8444e")
+    A.character(W, fx + 46, fy - 14, "staff", F, standing=True)
+    # 后柜（矮柜 + 冰柜），不再用整面黑板
+    W.box(fx - 2, fx + 72, fy - 34, fy - 26, 0, 20, "#352b58")
+    W.box(fx - 2, fx + 72, fy - 34, fy - 26, 20, 22, "#8878ae")
+    W.box(fx + 4, fx + 26, fy - 34, fy - 28, 22, 46, "#3c3c4e")
 
     def fridge_emi(X, Y, Z):
         e = np.broadcast_to(hexc("#62d4bc") * 0.38, X.shape + (3,)).copy()
-        e[(Z - 2) % 11 == 0] = hexc("#bcbccc") * 0.6
-        canz = ((Z - 2) % 11 >= 2) & ((Z - 2) % 11 <= 6)
+        e[(Z - 24) % 8 == 0] = hexc("#bcbccc") * 0.6
         for k, cc in enumerate(["#d8444e", "#3460b4", "#46944a", "#f2a94a", "#ee5294"]):
-            e[canz & (((X - fx) // 3) % 5 == k) & ((X - fx) % 3 != 2)] = hexc(cc) * 0.75
+            e[(((X - fx) // 3) % 5 == k) & ((X - fx) % 3 != 2) & ((Z - 24) % 8 >= 2)] = hexc(cc) * 0.75
         return e
 
-    W.box(fx + 1, fx + 25, fy - 32, fy - 31, 2, 42, "#101018", emi=fridge_emi)
-    for i in range(3):
-        W.box(fx + 30, fx + 52, fy - 40, fy - 34, 12 + i * 10, 13 + i * 10, "#525266")
-        for j in range(4):
-            cxx = fx + 31 + j * 5
-            W.box(cxx, cxx + 4, fy - 39, fy - 35, 13 + i * 10, 18 + i * 10, ["#d8444e", "#f2a94a", "#cc3784", "#46944a"][(i + j) % 4])
-    W.box(fx + 4, fx + 66, fy - 41, fy - 40, 46, 56, "#0c0a17")
-    W.paint_emi_face_y(fx + 9, 47, fy - 40, text_bitmap("前台", 8), "#62d4bc", scale=1)
-    W.paint_emi_face_y(fx + 30, 47, fy - 40, text_bitmap("包夜18", 8), "#d8444e", scale=1)
-    for lx in (fx + 14, fx + 44):
+    W.box(fx + 5, fx + 25, fy - 28, fy - 27, 24, 44, "#101018", emi=fridge_emi)
+    W.box(fx + 34, fx + 68, fy - 33, fy - 27, 22, 36, "#0c0a17")
+    W.paint_emi_face_y(fx + 37, 24, fy - 27, text_bitmap("前台", 8), "#62d4bc")
+    W.paint_emi_face_y(fx + 37, 13 + 18, fy - 27, text_bitmap("包夜18", 8), "#d8444e") if False else None
+    for lx in (fx + 16, fx + 50):
         W.box(lx - 3, lx + 4, fy + 1, fy + 8, 50, 53, "#1c1c26")
         W.box(lx - 2, lx + 3, fy + 2, fy + 7, 49, 50, "#101018", emi="#ffd27e")
         W.box(lx, lx + 1, fy + 4, fy + 5, 53, WH, "#1c1c26")
         addL((lx, fy + 5, 46), "#ffd27e", 1.3, 22, shadow=True)
-    addL((fx + 13, fy - 28, 24), "#98ecd4", 0.8, 16)
-    FLOATS.append(("coin", (fx + 30, fy - 16, 50)))
+    addL((fx + 15, fy - 22, 34), "#98ecd4", 0.8, 16)
+    FLOATS.append(("coin", (fx + 46, fy - 14, 50)))
 
-    # 入口：门口矮墙 + 玻璃门 + 地垫
+    # 入口：门口矮墙 + 玻璃门
     W.box(0, L, L - 3, L, 0, 6, "#2a2249")
     W.box(0, L, L - 3, L, 6, 7, "#8878ae")
     W.box(L - 3, L, 0, L, 0, 6, "#2a2249")
     W.box(L - 3, L, 0, L, 6, 7, "#8878ae")
-    W.clear(424, 470, L - 3, L, 0, 7)
-    W.box(428, 466, L - 16, L - 3, 0, 1, "#5e1526")
-    W.box(422, 424, L - 3, L, 0, 40, "#9292a8")
-    W.box(470, 472, L - 3, L, 0, 40, "#9292a8")
-    W.box(422, 472, L - 3, L, 38, 40, "#9292a8")
-    W.box(430, 464, L - 2, L - 1, 30, 36, "#0c0a17")
-    W.paint_emi_face_y(434, 31, L - 1, text_bitmap("欢迎光临", 8), "#ee5294")
-    addL((447, L - 4, 30), "#ee5294", 0.8, 18)
+    W.clear(440, 486, L - 3, L, 0, 7)
+    W.box(444, 482, L - 16, L - 3, 0, 1, "#5e1526")
+    W.box(438, 440, L - 3, L, 0, 40, "#9292a8")
+    W.box(486, 488, L - 3, L, 0, 40, "#9292a8")
+    W.box(438, 488, L - 3, L, 38, 40, "#9292a8")
+    W.box(446, 480, L - 2, L - 1, 30, 36, "#0c0a17")
+    W.paint_emi_face_y(450, 31, L - 1, text_bitmap("欢迎光临", 8), "#ee5294")
+    addL((463, L - 4, 30), "#ee5294", 0.8, 18)
+    # 排队的客人 + 巡场网管
+    A.character(W, 318, 302, "staff", F, standing=True)
+    A.CHAR_STYLE["walker1"] = dict(top="#f27c2c", top2="#c6581e", hair="#120f22", skin="#ca8e6a")
+    A.CHAR_STYLE["walker2"] = dict(top="#72a8f0", top2="#3460b4", hair="#d8ac3a", skin="#eab68c")
+    walker(W, 470, 566, "walker1")
+    walker(W, 516, 452, "walker2")
 
-    # ---------- 右下：休闲区（娃娃机、售货机、沙发、绿植） ----------
-    W.box(540, 558, 380, 398, 0, 40, "#cc3784")
-    W.box(542, 556, 398, 399, 16, 38, "#101018",
+    # ---------- 休闲区（右下）：沿一条线摆 ----------
+    W.box(540, 558, 420, 438, 0, 40, "#cc3784")
+    W.box(542, 556, 438, 439, 16, 38, "#101018",
           emi=lambda X, Y, Z: np.where(((X + Z) % 5 == 0)[..., None], hexc("#ffd27e") * 0.9, hexc("#a8ccff") * 0.4))
-    W.box(540, 558, 380, 398, 40, 44, "#ffd27e", emi="#f2a94a")
-    addL((549, 404, 34), "#ffd27e", 1.1, 20)
-    W.box(564, 582, 378, 398, 0, 44, "#3460b4")
+    W.box(540, 558, 420, 438, 40, 44, "#ffd27e", emi="#f2a94a")
+    addL((549, 444, 34), "#ffd27e", 1.1, 20)
+    W.box(562, 580, 420, 438, 0, 44, "#3460b4")
 
     def vend_emi(X, Y, Z):
         e = np.broadcast_to(hexc("#4a84d8") * 0.35, X.shape + (3,)).copy()
         rows_ = ((Z - 18) % 7) < 4
         for k, cc in enumerate(["#d8444e", "#f2a94a", "#46944a", "#ee5294", "#3460b4"]):
-            e[rows_ & (((X - 566) // 3) % 5 == k)] = hexc(cc) * 0.7
+            e[rows_ & (((X - 564) // 3) % 5 == k)] = hexc(cc) * 0.7
         return e
 
-    W.box(566, 580, 398, 399, 18, 42, "#101018", emi=vend_emi)
-    addL((573, 406, 30), "#72a8f0", 0.8, 16)
-    W.box(520, 560, 440, 452, 0, 8, "#1f7276")
-    W.box(520, 560, 450, 454, 8, 18, "#17575f")
-    W.box(510, 518, 380, 388, 0, 8, "#663524")
+    W.box(564, 578, 438, 439, 18, 42, "#101018", emi=vend_emi)
+    addL((571, 446, 30), "#72a8f0", 0.8, 16)
+    W.box(520, 584, 470, 482, 0, 8, "#1f7276")
+    W.box(520, 584, 480, 484, 8, 18, "#17575f")
+    W.box(524, 532, 452, 460, 0, 10, "#3e3e50")
+    W.box(586, 594, 420, 428, 0, 8, "#663524")
     for k in range(9):
         a = k * 0.7
-        lx = int(514 + math.cos(a) * (2 + k % 3))
-        ly = int(384 + math.sin(a) * (2 + k % 3))
+        lx = int(590 + math.cos(a) * (2 + k % 3))
+        ly = int(424 + math.sin(a) * (2 + k % 3))
         W.box(lx, lx + 2, ly, ly + 2, 8 + k * 2, 11 + k * 2, "#2a6636" if k % 2 else "#46944a")
-    W.box(380, 388, 520, 528, 0, 12, "#3c3c4e")                      # 垃圾桶
-    A.character(W, 360, 500, "staff", F, standing=True)                # 巡场网管
+    W.box(410, 418, 400, 408, 0, 12, "#3c3c4e")
 
-    # 天花板灯（只作为光源）
     for p in [(150, 150, 80), (260, 200, 80), (200, 300, 80), (330, 330, 80), (420, 420, 80), (300, 420, 80),
               (80, 80, 80), (140, 60, 80), (60, 140, 80), (480, 360, 80), (360, 500, 80), (500, 500, 80), (420, 300, 80),
-              (300, 480, 80)]:
+              (300, 480, 80), (380, 240, 80)]:
         addL(p, "#a8ccff", 0.55, 70)
     return W, em
 
