@@ -161,6 +161,7 @@ def stamp_swapped(W, fn, ox, oy, tw, th):
     A.SX, A.SY = tw, th
     nL, nF = len(LIGHTS), len(FLOATS)
     T = World()
+    T.hidden = W.hidden
     fn(T)
     A.X0, A.X1, A.Y0, A.Y1, A.SX, A.SY = saved
     for Lt in LIGHTS[nL:]:
@@ -174,7 +175,7 @@ def stamp_swapped(W, fn, ox, oy, tw, th):
         FLOATS[i] = (k, (ox + y, oy + x, z))
     s = W.sl(ox, ox + th, oy, oy + tw, A.Z0, A.Z1)
     m = T.occ.transpose(1, 0, 2)
-    for name in ("occ", "obj", "wet", "flat"):
+    for name in ("occ", "obj", "wet", "flat", "hid"):
         arr = getattr(W, name)
         arr[s] = np.where(m, getattr(T, name).transpose(1, 0, 2), arr[s])
     for name in ("alb", "emi"):

@@ -128,6 +128,8 @@ class World:
         self.obj = np.zeros((SX, SY, SZ), np.uint8)
         self.wet = np.zeros((SX, SY, SZ), np.uint8)    # 1 = 湿地面（反光）
         self.flat = np.zeros((SX, SY, SZ), bool)       # 自发光像素：不抖动
+        self.hid = np.zeros((SX, SY, SZ), bool)        # 隐藏体素：不画出来，但参与 AO / 阴影
+        self.hidden = False
 
     @staticmethod
     def sl(x0, x1, y0, y1, z0, z1):
@@ -144,6 +146,7 @@ class World:
             return
         s = self.sl(x0, x1, y0, y1, z0, z1)
         self.occ[s] = True
+        self.hid[s] = self.hidden
         self.obj[s] = obj
         self.wet[s] = wet
         if callable(col):
@@ -827,14 +830,15 @@ SKY = hexc("#3e5a90") * 0.35
 # =====================================================================
 # 渲染
 # =====================================================================
-def render(W, lights, bounds=None):
+def render(W, lights, bounds=None, hide=False):
     occ = W.occ
-    pad = np.pad(occ, 1)
+    vis = (occ & ~W.hid) if hide else occ
+    pad = np.pad(vis, 1)
     ex_z = ~pad[1:-1, 1:-1, 2:]
     ex_y = ~pad[1:-1, 2:, 1:-1]
     ex_x = ~pad[2:, 1:-1, 1:-1]
     ex_d = ~pad[2:, 2:, 2:] | ~pad[2:, 2:, 1:-1] | ~pad[1:-1, 2:, 2:] | ~pad[2:, 1:-1, 2:]
-    surf = occ & (ex_z | ex_y | ex_x | ex_d)
+    surf = vis & (ex_z | ex_y | ex_x | ex_d)
     ix, iy, iz = np.nonzero(surf)
     x = ix + X0
     y = iy + Y0

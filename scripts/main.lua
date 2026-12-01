@@ -1,17 +1,25 @@
 -- ============================================================================
--- 网吧搬砖模拟器 (Wangba Zhuangban Simulator)
--- 空项目骨架：手机竖屏 + urhox-libs/UI
+-- 网吧搬砖模拟器 · 主界面 Demo（美术定调）
+--   等距单层网吧铺满竖屏：上半包厢、下半大厅、左下前台；四周功能按钮与数值
+--   像素风：UI 基准像素 = 美术像素，整数倍放大，图片最近邻采样
 -- ============================================================================
 
 local UI = require("urhox-libs/UI")
+local Art = require("wangba/ArtManifest")
+local Pix = require("wangba/PixelKit")
+local D = require("wangba/DemoState")
+local SceneView = require("wangba/SceneView")
+local Hud = require("wangba/Hud")
 
 local CONFIG = {
     Title = "网吧搬砖模拟器",
-    Subtitle = "项目已就绪",
+    DesignWidth = 360,      -- 设计宽度（美术像素）
+    DesignHeight = 640,     -- 用来限制横屏 / 平板时的放大倍数
 }
 
+local pixScale_ = 3         -- 1 个美术像素 = pixScale_ 个物理像素
 ---@type Widget|nil
-local uiRoot_ = nil
+local scene_ = nil
 
 -- ============================================================================
 -- 生命周期
@@ -19,11 +27,33 @@ local uiRoot_ = nil
 
 function Start()
     graphics.windowTitle = CONFIG.Title
-
     ApplyPortraitOrientation()
-    InitUI()
-    CreateUI()
 
+    pixScale_ = ComputePixelScale()
+    print("[main] 屏幕 " .. graphics:GetWidth() .. "x" .. graphics:GetHeight() .. "，像素倍数 " .. pixScale_)
+
+    UI.Init({
+        theme = "default-dark",
+        fonts = {
+            { family = "sans", weights = { normal = "Fonts/MiSans-Regular.ttf" } },
+            { family = "pixel", weights = { normal = "Fonts/FusionPixel12.ttf" } },
+        },
+        -- 像素风必须整数倍：基准像素直接等于美术像素
+        scale = function() return pixScale_ end,
+    })
+
+    local face = "pixel"
+    if UI.Theme and UI.Theme.FontFace then
+        local ok, f = pcall(UI.Theme.FontFace, "pixel", "normal")
+        if ok and f then face = f end
+    end
+    Pix.SetFont(face, nil)
+    Pix.SetUIAtlas(Art.ui)
+
+    scene_ = SceneView { position = "absolute", left = 0, top = 0, width = "100%", height = "100%" }
+    UI.SetRoot(Hud.Build(scene_))
+
+    SubscribeToEvent("Update", "HandleUpdate")
     print("[main] === Game Started: " .. CONFIG.Title .. " ===")
 end
 
@@ -31,16 +61,29 @@ function Stop()
     UI.Shutdown()
 end
 
+function HandleUpdate(eventType, eventData)
+    -- 切后台回来时单帧 dt 可能很大，钳制住
+    local dt = math.min(eventData["TimeStep"]:GetFloat(), 0.05)
+    D.Update(dt)
+    if scene_ then scene_:Tick(dt) end
+end
+
 -- ============================================================================
 -- 初始化
 -- ============================================================================
+
+--- 整数像素倍数：保证 360 美术像素宽能放下，横屏时再用高度限制
+function ComputePixelScale()
+    local w, h = graphics:GetWidth(), graphics:GetHeight()
+    local k = math.floor(math.min(w / CONFIG.DesignWidth, h / CONFIG.DesignHeight))
+    return math.max(1, k)
+end
 
 --- 手机端锁定竖屏；桌面 / WASM 不支持时忽略
 function ApplyPortraitOrientation()
     if not common or not common.setDeviceOrientation then
         return
     end
-
     common.setDeviceOrientation({
         value = "portrait",
         onSuccess = function()
@@ -50,66 +93,4 @@ function ApplyPortraitOrientation()
             print("[main] portrait orientation unsupported: " .. tostring(err and err.errMsg))
         end,
     })
-end
-
-function InitUI()
-    UI.Init({
-        theme = "default-dark",
-        fonts = {
-            { family = "sans", weights = {
-                normal = "Fonts/MiSans-Regular.ttf",
-            } },
-        },
-        scale = UI.Scale.DEFAULT,
-    })
-end
-
--- ============================================================================
--- UI
--- ============================================================================
-
-function CreateUI()
-    uiRoot_ = UI.Panel {
-        id = "gameUI",
-        width = "100%",
-        height = "100%",
-        backgroundColor = { 18, 22, 32, 255 },
-        children = {
-            UI.SafeAreaView {
-                width = "100%",
-                height = "100%",
-                justifyContent = "center",
-                alignItems = "center",
-                children = {
-                    UI.Panel {
-                        width = "88%",
-                        maxWidth = 420,
-                        padding = 24,
-                        gap = 10,
-                        backgroundColor = { 30, 35, 50, 235 },
-                        borderRadius = 16,
-                        borderWidth = 1,
-                        borderColor = { 80, 90, 120, 100 },
-                        alignItems = "center",
-                        children = {
-                            UI.Label {
-                                text = CONFIG.Title,
-                                fontSize = 22,
-                                fontColor = { 255, 255, 255, 255 },
-                                textAlign = "center",
-                            },
-                            UI.Label {
-                                text = CONFIG.Subtitle,
-                                fontSize = 13,
-                                fontColor = { 140, 160, 200, 200 },
-                                textAlign = "center",
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    }
-
-    UI.SetRoot(uiRoot_)
 end
