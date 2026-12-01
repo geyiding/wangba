@@ -845,6 +845,10 @@ def render(W, lights, bounds=None):
     if bounds is None:
         bounds = (sx.min() - 2, sy.min() - 2, sx.max() + 3, sy.max() + 3)
     bx0, by0, bx1, by1 = bounds
+    keep = (sx >= bx0) & (sx < bx1) & (sy >= by0) & (sy < by1)
+    if not keep.all():
+        ix, iy, iz, x, y, z, sx, sy = ix[keep], iy[keep], iz[keep], x[keep], y[keep], z[keep], sx[keep], sy[keep]
+    depth = x + y + z
     Wd, Ht = bx1 - bx0, by1 - by0
     pix = (sy - by0) * Wd + (sx - bx0)
     order = np.lexsort((depth, pix))
