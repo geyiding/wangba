@@ -131,9 +131,11 @@ for esp in (False, True):
 # ---------- 人物 ----------
 SEATED = ["sleeper", "yellow", "smoker", "headset", "vest", "headset2", "hoodup", "glasses", "smoker2",
           "c1", "c2", "c3", "c4", "c5", "couple_a", "couple_b"]
+A.CHAR_STYLE["player_sleep"] = dict(A.CHAR_STYLE["player"], pose="sleep")
+SEATED += ["player", "player_sleep"]
 for who in SEATED:
     TYPES[f"char_{who}"] = dict(build=(lambda w: lambda W, bx, by, f: A.character(W, bx, by, w, f))(who),
-                                anchor=(0, 17), frames=1 if who == "sleeper" else 2, outline=True)
+                                anchor=(0, 17), frames=1 if who in ("sleeper", "player_sleep") else 2, outline=True)
 TYPES["char_staff"] = dict(build=lambda W, bx, by, f: A.character(W, bx, by, "staff", 0, standing=True),
                            anchor=(0, 2), frames=1, outline=True)
 for wk in ("walker1", "walker2"):
@@ -397,7 +399,7 @@ def layout(W):
 
     # ---------- 物体（隐藏体素 + 精灵实例） ----------
     W.hidden = True
-    occ_set = {1, 2, 4, 5, 6, 8, 9, 11, 12}
+    occ_set = {1, 2, 4, 5, 6, 9, 11, 12}
     pairs = [("couple_a", "couple_b"), ("headset", "c3"), ("c1", "c2"), ("yellow", "c4")]
     for n, (bx, by, fl) in enumerate(BOOTHS, start=1):
         occ = n in occ_set
@@ -410,7 +412,13 @@ def layout(W):
         place(W, "booth_back_on" if occ else "booth_back_off", bx, by, flip=fl, gk=gk, sub=0)
         kinds = [SCREEN_KINDS[(n * 3) % 5], SCREEN_KINDS[(n * 5 + 1) % 5]] if occ else ["login", "login"]
         for j, cxo in enumerate(BOOTH_MON):
-            if fl:
+            if n == PLAYER_BOOTH and j == 0:
+                wx, wy = place(W, "scr_booth_login", bx + cxo, by, gk=gk, sub=1, phase=0, slot="booth")
+                cw = (bx + cxo, by + 19)
+                INST.append(dict(t="char_player", wx=cw[0], wy=cw[1], flip=False, gk=gk, sub=2, slot="booth", phase=0))
+                SLOTS["booth"] = dict(char=cw, desk=(bx + cxo - 8, by + 9, 20),
+                                      foot=(bx + cxo - 12, bx + cxo + 12, by + 1, by + 32))
+            elif fl:
                 M.stamp_swapped(W, (lambda c, k: lambda Tw: booth_screen(Tw, c, 0, k, 0))(cxo, kinds[j]), bx, by, 64, 64)
                 wx, wy = W_(cxo, 6)
                 INST.append(dict(t=f"scr_booth_{kinds[j]}", wx=wx, wy=wy, flip=True, gk=gk, sub=1, phase=(n + j) % 4))
@@ -450,6 +458,15 @@ def layout(W):
                 gk = cx + ry + 12
                 nm = "esports" if esp else "normal"
                 place(W, f"desk_{nm}", sx0, ry, gk=gk, sub=0)
+                slot = PLAYER_STATION.get((ry, k))
+                if slot:
+                    place(W, f"scr_{nm}_login", sx0, ry, gk=gk, sub=1, phase=0, slot=slot)
+                    addL((cx, ry + 5, 24), A.SCREEN_COL["dungeon"], 1.1, 14, d=(0, 1, -0.25), cone=1.6)
+                    INST.append(dict(t="char_player", wx=cx, wy=ry + 17, flip=False, gk=gk, sub=2, slot=slot, phase=0))
+                    SLOTS[slot] = dict(char=(cx, ry + 17), desk=(sx0 + 3, ry + 8, 20),
+                                       foot=(sx0 - 3, sx0 + ST_W + 3, ry - 3, ry + 28))
+                    place(W, f"chair_{nm}", sx0, ry, gk=gk, sub=3)
+                    continue
                 occ = hash3(sid, 3, 5) < 0.72
                 kind = SCREEN_KINDS[sid % 5] if occ else "login"
                 place(W, f"scr_{nm}_{kind}", sx0, ry, gk=gk, sub=1, phase=sid % 4)
@@ -507,6 +524,11 @@ def layout(W):
         addL(p, "#a8ccff", 0.55, 70)
     W.hidden = False
 
+
+# 玩家可以坐的三个位置：大厅（普通区第 3 排第 4 台）、电竞区（第 1 排第 4 台）、包厢 8 号左座
+PLAYER_STATION = {(224, 3): "hall", (318, 3): "esports"}
+PLAYER_BOOTH = 8
+SLOTS = {}
 
 # 包厢位置：(x0, y0, 是否翻转=朝 +x)
 BOOTHS = [(50 + i * BW, 0, False) for i in range(3)] + [(0, 50 + j * BW, True) for j in range(3)] + \
@@ -581,7 +603,12 @@ def main():
     Image.fromarray(glow).save(os.path.join(OUT, "glow.png"), optimize=True)
 
     print("[demo] render sprite types")
-    used = sorted({i["t"] for i in INST})
+    used = {i["t"] for i in INST}
+    used |= {"char_player", "char_player_sleep"}
+    for zn in ("normal", "esports", "booth"):
+        for kd in ("dungeon", "fps", "moba", "login"):
+            used.add(f"scr_{zn}_{kd}")
+    used = sorted(used)
     spr = {}
     for name in used:
         strip, (w, h), (ax, ay) = render_type(name)
@@ -598,6 +625,8 @@ def main():
             e["flip"] = True
         if "phase" in i:
             e["ph"] = int(i["phase"])
+        if "slot" in i:
+            e["slot"] = i["slot"]
         if "lbl" in i:
             e.update(lbl=i["lbl"], lx=i["lx"], ly=i["ly"], lon=bool(i["lon"]))
         inst_out.append(e)
@@ -611,21 +640,33 @@ def main():
         glow=dict(file=PREFIX + "glow.png"),
         sprites=spr,
         inst=inst_out,
-        seats=[P((x, y, 34)) for (x, y) in SEATS],
+        slots={k: dict(char=P((v["char"][0], v["char"][1], 34)), desk=P(v["desk"]),
+                       foot=[P((v["foot"][a], v["foot"][b], 0)) for a, b in ((0, 2), (1, 2), (1, 3), (0, 3))])
+               for k, v in SLOTS.items()},
         smoke=[P(t) for t in SMOKE],
         street=dict(L=L, ox=-BOUNDS[0], oy=-BOUNDS[1]),
     )
     man["ui"] = build_ui_atlas()
+    man["items"] = build_items()
     A.write_lua(man)
     preview(man, bg, glow)
     print("[demo] done:", len(spr), "sprite types,", len(inst_out), "instances")
 
 
+def build_items():
+    icons = [A.render_icon(fn) for _, fn in A.ICONS]
+    sheet = np.concatenate(icons, 1)
+    Image.fromarray(sheet).save(os.path.join(OUT, "items.png"), optimize=True)
+    return dict(file=PREFIX + "items.png", size=32, names=[n for n, _ in A.ICONS])
+
+
 def build_ui_atlas():
-    names = list(M.ICONS16.keys())
+    srcs = [(nm, lambda nm=nm: np.array(M.icon(nm))) for nm in M.ICONS16]
+    srcs += [(nm, lambda s_=s_: A.draw_ui_icon(s_)) for nm, s_ in A.UI_ICONS.items()]
+    srcs += [("btn_" + nm, lambda s_=s_: A.draw_ui_icon(s_)) for nm, s_ in A.BTN_ICONS.items()]
     parts, rects, x = [], {}, 0
-    for nm in names:
-        im = np.array(M.icon(nm))
+    for nm, fn in srcs:
+        im = fn()
         h, w = im.shape[:2]
         pad = np.zeros((16, w + 1, 4), np.uint8)
         pad[:h, :w] = im
@@ -638,25 +679,110 @@ def build_ui_atlas():
 
 
 def preview(man, bg, glow):
-    """按清单（与引擎同样的规则）合成，用来核对精灵锚点和排序是否正确。"""
+    """按清单（与引擎同样的规则）合成：玩家坐在大厅打金。再叠一层第一阶段 HUD 示意。"""
     can = Image.fromarray(bg).convert("RGBA")
     cache = {}
     for e in man["inst"]:
-        s = man["sprites"][e["t"]]
-        if e["t"] not in cache:
-            cache[e["t"]] = Image.open(os.path.join(ROOT, "assets", s["file"]))
-        im = cache[e["t"]].crop((0, 0, s["w"], s["h"]))
+        t = e["t"]
+        if e.get("slot"):
+            if e["slot"] != "hall":
+                t = None if t == "char_player" else t
+            elif t != "char_player":
+                t = "scr_normal_dungeon"
+        if t is None:
+            continue
+        s = man["sprites"][t]
+        if t not in cache:
+            cache[t] = Image.open(os.path.join(ROOT, "assets", s["file"]))
+        im = cache[t].crop((0, 0, s["w"], s["h"]))
         if e.get("flip"):
             im = im.transpose(Image.FLIP_LEFT_RIGHT)
             x = e["x"] - (s["w"] - s["ax"])
         else:
             x = e["x"] - s["ax"]
-        can.alpha_composite(im, (x, e["y"] - s["ay"])) if x >= 0 and e["y"] - s["ay"] >= 0 else can.paste(im, (x, e["y"] - s["ay"]), im)
+        can.paste(im, (x, e["y"] - s["ay"]), im)
     arr = np.array(can).astype(np.int32)
     g = glow.astype(np.int32)
     arr[..., :3] = np.clip(arr[..., :3] + g[..., :3] * g[..., 3:4] // 255, 0, 255)
     out = Image.fromarray(arr.astype(np.uint8)).crop((VIEW_X, VIEW_Y, VIEW_X + VW, VIEW_Y + VH))
     out.resize((VW * 2, VH * 2), Image.NEAREST).save(os.path.join(A.OUT_DOC, "demo_preview.png"))
+    hud_mock(out, man)
+
+
+def hud_mock(scene, man):
+    from PIL import ImageDraw
+    U, T, panel, button, segbar = M.UI, M.T, M.panel, M.button, M.segbar
+    can = scene.convert("RGBA")
+    d = ImageDraw.Draw(can, "RGBA")
+    ui = Image.open(os.path.join(OUT, "ui_icons.png"))
+    rects = man["ui"]["rects"]
+
+    def ic(name, x, y, sc=1):
+        r = rects[name]
+        im = ui.crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]))
+        if sc != 1:
+            im = im.resize((r["w"] * sc, r["h"] * sc), Image.NEAREST)
+        can.alpha_composite(im, (x, y))
+
+    # 玩家座位地面框
+    ft = man["slots"]["hall"]["foot"]
+    pts = [(p["x"] - VIEW_X, p["y"] - VIEW_Y) for p in ft]
+    scene_d = ImageDraw.Draw(can, "RGBA")
+    scene_d.line(pts + [pts[0]], fill=U["amber"] + (220,), width=1)
+    # 玩家头顶：箭头 + 飘字
+    sl = man["slots"]["hall"]["char"]
+    px, py = sl["x"] - VIEW_X, sl["y"] - VIEW_Y - 8
+    for k, w in enumerate((7, 5, 3, 1)):
+        d.rectangle([px - w // 2 - 1, py - 13 + k, px + w // 2 + 1, py - 11 + k], fill=U["ink"])
+    for k, w in enumerate((7, 5, 3, 1)):
+        d.rectangle([px - w // 2, py - 12 + k, px + w // 2, py - 12 + k], fill=U["amber"])
+    T(d, (px, py - 34), "+2.6万金", 12, U["amber"], anchor="ma")
+    panel(d, px - 24, py - 22, 15, 14, fill=U["night0"], alpha=240, hi=U["red"])
+    ic("food", px - 21, py - 19)
+    # 顶栏
+    panel(d, 4, 4, 104, 40, accent=U["neon"])
+    d.rectangle([8, 8, 39, 39], fill=U["ink"]); d.rectangle([9, 9, 38, 38], fill=U["night3"])
+    ic("face", 8, 8, 2)
+    T(d, (44, 8), "精神小伙", 12, U["text"]); T(d, (44, 24), "第3天", 12, U["cyan"])
+    panel(d, 112, 10, 68, 20, fill=U["night0"]); ic("coin", 116, 15); T(d, (128, 13), "¥68", 12, U["amber"])
+    panel(d, 184, 10, 66, 20, fill=U["night0"]); ic("btn_work", 188, 12); T(d, (200, 13), "3.2万", 12, U["text"])
+    # 左侧状态 + 盘店
+    panel(d, 4, 50, 130, 82)
+    cols = {"en": U["amber"], "fu": (242, 169, 74), "mo": U["green"], "he": U["neon"], "hy": U["cyan"]}
+    vals = [("en", "精力", 58, "energy"), ("fu", "饱腹", 22, "food"), ("mo", "心情", 55, "mood"),
+            ("he", "健康", 78, "health"), ("hy", "卫生", 40, "clean")]
+    for i, (k, n, v, icn) in enumerate(vals):
+        y = 55 + i * 15
+        ic(icn, 10, y + 2); T(d, (22, y), n, 12, U["dim"])
+        segbar(d, 48, y + 3, 58, 7, v / 100, U["red"] if v < 25 else cols[k])
+        T(d, (129, y), str(v), 12, U["red"] if v < 25 else U["text"], anchor="ra")
+    panel(d, 4, 136, 130, 32, accent=U["amber"])
+    T(d, (10, 140), "盘店首付", 12, U["amber"]); T(d, (129, 140), "¥72/8万", 12, U["dim"], anchor="ra")
+    segbar(d, 10, 157, 118, 7, 0.02, U["neon"])
+    # 右侧
+    for i, (icn, lab, red) in enumerate([("btn_out", "出门", False), ("chat", "手机", True), ("monitor", "行情", False), ("gear", "设置", False)]):
+        x, y = 324, 50 + i * 52
+        panel(d, x, y, 32, 32, fill=U["night1"], alpha=238, hi=U["plumHi"])
+        ic(icn, x + 8, y + 8)
+        T(d, (x + 16, y + 33), lab, 12, U["text"], anchor="ma")
+        if red:
+            M.dot(d, x + 29, y + 3)
+    # 信息行
+    panel(d, 4, 682, 92, 22, fill=U["night0"]); ic("clock", 9, 688)
+    T(d, (22, 687), "第3天", 12, U["cyan"]); T(d, (90, 687), "22:30", 12, U["text"], anchor="ra")
+    panel(d, 198, 664, 158, 40, accent=U["amber"])
+    T(d, (204, 668), "大厅 ¥4/h", 12, U["text"]); T(d, (350, 668), "效率78%", 12, U["dim"], anchor="ra")
+    T(d, (204, 686), "打金中 约¥9.4/h", 12, U["amber"])
+    # 底部操作
+    panel(d, 0, VH - 70, VW, 74, fill=U["night1"], alpha=245, accent=U["neon"])
+    bw = (VW - 8 - 16) // 5
+    for i, (icn, lab, prim) in enumerate([("btn_work", "收工", True), ("btn_bar", "吧台", False), ("btn_cash", "出金", False),
+                                          ("btn_seat", "座位", False), ("btn_sleep", "过夜", False)]):
+        x, y = 4 + i * (bw + 4), VH - 64
+        button(d, x, y, bw, 58, "active" if prim else "normal")
+        ic(icn, x + (bw - 32) // 2, y + 5, 2)
+        T(d, (x + bw // 2, y + 39), lab, 12, U["amber"] if prim else U["text"], anchor="ma")
+    can.resize((VW * 2, VH * 2), Image.NEAREST).save(os.path.join(A.OUT_DOC, "phase1_ui.png"))
 
 
 if __name__ == "__main__":

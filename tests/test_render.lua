@@ -48,6 +48,12 @@ function nvgFontSize(vg, s) check("nvgFontSize", vg, s) end
 function nvgTextAlign(vg, a) check("nvgTextAlign", vg, a) end
 function nvgText(vg, x, y, s) check("nvgText", vg, x, y, s) end
 function nvgGlobalCompositeOperation(vg, op) check("nvgGlobalCompositeOperation", vg, op) end
+function nvgMoveTo(vg, x, y) check("nvgMoveTo", vg, x, y) end
+function nvgLineTo(vg, x, y) check("nvgLineTo", vg, x, y) end
+function nvgClosePath(vg) check("nvgClosePath", vg) end
+function nvgStroke(vg) check("nvgStroke", vg) end
+function nvgStrokeColor(vg, c) check("nvgStrokeColor", vg, c) end
+function nvgStrokeWidth(vg, w) check("nvgStrokeWidth", vg, w) end
 NVG_ALIGN_LEFT, NVG_ALIGN_CENTER, NVG_ALIGN_RIGHT, NVG_ALIGN_TOP = 1, 2, 4, 8
 NVG_LIGHTER, NVG_SOURCE_OVER = 6, 0
 
@@ -74,6 +80,8 @@ function Widget:Init(props)
     self.children = self.props.children or {}
 end
 function Widget:GetAbsoluteLayout() return self._layout or { x = 0, y = 0, w = 100, h = 40 } end
+function Widget:Show() self.visible = true end
+function Widget:Hide() self.visible = false end
 setmetatable(Widget, { __call = function(c, props) local o = setmetatable({}, { __index = c }); o:Init(props); return o end })
 
 local UI = { Widget = Widget, Theme = { FontFace = function(f) return f end } }
@@ -119,46 +127,111 @@ local function step(seconds)
 end
 
 local D = require("wangba/DemoState")
-local scene
-for _, w in ipairs(widgets) do if w.Tick then scene = w end end
+local Hud = require("wangba/Hud")
+local Art = require("wangba/ArtManifest")
+local scene, modal
+for _, w in ipairs(widgets) do
+    if w.Tick then scene = w end
+    if w.nHits ~= nil then modal = w end
+end
 assert(scene, "找不到 SceneView")
+assert(modal, "找不到弹窗控件")
+
+-- 在弹窗里点某一类命中区域（先渲染一次拿到命中框）
+local function clickModal(kind, idx)
+    modal:Render(vg)
+    for k = 1, modal.nHits do
+        local h = modal.hits[k]
+        if h.kind == kind and (idx == nil or h.i == idx) then
+            modal.props.onClick(modal, { x = h.x + h.w / 2, y = h.y + h.h / 2 })
+            return true
+        end
+    end
+    return false
+end
 
 -- 1) 待机态
 renderAll("待机")
 
--- 2) 激活态：跑 30 秒，点所有气泡、点所有按钮
+-- 2) 交互：每个座位、每种游戏、每个面板（从中午开始，避免中途弹出 23 点包夜询问）
+D.state.minute = 12 * 60
+D.Bump()
+for _, seat in ipairs({ "esports", "booth", "hall" }) do
+    Hud.Panels.Seat()
+    local idx = ({ hall = 1, esports = 2, booth = 3 })[seat]
+    assert(clickModal("cell", idx) and clickModal("ok"), "座位弹窗点不到")
+    assert(D.state.seat == seat, "换座失败: " .. seat)
+    renderAll("座位 " .. seat)
+end
+for gi, g in ipairs({ "gold", "raid", "boost" }) do
+    Hud.Panels.Work()
+    clickModal("cell", gi); clickModal("ok")
+    assert(D.state.activity == g, "开工失败: " .. g)
+    step(20)
+    renderAll("开工 " .. g)
+    if D.state.activity then D.StopGame() end
+end
+assert(D.state.gold > 0, "打金/跑刀没产出金币")
+Hud.Panels.Bar()
+for i = 1, 6 do clickModal("cell", i); clickModal("ok") end
+renderAll("吧台（弹窗开着）")
+clickModal("close")
+assert(not Hud.IsModalOpen(), "关闭按钮无效")
+Hud.Panels.Bar(); modal.props.onClick(modal, { x = 1, y = 1 })
+assert(not Hud.IsModalOpen(), "点遮罩没关闭")
+local cash0 = D.state.cash
+Hud.Panels.Sell(); clickModal("cell", 1); clickModal("ok")
+assert(D.state.pending > 0, "平台出金没进待到账")
+D.state.gold = 30
+Hud.Panels.Sell(); clickModal("cell", 2); clickModal("ok")
+step(5)
+renderAll("出金后")
+-- 包夜询问
+D.state.cash = 500
+D.state.minute = 22 * 60 + 58
+D.state.askedNight = false
+step(3)
+Hud.Tick()
+assert(Hud.IsModalOpen(), "23 点没弹包夜")
+renderAll("包夜询问")
+clickModal("ok")
+assert(D.state.nightPass, "包夜失败")
+-- 过夜：趴睡 + 洗浴
+Hud.Panels.Sleep(); clickModal("cell", 1); clickModal("ok")
+assert(D.state.sleeping, "没睡着")
+renderAll("趴睡")
 step(30)
-renderAll("运行30秒")
-local tapped = 0
-for _, b in ipairs(scene.bubbles) do
-    if b.alive then
-        local s = require("wangba/ArtManifest").seats[b.seat]
-        local cash0 = D.state.cash
-        scene:HandleTap(scene.ox + s.x, scene.oy + s.y - 18)
-        tapped = tapped + 1
-        if b.kind == 1 then assert(D.state.cash > cash0, "点金币气泡没加钱") end
-    end
-end
+renderAll("睡醒后")
+Hud.Panels.Sleep(); clickModal("cell", 2); clickModal("ok")
+renderAll("洗浴中心")
+step(30)
+-- 精力耗尽强制睡
+D.state.st.en = 1; D.state.sleeping = false
+Hud.Panels.Work(); clickModal("cell", 1); clickModal("ok")
+step(60)
+renderAll("精力耗尽")
+-- 点玩家
+local sl = Art.slots[D.state.seat]
+scene:HandleTap(scene.ox + sl.char.x, scene.oy + sl.char.y)
 for _, w in ipairs(widgets) do
-    if w.props and w.props.onClick and w ~= scene then
+    if w.props and w.props.onClick and w ~= scene and w ~= modal then
         if w.props.onPointerDown then w.props.onPointerDown({}, w) end
-        renderAll("按下") -- 按下态
         w.props.onClick(w, { x = 0, y = 0 })
-        if w.props.onPointerUp then w.props.onPointerUp({}, w) end
+        renderAll("按钮")
+        if Hud.IsModalOpen() then clickModal("close") end
     end
 end
-step(0.5)
-renderAll("交互后（提示条 + 飘字）")
-print("点中气泡 " .. tapped .. " 个，现金 " .. D.state.cash)
+print("现金 " .. D.state.cash .. "，金币 " .. string.format("%.1f", D.state.gold) .. "万")
 
 -- 3) 极值态
 D.state.cash = 999999999
-D.state.revenue = 99999999
-D.state.minute = 23 * 60 + 59
+D.state.gold = 99999
+for _, k in ipairs(D.STAT_KEYS) do D.state.st[k] = 0 end
 D.state.day = 9999
-for _, t in ipairs(D.state.tasks) do t.cur = t.max end
 D.Bump()
-step(2)
+renderAll("极值（状态全 0）")
+for _, k in ipairs(D.STAT_KEYS) do D.state.st[k] = 100 end
+D.Bump()
 scene.camY = 99999
 renderAll("极值 + 拖到底")
 scene.camY = -99999

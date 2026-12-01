@@ -149,6 +149,22 @@ return {
       ay = 36,
       frames = 2,
     },
+    char_player = {
+      file = "Textures/wangba/sprites/char_player.png",
+      w = 31,
+      h = 38,
+      ax = 9,
+      ay = 38,
+      frames = 2,
+    },
+    char_player_sleep = {
+      file = "Textures/wangba/sprites/char_player_sleep.png",
+      w = 23,
+      h = 28,
+      ax = 6,
+      ay = 28,
+      frames = 1,
+    },
     char_smoker = {
       file = "Textures/wangba/sprites/char_smoker.png",
       w = 31,
@@ -252,14 +268,6 @@ return {
       ax = 7,
       ay = 26,
       frames = 1,
-    },
-    scr_booth_chat = {
-      file = "Textures/wangba/sprites/scr_booth_chat.png",
-      w = 12,
-      h = 13,
-      ax = 4,
-      ay = 30,
-      frames = 4,
     },
     scr_booth_dungeon = {
       file = "Textures/wangba/sprites/scr_booth_dungeon.png",
@@ -781,27 +789,29 @@ return {
       lon = true,
     },
     {
-      t = "booth_back_on",
+      t = "booth_back_off",
       x = 278,
       y = 199,
     },
     {
-      t = "scr_booth_chat",
+      t = "scr_booth_login",
       x = 265,
       y = 194,
       ph = 0,
+      slot = "booth",
     },
     {
-      t = "scr_booth_fps",
+      t = "scr_booth_login",
       x = 287,
       y = 205,
       ph = 1,
     },
     {
-      t = "char_couple_a",
+      t = "char_player",
       x = 252,
       y = 201,
       ph = 0,
+      slot = "booth",
     },
     {
       t = "booth_sofa",
@@ -815,7 +825,7 @@ return {
       lbl = "8",
       lx = 222,
       ly = 205,
-      lon = true,
+      lon = false,
     },
     {
       t = "desk_normal",
@@ -1313,16 +1323,18 @@ return {
       y = 308,
     },
     {
-      t = "scr_normal_dungeon",
+      t = "scr_normal_login",
       x = 177,
       y = 308,
       ph = 0,
+      slot = "hall",
     },
     {
-      t = "char_c3",
+      t = "char_player",
       x = 166,
       y = 314,
       ph = 0,
+      slot = "hall",
     },
     {
       t = "chair_normal",
@@ -1703,16 +1715,18 @@ return {
       y = 438,
     },
     {
-      t = "scr_esports_fps",
+      t = "scr_esports_login",
       x = 249,
       y = 438,
       ph = 0,
+      slot = "esports",
     },
     {
-      t = "char_smoker",
+      t = "char_player",
       x = 238,
       y = 444,
       ph = 0,
+      slot = "esports",
     },
     {
       t = "chair_esports",
@@ -1949,190 +1963,90 @@ return {
       y = 611,
     },
   },
-  seats = {
-    {
-      x = 250,
-      y = 100,
+  slots = {
+    booth = {
+      char = {
+        x = 252,
+        y = 167,
+      },
+      desk = {
+        x = 254,
+        y = 172,
+      },
+      foot = {
+        {
+          x = 258,
+          y = 186,
+        },
+        {
+          x = 282,
+          y = 198,
+        },
+        {
+          x = 251,
+          y = 213,
+        },
+        {
+          x = 227,
+          y = 201,
+        },
+      },
     },
-    {
-      x = 272,
-      y = 111,
+    hall = {
+      char = {
+        x = 166,
+        y = 280,
+      },
+      desk = {
+        x = 167,
+        y = 285,
+      },
+      foot = {
+        {
+          x = 172,
+          y = 297,
+        },
+        {
+          x = 200,
+          y = 311,
+        },
+        {
+          x = 169,
+          y = 326,
+        },
+        {
+          x = 141,
+          y = 312,
+        },
+      },
     },
-    {
-      x = 302,
-      y = 126,
-    },
-    {
-      x = 158,
-      y = 100,
-    },
-    {
-      x = 136,
-      y = 111,
-    },
-    {
-      x = 106,
-      y = 126,
-    },
-    {
-      x = 54,
-      y = 152,
-    },
-    {
-      x = 32,
-      y = 163,
-    },
-    {
-      x = 252,
-      y = 167,
-    },
-    {
-      x = 304,
-      y = 193,
-    },
-    {
-      x = 326,
-      y = 204,
-    },
-    {
-      x = 158,
-      y = 166,
-    },
-    {
-      x = 106,
-      y = 192,
-    },
-    {
-      x = 84,
-      y = 203,
-    },
-    {
-      x = 192,
-      y = 201,
-    },
-    {
-      x = 214,
-      y = 212,
-    },
-    {
-      x = 236,
-      y = 223,
-    },
-    {
-      x = 258,
-      y = 234,
-    },
-    {
-      x = 280,
-      y = 245,
-    },
-    {
-      x = 324,
-      y = 267,
-    },
-    {
-      x = 346,
-      y = 278,
-    },
-    {
-      x = 146,
-      y = 224,
-    },
-    {
-      x = 234,
-      y = 268,
-    },
-    {
-      x = 256,
-      y = 279,
-    },
-    {
-      x = 278,
-      y = 290,
-    },
-    {
-      x = 300,
-      y = 301,
-    },
-    {
-      x = 100,
-      y = 247,
-    },
-    {
-      x = 144,
-      y = 269,
-    },
-    {
-      x = 166,
-      y = 280,
-    },
-    {
-      x = 188,
-      y = 291,
-    },
-    {
-      x = 232,
-      y = 313,
-    },
-    {
-      x = 254,
-      y = 324,
-    },
-    {
-      x = 54,
-      y = 270,
-    },
-    {
-      x = 76,
-      y = 281,
-    },
-    {
-      x = 98,
-      y = 292,
-    },
-    {
-      x = 142,
-      y = 314,
-    },
-    {
-      x = 172,
-      y = 377,
-    },
-    {
-      x = 194,
-      y = 388,
-    },
-    {
-      x = 238,
-      y = 410,
-    },
-    {
-      x = 282,
-      y = 432,
-    },
-    {
-      x = 304,
-      y = 443,
-    },
-    {
-      x = 126,
-      y = 400,
-    },
-    {
-      x = 148,
-      y = 411,
-    },
-    {
-      x = 170,
-      y = 422,
-    },
-    {
-      x = 214,
-      y = 444,
-    },
-    {
-      x = 152,
-      y = 560,
+    esports = {
+      char = {
+        x = 238,
+        y = 410,
+      },
+      desk = {
+        x = 239,
+        y = 415,
+      },
+      foot = {
+        {
+          x = 244,
+          y = 427,
+        },
+        {
+          x = 272,
+          y = 441,
+        },
+        {
+          x = 241,
+          y = 456,
+        },
+        {
+          x = 213,
+          y = 442,
+        },
+      },
     },
   },
   smoke = {
@@ -2161,10 +2075,6 @@ return {
       y = 329,
     },
     {
-      x = 243,
-      y = 415,
-    },
-    {
       x = 287,
       y = 437,
     },
@@ -2176,7 +2086,7 @@ return {
   },
   ui = {
     file = "Textures/wangba/ui_icons.png",
-    w = 255,
+    w = 428,
     h = 16,
     rects = {
       gift = {
@@ -2269,6 +2179,89 @@ return {
         w = 16,
         h = 16,
       },
+      coin = {
+        x = 255,
+        y = 0,
+        w = 9,
+        h = 9,
+      },
+      energy = {
+        x = 265,
+        y = 0,
+        w = 9,
+        h = 9,
+      },
+      food = {
+        x = 275,
+        y = 0,
+        w = 9,
+        h = 9,
+      },
+      mood = {
+        x = 285,
+        y = 0,
+        w = 9,
+        h = 9,
+      },
+      health = {
+        x = 295,
+        y = 0,
+        w = 10,
+        h = 9,
+      },
+      clean = {
+        x = 306,
+        y = 0,
+        w = 9,
+        h = 9,
+      },
+      clock = {
+        x = 316,
+        y = 0,
+        w = 9,
+        h = 9,
+      },
+      btn_work = {
+        x = 326,
+        y = 0,
+        w = 16,
+        h = 16,
+      },
+      btn_bar = {
+        x = 343,
+        y = 0,
+        w = 16,
+        h = 16,
+      },
+      btn_cash = {
+        x = 360,
+        y = 0,
+        w = 16,
+        h = 16,
+      },
+      btn_seat = {
+        x = 377,
+        y = 0,
+        w = 16,
+        h = 16,
+      },
+      btn_out = {
+        x = 394,
+        y = 0,
+        w = 16,
+        h = 16,
+      },
+      btn_sleep = {
+        x = 411,
+        y = 0,
+        w = 16,
+        h = 16,
+      },
     },
+  },
+  items = {
+    file = "Textures/wangba/items.png",
+    size = 32,
+    names = { "noodle", "noodle_egg", "rice", "redbull", "cola", "cig" },
   },
 }
