@@ -1,9 +1,9 @@
 -- ============================================================================
--- PcDesktopModal: 商业级一体底板 + 破框实体配件 + 柔边玻璃电脑模拟弹窗
---   * 整窗尺寸放大至 376×608（严格锁定高度 0 跳动，390×844 与 360×667 双屏完美适配）
---   * 底层整张无字氛围底板 pc_shell_bg.png（自带暗夜网吧光晕与底部RGB机械键盘）
---   * 破框透明配件：左热气泡面桶 pc_prop_noodle、右冰镇可乐 pc_prop_cola、左下苏晚晴探头肖像、金币堆主视觉
---   * 全套功能保留：多开实机缩略图切换（≤4窗）、文件管理器、企鹅QQ、网抑云听歌、清桌面、防卡顿、直接去出金
+-- PcDesktopModal: 全屏沉浸式网吧机位桌 + 单层统一柔光玻璃主屏 + 破框实体配件
+--   * 全百分比响应式锁定设计比例（width="95%"，彻底杜绝窄预览窗口被物理像素压窄裁切）
+--   * 全屏底层 PcDeskBackdrop（无外边框贴图割裂，自带深夜网吧散景光晕与底部RGB机械键盘）
+--   * 单层统一玻璃主屏（liveView 与 desktopView 严格等高 442px，0 像素跳变）
+--   * 桌边破框实体带接触阴影与柔隐过渡：金币堆温暖背光、苏晚晴破框肖像
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local Games = require("config/Games")
@@ -35,10 +35,8 @@ local SCENE_TEX = {
     account   = "Textures/ui_hd/pc/scene_account.png",
 }
 
-local SHELL_TEX   = "Textures/ui_hd/pc/pc_shell_bg.png"
+local DESK_BG_TEX = "Textures/ui_hd/pc/pc_shell_bg.png"
 local COIN_TEX    = "Textures/ui_hd/pc/pc_coin_pile.png"
-local NOODLE_TEX  = "Textures/ui_hd/pc/pc_prop_noodle.png"
-local COLA_TEX    = "Textures/ui_hd/pc/pc_prop_cola.png"
 local SQ_BUST_TEX = "Textures/ui_hd/pc/pc_suwanqing_bust.png"
 
 local function additiveBegin(nvg)
@@ -54,10 +52,10 @@ local function additiveEnd(nvg)
 end
 
 -- ============================================================================
--- 1. 底层无字一体氛围底板（376×608 整窗无缝融合，自带磨砂玻璃外框与底部键盘）
+-- 1. 全屏底层网吧机位桌氛围底图（100% 铺满，无矩形画框切边，自带中心暗角护眼）
 -- ============================================================================
-local PcShellBackdrop = UI.Widget:Extend("PcShellBackdrop")
-function PcShellBackdrop:Init(props)
+local PcDeskBackdrop = UI.Widget:Extend("PcDeskBackdrop")
+function PcDeskBackdrop:Init(props)
     props = props or {}
     props.position = "absolute"
     props.left = 0
@@ -67,26 +65,78 @@ function PcShellBackdrop:Init(props)
     props.pointerEvents = "none"
     UI.Widget.Init(self, props)
 end
-function PcShellBackdrop:Render(nvg)
+function PcDeskBackdrop:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 8 or l.h <= 8 then return end
     nvgSave(nvg)
     nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, 16)
-    nvgFillColor(nvg, nvgRGBA(8, 12, 24, 245))
+    nvgRect(nvg, l.x, l.y, l.w, l.h)
+    nvgFillColor(nvg, nvgRGBA(7, 10, 22, 255))
     nvgFill(nvg)
-    UITheme.DrawImageFit(nvg, SHELL_TEX, l.x, l.y, l.w, l.h, 0.98, "cover")
-    -- 内层柔和极微玻璃暗罩确保所有文字对比度
+    UITheme.DrawImageFit(nvg, DESK_BG_TEX, l.x, l.y, l.w, l.h, 1.0, "cover")
+    -- 上中柔和暗角增强顶部状态栏与主玻璃面板可读性，同时保留底部 RGB 机械键盘全亮
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, l.x + 14, l.y + 18, l.w - 28, l.h - 62, 10)
-    nvgFillColor(nvg, nvgRGBA(8, 13, 28, 118))
+    nvgRect(nvg, l.x, l.y, l.w, l.h * 0.78)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x, l.y + l.h * 0.78,
+        nvgRGBA(6, 10, 22, 132), nvgRGBA(6, 10, 22, 18)))
     nvgFill(nvg)
     nvgRestore(nvg)
 end
 
 -- ============================================================================
--- 2. 柔边磨砂玻璃面板（克制细边 12%-24% 透明，杜绝廉价工程粗亮框）
+-- 2. 单层统一主屏幕磨砂玻璃外框（青紫极细冷光边 + 顶部玻璃高光 + 柔阴影）
+-- ============================================================================
+local UnifiedGlassFrame = UI.Widget:Extend("PcUnifiedGlassFrame")
+function UnifiedGlassFrame:Init(props)
+    props = props or {}
+    props.position = "absolute"
+    props.left = 0
+    props.top = 0
+    props.width = "100%"
+    props.height = "100%"
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+end
+function UnifiedGlassFrame:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 8 or l.h <= 8 then return end
+    local x, y, w, h = l.x, l.y, l.w, l.h
+    local r = 14
+
+    -- 外侧极柔和环境投影
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x - 3, y - 2, w + 6, h + 7, r + 3)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y, w, h, r, 16,
+        nvgRGBA(4, 8, 20, 175), nvgRGBA(4, 8, 20, 0)))
+    nvgFill(nvg)
+
+    -- 主半透暗夜玻璃机身
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+        nvgRGBA(14, 21, 40, 210), nvgRGBA(7, 11, 24, 232)))
+    nvgFill(nvg)
+
+    -- 顶部柔和微冷青玻璃反光
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, x + r, y + 1.0)
+    nvgLineTo(nvg, x + w - r, y + 1.0)
+    nvgStrokeWidth(nvg, 1.1)
+    nvgStrokeColor(nvg, nvgRGBA(165, 228, 255, 115))
+    nvgStroke(nvg)
+
+    -- 统一青→紫霓虹细边框（绝不嵌套双框）
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+    nvgStrokeWidth(nvg, 1.15)
+    nvgStrokePaint(nvg, nvgLinearGradient(nvg, x, y, x + w, y + h,
+        nvgRGBA(78, 212, 255, 150), nvgRGBA(175, 92, 255, 130)))
+    nvgStroke(nvg)
+end
+
+-- ============================================================================
+-- 3. 内层柔边玻璃子卡片 / 药丸 / 按钮底色
 -- ============================================================================
 local SoftGlassBox = UI.Widget:Extend("PcSoftGlassBox")
 function SoftGlassBox:Init(props)
@@ -111,33 +161,37 @@ function SoftGlassBox:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
     local x, y, w, h = l.x, l.y, l.w, l.h
-    local r = 8
+    local r = (self._tone == "pill") and (h * 0.5) or 9
 
-    local topCol = nvgRGBA(18, 28, 52, 168)
-    local botCol = nvgRGBA(10, 16, 32, 196)
-    local rimCol = nvgRGBA(120, 178, 255, 42)
+    local topCol = nvgRGBA(20, 30, 56, 178)
+    local botCol = nvgRGBA(11, 17, 34, 206)
+    local rimCol = nvgRGBA(120, 178, 255, 48)
     local rimW = 1.0
 
     if self._tone == "hero" then
-        topCol = nvgRGBA(24, 34, 58, 182)
-        botCol = nvgRGBA(13, 18, 34, 210)
-        rimCol = nvgRGBA(255, 210, 115, 78)
+        topCol = nvgRGBA(28, 36, 62, 195)
+        botCol = nvgRGBA(14, 19, 36, 222)
+        rimCol = nvgRGBA(255, 210, 115, 88)
+    elseif self._tone == "pill" then
+        topCol = nvgRGBA(16, 26, 48, 208)
+        botCol = nvgRGBA(10, 16, 32, 228)
+        rimCol = nvgRGBA(98, 196, 255, 76)
     elseif self._tone == "btn_blue" then
-        topCol = nvgRGBA(32, 54, 92, 198)
-        botCol = nvgRGBA(18, 30, 56, 216)
-        rimCol = nvgRGBA(110, 190, 255, 86)
+        topCol = nvgRGBA(36, 62, 108, 212)
+        botCol = nvgRGBA(18, 32, 60, 232)
+        rimCol = nvgRGBA(115, 198, 255, 105)
     elseif self._tone == "btn_teal" then
-        topCol = nvgRGBA(24, 62, 78, 198)
-        botCol = nvgRGBA(14, 36, 48, 216)
-        rimCol = nvgRGBA(92, 224, 212, 82)
+        topCol = nvgRGBA(24, 68, 86, 212)
+        botCol = nvgRGBA(13, 38, 52, 232)
+        rimCol = nvgRGBA(92, 232, 218, 98)
     elseif self._tone == "btn_red" then
-        topCol = nvgRGBA(78, 26, 36, 196)
-        botCol = nvgRGBA(46, 14, 22, 218)
-        rimCol = nvgRGBA(246, 102, 118, 92)
+        topCol = nvgRGBA(88, 28, 40, 210)
+        botCol = nvgRGBA(48, 14, 24, 232)
+        rimCol = nvgRGBA(252, 106, 122, 112)
     elseif self._selected then
-        topCol = nvgRGBA(36, 54, 88, 210)
-        botCol = nvgRGBA(18, 28, 52, 225)
-        rimCol = nvgRGBA(255, 208, 92, 215)
+        topCol = nvgRGBA(36, 54, 88, 216)
+        botCol = nvgRGBA(18, 28, 52, 234)
+        rimCol = nvgRGBA(255, 208, 92, 225)
         rimW = 1.4
     end
 
@@ -146,13 +200,25 @@ function SoftGlassBox:Render(nvg)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h, topCol, botCol))
     nvgFill(nvg)
 
-    -- 顶部 1px 玻璃漫反光
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, x + r, y + 0.9)
-    nvgLineTo(nvg, x + w - r, y + 0.9)
-    nvgStrokeWidth(nvg, 1.0)
-    nvgStrokeColor(nvg, nvgRGBA(240, 248, 255, self._selected and 85 or 36))
-    nvgStroke(nvg)
+    -- 产出 hero 卡片左侧金币堆温暖辐射光晕
+    if self._tone == "hero" then
+        additiveBegin(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, x + 44, y + h * 0.5, 42)
+        nvgFillPaint(nvg, nvgRadialGradient(nvg, x + 44, y + h * 0.5, 6, 42,
+            nvgRGBA(255, 196, 64, 78), nvgRGBA(255, 175, 40, 0)))
+        nvgFill(nvg)
+        additiveEnd(nvg)
+    end
+
+    if self._tone ~= "pill" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, x + r, y + 0.9)
+        nvgLineTo(nvg, x + w - r, y + 0.9)
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(240, 248, 255, self._selected and 85 or 38))
+        nvgStroke(nvg)
+    end
 
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
@@ -162,7 +228,7 @@ function SoftGlassBox:Render(nvg)
 end
 
 -- ============================================================================
--- 3. 鎏金主视觉高光按钮（「去出金 »」 / 「▶ 启动游戏」）
+-- 4. 鎏金主视觉双层泛光按钮（「去出金 »」 / 「▶ 启动游戏」）
 -- ============================================================================
 local GoldGlowBtnBg = UI.Widget:Extend("PcGoldGlowBtnBg")
 function GoldGlowBtnBg:Init(props)
@@ -183,42 +249,45 @@ function GoldGlowBtnBg:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
     local x, y, w, h = l.x, l.y, l.w, l.h
-    local r = 9
+    local r = 10
 
     if not self._disabled then
+        additiveBegin(nvg)
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x - 3, y - 2, w + 6, h + 5, r + 3)
-        nvgFillColor(nvg, nvgRGBA(255, 190, 56, 48))
+        nvgRoundedRect(nvg, x - 6, y - 5, w + 12, h + 10, r + 5)
+        nvgFillPaint(nvg, nvgBoxGradient(nvg, x - 1, y - 1, w + 2, h + 2, r + 1, 10,
+            nvgRGBA(255, 198, 56, 85), nvgRGBA(255, 170, 30, 0)))
         nvgFill(nvg)
+        additiveEnd(nvg)
     end
 
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
     if self._disabled then
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
-            nvgRGBA(44, 52, 72, 220), nvgRGBA(26, 32, 46, 235)))
+            nvgRGBA(44, 52, 72, 224), nvgRGBA(26, 32, 46, 240)))
     else
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
-            nvgRGBA(255, 226, 118, 255), nvgRGBA(224, 154, 34, 255)))
+            nvgRGBA(255, 232, 128, 255), nvgRGBA(228, 152, 28, 255)))
     end
     nvgFill(nvg)
 
     if not self._disabled then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x + 2, y + 1.5, w - 4, h * 0.42, r - 2)
-        nvgFillColor(nvg, nvgRGBA(255, 250, 225, 86))
+        nvgRoundedRect(nvg, x + 2, y + 1.5, w - 4, h * 0.44, r - 2)
+        nvgFillColor(nvg, nvgRGBA(255, 252, 232, 92))
         nvgFill(nvg)
     end
 
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.6, y + 0.6, w - 1.2, h - 1.2, r)
-    nvgStrokeWidth(nvg, 1.2)
-    nvgStrokeColor(nvg, self._disabled and nvgRGBA(120, 140, 175, 95) or nvgRGBA(255, 245, 185, 235))
+    nvgStrokeWidth(nvg, 1.3)
+    nvgStrokeColor(nvg, self._disabled and nvgRGBA(120, 140, 175, 95) or nvgRGBA(255, 246, 192, 245))
     nvgStroke(nvg)
 end
 
 -- ============================================================================
--- 4. 多开实机缩略图窗签背景（带游戏实景缩略图 + 选中亮金柔光边）
+-- 5. 多开实机缩略图窗签背景
 -- ============================================================================
 local ThumbTabBg = UI.Widget:Extend("PcThumbTabBg")
 function ThumbTabBg:Init(props)
@@ -249,34 +318,39 @@ function ThumbTabBg:Render(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
     nvgFillColor(nvg, nvgRGBA(12, 18, 34, 235))
     nvgFill(nvg)
-    UITheme.DrawImageFit(nvg, self._tex, x + 1, y + 1, w - 2, h - 2, self._sel and 0.96 or 0.62, "cover")
-    -- 底部渐隐保证短游戏名对比度
+    UITheme.DrawImageFit(nvg, self._tex, x + 1, y + 1, w - 2, h - 2, self._sel and 0.98 or 0.64, "cover")
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y + h - 22, w, 22)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h - 22, x, y + h,
-        nvgRGBA(8, 12, 24, 0), nvgRGBA(8, 12, 24, 232)))
+        nvgRGBA(8, 12, 24, 0), nvgRGBA(8, 12, 24, 235)))
     nvgFill(nvg)
     nvgRestore(nvg)
 
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.7, y + 0.7, w - 1.4, h - 1.4, r)
     nvgStrokeWidth(nvg, self._sel and 1.6 or 1.0)
-    nvgStrokeColor(nvg, self._sel and nvgRGBA(255, 212, 92, 245) or nvgRGBA(120, 175, 245, 75))
+    nvgStrokeColor(nvg, self._sel and nvgRGBA(255, 212, 92, 245) or nvgRGBA(120, 175, 245, 78))
     nvgStroke(nvg)
 end
 
 -- ============================================================================
--- 5. 破框透明件矢量直出控件
+-- 6. 破框透明实体控件（支持底部椭圆桌面投影 shadow 与底部柔隐 bottomFade）
 -- ============================================================================
 local PropArtWidget = UI.Widget:Extend("PcPropArtWidget")
 function PropArtWidget:Init(props)
     props = props or {}
     local src = props.src or ""
+    local sh = props.shadow == true
+    local fade = props.bottomFade == true
     props.src = nil
+    props.shadow = nil
+    props.bottomFade = nil
     props.pointerEvents = props.pointerEvents or "none"
     UI.Widget.Init(self, props)
     self._src = src
     self._alpha = 1.0
+    self._shadow = sh
+    self._bottomFade = fade
 end
 function PropArtWidget:SetSource(src, alpha)
     self._src = src or ""
@@ -286,11 +360,25 @@ function PropArtWidget:Render(nvg)
     if not self._src or self._src == "" then return end
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
+    if self._shadow then
+        nvgBeginPath(nvg)
+        nvgEllipse(nvg, l.x + l.w * 0.5, l.y + l.h - 2, l.w * 0.44, 5.5)
+        nvgFillPaint(nvg, nvgRadialGradient(nvg, l.x + l.w * 0.5, l.y + l.h - 2, 2, l.w * 0.44,
+            nvgRGBA(2, 4, 12, 188), nvgRGBA(2, 4, 12, 0)))
+        nvgFill(nvg)
+    end
     UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, self._alpha, "contain")
+    if self._bottomFade then
+        nvgBeginPath(nvg)
+        nvgRect(nvg, l.x, l.y + l.h - 10, l.w, 10)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y + l.h - 10, l.x, l.y + l.h,
+            nvgRGBA(18, 32, 60, 0), nvgRGBA(18, 32, 60, 165)))
+        nvgFill(nvg)
+    end
 end
 
 -- ============================================================================
--- 6. 极简向量小图标（目录 / QQ / 音乐 / 吧台）
+-- 7. 极简矢量图标（目录 / QQ / 音乐 / 战绩 / 挂机屏幕 / 电源）
 -- ============================================================================
 local PcMiniIcon = UI.Widget:Extend("PcMiniIcon")
 function PcMiniIcon:Init(props)
@@ -335,16 +423,45 @@ function PcMiniIcon:Render(nvg)
         nvgCircle(nvg, cx, cy, min(w, h) * 0.13)
         nvgFillColor(nvg, nvgRGBA(225, 255, 240, 245))
         nvgFill(nvg)
-    elseif k == "bar" then
+    elseif k == "log" then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x + w * 0.20, y + h * 0.30, w * 0.60, h * 0.46, 3)
-        nvgFillColor(nvg, nvgRGBA(88, 212, 255, 235))
-        nvgFill(nvg)
+        nvgRoundedRect(nvg, x + 2, y + 2, w - 4, h - 4, 2)
+        nvgStrokeWidth(nvg, 1.2)
+        nvgStrokeColor(nvg, nvgRGBA(130, 212, 255, 225))
+        nvgStroke(nvg)
+        for i = 1, 3 do
+            local ly = y + 4.5 + (i - 1) * 3
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, x + 4.5, ly)
+            nvgLineTo(nvg, x + w - (i == 3 and 7 or 4.5), ly)
+            nvgStroke(nvg)
+        end
+    elseif k == "monitor" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 1.5, y + 2, w - 3, h - 6, 2)
+        nvgStrokeWidth(nvg, 1.3)
+        nvgStrokeColor(nvg, nvgRGBA(110, 236, 226, 245))
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - 3, y + h - 2)
+        nvgLineTo(nvg, cx + 3, y + h - 2)
+        nvgStroke(nvg)
+    elseif k == "power" then
+        local r = min(w, h) * 0.36
+        nvgBeginPath(nvg)
+        nvgArc(nvg, cx, cy + 0.5, r, -0.9, pi + 0.9, NVG_CW or 2)
+        nvgStrokeWidth(nvg, 1.5)
+        nvgStrokeColor(nvg, nvgRGBA(255, 112, 128, 245))
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx, cy - r - 1)
+        nvgLineTo(nvg, cx, cy + 1)
+        nvgStroke(nvg)
     end
 end
 
 -- ============================================================================
--- 7. 桌面图标选框底色（含快捷方式小箭头）
+-- 8. 桌面图标选框底色（含快捷方式小箭头）
 -- ============================================================================
 local DesktopIconBg = UI.Widget:Extend("DesktopIconBg")
 function DesktopIconBg:Init(props)
@@ -372,15 +489,15 @@ function DesktopIconBg:Render(nvg)
 
     if self._selected then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x + 2, y + 1, w - 4, h - 2, 6)
+        nvgRoundedRect(nvg, x + 2, y + 1, w - 4, h - 2, 7)
         nvgFillColor(nvg, nvgRGBA(58, 155, 245, 72))
         nvgFill(nvg)
-        nvgStrokeWidth(nvg, 1.2)
-        nvgStrokeColor(nvg, nvgRGBA(255, 210, 92, 210))
+        nvgStrokeWidth(nvg, 1.3)
+        nvgStrokeColor(nvg, nvgRGBA(255, 210, 92, 220))
         nvgStroke(nvg)
     elseif self._running then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x + 2, y + 1, w - 4, h - 2, 6)
+        nvgRoundedRect(nvg, x + 2, y + 1, w - 4, h - 2, 7)
         nvgFillColor(nvg, nvgRGBA(40, 180, 125, 42))
         nvgFill(nvg)
         nvgStrokeWidth(nvg, 1.0)
@@ -389,7 +506,7 @@ function DesktopIconBg:Render(nvg)
     end
 
     if not self._locked then
-        local bx, by = x + w * 0.5 - 24, y + 38
+        local bx, by = x + w * 0.5 - 25, y + 40
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, bx, by, 10, 10, 2)
         nvgFillColor(nvg, nvgRGBA(242, 246, 255, 232))
@@ -407,7 +524,7 @@ function DesktopIconBg:Render(nvg)
 end
 
 -- ============================================================================
--- 8. NanoVG 实机游戏画面监视器（大图高清晰 + 计费悬浮条 + 困倦暗角）
+-- 9. NanoVG 实机游戏画面监视器（大图高清晰 + 实时动效叠加，信息移至标题栏更清爽）
 -- ============================================================================
 local PcGameCanvas = UI.Widget:Extend("PcGameCanvas")
 function PcGameCanvas:Init(props)
@@ -539,7 +656,7 @@ end
 local function overlayRaidFps(nvg, x, y, w, h, t, s, win)
     local p1 = s and s.p1
     local tier = (win and win.raidTier) or (p1 and p1.raidTier) or 1
-    local rx, ry, rr = x + w - 38, y + 48, 22
+    local rx, ry, rr = x + w - 36, y + 36, 22
     nvgBeginPath(nvg)
     nvgCircle(nvg, rx, ry, rr)
     nvgFillColor(nvg, nvgRGBA(8, 28, 20, 200))
@@ -604,7 +721,7 @@ local function overlayMobaArena(nvg, x, y, w, h, t, s, win)
     nvgTextAlign(nvg, NVG_ALIGN_RIGHT + NVG_ALIGN_TOP)
     nvgFillColor(nvg, nvgRGBA(255, 224, 110, 245))
     local leftM = floor(((win and win.boostLeft) or (p1 and p1.boostLeft) or 4) * 30)
-    nvgText(nvg, x + w - 10, y + 32, string.format("巅峰推塔中 · 剩 %d分交单", leftM), nil)
+    nvgText(nvg, x + w - 10, y + 12, string.format("巅峰推塔中 · 剩 %d分交单", leftM), nil)
     drawSkillHotbar(nvg, x, y, w, h, t)
 end
 
@@ -657,10 +774,9 @@ function PcGameCanvas:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
     local s = self.getState and self.getState()
-    local win, activeIdx = Work.GetActiveWindow(s)
+    local win = Work.GetActiveWindow(s)
     local act = (win and win.key) or (s and s.p1 and s.p1.activity) or "gold"
     local seatId = (s and s.p1 and s.p1.seat) or "hall"
-    local cash = (s and s.cash) or 0
     local en = (s and s.p1 and s.p1.st and s.p1.st.en) or 80
 
     nvgSave(nvg)
@@ -670,15 +786,9 @@ function PcGameCanvas:Render(nvg)
     if seatId == "hall" then
         nvgBeginPath(nvg)
         nvgRect(nvg, l.x, l.y, l.w, l.h)
-        nvgFillColor(nvg, nvgRGBA(255, 196, 108, 14))
+        nvgFillColor(nvg, nvgRGBA(255, 196, 108, 12))
         nvgFill(nvg)
     end
-
-    nvgBeginPath(nvg)
-    nvgRect(nvg, l.x, l.y, l.w, 32)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x, l.y + 32,
-        nvgRGBA(6, 10, 22, 188), nvgRGBA(6, 10, 22, 0)))
-    nvgFill(nvg)
 
     if act == "gold" then overlayGoldDungeon(nvg, l.x, l.y, l.w, l.h, self.t, s, win)
     elseif act == "raid" then overlayRaidFps(nvg, l.x, l.y, l.w, l.h, self.t, s, win)
@@ -695,38 +805,18 @@ function PcGameCanvas:Render(nvg)
         nvgFill(nvg)
     end
 
-    -- LIVE 状态与机位余额悬浮条
-    local blink = sin(self.t * 4.5) > -0.2
+    -- 内框极微柔暗描边融进主屏幕
     nvgBeginPath(nvg)
-    nvgCircle(nvg, l.x + 12, l.y + 13, 3.4)
-    nvgFillColor(nvg, blink and nvgRGBA(255, 84, 96, 245) or nvgRGBA(110, 40, 50, 180))
-    nvgFill(nvg)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgFontSize(nvg, 10)
-    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
-    nvgFillColor(nvg, nvgRGBA(240, 248, 255, 242))
-    local clk = s and Clock.FormatTime(s.minute or 0) or "18:00"
-    local winsCnt = s and Work.CountWindows(s) or 0
-    local _, fpsTxt = Work.WindowEfficiency(s)
-    local tagStr = (winsCnt > 0) and string.format(" · 窗%d/%d · %s", activeIdx or 1, winsCnt, fpsTxt) or " · 实机画面"
-    nvgText(nvg, l.x + 19, l.y + 13, "LIVE " .. clk .. tagStr, nil)
-
-    local lowCash = cash < 15
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, l.x + l.w - 114, l.y + 5, 108, 17, 4)
-    nvgFillColor(nvg, nvgRGBA(8, 13, 25, 200))
-    nvgFill(nvg)
-    nvgTextAlign(nvg, NVG_ALIGN_RIGHT + NVG_ALIGN_MIDDLE)
-    nvgFontSize(nvg, 9.5)
-    nvgFillColor(nvg, lowCash and nvgRGBA(255, 102, 108, 245) or nvgRGBA(135, 232, 185, 240))
-    local seatNo = (s and s.p1 and s.p1.seatNo) or 38
-    nvgText(nvg, l.x + l.w - 10, l.y + 13.5, string.format("%d号机 · 余¥%.0f", seatNo, cash), nil)
+    nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, 8)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(120, 185, 255, 62))
+    nvgStroke(nvg)
 
     nvgRestore(nvg)
 end
 
 -- ============================================================================
--- Modal 主体状态与整套大版面 UI 构建（376×608 严锁高度，0 跳变）
+-- Modal 主体状态与全百分比高兼容版面（严格锁定设计宽 95% × 高 576px）
 -- ============================================================================
 local stateRef = nil
 local actionsRef = {}
@@ -742,6 +832,10 @@ local desktopView_ = nil
 local liveCanvas_ = nil
 
 local refs = {
+    topSeatLbl = nil,
+    topCashLbl = nil,
+    topEnLbl = nil,
+
     winTabs = {},
     addWinBtn = nil,
     addWinBox = nil,
@@ -776,6 +870,8 @@ local refs = {
 
     liveClientIcon = nil,
     liveClientTitle = nil,
+    liveClockLbl = nil,
+    liveSeatCashLbl = nil,
     liveHeroImg = nil,
     liveYieldLbl = nil,
     liveEstValLbl = nil,
@@ -793,8 +889,6 @@ local refs = {
     hideActionLbl = nil,
     stopActionBtn = nil,
     stopActionLbl = nil,
-    noodleProp = nil,
-    colaProp = nil,
 }
 
 local function setVis(w, vis)
@@ -803,9 +897,76 @@ local function setVis(w, vis)
     w:SetStyle({ display = vis and "flex" or "none" })
 end
 
+local function prewarmPcTextures()
+    if not cache or not cache.GetResource then return end
+    local paths = { DESK_BG_TEX, COIN_TEX, SQ_BUST_TEX }
+    for _, p in pairs(SCENE_TEX) do paths[#paths + 1] = p end
+    for _, p in ipairs(paths) do
+        pcall(function() cache:GetResource("Texture2D", p) end)
+    end
+end
+
 function PcDesktopModal.Build(getStateFn, actions)
     stateRef = getStateFn
     actionsRef = actions or {}
+    prewarmPcTextures()
+
+    -- Layer 1: 机位沉浸顶部状态条 (width = "95%", height = 34 FIXED)
+    refs.topSeatLbl = UI.Label {
+        text = "极速网吧 · 38号机", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text,
+        height = 16, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    local seatPill = UI.Panel {
+        height = 28, paddingHorizontal = 10, gap = 6, flexDirection = "row", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            SoftGlassBox { tone = "pill" },
+            UI.Panel { width = 7, height = 7, borderRadius = 4, backgroundColor = UITheme.C.green, flexShrink = 0 },
+            refs.topSeatLbl,
+        },
+    }
+
+    refs.topCashLbl = UI.Label {
+        text = "¥68", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
+        height = 16, whiteSpace = "nowrap",
+    }
+    local cashPill = UI.Panel {
+        height = 28, paddingHorizontal = 10, gap = 4, flexDirection = "row", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            SoftGlassBox { tone = "pill" },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 14, height = 14 },
+            refs.topCashLbl,
+        },
+    }
+
+    refs.topEnLbl = UI.Label {
+        text = "⚡68/100", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.cyan,
+        height = 16, whiteSpace = "nowrap",
+    }
+    local enPill = UI.Panel {
+        height = 28, paddingHorizontal = 10, flexDirection = "row", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { SoftGlassBox { tone = "pill" }, refs.topEnLbl },
+    }
+
+    local closeCircleBtn = UI.Panel {
+        width = 28, height = 28, flexShrink = 0, justifyContent = "center", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            SoftGlassBox { tone = "pill" },
+            UI.Label { text = "×", fontSize = 15, fontWeight = "bold", color = UITheme.C.text },
+        },
+        onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
+    }
+
+    local topStatusBar = UI.Row {
+        width = "95%", height = 34, flexShrink = 0, alignItems = "center", justifyContent = "space-between",
+        children = {
+            seatPill,
+            UI.Row { height = 28, gap = 6, alignItems = "center", children = { cashPill, enPill, closeCircleBtn } },
+        },
+    }
 
     -- A. 顶部多开实机缩略图切换条 (height = 56 FIXED)
     local topBarKids = {}
@@ -844,7 +1005,7 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     refs.addWinBox = SoftGlassBox { tone = "slate" }
     refs.addWinLbl = UI.Label {
-        text = "+ 新建", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text,
+        text = "+ 新建", fontSize = 12, fontWeight = "bold", color = UITheme.C.text,
         width = "100%", textAlign = "center", whiteSpace = "nowrap",
     }
     refs.addWinBtn = UI.Panel {
@@ -863,7 +1024,7 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     refs.folderTabBox = SoftGlassBox { tone = "slate" }
     refs.folderTabBtn = UI.Panel {
-        width = 64, height = 54, flexShrink = 0, paddingVertical = 5, paddingHorizontal = 3, gap = 2,
+        width = 66, height = 54, flexShrink = 0, paddingVertical = 5, paddingHorizontal = 3, gap = 2,
         flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
@@ -881,62 +1042,74 @@ function PcDesktopModal.Build(getStateFn, actions)
     topBarKids[#topBarKids + 1] = refs.folderTabBtn
 
     local topStrip = UI.Row {
-        width = "100%", height = 56, flexShrink = 0, gap = 5, alignItems = "center",
+        width = "100%", height = 56, flexShrink = 0, gap = 6, alignItems = "center",
         children = topBarKids,
     }
 
-    -- B. LIVE 运行全套主视图 (height = 422 FIXED)
+    -- B. LIVE 运行主视图 (height = 442 FIXED)
     refs.liveClientIcon = UITheme.HDImage { src = "Textures/ui_hd/icons/game_dungeon.png", width = 18, height = 18 }
     refs.liveClientTitle = UI.Label {
-        text = "《三角行动：摸金》", fontSize = 13, fontWeight = "bold", color = UITheme.C.white,
+        text = "《三角行动：摸金》", fontSize = 12, fontWeight = "bold", color = UITheme.C.white,
         height = 18, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
+    refs.liveClockLbl = UI.Label {
+        text = "LIVE 18:31 · 60 FPS", fontSize = 10, fontWeight = "bold", color = UITheme.C.textSub,
+        height = 15, whiteSpace = "nowrap",
+    }
+    refs.liveSeatCashLbl = UI.Label {
+        text = "窗1/1", fontSize = 10, fontWeight = "bold", color = UITheme.C.green,
+        height = 15, whiteSpace = "nowrap",
+    }
     local liveTopBar = UI.Row {
-        width = "100%", height = 24, flexShrink = 0, paddingHorizontal = 4, gap = 6, alignItems = "center",
+        width = "100%", height = 24, flexShrink = 0, paddingHorizontal = 2, gap = 6, alignItems = "center",
         children = {
             refs.liveClientIcon,
             refs.liveClientTitle,
-            UI.Panel {
-                width = 24, height = 22, justifyContent = "center", alignItems = "center",
-                borderRadius = 6, backgroundColor = { 30, 44, 72, 185 },
-                children = { UI.Label { text = "×", fontSize = 13, color = UITheme.C.text } },
-                onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
+            UI.Row {
+                height = 20, flexShrink = 0, paddingHorizontal = 7, gap = 5, alignItems = "center",
+                borderRadius = 6, backgroundColor = { 12, 18, 34, 195 },
+                children = {
+                    UI.Panel { width = 6, height = 6, borderRadius = 3, backgroundColor = UITheme.C.red, flexShrink = 0 },
+                    refs.liveClockLbl,
+                    UI.Label { text = "|", fontSize = 9.5, color = UITheme.C.textDim },
+                    refs.liveSeatCashLbl,
+                },
             },
         },
     }
 
-    liveCanvas_ = PcGameCanvas { width = "100%", height = 176, getState = stateRef }
+    liveCanvas_ = PcGameCanvas { width = "100%", height = 192, getState = stateRef }
     local gameScreenBox = UI.Panel {
-        width = "100%", height = 176, flexShrink = 0, borderRadius = 8, overflow = "hidden",
+        width = "100%", height = 192, flexShrink = 0, borderRadius = 8, overflow = "hidden",
         children = { liveCanvas_ },
     }
 
-    -- 金币堆 + 大字产出 + 汇价 + 鎏金「出金 »」按钮 (height = 94)
-    refs.liveHeroImg = PropArtWidget { src = COIN_TEX, width = 62, height = 62, flexShrink = 0 }
+    -- 金币堆 + 大字产出 + 汇价 + 鎏金「去出金 »」按钮 (height = 98)
+    refs.liveHeroImg = PropArtWidget { src = COIN_TEX, width = 66, height = 66, flexShrink = 0 }
     refs.liveYieldLbl = UI.Label {
-        text = "+6.4万哈夫摸金币", fontSize = 14.5, fontWeight = "bold", color = UITheme.C.gold,
-        width = "100%", height = 20, whiteSpace = "nowrap", overflow = "hidden",
+        text = "+6.4万 哈夫摸金币", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", height = 21, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.liveEstValLbl = UI.Label {
-        text = "库存 6.4万 · ≈¥9.2", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text,
+        text = "估值 ≈ ¥9.2 · 库存 6.4万", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text,
         width = "100%", height = 16, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.liveRateLbl = UI.Label {
-        text = "汇价 ¥1.42/万 · 摸金热潮↑", fontSize = 10.5, color = UITheme.C.green,
+        text = "汇价 ¥1.42/万 · 摸金热潮↑", fontSize = 11, color = UITheme.C.green,
         width = "100%", height = 15, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.liveEffSubLbl = UI.Label {
-        text = "效72% · 多开100% · 裸装跑刀", fontSize = 9, color = UITheme.C.textSub,
+        text = "效72% · 多开100% · 裸装跑刀鼠鼠流", fontSize = 9, color = UITheme.C.textSub,
         width = "100%", height = 14, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.cashOutBg = GoldGlowBtnBg {}
     refs.cashOutLbl = UI.Label {
-        text = "出金 »", fontSize = 12.5, fontWeight = "bold", color = { 46, 22, 4, 255 },
+        text = "去出金 »", fontSize = 13, fontWeight = "bold", color = { 46, 22, 4, 255 },
         width = "100%", textAlign = "center", whiteSpace = "nowrap",
     }
     refs.cashOutBtn = UI.Panel {
-        width = 74, height = 38, flexShrink = 0, justifyContent = "center", alignItems = "center",
-        paddingHorizontal = 3, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        width = 80, height = 42, flexShrink = 0, justifyContent = "center", alignItems = "center",
+        paddingHorizontal = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { refs.cashOutBg, refs.cashOutLbl },
         onClick = function()
             Audio.Play("wb_click")
@@ -955,13 +1128,13 @@ function PcDesktopModal.Build(getStateFn, actions)
         end,
     }
     local currencyHeroCard = UI.Panel {
-        width = "100%", height = 94, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6, gap = 6,
+        width = "100%", height = 98, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6, gap = 8,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "hero" },
             refs.liveHeroImg,
             UI.Column {
-                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, gap = 1, justifyContent = "center",
+                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, gap = 2, justifyContent = "center",
                 children = { refs.liveYieldLbl, refs.liveEstValLbl, refs.liveRateLbl, refs.liveEffSubLbl },
             },
             refs.cashOutBtn,
@@ -974,7 +1147,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         height = 17, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap",
     }
     refs.liveEnvBadgeLbl = UI.Label {
-        text = "深夜 · 网吧人多", fontSize = 10, color = UITheme.C.cyan,
+        text = "🌙 深夜 · 网吧人多", fontSize = 10, color = UITheme.C.cyan,
         height = 16, whiteSpace = "nowrap",
     }
     refs.fixLagBtn = UITheme.Button {
@@ -993,7 +1166,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         }
     end
     refs.ambientChatterLbl = UI.Label {
-        text = "", fontSize = 9.5, height = 15, color = UITheme.C.amber,
+        text = "", fontSize = 10, height = 15, color = UITheme.C.amber,
         width = "100%", flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     local liveLogCard = UI.Panel {
@@ -1002,8 +1175,8 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = {
             SoftGlassBox { tone = "slate" },
             UI.Row {
-                width = "100%", height = 18, flexShrink = 0, alignItems = "center", gap = 6,
-                children = { refs.liveLogHeadLbl, refs.liveEnvBadgeLbl, refs.fixLagBtn },
+                width = "100%", height = 18, flexShrink = 0, alignItems = "center", gap = 5,
+                children = { PcMiniIcon { kind = "log", width = 14, height = 14 }, refs.liveLogHeadLbl, refs.liveEnvBadgeLbl, refs.fixLagBtn },
             },
             refs.liveLogLbls[1],
             refs.liveLogLbls[2],
@@ -1013,14 +1186,14 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     liveView_ = UI.Column {
-        width = "100%", height = 422, flexShrink = 0, gap = 6,
+        width = "100%", height = 442, flexShrink = 0, gap = 6,
         children = { liveTopBar, gameScreenBox, currencyHeroCard, liveLogCard },
     }
 
-    -- C. 游戏文件夹 / 企鹅 QQ 桌面视图 (height = 422 FIXED)
+    -- C. 游戏文件夹 / 企鹅 QQ 桌面视图 (height = 442 FIXED，严锁与 liveView 等高)
     refs.railGameBtn = UI.Panel {
-        width = 48, height = 50, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
-        borderRadius = 6, backgroundColor = { 58, 155, 245, 58 },
+        width = 50, height = 52, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        borderRadius = 7, backgroundColor = { 58, 155, 245, 58 },
         children = {
             PcMiniIcon { kind = "folder", width = 22, height = 20 },
             UI.Label { text = "游戏", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" },
@@ -1029,8 +1202,8 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
     refs.railQqDot = UITheme.RedDot { right = 4, top = 2 }
     refs.railQqBtn = UI.Panel {
-        width = 48, height = 50, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
-        borderRadius = 6, overflow = "visible",
+        width = 50, height = 52, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        borderRadius = 7, overflow = "visible",
         children = {
             PcMiniIcon { kind = "qq", width = 22, height = 20 },
             UI.Label { text = "企鹅QQ", fontSize = 9.5, color = UITheme.C.white, whiteSpace = "nowrap" },
@@ -1040,8 +1213,8 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
     refs.railBgmLbl = UI.Label { text = "听歌", fontSize = 9.5, color = UITheme.C.white, whiteSpace = "nowrap" }
     refs.railBgmBtn = UI.Panel {
-        width = 48, height = 50, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
-        borderRadius = 6,
+        width = 50, height = 52, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        borderRadius = 7,
         children = {
             PcMiniIcon { kind = "bgm", width = 22, height = 20 },
             refs.railBgmLbl,
@@ -1049,12 +1222,12 @@ function PcDesktopModal.Build(getStateFn, actions)
         onClick = function() if actionsRef.onToggleBgm then actionsRef.onToggleBgm() end; PcDesktopModal.Refresh() end,
     }
     refs.cleanTrashBtn = UITheme.Button {
-        text = "清桌面", variant = "green", width = 48, height = 42, fontSize = 9, paddingHorizontal = 2,
+        text = "清桌面", variant = "green", width = 50, height = 42, fontSize = 9, paddingHorizontal = 2,
         onClick = function() if actionsRef.onCleanTrash then actionsRef.onCleanTrash() end; PcDesktopModal.Refresh() end,
     }
 
     local desktopRail = UI.Column {
-        width = 50, height = 234, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
+        width = 52, height = 248, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
         children = { refs.railGameBtn, refs.railQqBtn, refs.railBgmBtn, refs.cleanTrashBtn },
     }
 
@@ -1067,14 +1240,14 @@ function PcDesktopModal.Build(getStateFn, actions)
             local gKey = Games.ORDER[idx]
             local g = Games.Get(gKey)
             local iconBg = DesktopIconBg {}
-            local icon = UITheme.HDImage { src = "Textures/" .. g.icon, width = 50, height = 50 }
+            local icon = UITheme.HDImage { src = "Textures/" .. g.icon, width = 52, height = 52 }
             local nameLbl = UI.Label {
-                text = g.short .. ".exe", fontSize = 9.5, fontWeight = "bold",
-                color = UITheme.C.white, width = "100%", height = 14, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+                text = g.short .. ".exe", fontSize = 10, fontWeight = "bold",
+                color = UITheme.C.white, width = "100%", height = 15, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
             }
             local cell = UI.Panel {
-                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 84,
-                paddingHorizontal = 2, paddingVertical = 2, gap = 2,
+                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 96,
+                paddingHorizontal = 2, paddingVertical = 2, gap = 3,
                 flexDirection = "column", alignItems = "center", justifyContent = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = { iconBg, icon, nameLbl },
@@ -1083,11 +1256,11 @@ function PcDesktopModal.Build(getStateFn, actions)
             refs.gameCells[idx] = { key = gKey, panel = cell, bg = iconBg, icon = icon, name = nameLbl }
             rowKids[#rowKids + 1] = cell
         end
-        exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 84, gap = 4, children = rowKids }
+        exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 96, gap = 4, children = rowKids }
     end
 
     refs.explorerWin = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 234, padding = 8, gap = 6,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 248, padding = 8, gap = 6,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
@@ -1120,7 +1293,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         local tagL = UI.Label { text = msg.tag, fontSize = 8, color = UITheme.C.textDim, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local uDot = UI.Panel { width = 5, height = 5, borderRadius = 3, backgroundColor = UITheme.C.red }
         local rowP = UI.Panel {
-            width = "100%", height = 42, paddingHorizontal = 5, paddingVertical = 4, gap = 2,
+            width = "100%", height = 44, paddingHorizontal = 5, paddingVertical = 4, gap = 2,
             flexDirection = "column", justifyContent = "center", borderRadius = 5, backgroundColor = { 20, 32, 54, 180 },
             children = { UI.Row { width = "100%", alignItems = "center", gap = 3, children = { nameL, uDot } }, tagL },
             onClick = function() Audio.Play("wb_click"); selectedQqId_ = msg.id; PcDesktopModal.Refresh() end,
@@ -1137,7 +1310,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         }
     end
     refs.qqWin = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 234, padding = 8, gap = 6,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 248, padding = 8, gap = 6,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
@@ -1156,7 +1329,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             UI.Row {
                 width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
                 children = {
-                    UI.Column { width = 90, height = "100%", gap = 4, children = qqLeftNodes },
+                    UI.Column { width = 92, height = "100%", gap = 4, children = qqLeftNodes },
                     UI.Column {
                         flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = "100%", gap = 4,
                         children = {
@@ -1170,16 +1343,16 @@ function PcDesktopModal.Build(getStateFn, actions)
         },
     }
 
-    -- 底部策略与启动控台 (height = 182)
-    refs.deckGameTitle = UI.Label { text = "", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, height = 18, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.deckRateTag = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.cyan, height = 16, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.deckSkillLbl = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.green, height = 16, whiteSpace = "nowrap" }
+    -- 底部策略与启动控台 (height = 188)
+    refs.deckGameTitle = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, height = 18, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.deckRateTag = UI.Label { text = "", fontSize = 10, color = UITheme.C.cyan, height = 16, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.deckSkillLbl = UI.Label { text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.green, height = 16, whiteSpace = "nowrap", flexShrink = 0 }
 
     local modeCardKids = {}
     for mIdx = 1, 3 do
         local mBox = SoftGlassBox { tone = "slate" }
-        local mTitle = UI.Label { text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text, width = "100%", height = 15, whiteSpace = "nowrap", overflow = "hidden" }
-        local mTag = UI.Label { text = "", fontSize = 9, fontWeight = "bold", color = UITheme.C.gold, width = "100%", height = 14, whiteSpace = "nowrap", overflow = "hidden" }
+        local mTitle = UI.Label { text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.text, width = "100%", height = 15, whiteSpace = "nowrap", overflow = "hidden" }
+        local mTag = UI.Label { text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold, width = "100%", height = 14, whiteSpace = "nowrap", overflow = "hidden" }
         local cardPanel = UI.Panel {
             flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 52,
             paddingHorizontal = 5, paddingVertical = 4, gap = 3, flexDirection = "column", justifyContent = "center",
@@ -1214,7 +1387,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local strategyCard = UI.Panel {
-        width = "100%", height = 182, flexShrink = 0, padding = 8, gap = 6,
+        width = "100%", height = 188, flexShrink = 0, paddingHorizontal = 9, paddingVertical = 7, gap = 5,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
@@ -1222,7 +1395,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             UI.Row { width = "100%", height = 52, flexShrink = 0, gap = 5, children = modeCardKids },
             refs.selModeDesc,
             UI.Row {
-                width = "100%", height = 30, flexShrink = 0, paddingHorizontal = 6, gap = 6, alignItems = "center",
+                width = "100%", height = 29, flexShrink = 0, paddingHorizontal = 7, gap = 6, alignItems = "center",
                 borderRadius = 6, backgroundColor = { 16, 26, 48, 195 },
                 children = { refs.practiceName, refs.practiceBtn },
             },
@@ -1231,22 +1404,28 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     desktopView_ = UI.Column {
-        width = "100%", height = 422, flexShrink = 0, gap = 6,
+        width = "100%", height = 442, flexShrink = 0, gap = 6,
         children = {
-            UI.Row { width = "100%", height = 234, flexShrink = 0, gap = 6, alignItems = "center", children = { desktopRail, refs.explorerWin, refs.qqWin } },
+            UI.Row { width = "100%", height = 248, flexShrink = 0, gap = 6, alignItems = "center", children = { desktopRail, refs.explorerWin, refs.qqWin } },
             strategyCard,
         },
     }
 
-    -- D. 底部三键动作区 (height = 44, overflow = "visible" 以承接苏晚晴破框探出头像)
+    -- D. 底部三键动作区 (height = 46, 全 flexGrow 自适应绝不挤压文字)
     local btnBar = UI.Panel {
-        width = 110, height = 42, flexShrink = 0, paddingLeft = 46, paddingRight = 5,
+        flexGrow = 1.15, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingLeft = 50, paddingRight = 6,
         justifyContent = "center", alignItems = "flex-start", flexDirection = "column",
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         children = {
             SoftGlassBox { tone = "btn_blue" },
-            PropArtWidget { src = SQ_BUST_TEX, position = "absolute", left = 1, bottom = 0, width = 46, height = 50 },
-            UI.Label { text = "呼苏晚晴", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" },
+            PropArtWidget { src = SQ_BUST_TEX, bottomFade = true, position = "absolute", left = 1, bottom = 0, width = 50, height = 54 },
+            UI.Row {
+                width = "100%", alignItems = "center", justifyContent = "space-between",
+                children = {
+                    UI.Label { text = "呼苏晚晴", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" },
+                    UI.Label { text = "›", fontSize = 12, color = UITheme.C.textSub, whiteSpace = "nowrap" },
+                },
+            },
             UI.Label { text = "吧台补给", fontSize = 9.5, color = UITheme.C.cyan, whiteSpace = "nowrap" },
         },
         onClick = function()
@@ -1258,24 +1437,24 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     refs.hideActionLbl = UI.Label {
-        text = "切到后台挂机", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.white,
-        width = "100%", textAlign = "center", whiteSpace = "nowrap",
+        text = "后台挂机 ›", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.white,
+        whiteSpace = "nowrap", overflow = "hidden",
     }
     local btnHide = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 42, paddingHorizontal = 4,
-        justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { SoftGlassBox { tone = "btn_teal" }, refs.hideActionLbl },
+        flexGrow = 1.10, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingHorizontal = 6, gap = 5,
+        flexDirection = "row", justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { SoftGlassBox { tone = "btn_teal" }, PcMiniIcon { kind = "monitor", width = 14, height = 14 }, refs.hideActionLbl },
         onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
     }
 
     refs.stopActionLbl = UI.Label {
-        text = "收工下机", fontSize = 11.5, fontWeight = "bold", color = { 255, 224, 224, 255 },
-        width = "100%", textAlign = "center", whiteSpace = "nowrap",
+        text = "收工下机 ›", fontSize = 11.5, fontWeight = "bold", color = { 255, 224, 224, 255 },
+        whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.stopActionBtn = UI.Panel {
-        width = 82, height = 42, flexShrink = 0, paddingHorizontal = 4,
-        justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { SoftGlassBox { tone = "btn_red" }, refs.stopActionLbl },
+        flexGrow = 0.92, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingHorizontal = 6, gap = 4,
+        flexDirection = "row", justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { SoftGlassBox { tone = "btn_red" }, PcMiniIcon { kind = "power", width = 13, height = 13 }, refs.stopActionLbl },
         onClick = function()
             if actionsRef.onCloseWindow then actionsRef.onCloseWindow()
             elseif actionsRef.onStopWork then actionsRef.onStopWork() end
@@ -1286,45 +1465,35 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local bottomRow = UI.Row {
-        width = "100%", height = 44, flexShrink = 0, gap = 6, alignItems = "center", overflow = "visible",
+        width = "100%", height = 46, flexShrink = 0, gap = 7, alignItems = "center", overflow = "visible",
         children = { btnBar, btnHide, refs.stopActionBtn },
     }
 
-    -- 桌边破框实体：置放于底部机械键盘两侧桌沿，永不遮挡实时战绩与按钮文字
-    refs.noodleProp = PropArtWidget {
-        src = NOODLE_TEX, position = "absolute", left = -4, bottom = 2, width = 46, height = 46, zIndex = 20,
-    }
-    refs.colaProp = PropArtWidget {
-        src = COLA_TEX, position = "absolute", right = -3, bottom = 2, width = 32, height = 48, zIndex = 20,
-    }
-
-    local dpr = (graphics and graphics.GetDPR and graphics:GetDPR()) or 1
-    local vw = (graphics and graphics.GetWidth and (graphics:GetWidth() / max(1, dpr))) or 390
-    local rigW = min(378, floor(vw - 8))
-    local hPad = (rigW >= 370) and 18 or 15
-
-    local card = UI.Panel {
-        id = "pc_physical_rig", width = rigW, height = 608, flexShrink = 0,
-        paddingLeft = hPad, paddingRight = hPad, paddingTop = 26, paddingBottom = 48, gap = 6,
-        flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
+    local glassMonitor = UI.Panel {
+        id = "pc_physical_rig", width = "95%", height = 576, flexShrink = 0,
+        padding = 10, gap = 6, flexDirection = "column",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         onClick = function() end,
         children = {
-            PcShellBackdrop {},
+            UnifiedGlassFrame {},
             topStrip,
             liveView_,
             desktopView_,
             bottomRow,
-            refs.noodleProp,
-            refs.colaProp,
         },
     }
 
     overlay_ = UI.Panel {
         position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
-        zIndex = 55, backgroundColor = UITheme.C.backdrop,
-        justifyContent = "center", alignItems = "center",
-        onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
-        children = { card },
+        zIndex = 55, backgroundColor = UITheme.C.transparent,
+        flexDirection = "column", justifyContent = "flex-start", alignItems = "center",
+        paddingTop = 10, gap = 6,
+        onClick = function() end,
+        children = {
+            PcDeskBackdrop {},
+            topStatusBar,
+            glassMonitor,
+        },
     }
     overlay_:SetVisible(false)
     setVis(liveView_, false)
@@ -1398,6 +1567,16 @@ function PcDesktopModal.Refresh()
     local actWin, actIdx = Work.GetActiveWindow(s)
     local hasAnyWork = (#wins > 0) or (p1.activity ~= nil)
 
+    -- 顶部机位与现金/精力动态同步
+    local seatCfg = Seats.Get(p1.seat or "hall")
+    local seatName = (seatCfg and seatCfg.name) or "网吧大厅"
+    local seatNo = p1.seatNo or 38
+    refs.topSeatLbl:SetText(string.format("%s · %d号机", seatName, seatNo))
+    refs.topCashLbl:SetText(string.format("¥%.0f", s.cash or 0))
+    local enVal = floor((p1.st and p1.st.en) or 0)
+    refs.topEnLbl:SetText(string.format("⚡%d/100", enVal))
+    refs.topEnLbl:SetFontColor(enVal < 25 and UITheme.C.red or UITheme.C.cyan)
+
     if viewMode_ == "live" and not hasAnyWork then
         viewMode_ = "desktop"
     end
@@ -1407,7 +1586,7 @@ function PcDesktopModal.Refresh()
     setVis(desktopView_, not isLive)
     setVis(refs.stopActionBtn, hasAnyWork)
     if hasAnyWork then
-        refs.stopActionLbl:SetText((#wins > 1) and "关闭此窗" or "收工下机")
+        refs.stopActionLbl:SetText((#wins > 1) and "关闭此窗 ›" or "收工下机 ›")
     end
 
     -- 顶部缩略图多开窗签同步
@@ -1555,19 +1734,22 @@ function PcDesktopModal.Refresh()
             refs.startBtnLbl:SetText("▶ 启动 " .. g.short .. ".exe")
             refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
         end
-        refs.hideActionLbl:SetText(hasAnyWork and "切到后台挂机" or "离开电脑")
+        refs.hideActionLbl:SetText(hasAnyWork and "后台挂机 ›" or "离开电脑 ›")
     else
         local actKey = (actWin and actWin.key) or p1.activity or selectedKey_
         local actG = Games.Get(actKey)
         local curWm = (actWin and actWin.mode) or (p1.workMode and p1.workMode[actG.key]) or 1
         local modeCfg = (actG.modes and actG.modes[curWm])
         local effPct = floor(Needs.Efficiency(s) * 100 + 0.5)
-        local winEff, _ = Work.WindowEfficiency(s)
+        local winEff, fpsTxt = Work.WindowEfficiency(s)
         local winEffPct = floor(winEff * 100 + 0.5)
 
         refs.liveClientIcon:SetSource("Textures/" .. actG.icon, 1.0)
-        local winTag = (#wins > 0) and string.format("[窗%d/%d] ", actIdx or 1, #wins) or ""
-        refs.liveClientTitle:SetText(winTag .. actG.name)
+        refs.liveClientTitle:SetText(actG.name)
+
+        refs.liveClockLbl:SetText(string.format("LIVE %s · %s", Clock.FormatTime(s.minute or 0), fpsTxt or "60 FPS"))
+        refs.liveSeatCashLbl:SetText((#wins > 0) and string.format("窗%d/%d", actIdx or 1, #wins) or "运行中")
+        refs.liveSeatCashLbl:SetFontColor(UITheme.C.green)
 
         local winGold = actWin and actWin.sessionGold or p1.sessionGold or 0
         local winCash = actWin and actWin.sessionCash or p1.sessionCash or 0
@@ -1583,11 +1765,11 @@ function PcDesktopModal.Refresh()
             refs.liveHeroImg:SetSource(COIN_TEX, 1.0)
             refs.liveYieldLbl:SetText(string.format("+%.1f万 %s", winGold, cName))
             refs.liveYieldLbl:SetFontColor(UITheme.C.gold)
-            refs.liveEstValLbl:SetText(string.format("库存 %.1f万 · ≈¥%.1f", cBal, cVal))
+            refs.liveEstValLbl:SetText(string.format("估值 ≈ ¥%.1f · 库存 %.1f万", cVal, cBal))
             refs.liveRateLbl:SetText(string.format("汇价 ¥%.2f/万 · %s", cPrice, cTrend))
             refs.liveRateLbl:SetFontColor(UITheme.C.green)
             refs.cashOutBg:SetDisabled(false)
-            refs.cashOutLbl:SetText("出金 »")
+            refs.cashOutLbl:SetText("去出金 »")
             refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
         elseif actG.key == "account" and actWin and actWin.accountId then
             local prog, tgt = 0, 14
@@ -1601,7 +1783,7 @@ function PcDesktopModal.Refresh()
             refs.liveRateLbl:SetText(string.format("成号直入现金 · 熟练 %d/100", floor(p1.skill[actG.key] or 5)))
             refs.liveRateLbl:SetFontColor(UITheme.C.cyan)
             refs.cashOutBg:SetDisabled(false)
-            refs.cashOutLbl:SetText("切游戏")
+            refs.cashOutLbl:SetText("切游戏 »")
             refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
         else
             refs.liveHeroImg:SetSource("Textures/ui_hd/icons/cash.png", 1.0)
@@ -1611,7 +1793,7 @@ function PcDesktopModal.Refresh()
             refs.liveRateLbl:SetText(string.format("当前熟练度 %d/100", floor(p1.skill[actG.key] or 5)))
             refs.liveRateLbl:SetFontColor(UITheme.C.cyan)
             refs.cashOutBg:SetDisabled(false)
-            refs.cashOutLbl:SetText("切游戏")
+            refs.cashOutLbl:SetText("切游戏 »")
             refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
         end
 
@@ -1619,7 +1801,7 @@ function PcDesktopModal.Refresh()
         setVis(refs.fixLagBtn, lag)
         setVis(refs.liveEnvBadgeLbl, not lag)
         if not lag then
-            refs.liveEnvBadgeLbl:SetText(Clock.IsNight(s.minute) and "深夜 · 网吧人多" or "白天 · 机房凉爽")
+            refs.liveEnvBadgeLbl:SetText(Clock.IsNight(s.minute) and "🌙 深夜 · 网吧人多" or "☀️ 白天 · 机房凉爽")
         end
 
         local logs = (actWin and actWin.sessionLogs) or p1.sessionLogs or {}
@@ -1630,7 +1812,7 @@ function PcDesktopModal.Refresh()
         local chatList = Npcs.CAFE_CHATTER or {}
         local chatIdx = (floor((s.minute or 0) / 15) % max(1, #chatList)) + 1
         refs.ambientChatterLbl:SetText("💬 " .. (chatList[chatIdx] or ""))
-        refs.hideActionLbl:SetText("切到后台挂机")
+        refs.hideActionLbl:SetText("后台挂机 ›")
     end
 end
 
