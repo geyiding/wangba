@@ -17,6 +17,48 @@ local selectedOrigin = "street"
 local originCards = {}
 local cloudGuardModal
 
+-- 出身卡全幅无缝肖像背景（立绘占比 >72%，底部柔化承接身份名与标签）
+local OriginPortraitBg = UI.Widget:Extend("OriginPortraitBg")
+function OriginPortraitBg:Init(props)
+    props = props or {}
+    local src = props.src or ""
+    props.src = nil
+    props.position = "absolute"
+    props.left = 2
+    props.right = 2
+    props.top = 2
+    props.height = 98
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._src = UITheme.ResolvePath(src)
+    self._alpha = 1.0
+    self._locked = false
+end
+function OriginPortraitBg:SetSource(src, alpha, locked)
+    self._src = UITheme.ResolvePath(src or "")
+    self._alpha = alpha or 1.0
+    self._locked = not not locked
+end
+function OriginPortraitBg:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
+    UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, self._alpha, "cover")
+    if self._locked then
+        nvgBeginPath(nvg)
+        nvgRect(nvg, l.x, l.y, l.w, l.h)
+        nvgFillColor(nvg, nvgRGBA(8, 10, 22, 72))
+        nvgFill(nvg)
+    end
+    nvgBeginPath(nvg)
+    nvgRect(nvg, l.x, l.y + l.h - 32, l.w, 32)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y + l.h - 32, l.x, l.y + l.h,
+        nvgRGBA(12, 16, 30, 0), nvgRGBA(12, 16, 30, 238)))
+    nvgFill(nvg)
+    nvgRestore(nvg)
+end
+
 function TitleScreen.Build(callbacks)
     callbacks = callbacks or {}
 
@@ -56,24 +98,31 @@ function TitleScreen.Build(callbacks)
         end,
     }
 
-    -- 2×2 出身选择卡片（预创建，只换 NineSlice preset 与文本）
+    -- 2×2 出身选择卡片（全出血最大化立绘 >72% 卡面，仅底部叠印名牌与解锁标签）
     local gridChildren = {}
     for i, ori in ipairs(Origins.LIST) do
         local bg = UITheme.NineSlice { preset = (i == 1) and "cell_sel" or "cell" }
-        local img = UITheme.HDImage { src = "Textures/" .. ori.portrait, width = 48, height = 48 }
+        local img = OriginPortraitBg { src = "Textures/" .. ori.portrait }
         local nameLbl = UI.Label {
             text = ori.name, fontSize = 13, fontWeight = "bold", color = UITheme.C.text,
             width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
         }
         local tagLbl = UI.Label {
-            text = ori.tag, fontSize = 11, color = UITheme.C.gold,
+            text = ori.tag, fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
             width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
         }
         local card = UI.Panel {
-            flexGrow = 1, flexBasis = 0, height = 112, paddingHorizontal = 10, paddingVertical = 10,
-            flexDirection = "column", alignItems = "center", justifyContent = "space-between",
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = { bg, img, nameLbl, tagLbl },
+            flexGrow = 1, flexBasis = 0, height = 126, paddingHorizontal = 6, paddingBottom = 5, paddingTop = 2,
+            flexDirection = "column", alignItems = "center", justifyContent = "flex-end", gap = 1,
+            borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
+            children = {
+                bg,
+                img,
+                UI.Column {
+                    width = "100%", gap = 0, alignItems = "center", pointerEvents = "none",
+                    children = { nameLbl, tagLbl },
+                },
+            },
             onClick = function()
                 Audio.Play("wb_click")
                 local unlocked = (not ori.ngOnly) or SaveService.prefs.ngPlusUnlocked
@@ -184,38 +233,38 @@ function TitleScreen.Build(callbacks)
                     },
                     -- 标题铭牌
                     UI.Panel {
-                        width = "100%", paddingVertical = 12, paddingHorizontal = 14, gap = 4,
+                        width = "100%", paddingVertical = 9, paddingHorizontal = 14, gap = 3,
                         flexDirection = "column", alignItems = "center",
                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = {
                             UITheme.NineSlice { preset = "hud_panel" },
                             UI.Label {
-                                text = "网吧搬砖模拟器", fontSize = 26, fontWeight = "bold", color = UITheme.C.gold,
+                                text = "网吧搬砖模拟器", fontSize = 24, fontWeight = "bold", color = UITheme.C.gold,
                                 width = "100%", textAlign = "center",
                                 textStroke = { width = 2, color = "#101428" },
                             },
                             UI.Label {
-                                text = "兜里68块起家 · 从挂壁搬砖哥到网吧传奇老板", fontSize = 12, color = UITheme.C.cyan,
+                                text = "兜里68块起家 · 从挂壁搬砖哥到网吧传奇老板", fontSize = 11.5, color = UITheme.C.cyan,
                                 width = "100%", textAlign = "center",
                             },
                         },
                     },
                     -- 出身选择面板
                     UI.Panel {
-                        width = "100%", padding = 12, gap = 8, flexDirection = "column",
+                        width = "100%", padding = 10, gap = 6, flexDirection = "column",
                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = {
                             UITheme.NineSlice { preset = "hud_panel" },
                             refs.oriTitle,
                             UI.Column {
-                                width = "100%", gap = 8,
+                                width = "100%", gap = 6,
                                 children = {
-                                    UI.Row { width = "100%", gap = 8, children = { gridChildren[1], gridChildren[2] } },
-                                    UI.Row { width = "100%", gap = 8, children = { gridChildren[3], gridChildren[4] } },
+                                    UI.Row { width = "100%", gap = 6, children = { gridChildren[1], gridChildren[2] } },
+                                    UI.Row { width = "100%", gap = 6, children = { gridChildren[3], gridChildren[4] } },
                                 },
                             },
                             UI.Panel {
-                                width = "100%", height = 94, padding = 8, flexDirection = "column",
+                                width = "100%", height = 78, padding = 7, flexDirection = "column",
                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                 children = {
                                     UITheme.NineSlice { preset = "cell" },
@@ -261,8 +310,8 @@ function TitleScreen.Refresh()
     for _, c in ipairs(originCards) do
         local unlocked = (not c.ori.ngOnly) or ng
         local isSel = (c.ori.id == selectedOrigin)
-        c.bg:SetPreset(isSel and "cell_sel" or "cell", nil, unlocked and 1.0 or 0.55)
-        c.img:SetSource("Textures/" .. c.ori.portrait, unlocked and 1.0 or 0.45)
+        c.bg:SetPreset(isSel and "cell_sel" or "cell", nil, unlocked and 1.0 or 0.78)
+        c.img:SetSource("Textures/" .. c.ori.portrait, unlocked and 1.0 or 0.80, not unlocked)
         c.nameLbl:SetFontColor(unlocked and UITheme.C.text or UITheme.C.textDim)
         c.tagLbl:SetText(unlocked and c.ori.tag or "二周目解锁")
         c.tagLbl:SetFontColor(isSel and UITheme.C.gold or (unlocked and UITheme.C.cyan or UITheme.C.textDim))

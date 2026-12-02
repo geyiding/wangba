@@ -23,6 +23,9 @@ local TitleScreen = W.TitleScreen or require("ui/TitleScreen")
 local ModalGrid = W.ModalGrid or require("ui/ModalGrid")
 local NarrativeModals = W.NarrativeModals or require("ui/NarrativeModals")
 local SystemModals = W.SystemModals or require("ui/SystemModals")
+local SocialModal = W.SocialModal or require("ui/SocialModal")
+local PhoneModal = W.PhoneModal or require("ui/PhoneModal")
+local TutorialGuide = W.TutorialGuide or require("ui/TutorialGuide")
 local ModalRouter = W.ModalRouter or require("ui/ModalRouter")
 local UI = require("urhox-libs/UI")
 
@@ -55,6 +58,27 @@ do
     GameEngine.AdvanceMinutes(420)
     s.p1.st.en = 90; s.p1.st.fu = 80; s.p1.sleeping = false
     V.assert(Work.DoDayJob(s, "flyer"), "日结零工失败")
+    -- 验证体力/饱腹不足时禁止接日结 & 余额不足禁止换高阶包厢区
+    s.day = s.day + 1
+    s.p1.st.en = 0; s.p1.st.fu = 0
+    V.assert(Work.DoDayJob(s, "flyer") == false, "0精力0饱腹时竟然允许接日结!")
+    s.p1.st.en = 85; s.p1.st.fu = 75
+    s.cash = 5; s.p1.seat = "hall"
+    V.assert(GameEngine.SetSeat("booth") == false, "余额¥5时竟然允许换¥12包厢区!")
+    s.cash = 800
+
+    -- 验证分游戏独立货币产出与独立出金
+    s.p1.gold = 0
+    s.p1.wallets = { gold = 0, raid = 0, private = 0 }
+    Market.AddCurrency(s, "gold", 12)
+    Market.AddCurrency(s, "raid", 8)
+    Market.AddCurrency(s, "private", 15)
+    V.assert(math.abs(s.p1.gold - 35) < 0.01, "独立货币汇总未同步至p1.gold")
+    V.assert(GameEngine.SellGold("offline_after", "raid"), "哈夫摸金币单独出金失败")
+    V.assert(Market.GetWallet(s, "raid") < 0.01 and Market.GetWallet(s, "gold") >= 11.9, "单币出金误清空了其他游戏币!")
+    V.assert(GameEngine.SellGold("plat", "all"), "全部游戏币一键出金失败")
+    V.assert(s.p1.gold < 0.01, "一键全清后仓库未归零")
+
     s.p1.gold = 40
     V.assert(GameEngine.SellGold("plat"), "易金阁挂单失败")
     s.p1.gold = 20
@@ -347,6 +371,49 @@ V.atFrame(38, function()
     local i5 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i5 == 0, "更新公告存在裁字: " .. table.concat(i5, "; "))
     SystemModals.CloseAll()
+    GameEngine.state.phase = 1
+    GameEngine.state.chapter = 1
+    GameEngine.state.p1.wallets = { gold = 6.5, raid = 9.9, private = 12.0 }
+    Market.SyncGold(GameEngine.state)
+    if W.SyncScreens then W.SyncScreens() end
+    if W.RefreshAllHud then W.RefreshAllHud() end
+    PhoneModal.Open()
+end)
+
+V.atFrame(44, function()
+    local i6 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i6 == 0, "仿真手机列表存在裁字: " .. table.concat(i6, "; "))
+    PhoneModal.Open("abiao")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(50, function()
+    local i7 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i7 == 0, "仿真手机聊天存在裁字: " .. table.concat(i7, "; "))
+    PhoneModal.Close()
+    NarrativeModals.OpenNightAsk()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(56, function()
+    local i8 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i8 == 0, "23点包夜弹窗存在裁字: " .. table.concat(i8, "; "))
+    NarrativeModals.OpenMarket("raid")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(62, function()
+    local i9 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i9 == 0, "多币种出金行情存在裁字: " .. table.concat(i9, "; "))
+    NarrativeModals.Close()
+    ModalRouter.OpenOut()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(68, function()
+    local i10 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i10 == 0, "出门办事网格存在裁字: " .. table.concat(i10, "; "))
+    ModalGrid.Close()
     SaveService.SetMocks(nil, nil)
     print("[PASS] B7 全界面几何防裁剪断言通过")
 end)

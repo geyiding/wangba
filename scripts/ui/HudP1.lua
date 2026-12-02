@@ -11,6 +11,7 @@ local Clock = require("core/Clock")
 local Seats = require("config/Seats")
 local Games = require("config/Games")
 local Chapters = require("config/Chapters")
+local Origins = require("config/Origins")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local UpdateNotes = require("data/UpdateNotes")
@@ -221,7 +222,10 @@ function HudP1.Build(actions)
                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                 children = {
                                     UITheme.NineSlice { preset = "hud_panel" },
-                                    UITheme.HDImage { src = "Textures/ui_hd/portraits/avatar_p1.png", width = 34, height = 34 },
+                                    (function()
+                                        refs.avatarImg = UITheme.HDImage { src = "Textures/ui_hd/portraits/avatar_street.png", width = 34, height = 34 }
+                                        return refs.avatarImg
+                                    end)(),
                                     UI.Column {
                                         flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1,
                                         children = { refs.avatarName, refs.avatarDay },
@@ -348,6 +352,10 @@ function HudP1.Refresh()
 
     local p1 = s.p1
     local ch = Chapters.Get(s.chapter)
+    local ori = Origins.Get(s.originId)
+    if refs.avatarImg and ori and ori.portrait then
+        refs.avatarImg:SetSource("Textures/" .. ori.portrait)
+    end
     refs.avatarName:SetText(s.playerName or "精神小伙")
     refs.avatarDay:SetText(string.format("D%d · %s", math.floor(s.day or 1), ch.code))
     refs.cashLbl:SetText(UITheme.FormatCash(s.cash))

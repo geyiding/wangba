@@ -20,6 +20,7 @@ local SystemModals = require("ui/SystemModals")
 local PcDesktopModal = require("ui/PcDesktopModal")
 local ReceptionModal = require("ui/ReceptionModal")
 local SocialModal = require("ui/SocialModal")
+local PhoneModal = require("ui/PhoneModal")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 
@@ -149,11 +150,18 @@ function ModalRouter.OpenOut()
                 { key = "room",  icon = "ui_hd/icons/nav_sleep.png", name = "城中村单间", num = s.p1.hasHome and "已租" or "¥600", fx = "月租房/工作室", desc = "租下握手楼单间安顿下来，后续可改造为打金小工作室！", action = s.p1.hasHome and "进工作室" or "租下 ¥600", disabled = (not s.p1.hasHome and (s.cash < 600 or s.chapter < 2)) },
             }
             for _, dj in ipairs(Games.DAY_JOBS) do
+                local okJob, jobReason = Work.CheckDayJob(s, dj)
+                local doneToday = (s.p1.dayJobDoneDay == s.day)
+                local numTxt = doneToday and "今日已接" or (okJob and ("+¥" .. dj.pay) or "状态不足")
+                local actTxt = doneToday and "今日已接" or (okJob and ("去干 +¥" .. dj.pay) or (jobReason or "状态不足"))
                 out[#out + 1] = {
                     key = "job_" .. dj.id, jobId = dj.id, icon = "ui_hd/icons/cash.png", name = dj.name,
-                    num = "+¥" .. dj.pay, fx = dj.hours .. "小时日结", desc = dj.desc,
-                    action = (s.p1.dayJobDoneDay == s.day) and "今日已接" or ("去干 +¥" .. dj.pay),
-                    disabled = (s.p1.dayJobDoneDay == s.day),
+                    num = numTxt,
+                    numColor = okJob and UITheme.C.gold or UITheme.C.red,
+                    fx = dj.hours .. "小时日结" .. (okJob and "" or (" · 需精" .. dj.minEn .. "/饱" .. dj.minFu)),
+                    desc = okJob and dj.desc or (dj.desc .. "\n【当前无法接单】" .. (jobReason or "")),
+                    action = actTxt,
+                    disabled = (not okJob),
                 }
             end
             return out
@@ -177,71 +185,11 @@ end
 function ModalRouter.OpenPhone()
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
-    ModalGrid.Open({
-        title = "手机联系人",
-        subtitle = "维系老王、小刘、阿彪和老妈的关系，关键时刻能帮大忙",
-        items = function()
-            local out = {}
-            for _, nid in ipairs(Npcs.ORDER) do
-                local cfg = Npcs.Get(nid)
-                local st = s.npcs[nid] or { trust = 10 }
-                out[#out + 1] = {
-                    id = nid, icon = cfg.portrait, name = cfg.name,
-                    num = (st.unread and "新消息" or ("好感" .. math.floor(st.trust))),
-                    fx = cfg.role, desc = cfg.desc,
-                    action = (nid == "mom") and "给妈打¥200" or "联系聊聊",
-                }
-            end
-            return out
-        end,
-        onConfirm = function(_, sel)
-            local st = s.npcs[sel.id]
-            if st then st.unread = false end
-            if sel.id == "mom" then
-                if s.cash >= 200 then
-                    s.cash = s.cash - 200
-                    s.p1.totalSentMom = (s.p1.totalSentMom or 0) + 200
-                    st.trust = State.Clamp((st.trust or 50) + 15)
-                    s.p1.st.mo = State.Clamp(s.p1.st.mo + 18)
-                    Audio.Play("wb_cash")
-                    State.Toast("给妈转了 ¥200，心情+18，家里安心了")
-                else
-                    st.trust = State.Clamp((st.trust or 50) + 2)
-                    State.Toast("和妈视频报了平安，妈妈叮嘱记得好好吃饭")
-                end
-            elseif sel.id == "laowang" and s.chapter >= 4 then
-                ModalGrid.Close(); NarrativeModals.OpenPanDian(); return false
-            else
-                st.trust = State.Clamp((st.trust or 10) + 3)
-                State.Toast("跟" .. sel.name .. "寒暄了几句（好感+3）")
-            end
-            markDirty()
-            return true
-        end,
-    })
+    PhoneModal.Open()
 end
 
 function ModalRouter.OpenNightAsk()
-    local s = GameEngine.state
-    if not s or s.phase ~= 1 then return end
-    local seat = Seats.Get(s.p1.seat)
-    local cost = math.floor(seat.night * (s.p1.regularBonus and 0.85 or 1.0))
-    ModalGrid.Open({
-        title = "23:00 包夜提醒",
-        subtitle = "前台苏晚晴走过来敲敲桌子：现在包夜还是继续按小时算？",
-        noClose = true,
-        secText = "按小时算",
-        items = {
-            {
-                icon = "ui_hd/portraits/npc_suwanqing.png", name = "包夜至8点",
-                num = "¥" .. cost, fx = seat.name .. " · 省一截网费",
-                desc = string.format("现在找晚晴办理 %s 包夜只需 ¥%d，到明早 08:00 前不再按小时扣费。", seat.name, cost),
-                action = "包夜 ¥" .. cost, disabled = s.cash < cost,
-            },
-        },
-        onSecondary = function() GameEngine.AnswerNight(false); markDirty(); return false end,
-        onConfirm = function() GameEngine.AnswerNight(true); markDirty(); return false end,
-    })
+    NarrativeModals.OpenNightAsk()
 end
 
 function ModalRouter.OpenStudioOrPanDian()

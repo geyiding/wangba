@@ -7,6 +7,7 @@ local Seats = require("config/Seats")
 local Games = require("config/Games")
 local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
+local Market = require("phase1/Market")
 local Audio = require("core/AudioService")
 
 local Work = {}
@@ -95,6 +96,17 @@ function Work.CanOpenWindow(s, key)
     if p1.sleeping then return false, "先睡醒再开机开窗" end
     if (p1.strongDaysLeft or 0) > 0 then return false, "正在强哥工作室打工，期满恢复自由" end
 
+    local st = p1.st or {}
+    if (st.en or 0) < 10 then
+        return false, "精力过低(<10)撑不住打机，先休息或去前台补给"
+    end
+    if (st.fu or 0) <= 5 then
+        return false, "饿得眼冒金星(饱腹≤5)，先去吧台吃口泡面再开工"
+    end
+    if (st.he or 0) < 20 then
+        return false, "健康过低(<20)，先去过夜或休息恢复"
+    end
+
     local g = Games.Get(key)
     if (s.chapter or 0) < (g.minCh or 0) then
         return false, "该游戏需第 " .. tostring(g.minCh) .. " 章解锁"
@@ -153,8 +165,8 @@ function Work.GoldPerHour(s, overrideWm)
     local cycleMul = Clock.GetCycle(s.day).goldMul or 1.0
     local wm = overrideWm or (p1.workMode and p1.workMode.gold) or 1
     local potionMul = ((p1.goldPotionSlices or 0) > 0 and wm == 2) and 1.32 or 1.0
-    local wan = 14.5 * skillFactor * seat.eff * eff * dualMul * gearMul * cycleMul * potionMul
-    return wan * (s.market.goldPrice or 1.2), wan
+    local wan = 16.2 * skillFactor * seat.eff * eff * dualMul * gearMul * cycleMul * potionMul
+    return wan * Market.GetPrice(s, "gold"), wan
 end
 
 function Work.ToggleDualOpen(s)
@@ -208,7 +220,15 @@ function Work.Practice(s, key, advanceMinutesFn)
         return false
     end
     if (p1.st.en or 0) < 15 then
-        State.Toast("精力太低 (<15)，先补一口再练习")
+        State.Toast("精力太低 (<15)，先补一口或休息再练习")
+        return false
+    end
+    if (p1.st.fu or 0) < 10 then
+        State.Toast("肚子太饿 (饱腹<10)，吃饱了才有力气练技术")
+        return false
+    end
+    if (p1.st.he or 0) < 20 then
+        State.Toast("健康度太低 (<20)，先养好身体再练手")
         return false
     end
     local pr = g.practice
@@ -462,6 +482,26 @@ function Work.Stop(s)
     State.Bump(s)
 end
 
+function Work.CheckDayJob(s, j)
+    if not s or not s.p1 or not j then return false, "状态异常" end
+    local p1 = s.p1
+    local st = p1.st or {}
+    if p1.dayJobDoneDay == s.day then
+        return false, "今日已接过日结，明天再来"
+    end
+    local needEn = j.minEn or 35
+    local needFu = j.minFu or 25
+    local needHe = j.minHe or 30
+    local missing = {}
+    if (st.en or 0) < needEn then missing[#missing + 1] = string.format("精力≥%d", needEn) end
+    if (st.fu or 0) < needFu then missing[#missing + 1] = string.format("饱腹≥%d", needFu) end
+    if (st.he or 0) < needHe then missing[#missing + 1] = string.format("健康≥%d", needHe) end
+    if #missing > 0 then
+        return false, "状态不足：需" .. table.concat(missing, "、")
+    end
+    return true, nil
+end
+
 function Work.DoDayJob(s, jobId, advanceHoursFn)
     local p1 = s.p1
     if p1.dayJobDoneDay == s.day then
@@ -470,8 +510,9 @@ function Work.DoDayJob(s, jobId, advanceHoursFn)
     end
     for _, j in ipairs(Games.DAY_JOBS) do
         if j.id == jobId then
-            if p1.st.en < 25 then
-                State.Toast("精力太低 (<25) 干不动体力活")
+            local ok, reason = Work.CheckDayJob(s, j)
+            if not ok then
+                State.Toast((j.name or "日结零工") .. "接不了：" .. (reason or "身体状态不足"))
                 return false
             end
             p1.windows = {}
@@ -536,12 +577,12 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount)
     if act == "gold" then
         local _, wanH = Work.GoldPerHour(s, wm)
         local g = wanH * 0.5 * (0.86 + rng:Next() * 0.28) * buddyMul * (winEffMul or 1.0)
-        p1.gold = p1.gold + g
+        Market.AddCurrency(s, "gold", g)
         addGoldYield(g)
         p1.skill.gold = math.min(100, (p1.skill.gold or 10) + 1.1 * (1 - (p1.skill.gold or 10) / 130))
         if (p1.goldPotionSlices or 0) > 0 then p1.goldPotionSlices = p1.goldPotionSlices - 1 end
-        State.Float(string.format("+%.1f万金", g), "amber")
-        logFn(string.format("格蓝迪全图通关 +%.1f万游戏币 %s", g, buddyTag))
+        State.Float(string.format("+%.1f万阿拉德金币", g), "amber")
+        logFn(string.format("格蓝迪全图通关 +%.1f万阿拉德金币 %s", g, buddyTag))
 
         -- 封号检测（同游多开越多、同IP风控略增）
         local baseBan = (p1.dualOpen and seat.dualAllowed) and 0.010 or 0.0015
@@ -550,16 +591,17 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount)
         if p1.banWaveDays > 0 then baseBan = baseBan * 5.0 end
         if p1.strongLearned then baseBan = baseBan * 0.65 end
         if p1.gear.dualBox then baseBan = baseBan * 0.85 end
-        if p1.gold >= 3 and rng:Next() < baseBan then
-            local lost = p1.gold * 0.5
-            p1.gold = p1.gold - lost
+        local curAld = Market.GetWallet(s, "gold")
+        if curAld >= 3 and rng:Next() < baseBan then
+            local lost = curAld * 0.5
+            Market.AddCurrency(s, "gold", -lost)
             p1.banCount = (p1.banCount or 0) + 1
             p1.st.mo = State.Clamp(p1.st.mo - 14)
             Audio.Play("wb_alert")
             State.Float("遭封号!", "red")
-            State.Toast(string.format("坏了！小号被封，损失 %.1f万游戏币！记得勤出金", lost))
-            State.AddLog(s, "打金小号被封损失半仓金币")
-            logFn(string.format("警报！小号遭制裁，仓库蒸发 %.1f万", lost))
+            State.Toast(string.format("坏了！小号被封，损失 %.1f万阿拉德金币！记得勤出金", lost))
+            State.AddLog(s, "打金小号被封损失半仓阿拉德金币")
+            logFn(string.format("警报！小号遭制裁，仓库蒸发 %.1f万阿拉德金币", lost))
         end
 
     elseif act == "raid" then
@@ -578,22 +620,22 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount)
         local winRate = math.min(0.90, (0.58 + tier.winBonus + gearBonus + skillBonus) * (0.85 + 0.15 * eff) * math.min(1.12, seat.techBonus))
         p1.skill.raid = math.min(100, (p1.skill.raid or 5) + 0.9 * (1 - (p1.skill.raid or 5) / 120))
         if rng:Next() < winRate then
-            local baseWan = (4.2 + rng:Next() * 5.6) * tier.lootMul * (1 + (p1.skill.raid or 5) * 0.006) * buddyMul * (winEffMul or 1.0)
+            local baseWan = (3.6 + rng:Next() * 4.4) * tier.lootMul * (1 + (p1.skill.raid or 5) * 0.004) * buddyMul * (winEffMul or 1.0)
             local bigRed = rng:Next() < (0.03 + (tier.id - 1) * 0.015)
             if bigRed then
                 baseWan = baseWan * 4.2
                 s.achievements.big_red = true
                 Audio.Play("wb_bigdrop")
                 State.Float("大红暴富!", "amber")
-                State.Toast(string.format("摸到大红撤离成功！+%.1f万", baseWan))
-                State.AddLog(s, string.format("禁区撤离摸到大红 +%.1f万", baseWan))
-                logFn(string.format("惊险撤离！保险箱摸出大红 +%.1f万", baseWan))
+                State.Toast(string.format("摸到大红撤离成功！+%.1f万哈夫摸金币", baseWan))
+                State.AddLog(s, string.format("禁区撤离摸到大红 +%.1f万哈夫摸金币", baseWan))
+                logFn(string.format("惊险撤离！保险箱摸出大红 +%.1f万哈夫摸金币", baseWan))
             else
                 Audio.Play("wb_cash")
-                State.Float(string.format("撤离+%.1f万", baseWan), "amber")
-                logFn(string.format("成功抵挡围剿撤离 带出 +%.1f万", baseWan))
+                State.Float(string.format("+%.1f万摸金币", baseWan), "amber")
+                logFn(string.format("成功抵挡围剿撤离 带出 +%.1f万哈夫摸金币", baseWan))
             end
-            p1.gold = p1.gold + baseWan
+            Market.AddCurrency(s, "raid", baseWan)
             addGoldYield(baseWan)
             p1.st.mo = State.Clamp(p1.st.mo + 3)
         else
@@ -653,7 +695,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount)
         end
         p1.skill.companion = math.min(100, (p1.skill.companion or 5) + 0.7)
         local baseScale = (wm == 2 and 1.22) or (wm == 3 and 1.18) or 1.0
-        local basePay = math.floor(10 * baseScale * (1 + (p1.skill.companion or 5) * 0.004) * (0.80 + 0.20 * eff) * buddyMul * (winEffMul or 1.0))
+        local basePay = math.floor(14 * baseScale * (1 + (p1.skill.companion or 5) * 0.004) * (0.80 + 0.20 * eff) * buddyMul * (winEffMul or 1.0))
         local tipChance = (p1.gear.headset and 0.22 or 0.12) + (wm == 3 and 0.10 or 0) + (wm == 2 and 0.06 or 0)
         local tipMax = (wm == 3) and 38 or (wm == 2 and 32 or 24)
         local tip = (rng:Next() < tipChance) and math.floor(12 + rng:Next() * tipMax) or 0
@@ -676,10 +718,10 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount)
         local bonusMul = p1.privateBonus and 1.55 or 1.0
         local subMul = ((sameActCount or 1) >= 2 and win and win ~= p1.windows[1]) and 0.80 or 1.0
         local wan = (26 + rng:Next() * 24) * eff * bonusMul * buddyMul * (winEffMul or 1.0) * subMul
-        p1.gold = p1.gold + wan
+        Market.AddCurrency(s, "private", wan)
         addGoldYield(wan)
-        State.Float(string.format("私服+%.1f万", wan), "amber")
-        logFn(string.format("沙巴克爆元宝回收 +%.1f万（防GM关服中）", wan))
+        State.Float(string.format("+%.1f万传世元宝", wan), "amber")
+        logFn(string.format("沙巴克爆元宝回收 +%.1f万传世元宝（防GM关服中）", wan))
         if (p1.privateDays or 0) >= 2 and rng:Next() < 0.065 then
             p1.privateInvest = 0
             p1.privateDays = 0
@@ -690,10 +732,11 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount)
                 if w.key == "private" then w._done = true end
             end
             if not win then p1.activity = nil end
-            p1.gold = math.max(0, p1.gold * 0.55)
+            local lostPriv = Market.GetWallet(s, "private") * 0.75
+            Market.AddCurrency(s, "private", -lostPriv)
             p1.st.mo = State.Clamp(p1.st.mo - 25)
             Audio.Play("wb_alert")
-            State.Toast("坏了！《一刀999·复古传世》私服连夜关服跑路！投入全打水漂！")
+            State.Toast("坏了！《一刀999·复古传世》私服连夜关服跑路！未出元宝大多打水漂！")
             State.AddLog(s, "《一刀999·复古传世》私服突然关服跑路，被上了一课")
             logFn("服务器断开连接！黑心GM连夜卷款跑路！")
         end

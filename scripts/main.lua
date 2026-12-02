@@ -22,6 +22,8 @@ local SystemModals = require("ui/SystemModals")
 local PcDesktopModal = require("ui/PcDesktopModal")
 local ReceptionModal = require("ui/ReceptionModal")
 local SocialModal = require("ui/SocialModal")
+local PhoneModal = require("ui/PhoneModal")
+local TutorialGuide = require("ui/TutorialGuide")
 local ModalRouter = require("ui/ModalRouter")
 
 local CONFIG = {
@@ -50,9 +52,11 @@ local function SyncScreens()
         PcDesktopModal.Close()
         ReceptionModal.Close()
         SocialModal.Close()
+        PhoneModal.Close()
         TitleScreen.SetVisible(true)
         HudP1.SetVisible(false)
         HudP2.SetVisible(false)
+        TutorialGuide.Refresh(true)
     else
         TitleScreen.SetVisible(false)
         local s = GameEngine.state
@@ -61,10 +65,16 @@ local function SyncScreens()
             PcDesktopModal.Close()
             ReceptionModal.Close()
             SocialModal.Close()
+            PhoneModal.Close()
         end
         HudP1.SetVisible(not p2)
         HudP2.SetVisible(p2)
     end
+end
+
+local function IsAnyModalOpen()
+    return ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
+        or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen() or PhoneModal.IsOpen()
 end
 
 local function RefreshAllHud()
@@ -76,7 +86,9 @@ local function RefreshAllHud()
     if PcDesktopModal.IsOpen() then PcDesktopModal.Refresh() end
     if ReceptionModal.IsOpen() then ReceptionModal.Refresh() end
     if SocialModal.IsOpen() then SocialModal.Refresh() end
+    if PhoneModal.IsOpen() then PhoneModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
+    TutorialGuide.Refresh(IsAnyModalOpen())
 end
 
 local function RunStartupCloudSync()
@@ -90,6 +102,7 @@ local function BuildRootUI()
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         onOpenReception = function(tabIdx) ModalRouter.OpenReception(tabIdx) end,
         onOpenSocial = function() ModalRouter.OpenSocial() end,
+        onOpenWork = function() ModalRouter.OpenWork() end,
     }
 
     local titleRoot = TitleScreen.Build({
@@ -194,6 +207,7 @@ local function BuildRootUI()
         end,
         onOpenBar = function() ModalRouter.OpenBar(1) end,
         onOpenReception = function(tabIdx) ModalRouter.OpenReception(tabIdx) end,
+        onOpenMarket = function(curKey) NarrativeModals.OpenMarket(curKey) end,
         onCleanTrash = function()
             GameEngine.CleanDeskTrash()
             RefreshAllHud()
@@ -242,12 +256,19 @@ local function BuildRootUI()
             RefreshAllHud()
         end,
     })
+    local phoneOverlay = PhoneModal.Build(function() return GameEngine.state end, {
+        onAction = function() RefreshAllHud() end,
+        onOpenMarket = function(curKey) NarrativeModals.OpenMarket(curKey) end,
+        onOpenPanDian = function() NarrativeModals.OpenPanDian() end,
+    })
+    local tutorialCard = TutorialGuide.Build(function() RefreshAllHud() end)
     local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)
         if navTo == "title" then
             ModalGrid.Close()
             PcDesktopModal.Close()
             ReceptionModal.Close()
             SocialModal.Close()
+            PhoneModal.Close()
             SystemModals.CloseAll()
             SyncScreens()
         else
@@ -261,6 +282,7 @@ local function BuildRootUI()
             PcDesktopModal.Close()
             ReceptionModal.Close()
             SocialModal.Close()
+            PhoneModal.Close()
             NarrativeModals.Close()
             SyncScreens()
         else
@@ -292,7 +314,7 @@ local function BuildRootUI()
     }
     toastPanel_:SetVisible(false)
 
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, bannerPanel_, gridModalOverlay, pcDesktopOverlay, receptionOverlay, socialOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, receptionOverlay, socialOverlay, phoneOverlay }
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = toastPanel_
@@ -352,6 +374,8 @@ function Start()
         PcDesktopModal = PcDesktopModal,
         ReceptionModal = ReceptionModal,
         SocialModal = SocialModal,
+        PhoneModal = PhoneModal,
+        TutorialGuide = TutorialGuide,
         NarrativeModals = NarrativeModals,
         SystemModals = SystemModals,
         ModalRouter = ModalRouter,
@@ -390,10 +414,10 @@ function HandleUpdate(eventType, eventData)
     local dt = math.min(math.max(eventData["TimeStep"]:GetFloat(), 0), 0.05)
     local pcOpen = PcDesktopModal.IsOpen()
     local pcLive = PcDesktopModal.IsLiveRunning()
-    local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen()
-    local anyModal = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen() or pcOpen or secOpen
+    local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or PhoneModal.IsOpen()
+    local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen() or (pcOpen and not pcLive) or secOpen
-    local modalBlocksPopup = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen() or (pcOpen and not pcLive) or secOpen
+    local modalBlocksPopup = pauseSim
     local signal = GameEngine.Update(dt, pauseSim)
 
     if scene_ then scene_:Tick(dt) end
@@ -407,9 +431,11 @@ function HandleUpdate(eventType, eventData)
 
     local rt = State.runtime
     if rt.toast.t > 0 and rt.toast.text ~= "" then
-        if lastToastModal ~= anyModal then
-            lastToastModal = anyModal
-            toastPanel_:SetStyle({ bottom = anyModal and 18 or 142 })
+        local toastMode = anyModal and "modal" or (TutorialGuide.IsVisible() and "guide" or "hud")
+        if lastToastModal ~= toastMode then
+            lastToastModal = toastMode
+            local b = (toastMode == "modal") and 18 or ((toastMode == "guide") and 212 or 142)
+            toastPanel_:SetStyle({ bottom = b })
         end
         if lastToastText ~= rt.toast.text then
             lastToastText = rt.toast.text

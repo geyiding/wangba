@@ -7,8 +7,8 @@ Games.MAX_WINDOWS = 4
 
 Games.RAID_TIERS = {
     { id = 1, name = "裸跑刀",   cost = 0,   winBonus = 0.00, lootMul = 1.00, desc = "零成本空手摸金，撤离基础58%" },
-    { id = 2, name = "半装进场", cost = 15,  winBonus = 0.22, lootMul = 1.65, desc = "配 ¥15 四级甲（撤离保装备、阵亡才损），撤离率+22%收益×1.65" },
-    { id = 3, name = "满配重装", cost = 60,  winBonus = 0.28, lootMul = 2.65, desc = "配 ¥60 六套满改（撤离保装备、阵亡才损），撤离率+28%易爆大红" },
+    { id = 2, name = "半装进场", cost = 15,  winBonus = 0.22, lootMul = 1.48, desc = "配 ¥15 四级甲（撤离保装备、阵亡才损），撤离率+22%收益×1.48" },
+    { id = 3, name = "满配重装", cost = 60,  winBonus = 0.28, lootMul = 2.15, desc = "配 ¥60 六套满改（撤离保装备、阵亡才损），撤离率+28%易爆大红" },
 }
 
 Games.DATA = {
@@ -19,6 +19,12 @@ Games.DATA = {
         tag = "横版肝图",
         tagColor = "gold",
         minCh = 0,
+        currencyKey = "gold",
+        currencyName = "阿拉德金币",
+        currencyShort = "阿拉德币",
+        baseRate = 1.25,
+        rateMin = 0.72,
+        rateMax = 2.05,
         icon = "icons/game_dungeon.png",
         screen = "dungeon",
         multiMode = "multi", maxSame = 3, multiLabel = "支持同游多开(≤3窗)",
@@ -43,6 +49,12 @@ Games.DATA = {
         tag = "高投入撤离",
         tagColor = "danger",
         minCh = 0,
+        currencyKey = "raid",
+        currencyName = "哈夫摸金币",
+        currencyShort = "摸金币",
+        baseRate = 1.42,
+        rateMin = 0.85,
+        rateMax = 2.45,
         icon = "icons/game_raid.png",
         screen = "fps",
         multiMode = "single", maxSame = 1, multiLabel = "射击实操·限单开",
@@ -117,6 +129,12 @@ Games.DATA = {
         tag = "重氪赌服风险",
         tagColor = "gold",
         minCh = 2,
+        currencyKey = "private",
+        currencyName = "传世元宝",
+        currencyShort = "传世元宝",
+        baseRate = 1.12,
+        rateMin = 0.55,
+        rateMax = 2.25,
         icon = "icons/game_private.png",
         screen = "dungeon",
         multiMode = "multi", maxSame = 2, multiLabel = "支持多开挂机(≤2窗)",
@@ -162,9 +180,47 @@ Games.DATA = {
 
 Games.ORDER = { "gold", "raid", "boost", "companion", "private", "account" }
 
+Games.CURRENCY_ORDER = { "gold", "raid", "private" }
+
+Games.CURRENCY_META = {
+    gold = {
+        key = "gold",
+        gameKey = "gold",
+        name = "阿拉德金币",
+        short = "阿拉德币",
+        baseRate = 1.25,
+        rateMin = 0.72,
+        rateMax = 2.05,
+        vol = 0.24,
+        color = { 255, 210, 88 },
+    },
+    raid = {
+        key = "raid",
+        gameKey = "raid",
+        name = "哈夫摸金币",
+        short = "摸金币",
+        baseRate = 1.28,
+        rateMin = 0.80,
+        rateMax = 2.15,
+        vol = 0.34,
+        color = { 82, 232, 168 },
+    },
+    private = {
+        key = "private",
+        gameKey = "private",
+        name = "传世元宝",
+        short = "传世元宝",
+        baseRate = 1.12,
+        rateMin = 0.55,
+        rateMax = 2.25,
+        vol = 0.44,
+        color = { 244, 128, 224 },
+    },
+}
+
 Games.DAY_JOBS = {
-    { id = "flyer",   name = "发传单日结", pay = 85,  en = -35, fu = -20, hy = -15, hours = 4, desc = "街口站4小时发传单，立结 ¥85，累且掉卫生。" },
-    { id = "express", name = "快递分拣",   pay = 145, en = -50, fu = -35, hy = -25, hours = 5, desc = "夜班仓库搬货5小时，日结 ¥145，腰酸背痛。" },
+    { id = "flyer",   name = "发传单日结", pay = 85,  en = -35, fu = -20, hy = -15, hours = 4, minEn = 35, minFu = 25, minHe = 30, desc = "街口站4小时发传单，立结 ¥85，累且掉卫生。（门槛：精力≥35、饱腹≥25、健康≥30）" },
+    { id = "express", name = "快递分拣",   pay = 145, en = -50, fu = -35, hy = -25, hours = 5, minEn = 50, minFu = 35, minHe = 35, desc = "夜班仓库搬货5小时，日结 ¥145，腰酸背痛。（门槛：精力≥50、饱腹≥35、健康≥35）" },
 }
 
 function Games.Get(key)

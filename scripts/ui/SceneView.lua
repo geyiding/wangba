@@ -9,6 +9,7 @@ local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 local Clock = require("core/Clock")
 local Games = require("config/Games")
+local Seats = require("config/Seats")
 local CafeSim = require("phase2/CafeSim")
 local UITheme = require("ui/UITheme")
 
@@ -64,13 +65,17 @@ function SceneView:Init(props)
     props = props or {}
     local onOpenRec = props.onOpenReception
     local onOpenSoc = props.onOpenSocial
+    local onOpenWork = props.onOpenWork
     props.onOpenReception = nil
     props.onOpenSocial = nil
+    props.onOpenWork = nil
     props.onClick = function(widget, event) widget:HandleTap(event.x, event.y) end
     props.onPanMove = function(event, widget) widget:Pan(event.deltaY or 0) end
     UI.Widget.Init(self, props)
     self.onOpenReception = onOpenRec
     self.onOpenSocial = onOpenSoc
+    self.onOpenWork = onOpenWork
+    self.plaqueRects = {}
 
     self.t = 0
     self.camY = nil
@@ -137,20 +142,64 @@ function SceneView:HandleTap(x, y)
         return
     end
 
+    -- 1. 优先响应高透玻璃铭牌点击（前台 / 包厢区 / 大厅区 / 电竞区）
+    for _, pr in ipairs(self.plaqueRects or {}) do
+        if x >= pr.x - 10 and x <= pr.x + pr.w + 10 and y >= pr.y - 10 and y <= pr.y + pr.h + 10 then
+            if pr.key == "frontdesk" then
+                if self.onOpenReception then self.onOpenReception(1) end
+                return
+            elseif s.p1 and s.p1.seat == pr.key then
+                if self.onOpenWork then self.onOpenWork() end
+                return
+            else
+                local dst = Seats.Get(pr.key)
+                if (s.cash or 0) < (dst.price or 4) then
+                    State.Toast(string.format("【%s】需 ¥%d/h（配置更好可多开），当前余额 ¥%.0f 不足，先在大厅搬砖攒本钱",
+                        dst.name or pr.key, dst.price or 12, s.cash or 0))
+                else
+                    State.Toast(string.format("%s ¥%d/h 已达门槛，点下方即可换座过去", dst.name or pr.key, dst.price or 4))
+                    if self.onOpenReception then self.onOpenReception(2) end
+                end
+                return
+            end
+        end
+    end
+
+    -- 2. 点击当前已就座的人物或所在分区核心区域 -> 直接打开电脑上机界面
     local slot = Art.slots[s.p1.seat]
     if slot then
         local px = self.ox + slot.char.x * self.sc
         local py = self.oy + slot.char.y * self.sc
-        if math.abs(x - px) < 34 and math.abs(y - py) < 36 then
-            local Needs = require("phase1/Needs")
-            State.Toast(string.format("%s · 当前效率 %d%%", s.playerName, floor(Needs.Efficiency(s) * 100 + 0.5)))
+        if math.abs(x - px) < 38 and math.abs(y - py) < 40 then
+            if self.onOpenWork then self.onOpenWork() end
             return
-        elseif math.abs(x - px) < 105 and math.abs(y - py) < 60 then
+        elseif math.abs(x - px) < 105 and math.abs(y - py) < 62 then
             if self.onOpenSocial then self.onOpenSocial() end
             return
         end
     end
-    if x < l.x + l.w * 0.45 and y > l.y + l.h * 0.62 and y < l.y + l.h * 0.85 then
+
+    -- 3. 点击其他分区机位坐标范围给出明确换座/门槛反馈
+    for zKey, zSlot in pairs(Art.slots or {}) do
+        if zKey ~= s.p1.seat then
+            local zx = self.ox + zSlot.char.x * self.sc
+            local zy = self.oy + zSlot.char.y * self.sc
+            if math.abs(x - zx) < 52 and math.abs(y - zy) < 44 then
+                local dst = Seats.Get(zKey)
+                if (s.cash or 0) < (dst.price or 4) then
+                    State.Toast(string.format("【%s】需 ¥%d/h，当前现金不足 ¥%d，暂时换不过去",
+                        dst.name or zKey, dst.price or 12, dst.price or 12))
+                else
+                    State.Toast(string.format("%s ¥%d/h，已为你打开前台换座面板", dst.name or zKey, dst.price or 4))
+                    if self.onOpenReception then self.onOpenReception(2) end
+                end
+                return
+            end
+        end
+    end
+
+    -- 4. 点击前台实体吧台区域 -> 打开前台·苏晚晴
+    if x < l.x + l.w * 0.48 and y > l.y + l.h * 0.58 and y < l.y + l.h * 0.88 then
         if self.onOpenReception then self.onOpenReception(1) end
     end
 end
@@ -344,33 +393,47 @@ function SceneView:Render(nvg)
 
     nvgRestore(nvg)
 
-    -- 三大功能区域高透晶体玻璃铭牌（包厢区 / 大厅区 / 电竞区，仅在游玩时显示）
+    -- 四大功能区域高透晶体玻璃铭牌（包厢区 / 大厅区 / 电竞区 / 前台·苏晚晴，仅在游玩时显示）
+    self.plaqueRects = {}
     if s and GameEngine.mode == "playing" then
         local zones = {
-            { key = "booth",   wx = 264, wy = 132, dot = { 255, 206, 92 },  name = "包厢区" },
-            { key = "hall",    wx = 232, wy = 256, dot = { 80, 220, 255 },  name = "大厅区" },
-            { key = "esports", wx = 192, wy = 412, dot = { 255, 96, 196 },  name = "电竞区" },
+            { key = "booth",     wx = 264, wy = 132, dot = { 255, 206, 92 },  name = "包厢区" },
+            { key = "hall",      wx = 232, wy = 256, dot = { 80, 220, 255 },  name = "大厅区" },
+            { key = "esports",   wx = 192, wy = 412, dot = { 255, 96, 196 },  name = "电竞区" },
+            { key = "frontdesk", wx = 104, wy = 424, dot = { 96, 240, 175 },  name = "前台·苏晚晴", clampVisible = true },
         }
         nvgFontFace(nvg, UITheme.fontFace or "sans")
         for _, z in ipairs(zones) do
             local zx = ox + z.wx * sc
             local zy = oy + z.wy * sc
+            if z.clampVisible then
+                zy = math.max(l.y + 62, math.min(l.y + l.h - 216, zy))
+            end
             if zy > l.y + 52 and zy < l.y + l.h - 115 then
+                local activeSeat = (s.phase == 1 and s.p1 and s.p1.seat == z.key)
                 local txt = z.name
-                if s.phase == 2 and s.p2 and s.p2.prices and s.p2.prices[z.key] then
+                local pw = 66
+                if z.key == "frontdesk" then
+                    txt = (s.phase == 2) and "吧台前台" or "前台·苏晚晴"
+                    pw = (s.phase == 2) and 70 or 86
+                elseif s.phase == 2 and s.p2 and s.p2.prices and s.p2.prices[z.key] then
                     txt = z.name .. " ¥" .. tostring(math.floor(s.p2.prices[z.key].day or 0))
+                    pw = 86
+                elseif activeSeat then
+                    txt = z.name .. "·在座"
+                    pw = 86
                 end
-                local pw = (s.phase == 2) and 86 or 66
                 local ph = 22
                 local px0, py0 = zx - pw * 0.5, zy - ph * 0.5
                 local c = math.min(6, ph * 0.28)
-                local activeSeat = (s.phase == 1 and s.p1 and s.p1.seat == z.key)
                 local rim = activeSeat and { 255, 204, 72 } or z.dot
+
+                self.plaqueRects[#self.plaqueRects + 1] = { key = z.key, x = px0, y = py0, w = pw, h = ph }
 
                 nvgBeginPath(nvg)
                 UITheme.TechPath(nvg, px0, py0, pw, ph, c)
                 nvgFillPaint(nvg, nvgLinearGradient(nvg, px0, py0, px0, py0 + ph,
-                    nvgRGBA(22, 28, 46, 178), nvgRGBA(10, 13, 24, 198)))
+                    nvgRGBA(22, 28, 46, 186), nvgRGBA(10, 13, 24, 208)))
                 nvgFill(nvg)
 
                 -- 顶部 1px 玻璃高光线
@@ -384,8 +447,8 @@ function SceneView:Render(nvg)
                 -- 切角霓虹细边
                 nvgBeginPath(nvg)
                 UITheme.TechPath(nvg, px0 + 0.5, py0 + 0.5, pw - 1, ph - 1, c)
-                nvgStrokeColor(nvg, nvgRGBA(rim[1], rim[2], rim[3], activeSeat and 245 or 185))
-                nvgStrokeWidth(nvg, activeSeat and 1.5 or 1.1)
+                nvgStrokeColor(nvg, nvgRGBA(rim[1], rim[2], rim[3], activeSeat and 245 or 195))
+                nvgStrokeWidth(nvg, activeSeat and 1.5 or 1.15)
                 nvgStroke(nvg)
 
                 -- 底部渐隐光条

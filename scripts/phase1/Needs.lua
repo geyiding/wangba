@@ -64,8 +64,16 @@ function Needs.ApplyFx(s, fx)
     if fx.sentMom then s.p1.totalSentMom = (s.p1.totalSentMom or 0) + fx.sentMom end
     if fx.goldShock then
         s.market.goldPrice = math.max(0.60, math.min(2.20, s.market.goldPrice * fx.goldShock))
+        s.market.prices = s.market.prices or { gold = s.market.goldPrice, raid = 1.42, private = 1.12 }
+        s.market.prices.gold = s.market.goldPrice
+        s.market.prices.raid = math.max(0.75, math.min(2.45, (s.market.prices.raid or 1.42) * fx.goldShock))
+        s.market.prices.private = math.max(0.55, math.min(2.25, (s.market.prices.private or 1.12) * fx.goldShock))
         s.market.shockDays = fx.shockDays or 2
         s.market.trendLabel = fx.goldShock > 1 and "强势暴涨" or "抛压下跌"
+        s.market.trends = s.market.trends or {}
+        for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+            s.market.trends[k] = s.market.trendLabel
+        end
     end
     for k, v in pairs(fx) do
         if type(k) == "string" and k:sub(1, 6) == "trust_" then

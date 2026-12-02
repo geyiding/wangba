@@ -253,12 +253,19 @@ function GameEngine.SetSeat(key)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
     if s.p1.seat == key then return false end
+    local curSeat = Seats.Get(s.p1.seat)
+    local dstSeat = Seats.Get(key)
+    if (dstSeat.price or 4) > (curSeat.price or 4) and (s.cash or 0) < (dstSeat.price or 4) then
+        State.Toast(string.format("%s需 ¥%d/h，当前现金不足 ¥%d，先在大厅搬砖攒本钱",
+            dstSeat.name or key, dstSeat.price or 12, dstSeat.price or 12))
+        return false
+    end
     s.p1.seat = key
     s.p1.nightPass = false
-    if not Seats.Get(key).dualAllowed then s.p1.dualOpen = false end
+    if not dstSeat.dualAllowed then s.p1.dualOpen = false end
     if s.tutorialStep == 1 then s.tutorialStep = 2 end
     Audio.Play("wb_click")
-    State.Toast("换到" .. Seats.Get(key).name .. "（¥" .. Seats.Get(key).price .. "/h）")
+    State.Toast("换到" .. dstSeat.name .. "（¥" .. dstSeat.price .. "/h）")
     State.Bump(s)
     return true
 end
@@ -595,16 +602,16 @@ function GameEngine.BuyItem(item, isStore)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
     local ok = Needs.BuyItem(s, item, isStore, GameEngine.AdvanceMinutes)
-    if ok and s.tutorialStep == 3 then s.tutorialStep = 0 end
+    if ok and s.tutorialStep == 3 then s.tutorialStep = 4 end
     checkChapters()
     return ok
 end
 
-function GameEngine.SellGold(channel)
+function GameEngine.SellGold(channel, currencyKey)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
-    local ok = Market.Sell(s, channel, GameEngine.rng)
-    if ok and s.tutorialStep == 3 then s.tutorialStep = 0 end
+    local ok = Market.Sell(s, channel, GameEngine.rng, currencyKey)
+    if ok and (s.tutorialStep == 3 or s.tutorialStep == 4) then s.tutorialStep = 5 end
     checkChapters()
     return ok
 end
@@ -654,7 +661,7 @@ function GameEngine.RedeemCode(rawCode)
         s.redeemedCodes = s.redeemedCodes or {}
         s.redeemedCodes[key] = true
         if cfg.cash then s.cash = s.cash + cfg.cash end
-        if cfg.gold and s.phase == 1 then s.p1.gold = s.p1.gold + cfg.gold end
+        if cfg.gold and s.phase == 1 then Market.AddCurrency(s, "gold", cfg.gold) end
         if cfg.st and s.phase == 1 then Needs.ApplyFx(s, cfg.st) end
         if cfg.reputation and s.phase == 2 then
             s.p2.reputation = math.min(5.0, s.p2.reputation + cfg.reputation)

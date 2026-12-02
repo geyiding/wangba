@@ -7,6 +7,8 @@ local UITheme = require("ui/UITheme")
 local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 local Chapters = require("config/Chapters")
+local Games = require("config/Games")
+local Seats = require("config/Seats")
 local Npcs = require("config/Npcs")
 local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
@@ -19,7 +21,31 @@ local NarrativeModals = {}
 
 local activeKind = nil
 local overlays = {}
-local evRefs, mktRefs, stuRefs, pdRefs, repRefs, prcRefs, endRefs = {}, {}, {}, {}, {}, {}, {}
+local evRefs, mktRefs, nightRefs, stuRefs, pdRefs, repRefs, prcRefs, endRefs = {}, {}, {}, {}, {}, {}, {}, {}
+local curMarketKey = "gold"
+
+-- 全幅无缝 cover 立绘控件（铁律4：最大化肖像展示，无内框挤压）
+local CoverPortrait = UI.Widget:Extend("NarrativeCoverPortrait")
+function CoverPortrait:Init(props)
+    props = props or {}
+    local src = props.src or ""
+    props.src = nil
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._src = UITheme.ResolvePath(src)
+end
+function CoverPortrait:SetSource(src)
+    self._src = UITheme.ResolvePath(src or "")
+end
+function CoverPortrait:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    UITheme.DrawNineSlice(nvg, "cell", l.x, l.y, l.w, l.h, nil, 1)
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, l.x + 2, l.y + 2, l.w - 4, l.h - 4)
+    UITheme.DrawImageFit(nvg, self._src, l.x + 2, l.y + 2, l.w - 4, l.h - 4, 1.0, "cover")
+    nvgRestore(nvg)
+end
 
 local function closeAll()
     activeKind = nil
@@ -131,14 +157,14 @@ end
 function NarrativeModals.BuildAll(onActionRefresh)
     local built = {}
 
-    -- A. 事件/电话弹窗
-    evRefs.portrait = UITheme.HDImage { src = "Textures/ui_hd/portraits/npc_mom.png", width = 76, height = 76 }
-    evRefs.body = UI.Label { text = "", fontSize = 14, color = UITheme.C.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
+    -- A. 事件/电话弹窗（最大化立绘 108×108 cover 直出）
+    evRefs.portrait = CoverPortrait { src = "Textures/ui_hd/portraits/npc_mom.png", width = 108, height = 108, flexShrink = 0 }
+    evRefs.body = UI.Label { text = "", fontSize = 13.5, color = UITheme.C.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
     evRefs.choices = {}
     local choiceBtns = {}
     for i = 1, 3 do
         choiceBtns[i] = UITheme.Button {
-            text = "选项", width = "100%", height = 36, fontSize = 14,
+            text = "选项", width = "100%", height = 36, fontSize = 13.5,
             variant = (i == 1) and "gold" or ((i == 2) and "cyan" or "slate"),
             onClick = function()
                 Audio.Play("wb_click")
@@ -149,15 +175,11 @@ function NarrativeModals.BuildAll(onActionRefresh)
         }
         evRefs.choices[i] = choiceBtns[i]
     end
-    local evOv, evTitle = makeShell("event", "突发事件", "92%", 390, {
+    local evOv, evTitle = makeShell("event", "突发事件", "92%", 400, {
         UI.Row {
-            width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 10, alignItems = "flex-start",
+            width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 8, alignItems = "stretch",
             children = {
-                UI.Panel {
-                    width = 86, height = 86, padding = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                    justifyContent = "center", alignItems = "center",
-                    children = { UITheme.NineSlice { preset = "cell" }, evRefs.portrait },
-                },
+                evRefs.portrait,
                 UI.Panel {
                     flexGrow = 1, flexBasis = 0, height = "100%", padding = 8, flexDirection = "column",
                     borderWidth = 0, backgroundColor = UITheme.C.transparent,
@@ -173,38 +195,150 @@ function NarrativeModals.BuildAll(onActionRefresh)
     evRefs.title = evTitle
     built[#built + 1] = evOv
 
-    -- B. 7日金价行情与出金弹窗
-    mktRefs.chart = MarketChart { width = "100%", height = 146 }
-    mktRefs.info = UI.Label { text = "", fontSize = 12, color = UITheme.C.textSub, lineHeight = 1.36, width = "100%", whiteSpace = "normal" }
+    -- B. 分币种 7日汇价走势与出金弹窗
+    mktRefs.tabs = {}
+    local tabMeta = {
+        { key = "gold",    label = "阿拉德金币" },
+        { key = "raid",    label = "哈夫摸金币" },
+        { key = "private", label = "传世元宝" },
+    }
+    local tabBtns = {}
+    for idx, tm in ipairs(tabMeta) do
+        local tb = UITheme.Button {
+            text = tm.label, flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0,
+            height = 30, fontSize = 11, paddingHorizontal = 3,
+            onClick = function()
+                Audio.Play("wb_click")
+                curMarketKey = tm.key
+                NarrativeModals.RefreshMarket()
+            end,
+        }
+        mktRefs.tabs[idx] = { key = tm.key, label = tm.label, btn = tb }
+        tabBtns[idx] = tb
+    end
+
+    mktRefs.rateBanner = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    mktRefs.chart = MarketChart { width = "100%", height = 118 }
+    mktRefs.info = UI.Label { text = "", fontSize = 12, color = UITheme.C.textSub, lineHeight = 1.35, width = "100%", whiteSpace = "normal" }
     mktRefs.btnPlat = UITheme.Button {
-        text = "易金阁挂单(安全)", width = "100%", height = 36, fontSize = 13, variant = "cyan",
+        text = "易金阁挂单(安全)", width = "100%", height = 34, fontSize = 12.5, variant = "cyan",
         onClick = function()
-            if GameEngine.SellGold("plat") then closeAll(); if onActionRefresh then onActionRefresh() end end
+            if GameEngine.SellGold("plat", curMarketKey) then closeAll(); if onActionRefresh then onActionRefresh() end end
         end,
     }
     mktRefs.btnAfter = UITheme.Button {
-        text = "阿彪·先货后款", width = "100%", height = 36, fontSize = 13, variant = "gold",
+        text = "阿彪·先货后款", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 12, variant = "gold",
         onClick = function()
-            if GameEngine.SellGold("offline_after") then closeAll(); if onActionRefresh then onActionRefresh() end end
+            if GameEngine.SellGold("offline_after", curMarketKey) then closeAll(); if onActionRefresh then onActionRefresh() end end
         end,
     }
     mktRefs.btnFirst = UITheme.Button {
-        text = "阿彪·先款后货", width = "100%", height = 36, fontSize = 13, variant = "magenta",
+        text = "阿彪·先款后货", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 12, variant = "magenta",
         onClick = function()
-            if GameEngine.SellGold("offline_first") then closeAll(); if onActionRefresh then onActionRefresh() end end
+            if GameEngine.SellGold("offline_first", curMarketKey) then closeAll(); if onActionRefresh then onActionRefresh() end end
         end,
     }
-    built[#built + 1] = makeShell("market", "7日金价走势 · 出金", "92%", 484, {
+    mktRefs.btnAll = UITheme.Button {
+        text = "一键阿彪清全部币", width = "100%", height = 32, fontSize = 12, variant = "green",
+        onClick = function()
+            if GameEngine.SellGold("offline_after", "all") then closeAll(); if onActionRefresh then onActionRefresh() end end
+        end,
+    }
+    built[#built + 1] = makeShell("market", "游戏币汇价与出金", "92%", 514, {
+        UI.Row { width = "100%", height = 30, gap = 4, paddingHorizontal = 1, children = tabBtns },
+        mktRefs.rateBanner,
         mktRefs.chart,
         UI.Panel {
-            width = "100%", height = 114, padding = 10, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            width = "100%", height = 108, padding = 8, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell" },
                 UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { mktRefs.info } },
             },
         },
-        UI.Column { width = "100%", gap = 6, children = { mktRefs.btnPlat, mktRefs.btnAfter, mktRefs.btnFirst } },
+        UI.Column {
+            width = "100%", gap = 5,
+            children = {
+                mktRefs.btnPlat,
+                UI.Row { width = "100%", gap = 6, children = { mktRefs.btnAfter, mktRefs.btnFirst } },
+                mktRefs.btnAll,
+            },
+        },
     }, nil, false)
+
+    -- B2. 23:00 包夜提醒（紧凑可关闭、苏晚晴大立绘、清晰双按钮）
+    local function dismissNightAsk()
+        Audio.Play("wb_click")
+        closeAll()
+        GameEngine.AnswerNight(false)
+        if onActionRefresh then onActionRefresh() end
+    end
+    nightRefs.desc = UI.Label {
+        text = "", fontSize = 12.5, color = UITheme.C.text, lineHeight = 1.4, width = "100%", whiteSpace = "normal",
+    }
+    nightRefs.seatNote = UI.Label {
+        text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "normal",
+    }
+    nightRefs.btnNo = UITheme.Button {
+        text = "暂不包夜(按小时)", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 12.5,
+        onClick = dismissNightAsk,
+    }
+    nightRefs.btnYes = UITheme.Button {
+        text = "办理包夜 ¥18", variant = "gold", flexGrow = 1.15, flexBasis = 0, height = 38, fontSize = 13,
+        onClick = function()
+            Audio.Play("wb_click")
+            closeAll()
+            GameEngine.AnswerNight(true)
+            if onActionRefresh then onActionRefresh() end
+        end,
+    }
+    local nightOv = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
+        zIndex = 56,
+        onClick = dismissNightAsk,
+        children = {
+            UI.Panel {
+                width = 340, height = 324, padding = 12, gap = 8,
+                flexDirection = "column", flexShrink = 0,
+                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                onClick = function() end,
+                children = {
+                    UITheme.NineSlice { preset = "panel" },
+                    UI.Row {
+                        width = "100%", height = 32, alignItems = "center", gap = 8,
+                        children = {
+                            UI.Label { text = "23:00 包夜提醒", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0 },
+                            UITheme.Button { text = "×", variant = "slate", accent = "cyan", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0, onClick = dismissNightAsk },
+                        },
+                    },
+                    UI.Row {
+                        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 10, alignItems = "stretch",
+                        children = {
+                            CoverPortrait { src = "Textures/ui_hd/portraits/npc_suwanqing.png", width = 148, height = 196, flexShrink = 0 },
+                            UI.Panel {
+                                flexGrow = 1, flexBasis = 0, height = "100%", padding = 9, gap = 6,
+                                flexDirection = "column", justifyContent = "space-between",
+                                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                                children = {
+                                    UITheme.NineSlice { preset = "cell" },
+                                    UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { nightRefs.desc } },
+                                    UI.Panel {
+                                        width = "100%", paddingHorizontal = 7, paddingVertical = 6,
+                                        borderWidth = 0, backgroundColor = { 16, 28, 48, 220 }, borderRadius = 4,
+                                        children = { nightRefs.seatNote },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    UI.Row { width = "100%", height = 38, gap = 8, children = { nightRefs.btnNo, nightRefs.btnYes } },
+                },
+            },
+        },
+    }
+    nightOv:SetVisible(false)
+    overlays.nightAsk = nightOv
+    built[#built + 1] = nightOv
 
     -- C. Ch3 小工作室管理台
     stuRefs.summary = UI.Label { text = "", fontSize = 13, color = UITheme.C.cyan, lineHeight = 1.35, width = "100%", whiteSpace = "normal" }
@@ -279,15 +413,11 @@ function NarrativeModals.BuildAll(onActionRefresh)
     }
     built[#built + 1] = makeShell("pandian", "Ch4 盘店尽调与谈价", "92%", 496, {
         UI.Row {
-            width = "100%", height = 112, gap = 8,
+            width = "100%", height = 116, gap = 8,
             children = {
+                CoverPortrait { src = "Textures/ui_hd/portraits/npc_laowang.png", width = 108, height = 116, flexShrink = 0 },
                 UI.Panel {
-                    width = 86, height = 112, padding = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                    justifyContent = "center", alignItems = "center",
-                    children = { UITheme.NineSlice { preset = "cell" }, UITheme.HDImage { src = "Textures/ui_hd/portraits/npc_laowang.png", width = 76, height = 76 } },
-                },
-                UI.Panel {
-                    flexGrow = 1, flexBasis = 0, height = 112, padding = 10, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                    flexGrow = 1, flexBasis = 0, height = 116, padding = 10, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                     children = {
                         UITheme.NineSlice { preset = "cell" },
                         UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { pdRefs.summary } },
@@ -437,27 +567,91 @@ function NarrativeModals.OpenEvent(ev)
     overlays.event:SetVisible(true)
 end
 
-function NarrativeModals.OpenMarket()
+function NarrativeModals.RefreshMarket()
+    local s = GameEngine.state
+    if not s then return end
+    Market.SyncGold(s)
+    local meta = Market.GetMeta(curMarketKey)
+    local price = Market.GetPrice(s, curMarketKey)
+    local trend = Market.GetTrend(s, curMarketKey)
+    local hist = Market.GetHistory(s, curMarketKey)
+    local bal = Market.GetWallet(s, curMarketKey)
+    local val = bal * price
+    local totalAllVal, totalAllWan = Market.CalcValue(s, "all")
+
+    for _, t in ipairs(mktRefs.tabs or {}) do
+        local isSel = (t.key == curMarketKey)
+        local tp = Market.GetPrice(s, t.key)
+        t.btn:SetLabel(string.format("%s %.2f", Market.GetMeta(t.key).short, tp))
+        t.btn:SetVariant(isSel and "gold" or "slate")
+    end
+
+    local bestK, bestP = Market.GetBestCurrency(s)
+    local bestTag = (bestK == curMarketKey) and "【今日最高汇价】" or ("今日最肥：" .. Market.GetCurrencyName(bestK) .. string.format(" ¥%.2f/万", bestP))
+    mktRefs.rateBanner:SetText(string.format("%s · ¥%.2f/万（%s）· %s", meta.name, price, trend, bestTag))
+    mktRefs.chart:SetHistory(hist)
+
+    local rate, scam, firstOk = Market.AbiaoStats(s)
+    local txt = string.format(
+        "当前持有：%s %.1f万（当前估值 ¥%.1f）\n全仓库合计：%.1f万（总估值 ¥%.1f）\n易金阁：扣8%%手续费次日10点到账（丢手机不可用）\n阿彪先货：溢价%.0f%%即时拿钱（风控风险%.1f%%）\n阿彪先款：%s（需阿彪信誉≥30，当前%d）",
+        meta.name, bal, val,
+        totalAllWan, totalAllVal,
+        (rate - 1) * 100, scam * 100,
+        firstOk and ("已解锁(¥" .. string.format("%.1f", val * 1.05) .. ")") or "未解锁",
+        math.floor(s.npcs.abiao.trust or 10)
+    )
+    mktRefs.info:SetText(txt)
+
+    local emptyCur = bal < 0.5
+    local emptyAll = totalAllWan < 0.5
+    mktRefs.btnPlat:SetLabel(string.format("易金阁出%s（¥%.1f）", meta.short, val * 0.92))
+    mktRefs.btnAfter:SetLabel(string.format("阿彪先货（¥%.1f）", val * rate))
+    mktRefs.btnFirst:SetLabel(firstOk and string.format("阿彪先款（¥%.1f）", val * 1.05) or "先款(需信誉30)")
+    mktRefs.btnPlat:SetBtnDisabled(emptyCur or (s.p1.phoneLostDays or 0) > 0)
+    mktRefs.btnAfter:SetBtnDisabled(emptyCur)
+    mktRefs.btnFirst:SetBtnDisabled(emptyCur or not firstOk)
+    mktRefs.btnAll:SetLabel(emptyAll and "暂无可卖游戏币" or string.format("一键阿彪全卖（共%.1f万 · 约¥%.1f）", totalAllWan, totalAllVal * rate))
+    mktRefs.btnAll:SetBtnDisabled(emptyAll)
+end
+
+function NarrativeModals.OpenMarket(focusKey)
     local s = GameEngine.state
     if not s then return end
     closeAll()
     activeKind = "market"
-    mktRefs.chart:SetHistory(s.market.history)
-    local rate, scam, firstOk = Market.AbiaoStats(s)
-    local val = s.p1.gold * s.market.goldPrice
-    local txt = string.format(
-        "当前金价：¥%.2f/万（%s）\n仓库游戏币：%.1f万金（估值 ¥%.1f）\n易金阁：扣8%%手续费次日10点到账（丢手机不可用）\n阿彪先货：溢价%.0f%%即时拿钱（风险%.1f%%）\n阿彪先款：%s（需信誉≥30，当前%d）",
-        s.market.goldPrice, s.market.trendLabel or "平稳",
-        s.p1.gold, val, (rate - 1) * 100, scam * 100,
-        firstOk and "已解锁(¥" .. string.format("%.1f", val * 1.05) .. ")" or "未解锁",
-        math.floor(s.npcs.abiao.trust or 10)
-    )
-    mktRefs.info:SetText(txt)
-    local empty = s.p1.gold < 0.5
-    mktRefs.btnPlat:SetBtnDisabled(empty or (s.p1.phoneLostDays or 0) > 0)
-    mktRefs.btnAfter:SetBtnDisabled(empty)
-    mktRefs.btnFirst:SetBtnDisabled(empty or not firstOk)
+    Market.SyncGold(s)
+    if focusKey and Games.CURRENCY_META[focusKey] then
+        curMarketKey = focusKey
+    else
+        -- 优先聚焦玩家当前持有最多的币种，否则默认显示今日汇价最高币种
+        local maxKey, maxBal = nil, 0.49
+        for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+            local b = Market.GetWallet(s, k)
+            if b > maxBal then maxKey, maxBal = k, b end
+        end
+        if maxKey then
+            curMarketKey = maxKey
+        else
+            local bestK = Market.GetBestCurrency(s)
+            curMarketKey = bestK or "gold"
+        end
+    end
+    NarrativeModals.RefreshMarket()
     overlays.market:SetVisible(true)
+end
+
+function NarrativeModals.OpenNightAsk()
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 then return end
+    closeAll()
+    activeKind = "nightAsk"
+    local seat = Seats.Get(s.p1.seat)
+    local cost = math.floor(seat.night * (s.p1.regularBonus and 0.85 or 1.0))
+    nightRefs.desc:SetText("苏晚晴敲了敲桌面：\n「23点了！办包夜至明早 08:00 可免小时费，省一截网费；点右上×先按小时算。」")
+    nightRefs.seatNote:SetText(string.format("%s · 包夜至08:00 需 ¥%d（余 ¥%.0f）", seat.name, cost, s.cash or 0))
+    nightRefs.btnYes:SetLabel(s.cash >= cost and ("办理包夜 ¥" .. cost) or ("余额不足 ¥" .. cost))
+    nightRefs.btnYes:SetBtnDisabled(s.cash < cost)
+    overlays.nightAsk:SetVisible(true)
 end
 
 function NarrativeModals.RefreshStudio()

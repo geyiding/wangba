@@ -67,6 +67,12 @@ function State.New(originCfg, ngPlusMeta)
 
         p1 = {
             gold = 0,
+            wallets = {
+                gold = 0,
+                raid = 0,
+                private = 0,
+            },
+            seenTips = {},
             skill = {
                 gold = sk0.gold or 10,
                 raid = sk0.raid or 5,
@@ -187,6 +193,21 @@ function State.New(originCfg, ngPlusMeta)
             goldPrice = 1.25,
             history = { 1.18, 1.22, 1.15, 1.20, 1.28, 1.24, 1.25 },
             trendLabel = "平稳震荡",
+            prices = {
+                gold = 1.25,
+                raid = 1.42,
+                private = 1.12,
+            },
+            histories = {
+                gold = { 1.18, 1.22, 1.15, 1.20, 1.28, 1.24, 1.25 },
+                raid = { 1.32, 1.38, 1.45, 1.36, 1.40, 1.48, 1.42 },
+                private = { 1.05, 1.18, 1.26, 0.98, 1.10, 1.15, 1.12 },
+            },
+            trends = {
+                gold = "平稳震荡",
+                raid = "摸金热潮↑",
+                private = "新区波动",
+            },
             shockDays = 0,
             shockText = "",
         },
@@ -316,6 +337,29 @@ function State.Migrate(raw)
     end
     merge(base, raw)
     base.version = State.VERSION
+    if base.p1 then
+        base.p1.wallets = base.p1.wallets or { gold = 0, raid = 0, private = 0 }
+        base.p1.seenTips = base.p1.seenTips or {}
+        local wSum = (base.p1.wallets.gold or 0) + (base.p1.wallets.raid or 0) + (base.p1.wallets.private or 0)
+        if (base.p1.gold or 0) > 0 and wSum <= 0 then
+            base.p1.wallets.gold = base.p1.gold
+        elseif wSum > 0 then
+            base.p1.gold = wSum
+        end
+    end
+    if base.market then
+        base.market.prices = base.market.prices or { gold = base.market.goldPrice or 1.25, raid = 1.42, private = 1.12 }
+        base.market.histories = base.market.histories or {
+            gold = base.market.history or { 1.18, 1.22, 1.15, 1.20, 1.28, 1.24, 1.25 },
+            raid = { 1.32, 1.38, 1.45, 1.36, 1.40, 1.48, 1.42 },
+            private = { 1.05, 1.18, 1.26, 0.98, 1.10, 1.15, 1.12 },
+        }
+        base.market.trends = base.market.trends or {
+            gold = base.market.trendLabel or "平稳震荡",
+            raid = "摸金热潮↑",
+            private = "新区波动",
+        }
+    end
     return base
 end
 
@@ -336,7 +380,24 @@ function State.TotalAssets(s)
     for _, p in ipairs((s.p1 and s.p1.pendingList) or {}) do
         pendingSum = pendingSum + (p.amount or 0)
     end
-    local goldVal = (s.p1 and s.p1.gold or 0) * (s.market and s.market.goldPrice or 1.2)
+    local goldVal = 0
+    if s.p1 then
+        local w = s.p1.wallets
+        local prices = (s.market and s.market.prices) or {}
+        local gp = (s.market and s.market.goldPrice) or 1.25
+        if w then
+            local wSum = (w.gold or 0) + (w.raid or 0) + (w.private or 0)
+            goldVal = (w.gold or 0) * (prices.gold or gp)
+                    + (w.raid or 0) * (prices.raid or 1.42)
+                    + (w.private or 0) * (prices.private or 1.12)
+            local legacyExtra = (s.p1.gold or 0) - wSum
+            if legacyExtra > 0.001 then
+                goldVal = goldVal + legacyExtra * (prices.gold or gp)
+            end
+        else
+            goldVal = (s.p1.gold or 0) * gp
+        end
+    end
     return (s.cash or 0) + pendingSum + goldVal
 end
 
