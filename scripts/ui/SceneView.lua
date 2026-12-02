@@ -1,0 +1,471 @@
+-- ============================================================================
+-- SceneView: 保留用户高度认可的深夜像素风等距网吧场景，并叠加一/二阶段实时互动表现
+--   * 一阶段：玩家发光机位框、头顶箭头、泡面热气、状态红标与彩绘飘字
+--   * 二阶段：按实际在座人数动态点亮顾客机位、可点击金色金币气泡(+¥)与橙色投诉(!)气泡
+-- ============================================================================
+local UI = require("urhox-libs/UI")
+local Art = require("wangba/ArtManifest")
+local GameEngine = require("core/GameEngine")
+local State = require("core/State")
+local Clock = require("core/Clock")
+local Games = require("config/Games")
+local CafeSim = require("phase2/CafeSim")
+local UITheme = require("ui/UITheme")
+
+local floor, sin, random = math.floor, math.sin, math.random
+
+local MAX_PARTS = 220
+local ZONE = { hall = "normal", esports = "esports", booth = "booth" }
+local KINDS = { "dungeon", "fps", "moba", "login" }
+local K_SMOKE, K_RAIN, K_SPLASH = 1, 2, 3
+
+local SceneView = UI.Widget:Extend("SceneView")
+
+-- 像素图像缓存（强制 NVG_IMAGE_NEAREST=32 保持锐利像素）
+local pixImgs, pixFailed = {}, {}
+local function loadPixImage(nvg, path)
+    if pixImgs[path] then return pixImgs[path] end
+    if pixFailed[path] then return nil end
+    local h = nvgCreateImage(nvg, path, NVG_IMAGE_NEAREST or 32)
+    if not h or h <= 0 then
+        pixFailed[path] = true
+        return nil
+    end
+    pixImgs[path] = h
+    return h
+end
+
+local function pixBlit(nvg, handle, imgW, imgH, sx, sy, sw, sh, dx, dy, alpha, flip)
+    if not handle then return end
+    dx, dy = floor(dx + 0.5), floor(dy + 0.5)
+    if flip then
+        nvgSave(nvg)
+        nvgTranslate(nvg, dx + sw, dy)
+        nvgScale(nvg, -1, 1)
+        dx, dy = 0, 0
+    end
+    local pat = nvgImagePattern(nvg, dx - sx, dy - sy, imgW, imgH, 0, handle, alpha or 1)
+    nvgBeginPath(nvg)
+    nvgRect(nvg, dx, dy, sw, sh)
+    nvgFillPaint(nvg, pat)
+    nvgFill(nvg)
+    if flip then nvgRestore(nvg) end
+end
+
+local function isStreet(bx, by)
+    local st = Art.street
+    local u = bx - st.ox
+    local v = 2 * (by - st.oy)
+    local x, y = (u + v) * 0.5, (v - u) * 0.5
+    return x > st.L or y > st.L
+end
+
+function SceneView:Init(props)
+    props = props or {}
+    local onOpenRec = props.onOpenReception
+    local onOpenSoc = props.onOpenSocial
+    props.onOpenReception = nil
+    props.onOpenSocial = nil
+    props.onClick = function(widget, event) widget:HandleTap(event.x, event.y) end
+    props.onPanMove = function(event, widget) widget:Pan(event.deltaY or 0) end
+    UI.Widget.Init(self, props)
+    self.onOpenReception = onOpenRec
+    self.onOpenSocial = onOpenSoc
+
+    self.t = 0
+    self.camY = nil
+    self.ox, self.oy, self.sc = 0, 0, 1
+    self.lastLayout = { x = 0, y = 0, w = 390, h = 680 }
+
+    self.fps = {}
+    for name, _ in pairs(Art.sprites) do
+        self.fps[name] = (name:sub(1, 4) == "scr_") and 5 or 3
+    end
+
+    self.parts = {}
+    for i = 1, MAX_PARTS do
+        self.parts[i] = { alive = false, x = 0, y = 0, vx = 0, vy = 0, life = 0, max = 1, kind = 0 }
+    end
+    self.partCursor = 1
+    self.smokeT = 0
+    self.rainT = 0
+    self.steamT = 0
+
+    self.scrName = {}
+    for slot, zone in pairs(ZONE) do
+        self.scrName[slot] = {}
+        for _, k in ipairs(KINDS) do self.scrName[slot][k] = "scr_" .. zone .. "_" .. k end
+    end
+
+    -- 预先统计可替换客人的座位列表，方便二阶段按占用率动态展示客人
+    self.guestInsts = {}
+    for idx, e in ipairs(Art.inst) do
+        if type(e.t) == "string" and e.t:sub(1, 5) == "char_" and e.t ~= "char_player" and not e.slot then
+            self.guestInsts[idx] = #self.guestInsts + 1
+        end
+    end
+    self.totalGuestsSlots = 0
+    for _ in pairs(self.guestInsts) do self.totalGuestsSlots = self.totalGuestsSlots + 1 end
+end
+
+function SceneView:Emit(kind, x, y, vx, vy, life)
+    local p = self.parts[self.partCursor]
+    self.partCursor = self.partCursor % MAX_PARTS + 1
+    p.alive, p.kind, p.x, p.y, p.vx, p.vy, p.life, p.max = true, kind, x, y, vx, vy, life, life
+end
+
+function SceneView:Pan(dy)
+    if self.camY == nil then return end
+    self.camY = self.camY - dy / math.max(1, self.sc)
+end
+
+function SceneView:HandleTap(x, y)
+    local s = GameEngine.state
+    if not s then return end
+    local l = self.lastLayout
+
+    if s.phase == 2 then
+        local bs = s.p2.daily.bubbles or {}
+        for _, b in ipairs(bs) do
+            local bx = l.x + b.x * l.w
+            local by = l.y + b.y * l.h
+            if math.abs(x - bx) < 34 and math.abs(y - by) < 24 then
+                CafeSim.CollectBubble(s, b.id)
+                return
+            end
+        end
+        return
+    end
+
+    local slot = Art.slots[s.p1.seat]
+    if slot then
+        local px = self.ox + slot.char.x * self.sc
+        local py = self.oy + slot.char.y * self.sc
+        if math.abs(x - px) < 34 and math.abs(y - py) < 36 then
+            local Needs = require("phase1/Needs")
+            State.Toast(string.format("%s · 当前效率 %d%%", s.playerName, floor(Needs.Efficiency(s) * 100 + 0.5)))
+            return
+        elseif math.abs(x - px) < 105 and math.abs(y - py) < 60 then
+            if self.onOpenSocial then self.onOpenSocial() end
+            return
+        end
+    end
+    if x < l.x + l.w * 0.45 and y > l.y + l.h * 0.62 and y < l.y + l.h * 0.85 then
+        if self.onOpenReception then self.onOpenReception(1) end
+    end
+end
+
+function SceneView:Tick(dt)
+    local cdt = math.min(math.max(dt or 0, 0), 0.05)
+    self.t = self.t + cdt
+
+    local s = GameEngine.state
+    self.steamT = self.steamT - cdt
+    if self.steamT <= 0 and s and s.phase == 1 then
+        self.steamT = 0.30
+        local slot = Art.slots[s.p1.seat]
+        local now = s.day * 1440 + s.minute
+        if slot and now - (s.p1.ateAt or -999) < 60 and not (s.p1.sleeping and s.p1.sleepKind ~= "seat") then
+            self:Emit(K_SMOKE, slot.desk.x + random(-1, 1), slot.desk.y - 6, (random() - 0.5) * 3, -9, 1.2)
+        end
+    end
+
+    self.smokeT = self.smokeT - cdt
+    if self.smokeT <= 0 then
+        self.smokeT = 0.35
+        for _, e in ipairs(Art.smoke) do
+            self:Emit(K_SMOKE, e.x + random(-1, 1), e.y, (random() - 0.5) * 6, -7 - random() * 3, 2.4)
+        end
+    end
+
+    self.rainT = self.rainT - cdt
+    while self.rainT <= 0 do
+        self.rainT = self.rainT + 0.008
+        local bx = random(0, Art.bg.w - 1)
+        local by = random(60, Art.bg.h - 40)
+        if isStreet(bx, by) then
+            self:Emit(K_RAIN, bx, by - 8, -12, 150, 0.08)
+        end
+    end
+
+    for i = 1, MAX_PARTS do
+        local p = self.parts[i]
+        if p.alive then
+            p.life = p.life - cdt
+            if p.life <= 0 then
+                p.alive = false
+                if p.kind == K_RAIN then
+                    self:Emit(K_SPLASH, p.x, p.y, 0, 0, 0.12)
+                end
+            else
+                p.x = p.x + p.vx * cdt
+                p.y = p.y + p.vy * cdt
+                if p.kind == K_SMOKE then
+                    p.vx = p.vx + sin(self.t * 2 + i) * 4 * cdt
+                end
+            end
+        end
+    end
+end
+
+function SceneView:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    self.lastLayout = l
+    local bg = Art.bg
+    local sc = l.w / bg.w
+    self.sc = sc
+    local defaultCam = -math.max(125, math.min(176, 130 + (l.h - 722) * 0.35))
+    if self.camY == nil then self.camY = defaultCam end
+    local minCam = defaultCam - 20
+    local maxCam = math.max(0, bg.h - (l.h / sc))
+    if self.camY < minCam then self.camY = minCam elseif self.camY > maxCam then self.camY = maxCam end
+
+    local ox = l.x + (l.w - bg.w * sc) * 0.5
+    local oy = l.y - self.camY * sc
+    self.ox, self.oy = ox, oy
+
+    -- 底色铺与 bg.png 底边无缝衔接的暮蓝夜色，并在 oy > l.y 时绘制无缝衔接顶延暮蓝渐变
+    nvgBeginPath(nvg)
+    nvgRect(nvg, l.x, l.y, l.w, l.h)
+    nvgFillColor(nvg, nvgRGBA(33, 40, 99, 255))
+    nvgFill(nvg)
+    if oy > l.y then
+        nvgBeginPath(nvg)
+        nvgRect(nvg, l.x, l.y, l.w, oy - l.y + 2)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x, oy + 2,
+            nvgRGBA(28, 32, 88, 255), nvgRGBA(43, 42, 111, 255)))
+        nvgFill(nvg)
+    end
+
+    nvgSave(nvg)
+    nvgTranslate(nvg, ox, oy)
+    nvgScale(nvg, sc, sc)
+
+    local bgH = loadPixImage(nvg, bg.file)
+    pixBlit(nvg, bgH, bg.w, bg.h, 0, 0, bg.w, bg.h, 0, 0, 1, false)
+
+    local s = GameEngine.state
+    local t = self.t
+
+    -- 一阶段高亮座位框
+    if s and s.phase == 1 then
+        local slot = Art.slots[s.p1.seat]
+        if slot and not (s.p1.sleeping and s.p1.sleepKind ~= "seat") then
+            local a = floor(150 + 90 * sin(t * 4))
+            local f = slot.foot
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, f[1].x + 0.5, f[1].y + 0.5)
+            for i = 2, 4 do nvgLineTo(nvg, f[i].x + 0.5, f[i].y + 0.5) end
+            nvgClosePath(nvg)
+            nvgStrokeColor(nvg, nvgRGBA(255, 210, 126, a))
+            nvgStrokeWidth(nvg, 1.2)
+            nvgStroke(nvg)
+        end
+    end
+
+    -- 二阶段按在座人数控制客满度
+    local occRatio = 0.72
+    if s and s.phase == 2 then
+        local cap = math.max(1, s.p2.daily.occCap or 28)
+        occRatio = math.max(0.25, math.min(1.0, (s.p2.daily.occNow or 12) / cap))
+    end
+
+    local away = s and s.phase == 1 and s.p1.sleeping and (s.p1.sleepKind ~= "seat")
+    local actKey = s and s.phase == 1 and s.p1.activity or nil
+    local playing = actKey and (Games.Get(actKey).screen or "login") or "login"
+
+    for idx, e in ipairs(Art.inst) do
+        local name = e.t
+        local skip = false
+        if e.slot then
+            if s and s.phase == 1 then
+                local here = (e.slot == s.p1.seat) and not away
+                if name == "char_player" then
+                    name = here and (s.p1.sleeping and "char_player_sleep" or "char_player") or nil
+                else
+                    name = self.scrName[e.slot][(here and not s.p1.sleeping) and playing or "login"]
+                end
+            else
+                if name == "char_player" then skip = true
+                else name = self.scrName[e.slot][playing] end
+            end
+        elseif s and s.phase == 2 and self.guestInsts[idx] then
+            local gOrder = self.guestInsts[idx]
+            if (gOrder / math.max(1, self.totalGuestsSlots)) > occRatio then
+                skip = true
+            end
+        end
+
+        if not skip and name then
+            local sp = Art.sprites[name]
+            if sp then
+                local img = loadPixImage(nvg, sp.file)
+                local f = (sp.frames > 1) and (floor(t * (self.fps[name] or 3) + (e.ph or 0)) % sp.frames) or 0
+                local sx = e.flip and (e.x - (sp.w - sp.ax)) or (e.x - sp.ax)
+                pixBlit(nvg, img, sp.w * sp.frames, sp.h, f * sp.w, 0, sp.w, sp.h, sx, e.y - sp.ay, 1, e.flip)
+            end
+        end
+    end
+
+    -- 夜间霓虹屏幕辉光叠加
+    local gImg = loadPixImage(nvg, Art.glow.file)
+    local curMin = s and ((s.phase == 1) and s.minute or s.p2.minute) or (23 * 60)
+    local nightAmt = Clock.NightAmbientAlpha(curMin)
+    local glowAlpha = (0.58 + 0.42 * nightAmt) * (0.88 + 0.12 * sin(t * 1.7))
+    if gImg then
+        if nvgGlobalCompositeOperation and NVG_LIGHTER then
+            nvgGlobalCompositeOperation(nvg, NVG_LIGHTER)
+            pixBlit(nvg, gImg, bg.w, bg.h, 0, 0, bg.w, bg.h, 0, 0, glowAlpha, false)
+            nvgGlobalCompositeOperation(nvg, NVG_SOURCE_OVER or 0)
+        else
+            pixBlit(nvg, gImg, bg.w, bg.h, 0, 0, bg.w, bg.h, 0, 0, 0.40 * glowAlpha, false)
+        end
+    end
+
+    -- 粒子（烟雾 / 街雨）
+    for i = 1, MAX_PARTS do
+        local p = self.parts[i]
+        if p.alive then
+            local a = p.life / p.max
+            nvgBeginPath(nvg)
+            if p.kind == K_SMOKE then
+                nvgRect(nvg, p.x, p.y, (a < 0.5) and 2 or 1, (a < 0.5) and 2 or 1)
+                nvgFillColor(nvg, nvgRGBA(188, 188, 204, floor(110 * a)))
+            elseif p.kind == K_RAIN then
+                nvgRect(nvg, p.x, p.y, 1, 3)
+                nvgFillColor(nvg, nvgRGBA(142, 170, 180, 110))
+            else
+                nvgRect(nvg, p.x - 1, p.y + 2, 3, 1)
+                nvgFillColor(nvg, nvgRGBA(142, 170, 180, floor(145 * a)))
+            end
+            nvgFill(nvg)
+        end
+    end
+
+    nvgRestore(nvg)
+
+    -- 三大功能区域高透晶体玻璃铭牌（包厢区 / 大厅区 / 电竞区，仅在游玩时显示）
+    if s and GameEngine.mode == "playing" then
+        local zones = {
+            { key = "booth",   wx = 264, wy = 132, dot = { 255, 206, 92 },  name = "包厢区" },
+            { key = "hall",    wx = 232, wy = 256, dot = { 80, 220, 255 },  name = "大厅区" },
+            { key = "esports", wx = 192, wy = 412, dot = { 255, 96, 196 },  name = "电竞区" },
+        }
+        nvgFontFace(nvg, UITheme.fontFace or "sans")
+        for _, z in ipairs(zones) do
+            local zx = ox + z.wx * sc
+            local zy = oy + z.wy * sc
+            if zy > l.y + 52 and zy < l.y + l.h - 115 then
+                local txt = z.name
+                if s.phase == 2 and s.p2 and s.p2.prices and s.p2.prices[z.key] then
+                    txt = z.name .. " ¥" .. tostring(math.floor(s.p2.prices[z.key].day or 0))
+                end
+                local pw = (s.phase == 2) and 86 or 66
+                local ph = 22
+                local px0, py0 = zx - pw * 0.5, zy - ph * 0.5
+                local c = math.min(6, ph * 0.28)
+                local activeSeat = (s.phase == 1 and s.p1 and s.p1.seat == z.key)
+                local rim = activeSeat and { 255, 204, 72 } or z.dot
+
+                nvgBeginPath(nvg)
+                UITheme.TechPath(nvg, px0, py0, pw, ph, c)
+                nvgFillPaint(nvg, nvgLinearGradient(nvg, px0, py0, px0, py0 + ph,
+                    nvgRGBA(22, 28, 46, 178), nvgRGBA(10, 13, 24, 198)))
+                nvgFill(nvg)
+
+                -- 顶部 1px 玻璃高光线
+                nvgBeginPath(nvg)
+                nvgMoveTo(nvg, px0 + c + 2, py0 + 1.2)
+                nvgLineTo(nvg, px0 + pw - 3, py0 + 1.2)
+                nvgStrokeColor(nvg, nvgRGBA(244, 248, 255, 58))
+                nvgStrokeWidth(nvg, 1.0)
+                nvgStroke(nvg)
+
+                -- 切角霓虹细边
+                nvgBeginPath(nvg)
+                UITheme.TechPath(nvg, px0 + 0.5, py0 + 0.5, pw - 1, ph - 1, c)
+                nvgStrokeColor(nvg, nvgRGBA(rim[1], rim[2], rim[3], activeSeat and 245 or 185))
+                nvgStrokeWidth(nvg, activeSeat and 1.5 or 1.1)
+                nvgStroke(nvg)
+
+                -- 底部渐隐光条
+                UITheme.LightLine(nvg, px0 + pw * 0.14, py0 + ph - 2.0, pw * 0.72, 1.6, rim, activeSeat and 255 or 210, 1)
+
+                nvgBeginPath(nvg)
+                nvgCircle(nvg, px0 + 10, zy, 3.2)
+                nvgFillColor(nvg, nvgRGBA(z.dot[1], z.dot[2], z.dot[3], 255))
+                nvgFill(nvg)
+
+                nvgFontSize(nvg, 10.5)
+                nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
+                nvgFillColor(nvg, activeSeat and nvgRGBA(255, 232, 144, 255) or nvgRGBA(244, 248, 255, 255))
+                nvgText(nvg, px0 + 17, zy + 0.5, txt)
+            end
+        end
+    end
+
+    -- 高清空间叠加：玩家头顶箭头/飘字 & 二阶段互动气泡
+    if s and s.phase == 1 then
+        local slot = Art.slots[s.p1.seat]
+        if slot then
+            local px = ox + slot.char.x * sc
+            local py = oy + (slot.char.y - 10) * sc
+            if s.p1.sleeping then
+                for k = 0, 2 do
+                    local ph = (t * 0.6 + k / 3) % 1
+                    nvgFontFace(nvg, UITheme.fontFace or "sans")
+                    nvgFontSize(nvg, 13)
+                    nvgFillColor(nvg, nvgRGBA(180, 210, 255, floor(240 * (1 - ph))))
+                    nvgText(nvg, px + 6 + ph * 10, py - 8 - ph * 18, "Z")
+                end
+            else
+                local bob = sin(t * 4) * 3
+                nvgBeginPath(nvg)
+                nvgMoveTo(nvg, px - 6, py - 24 + bob)
+                nvgLineTo(nvg, px + 6, py - 24 + bob)
+                nvgLineTo(nvg, px, py - 15 + bob)
+                nvgClosePath(nvg)
+                nvgFillColor(nvg, nvgRGBA(255, 210, 80, 245))
+                nvgFill(nvg)
+            end
+            for _, fl in ipairs(State.runtime.floats) do
+                local a = (fl.t < 1.0) and 255 or floor(255 * (1 - (fl.t - 1.0) / 0.4))
+                local fy = py - 28 - fl.t * 24
+                nvgFontFace(nvg, UITheme.fontFace or "sans")
+                nvgFontSize(nvg, 14)
+                nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+                nvgFillColor(nvg, nvgRGBA(10, 12, 24, math.max(0, a)))
+                nvgText(nvg, px, fy + 1, fl.text)
+                local col = (fl.color == "red") and { 246, 92, 104 } or (fl.color == "green") and { 112, 226, 126 } or { 255, 215, 96 }
+                nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], math.max(0, a)))
+                nvgText(nvg, px, fy, fl.text)
+            end
+        end
+    elseif s and s.phase == 2 then
+        -- 对标参考图的头顶白色圆角金币气泡 & 橙色感叹号气泡
+        for _, b in ipairs(s.p2.daily.bubbles or {}) do
+            local bx = l.x + b.x * l.w
+            local by = l.y + b.y * l.h + sin(t * 3 + b.id) * 2.5
+            if b.kind == "coin" then
+                local bw, bh = 58, 22
+                nvgBeginPath(nvg)
+                nvgRoundedRect(nvg, bx - bw * 0.5, by - bh * 0.5, bw, bh, 11)
+                nvgFillColor(nvg, nvgRGBA(248, 249, 255, 242))
+                nvgFill(nvg)
+                nvgStrokeColor(nvg, nvgRGBA(36, 44, 72, 220))
+                nvgStrokeWidth(nvg, 1.4)
+                nvgStroke(nvg)
+                UITheme.DrawImageFit(nvg, "Textures/ui_hd/icons/gold.png", bx - 24, by - 8, 16, 16, 1, "contain")
+                nvgFontFace(nvg, UITheme.fontFace or "sans")
+                nvgFontSize(nvg, 12)
+                nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
+                nvgFillColor(nvg, nvgRGBA(32, 34, 48, 255))
+                nvgText(nvg, bx - 6, by, "+" .. tostring(b.amount))
+            else
+                UITheme.DrawImageFit(nvg, "Textures/ui_hd/icons/complaint.png", bx - 16, by - 16, 32, 32, 1, "contain")
+            end
+        end
+    end
+end
+
+return SceneView

@@ -1,0 +1,252 @@
+-- ============================================================================
+-- AudioService: 程序化音效与深夜网吧氛围 BGM（SoundSynth + SoundPlayer）
+--   * 50ms SFX 节流防叠音爆音；首次手势交互后解锁；音乐/音效/振动独立开关
+-- ============================================================================
+local AudioService = {}
+
+local defined_ = false
+local inited_ = false
+local unlocked_ = false
+local bgmLoop_ = nil
+local rainLoop_ = nil
+local audioScene_ = nil
+local lastPlay_ = {}
+local nowTime_ = 0
+
+local prefsRef = { bgmOn = true, sfxOn = true, vibrateOn = true }
+
+local SoundSynth, SoundPlayer
+
+local function tryLoadLibs()
+    if SoundSynth then return true end
+    local ok1, s1 = pcall(require, "urhox-libs/Audio/SoundSynth")
+    local ok2, s2 = pcall(require, "urhox-libs/Audio/SoundPlayer")
+    if ok1 and ok2 then
+        SoundSynth, SoundPlayer = s1, s2
+        return true
+    end
+    return false
+end
+
+local function defineSounds()
+    if defined_ or not SoundSynth then return end
+    defined_ = true
+
+    SoundSynth.Define("wb_click", {
+        sampleRate = 24000, variants = 3, peak = 0.45,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local f = 920 + ctx.variant * 70
+            return T.Chirp(ctx.sampleRate, 0.045, f, f * 1.25):Decay(0.025)
+        end,
+    })
+
+    SoundSynth.Define("wb_cash", {
+        sampleRate = 24000, variants = 3, peak = 0.65,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.24)
+            local n = 74 + ctx.variant * 2
+            buf:Mix(T.Bell(rate, T.Hz(n), 0.14), 0.0, 0.65)
+            buf:Mix(T.Bell(rate, T.Hz(n + 5), 0.18), 0.06, 0.85)
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_bigdrop", {
+        sampleRate = 24000, variants = 2, peak = 0.72,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.48)
+            for i, note in ipairs({ 67, 71, 74, 79 }) do
+                buf:Mix(T.Bell(rate, T.Hz(note), 0.24), (i - 1) * 0.065, 0.65)
+            end
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_alert", {
+        sampleRate = 24000, variants = 2, peak = 0.55,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.26)
+            buf:Mix(T.Chirp(rate, 0.09, 520, 390), 0.0, 0.7)
+            buf:Mix(T.Chirp(rate, 0.11, 460, 310), 0.11, 0.8)
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_eat", {
+        sampleRate = 24000, variants = 2, peak = 0.50,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.18)
+            buf:Mix(T.Burst(rate, ctx.rng, 0.05, 0.025, { bandpass = 1100 }), 0.0, 0.6)
+            buf:Mix(T.Chirp(rate, 0.07, 420, 680), 0.05, 0.55)
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_phone", {
+        sampleRate = 24000, variants = 1, peak = 0.55,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.38)
+            buf:Mix(T.Bell(rate, T.Hz(76), 0.14), 0.0, 0.65)
+            buf:Mix(T.Bell(rate, T.Hz(81), 0.16), 0.14, 0.75)
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_upgrade", {
+        sampleRate = 24000, variants = 2, peak = 0.65,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.36)
+            buf:Mix(T.Chirp(rate, 0.14, 340, 680), 0.0, 0.6)
+            buf:Mix(T.Bell(rate, T.Hz(79), 0.22), 0.12, 0.75)
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_bgm_night", {
+        sampleRate = 22050, variants = 1, peak = 0.26, loop = true,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local sec = 4.0
+            local buf = AudioBuffer(rate, sec)
+            local f1 = T.LoopFrequency(T.Hz(57), sec) -- A3
+            local f2 = T.LoopFrequency(T.Hz(60), sec) -- C4
+            local f3 = T.LoopFrequency(T.Hz(64), sec) -- E4
+            local f4 = T.LoopFrequency(T.Hz(67), sec) -- G4
+            buf:AddOscillator(WAVE_SINE, f1, 0, 0.32)
+            buf:AddOscillator(WAVE_SINE, f2, 0.15, 0.22)
+            buf:AddOscillator(WAVE_SINE, f3, 0.35, 0.20)
+            buf:AddOscillator(WAVE_SINE, f4, 0.55, 0.16)
+            coroutine.yield()
+            buf:Biquad(BIQUAD_LOWPASS, 900, 0.707)
+            return buf:LoopCrossfade(0.25, true)
+        end,
+    })
+end
+
+function AudioService.Init(prefs)
+    if prefs then prefsRef = prefs end
+    if inited_ then return end
+    if not audio or not Scene then return end
+    if not tryLoadLibs() then return end
+
+    local ok, err = pcall(function()
+        defineSounds()
+        audioScene_ = Scene()
+        local cam = audioScene_:CreateChild("AudioListenerNode")
+        local listener = cam:CreateComponent("SoundListener")
+        audio:SetListener(listener)
+
+        SoundPlayer.Init({ scene = audioScene_, voices = { Dry = 8, Ambient = 4 } })
+        SoundPlayer.Register("wb_click",    { bus = "Dry", max = 3, priority = 2, gain = 0.55 })
+        SoundPlayer.Register("wb_cash",     { bus = "Dry", max = 3, priority = 5, gain = 0.75 })
+        SoundPlayer.Register("wb_bigdrop",  { bus = "Dry", max = 2, priority = 8, gain = 0.85 })
+        SoundPlayer.Register("wb_alert",    { bus = "Dry", max = 2, priority = 6, gain = 0.65 })
+        SoundPlayer.Register("wb_eat",      { bus = "Dry", max = 2, priority = 4, gain = 0.60 })
+        SoundPlayer.Register("wb_phone",    { bus = "Dry", max = 2, priority = 7, gain = 0.70 })
+        SoundPlayer.Register("wb_upgrade",  { bus = "Dry", max = 2, priority = 7, gain = 0.75 })
+        SoundPlayer.Register("wb_bgm_night",{ bus = "Ambient", gain = 0.45 })
+
+        SoundSynth.Prepare({ "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade", "wb_bigdrop", "wb_bgm_night" })
+        inited_ = true
+    end)
+    if not ok then
+        print("[AudioService] init skipped: " .. tostring(err))
+    end
+end
+
+function AudioService.Update(dt)
+    nowTime_ = nowTime_ + math.min(math.max(dt or 0, 0), 0.05)
+end
+
+local function refreshBgm()
+    if not inited_ or not SoundPlayer then return end
+    if unlocked_ and prefsRef.bgmOn then
+        if not bgmLoop_ then
+            pcall(function()
+                bgmLoop_ = SoundPlayer.Loop("wb_bgm_night", { gain = 0.42 })
+            end)
+        else
+            pcall(function() bgmLoop_:SetGain(0.42) end)
+        end
+    else
+        if bgmLoop_ then
+            pcall(function() bgmLoop_:SetGain(0) end)
+        end
+    end
+end
+
+function AudioService.Unlock()
+    if unlocked_ then return end
+    unlocked_ = true
+    refreshBgm()
+end
+
+function AudioService.ApplyPrefs(prefs)
+    if prefs then prefsRef = prefs end
+    refreshBgm()
+end
+
+function AudioService.SetPaused(paused)
+    if not audio then return end
+    pcall(function()
+        if paused then
+            audio:PauseSoundType("Dry")
+            audio:PauseSoundType("Ambient")
+        else
+            audio:ResumeSoundType("Dry")
+            audio:ResumeSoundType("Ambient")
+        end
+    end)
+end
+
+function AudioService.Play(name, gainMul)
+    AudioService.Unlock()
+    if not inited_ or not SoundPlayer or not prefsRef.sfxOn then return end
+    local last = lastPlay_[name] or -1
+    if nowTime_ - last < 0.05 then return end
+    lastPlay_[name] = nowTime_
+    pcall(function()
+        SoundPlayer.Play(name, { gain = gainMul or 1 })
+    end)
+end
+
+function AudioService.Vibrate(kind)
+    if not prefsRef.vibrateOn then return end
+    if not sdk then return end
+    pcall(function()
+        if kind == "long" and sdk.VibrateLong then
+            sdk:VibrateLong()
+        elseif sdk.VibrateShort then
+            sdk:VibrateShort(kind or "light")
+        end
+    end)
+end
+
+function AudioService.Shutdown()
+    if inited_ and SoundPlayer then
+        pcall(function()
+            SoundPlayer.StopAll(0.1)
+            SoundPlayer.Shutdown()
+        end)
+    end
+    bgmLoop_ = nil
+    rainLoop_ = nil
+    audioScene_ = nil
+    inited_ = false
+end
+
+return AudioService

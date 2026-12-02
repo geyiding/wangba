@@ -1,98 +1,432 @@
 -- ============================================================================
--- 网吧搬砖模拟器 · 第一阶段 Demo（挂壁篇）
---   玩家是兜里没几个钱的精神小伙，在网吧上网打游戏赚钱：选座 → 开工 → 吃喝 → 出金 → 过夜
---   场景：等距单层网吧铺满竖屏（上半包厢、下半大厅、左下前台），四周是状态与操作
---   像素风：UI 基准像素 = 美术像素，整数倍放大，图片最近邻采样
+-- 网吧搬砖模拟器 · 主入口（正式商业完整版 Ch0 - Ch8）
+--   * 场景：保留深夜等距像素风网吧核心舞台，周围全量换装参考图同款彩绘玻璃高清 UI
+--   * 分辨率：UI.Scale.DESIGN_RESOLUTION(390, 680) + 默认 pixel 字体模式（0.75 倍点转像素校准）
+--   * 基础设施：双端自动存档（30s本地 / 120s云端）+ 换设备防覆盖 + 切后台暂停存盘
 -- ============================================================================
-
 local UI = require("urhox-libs/UI")
-local Art = require("wangba/ArtManifest")
-local Pix = require("wangba/PixelKit")
-local D = require("wangba/DemoState")
-local SceneView = require("wangba/SceneView")
-local Hud = require("wangba/Hud")
+local UITheme = require("ui/UITheme")
+local GameEngine = require("core/GameEngine")
+local State = require("core/State")
+local SaveService = require("core/SaveService")
+local Audio = require("core/AudioService")
+local Needs = require("phase1/Needs")
+local CafeSim = require("phase2/CafeSim")
+local SceneView = require("ui/SceneView")
+local TitleScreen = require("ui/TitleScreen")
+local HudP1 = require("ui/HudP1")
+local HudP2 = require("ui/HudP2")
+local ModalGrid = require("ui/ModalGrid")
+local NarrativeModals = require("ui/NarrativeModals")
+local SystemModals = require("ui/SystemModals")
+local PcDesktopModal = require("ui/PcDesktopModal")
+local ReceptionModal = require("ui/ReceptionModal")
+local SocialModal = require("ui/SocialModal")
+local ModalRouter = require("ui/ModalRouter")
 
 local CONFIG = {
     Title = "网吧搬砖模拟器",
-    DesignWidth = 360,      -- 设计宽度（美术像素）
-    DesignHeight = 640,     -- 用来限制横屏 / 平板时的放大倍数
+    DesignW = 390,
+    DesignH = 680,
 }
 
-local pixScale_ = 3         -- 1 个美术像素 = pixScale_ 个物理像素
----@type Widget|nil
-local scene_ = nil
+local scene_
+local toastPanel_, toastLbl_
+local lastToastModal = false
+local bannerPanel_, bannerTitle_, bannerSub_
+local lastToastText = ""
 
--- ============================================================================
--- 生命周期
--- ============================================================================
+local function ApplyPortraitOrientation()
+    if not common or not common.setDeviceOrientation then return end
+    common.setDeviceOrientation({
+        value = "portrait",
+        onSuccess = function() print("[main] portrait orientation accepted") end,
+        onError = function(err) print("[main] portrait unsupported: " .. tostring(err and err.errMsg)) end,
+    })
+end
+
+local function SyncScreens()
+    if GameEngine.mode == "title" then
+        PcDesktopModal.Close()
+        ReceptionModal.Close()
+        SocialModal.Close()
+        TitleScreen.SetVisible(true)
+        HudP1.SetVisible(false)
+        HudP2.SetVisible(false)
+    else
+        TitleScreen.SetVisible(false)
+        local s = GameEngine.state
+        local p2 = (s and s.phase == 2)
+        if p2 then
+            PcDesktopModal.Close()
+            ReceptionModal.Close()
+            SocialModal.Close()
+        end
+        HudP1.SetVisible(not p2)
+        HudP2.SetVisible(p2)
+    end
+end
+
+local function RefreshAllHud()
+    if GameEngine.mode == "title" then
+        TitleScreen.Refresh()
+    elseif GameEngine.state then
+        if GameEngine.state.phase == 2 then HudP2.Refresh() else HudP1.Refresh() end
+    end
+    if PcDesktopModal.IsOpen() then PcDesktopModal.Refresh() end
+    if ReceptionModal.IsOpen() then ReceptionModal.Refresh() end
+    if SocialModal.IsOpen() then SocialModal.Refresh() end
+    if SystemModals.IsOpen() then SystemModals.Refresh() end
+end
+
+local function RunStartupCloudSync()
+    SaveService.StartupSync(function()
+        TitleScreen.Refresh()
+    end)
+end
+
+local function BuildRootUI()
+    scene_ = SceneView {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        onOpenReception = function(tabIdx) ModalRouter.OpenReception(tabIdx) end,
+        onOpenSocial = function() ModalRouter.OpenSocial() end,
+    }
+
+    local titleRoot = TitleScreen.Build({
+        onContinue = function()
+            local loaded = SaveService.PeekLocal()
+            if loaded then
+                GameEngine.LoadStateIntoPlay(loaded)
+                SyncScreens()
+            else
+                State.Toast("未找到本地存档，请点开始闯荡")
+            end
+        end,
+        onNewGame = function(originId)
+            GameEngine.StartNewGame(originId)
+            SyncScreens()
+        end,
+        onRetryCloud = RunStartupCloudSync,
+        onOpenSettings = function() SystemModals.OpenSettings() end,
+    })
+
+    local hudP1Root = HudP1.Build({
+        onWork = ModalRouter.OpenWork,
+        onBar = function() ModalRouter.OpenBar(1) end,
+        onSell = NarrativeModals.OpenMarket,
+        onSeat = ModalRouter.OpenSeat,
+        onSleep = ModalRouter.OpenSleep,
+        onOut = ModalRouter.OpenOut,
+        onSocial = ModalRouter.OpenSocial,
+        onPhone = ModalRouter.OpenPhone,
+        onMarket = NarrativeModals.OpenMarket,
+        onStudioOrPanDian = ModalRouter.OpenStudioOrPanDian,
+        onSettings = SystemModals.OpenSettings,
+        onChapterGoal = ModalRouter.OpenChapterGoal,
+    })
+
+    local hudP2Root = HudP2.Build({
+        onManage = ModalRouter.OpenManage,
+        onUpgrade = ModalRouter.OpenUpgrade,
+        onStaff = ModalRouter.OpenStaff,
+        onMarketing = ModalRouter.OpenMarketing,
+        onShop = ModalRouter.OpenShop,
+        onNotice = SystemModals.OpenUpdateNotes,
+        onComplaints = ModalRouter.OpenComplaints,
+        onReport = function() NarrativeModals.OpenDailyReport() end,
+        onCheckin = ModalRouter.OpenCheckin,
+        onAchieve = ModalRouter.OpenAchieve,
+        onExpand = function()
+            ModalRouter.OpenManage(2)
+        end,
+        onSettings = SystemModals.OpenSettings,
+        onToggleBusiness = function()
+            local s = GameEngine.state
+            if not s or s.phase ~= 2 then return end
+            if s.p2.stage == "prep" then
+                CafeSim.StartDay(s)
+            elseif s.p2.stage == "running" then
+                GameEngine.TogglePause()
+            elseif s.p2.stage == "report" then
+                s.p2.stage = "prep"
+                s.p2.minute = 9 * 60
+                State.Bump(s)
+            end
+            RefreshAllHud()
+        end,
+    })
+
+    local gridModalOverlay = ModalGrid.Build()
+    local pcDesktopOverlay = PcDesktopModal.Build(function() return GameEngine.state end, {
+        onSetMode = function(key, modeId)
+            GameEngine.SetWorkMode(key, modeId)
+            RefreshAllHud()
+        end,
+        onPractice = function(key)
+            local ok = GameEngine.PracticeWork(key)
+            RefreshAllHud()
+            return ok
+        end,
+        onStartWork = function(key)
+            local ok = GameEngine.StartWork(key)
+            RefreshAllHud()
+            return ok
+        end,
+        onOpenWindow = function(key)
+            local ok = GameEngine.OpenWorkWindow(key)
+            RefreshAllHud()
+            return ok
+        end,
+        onSwitchWindow = function(idx)
+            local ok = GameEngine.SwitchWorkWindow(idx)
+            RefreshAllHud()
+            return ok
+        end,
+        onCloseWindow = function(idx)
+            local ok = GameEngine.CloseWorkWindow(idx)
+            RefreshAllHud()
+            return ok
+        end,
+        onStopWork = function()
+            GameEngine.StopAllWork()
+            State.Toast("已收工休息")
+            RefreshAllHud()
+        end,
+        onOpenBar = function() ModalRouter.OpenBar(1) end,
+        onOpenReception = function(tabIdx) ModalRouter.OpenReception(tabIdx) end,
+        onCleanTrash = function()
+            GameEngine.CleanDeskTrash()
+            RefreshAllHud()
+        end,
+        onToggleBgm = function()
+            GameEngine.TogglePcBgm()
+            RefreshAllHud()
+        end,
+        onReplyQq = function(msgId, choiceIdx)
+            GameEngine.ReplyQqMessage(msgId, choiceIdx)
+            RefreshAllHud()
+        end,
+        onFixHallLag = function()
+            GameEngine.FixHallLag()
+            RefreshAllHud()
+        end,
+    })
+    local receptionOverlay = ReceptionModal.Build(function() return GameEngine.state end, {
+        onBuyBar = function(cfg)
+            GameEngine.BuyItem(cfg, false)
+            RefreshAllHud()
+        end,
+        onSetSeat = function(key)
+            GameEngine.SetSeat(key)
+            RefreshAllHud()
+        end,
+        onBuyNight = function()
+            GameEngine.AnswerNight(true)
+            RefreshAllHud()
+        end,
+        onSleep = function(optId)
+            local s = GameEngine.state
+            if s then
+                Needs.Sleep(s, optId, GameEngine.rng)
+                RefreshAllHud()
+            end
+        end,
+        onInteractSq = function(action)
+            GameEngine.InteractSuWanqing(action)
+            RefreshAllHud()
+        end,
+    })
+    local socialOverlay = SocialModal.Build(function() return GameEngine.state end, {
+        onInteractBuddy = function(buddyId, action)
+            GameEngine.InteractBuddy(buddyId, action)
+            RefreshAllHud()
+        end,
+    })
+    local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)
+        if navTo == "title" then
+            ModalGrid.Close()
+            PcDesktopModal.Close()
+            ReceptionModal.Close()
+            SocialModal.Close()
+            SystemModals.CloseAll()
+            SyncScreens()
+        else
+            SyncScreens()
+            RefreshAllHud()
+        end
+    end)
+    local sysOverlays = SystemModals.BuildAll(function(navTo)
+        if navTo == "title" then
+            ModalGrid.Close()
+            PcDesktopModal.Close()
+            ReceptionModal.Close()
+            SocialModal.Close()
+            NarrativeModals.Close()
+            SyncScreens()
+        else
+            RefreshAllHud()
+        end
+    end)
+
+    -- 非阻断章节达成横幅（pointerEvents="none"，居中避开左右状态栏）
+    bannerTitle_ = UI.Label { text = "", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center" }
+    bannerSub_ = UI.Label { text = "", fontSize = 12, color = UITheme.C.text, width = "100%", textAlign = "center", whiteSpace = "normal" }
+    bannerPanel_ = UI.Panel {
+        position = "absolute", left = "12%", width = "76%", bottom = 186, paddingHorizontal = 16, paddingVertical = 10,
+        gap = 2, flexDirection = "column", pointerEvents = "none", zIndex = 45,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { UITheme.NineSlice { preset = "cell_sel" }, bannerTitle_, bannerSub_ },
+    }
+    bannerPanel_:SetVisible(false)
+
+    -- 底部动作区上方轻提示 Toast（located above bottom dock zIndex=75，永不与顶部横幅重叠）
+    toastLbl_ = UI.Label {
+        text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", textAlign = "center", whiteSpace = "normal", pointerEvents = "none",
+    }
+    toastPanel_ = UI.Panel {
+        position = "absolute", left = "10%", width = "80%", bottom = 142, paddingHorizontal = 14, paddingVertical = 7,
+        pointerEvents = "none", zIndex = 75,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { UITheme.NineSlice { preset = "pill" }, toastLbl_ },
+    }
+    toastPanel_:SetVisible(false)
+
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, bannerPanel_, gridModalOverlay, pcDesktopOverlay, receptionOverlay, socialOverlay }
+    for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
+    for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
+    rootChildren[#rootChildren + 1] = toastPanel_
+
+    return UI.Panel {
+        id = "root", width = "100%", height = "100%",
+        backgroundColor = { 28, 32, 88, 255 },
+        children = rootChildren,
+    }
+end
 
 function Start()
     graphics.windowTitle = CONFIG.Title
     ApplyPortraitOrientation()
 
-    pixScale_ = ComputePixelScale()
-    print("[main] 屏幕 " .. graphics:GetWidth() .. "x" .. graphics:GetHeight() .. "，像素倍数 " .. pixScale_)
-
     UI.Init({
         theme = "default-dark",
         fonts = {
-            { family = "sans", weights = { normal = "Fonts/MiSans-Regular.ttf" } },
-            { family = "pixel", weights = { normal = "Fonts/FusionPixel12.ttf" } },
+            { family = "sans", weights = { normal = "Fonts/MiSans-Regular.ttf", bold = "Fonts/MiSans-Bold.ttf" } },
         },
-        -- 像素风必须整数倍：基准像素直接等于美术像素
-        scale = function() return pixScale_ end,
+        scale = UI.Scale.DESIGN_RESOLUTION(CONFIG.DesignW, CONFIG.DesignH),
     })
-
-    local face = "pixel"
-    if UI.Theme and UI.Theme.FontFace then
-        local ok, f = pcall(UI.Theme.FontFace, "pixel", "normal")
-        if ok and f then face = f end
+    if UI.Theme and UI.Theme.SetFontScale then
+        UI.Theme.SetFontScale(0.75) -- 抵消 pixel 模式 96/72 缩放，使字号精确匹配设计像素
     end
-    Pix.SetFont(face, nil)
-    Pix.SetUIAtlas(Art.ui)
 
-    scene_ = SceneView { position = "absolute", left = 0, top = 0, width = "100%", height = "100%" }
-    UI.SetRoot(Hud.Build(scene_))
+    if UI.Theme and UI.Theme.FontFace then
+        local ok, f = pcall(UI.Theme.FontFace, "sans", "normal")
+        if ok and f then UITheme.fontFace = f end
+    end
+
+    GameEngine.Init()
+    SaveService.SetCallbacks(
+        function() RefreshAllHud() end,
+        function() RefreshAllHud() end
+    )
+    GameEngine.SetHooks({
+        onPhaseChanged = function() SyncScreens(); RefreshAllHud() end,
+        onOpenEvent = function(ev) NarrativeModals.OpenEvent(ev) end,
+        onEnding = function(ending) NarrativeModals.OpenEnding(ending) end,
+    })
+    ModalRouter.SetDirtyCallback(RefreshAllHud)
+
+    UI.SetRoot(BuildRootUI())
+    SyncScreens()
+    RunStartupCloudSync()
+
+    _G.__WANGBA = {
+        GameEngine = GameEngine,
+        State = State,
+        SaveService = SaveService,
+        CafeSim = CafeSim,
+        TitleScreen = TitleScreen,
+        HudP1 = HudP1,
+        HudP2 = HudP2,
+        ModalGrid = ModalGrid,
+        PcDesktopModal = PcDesktopModal,
+        ReceptionModal = ReceptionModal,
+        SocialModal = SocialModal,
+        NarrativeModals = NarrativeModals,
+        SystemModals = SystemModals,
+        ModalRouter = ModalRouter,
+        SyncScreens = SyncScreens,
+        RefreshAllHud = RefreshAllHud,
+    }
 
     SubscribeToEvent("Update", "HandleUpdate")
-    print("[main] === Game Started: " .. CONFIG.Title .. " ===")
+    SubscribeToEvent("InputFocus", "HandleInputFocus")
+    print("[main] === 网吧搬砖模拟器 启动成功 ===")
 end
 
 function Stop()
+    if GameEngine.mode == "playing" and GameEngine.state then
+        SaveService.SaveLocal(GameEngine.state)
+        if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
+            SaveService.SaveCloud(GameEngine.state, false)
+        end
+    end
+    Audio.Shutdown()
     UI.Shutdown()
 end
 
-function HandleUpdate(eventType, eventData)
-    -- 切后台回来时单帧 dt 可能很大，钳制住
-    local dt = math.min(eventData["TimeStep"]:GetFloat(), 0.05)
-    D.Update(dt)
-    Hud.Tick()
-    if scene_ then scene_:Tick(dt) end
-end
-
--- ============================================================================
--- 初始化
--- ============================================================================
-
---- 整数像素倍数：保证 360 美术像素宽能放下，横屏时再用高度限制
-function ComputePixelScale()
-    local w, h = graphics:GetWidth(), graphics:GetHeight()
-    local k = math.floor(math.min(w / CONFIG.DesignWidth, h / CONFIG.DesignHeight))
-    return math.max(1, k)
-end
-
---- 手机端锁定竖屏；桌面 / WASM 不支持时忽略
-function ApplyPortraitOrientation()
-    if not common or not common.setDeviceOrientation then
-        return
+function HandleInputFocus(eventType, eventData)
+    local focused = eventData["Focus"]:GetBool()
+    Audio.SetPaused(not focused)
+    if not focused and GameEngine.mode == "playing" and GameEngine.state then
+        SaveService.SaveLocal(GameEngine.state)
+        if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
+            SaveService.SaveCloud(GameEngine.state, false)
+        end
     end
-    common.setDeviceOrientation({
-        value = "portrait",
-        onSuccess = function()
-            print("[main] portrait orientation accepted")
-        end,
-        onError = function(err)
-            print("[main] portrait orientation unsupported: " .. tostring(err and err.errMsg))
-        end,
-    })
+end
+
+function HandleUpdate(eventType, eventData)
+    local dt = math.min(math.max(eventData["TimeStep"]:GetFloat(), 0), 0.05)
+    local pcOpen = PcDesktopModal.IsOpen()
+    local pcLive = PcDesktopModal.IsLiveRunning()
+    local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen()
+    local anyModal = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen() or pcOpen or secOpen
+    local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen() or (pcOpen and not pcLive) or secOpen
+    local modalBlocksPopup = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen() or (pcOpen and not pcLive) or secOpen
+    local signal = GameEngine.Update(dt, pauseSim)
+
+    if scene_ then scene_:Tick(dt) end
+    PcDesktopModal.Tick(dt)
+
+    if signal == "ask_night" and not modalBlocksPopup then
+        ModalRouter.OpenNightAsk()
+    elseif signal == "daily_report" and not modalBlocksPopup then
+        NarrativeModals.OpenDailyReport()
+    end
+
+    local rt = State.runtime
+    if rt.toast.t > 0 and rt.toast.text ~= "" then
+        if lastToastModal ~= anyModal then
+            lastToastModal = anyModal
+            toastPanel_:SetStyle({ bottom = anyModal and 18 or 142 })
+        end
+        if lastToastText ~= rt.toast.text then
+            lastToastText = rt.toast.text
+            toastLbl_:SetText(rt.toast.text)
+        end
+        toastPanel_:SetVisible(true)
+    else
+        toastPanel_:SetVisible(false)
+    end
+
+    if rt.chapterBanner then
+        bannerTitle_:SetText(rt.chapterBanner.title or "")
+        bannerSub_:SetText(rt.chapterBanner.subtitle or "")
+        bannerPanel_:SetVisible(true)
+    else
+        bannerPanel_:SetVisible(false)
+    end
+
+    RefreshAllHud()
 end

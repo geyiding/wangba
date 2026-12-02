@@ -1,0 +1,352 @@
+-- ============================================================================
+-- tests/test_sim.lua: 全路径回归 + 云防覆盖 + N=60 蒙特卡洛数值对标 + UI 几何防裁巡检
+--   由 `taptap-maker.cmd preview validate --mode validate --validate-test ...` 在真引擎内执行
+-- ============================================================================
+local W = _G.__WANGBA or {}
+local Rng = require("core/Rng")
+local State = W.State or require("core/State")
+local SaveService = W.SaveService or require("core/SaveService")
+local GameEngine = W.GameEngine or require("core/GameEngine")
+local Origins = require("config/Origins")
+local Items = require("config/Items")
+local Needs = require("phase1/Needs")
+local Work = require("phase1/Work")
+local Market = require("phase1/Market")
+local Studio = require("phase1/Studio")
+local PanDian = require("phase1/PanDian")
+local CafeSim = W.CafeSim or require("phase2/CafeSim")
+local Expansion = require("phase2/Expansion")
+local UpdateNotes = require("data/UpdateNotes")
+local HudP1 = W.HudP1 or require("ui/HudP1")
+local HudP2 = W.HudP2 or require("ui/HudP2")
+local TitleScreen = W.TitleScreen or require("ui/TitleScreen")
+local ModalGrid = W.ModalGrid or require("ui/ModalGrid")
+local NarrativeModals = W.NarrativeModals or require("ui/NarrativeModals")
+local SystemModals = W.SystemModals or require("ui/SystemModals")
+local ModalRouter = W.ModalRouter or require("ui/ModalRouter")
+local UI = require("urhox-libs/UI")
+
+local origPrefsJson = cjson.encode(SaveService.prefs)
+local memFs = {}
+SaveService.SetMocks({ read = function(k) return memFs[k] end, write = function(k, v) memFs[k] = v; return true end }, nil)
+
+-- 1) 全路径回归测试 (Ch0 -> Ch8 + 4结局 + 二周目)
+do
+    local s = GameEngine.StartNewGame("street")
+    V.assert(s and s.cash == 68 and s.phase == 1 and s.chapter == 0, "开局初始化失败")
+
+    -- 一阶段选座、各玩法与吃喝
+    V.assert(GameEngine.SetSeat("esports"), "切换电竞区失败")
+    V.assert(Work.ToggleDualOpen(s), "电竞区开启双开失败")
+    for _, gk in ipairs({ "gold", "raid" }) do
+        V.assert(GameEngine.StartWork(gk), "开工失败: " .. gk)
+        GameEngine.AdvanceMinutes(120)
+    end
+    V.assert(s.p1.gold > 0, "打金/跑刀未产出金币")
+    V.assert(GameEngine.BuyItem(Items.BAR[1], false), "吧台买泡面失败")
+    s.cash = 800
+    s.chapter = 2
+    V.assert(GameEngine.StartWork("boost"), "代练开工失败")
+    GameEngine.AdvanceMinutes(120)
+    s.p1.st.en = 90; s.p1.st.mo = 90; s.p1.st.fu = 80; s.p1.sleeping = false
+    V.assert(GameEngine.StartWork("companion"), "陪玩开工失败")
+    GameEngine.AdvanceMinutes(60)
+    V.assert(GameEngine.StartWork("account"), "养号开工失败")
+    GameEngine.AdvanceMinutes(420)
+    s.p1.st.en = 90; s.p1.st.fu = 80; s.p1.sleeping = false
+    V.assert(Work.DoDayJob(s, "flyer"), "日结零工失败")
+    s.p1.gold = 40
+    V.assert(GameEngine.SellGold("plat"), "易金阁挂单失败")
+    s.p1.gold = 20
+    V.assert(GameEngine.SellGold("offline_after"), "阿彪线下出金失败")
+    s.p1.sleeping = false
+    V.assert(Needs.Sleep(s, "bath", GameEngine.rng), "洗浴中心休息失败")
+    GameEngine.AdvanceMinutes(480)
+
+    -- Ch3 工作室 & Ch4 盘店
+    s.cash = 105000
+    s.npcs.xiaoliu.trust = 55
+    s.npcs.abiao.trust = 40
+    V.assert(Needs.RentRoom(s), "租城中村单间失败")
+    V.assert(Studio.BuyPC(s), "购买工作室二手机失败")
+    V.assert(Studio.HireWorker(s), "雇佣工作室员工失败")
+    Studio.FeedWorkers(s)
+    local rep = Studio.SettleDaily(s, Rng.New(77))
+    V.assert(rep ~= nil and type(rep.gross) == "number", "工作室日结失败")
+
+    s.chapter = 4
+    for _, key in ipairs({ "ledger", "pcs", "xiaoliu", "lease" }) do
+        V.assert(PanDian.Investigate(s, key), "盘店尽调失败: " .. key)
+    end
+    V.assert(GameEngine.CompletePanDian("installment"), "盘店签合同失败")
+    V.assert(s.phase == 2 and s.chapter == 5, "未切入二阶段 Ch5")
+    V.assert(s.p2.xiaoliuManager == true and s.p2.policyAbiaoDesk == true, "一阶段遗产未正确继承")
+
+    -- 二阶段营业全流程 + 升级/员工/水吧/活动/对手/扩张/4结局
+    s.cash = 600000
+    V.assert(CafeSim.AdjustPrice(s, "hall", "day", 1), "调价失败")
+    for i = 1, 3 do CafeSim.BuyUpgrade(s, i == 1 and "pc" or (i == 2 and "monitor" or "chair")) end
+    CafeSim.UnlockZone(s, "fiveStack")
+    CafeSim.HireStaff(s, "barista_c")
+    CafeSim.RestockBar(s, "drinks")
+    CafeSim.RunMarketing(s, "license")
+    CafeSim.RunMarketing(s, "promo_recharge")
+    V.assert(s.p2.memberLiability > 0, "充值送30%未计入会员负债")
+    CafeSim.ClaimCheckin(s)
+    CafeSim.StartDay(s)
+    for _ = 1, 15 do
+        s.p2.minute = s.p2.minute + 60
+        CafeSim.StepHour(s, GameEngine.rng)
+    end
+    local dRep = CafeSim.FinishDay(s, GameEngine.rng)
+    V.assert(dRep and dRep.guests > 0 and dRep.grossRev > 0, "二阶段营业日报异常")
+
+    -- 测试 4 大结局分支条件与二周目继承
+    s.chapter = 8
+    s.p2.expansion.branches = 5
+    local e1 = Expansion.CheckEnding(s)
+    V.assert(e1 and e1.id == "chain", "未触发连锁老板结局")
+
+    s.p2.expansion.branches = 1
+    s.p2.expansion.teamWins = 3
+    local e2 = Expansion.CheckEnding(s)
+    V.assert(e2 and e2.id == "esports", "未触发电竞战队结局")
+
+    s.p2.expansion.teamWins = 0
+    s.p2.reputation = 4.85
+    s.p2.cafeDay = 12
+    local e3 = Expansion.CheckEnding(s)
+    V.assert(e3 and e3.id == "keeper", "未触发守店人结局")
+
+    s.cash = -3000
+    local e4 = Expansion.CheckEnding(s)
+    V.assert(e4 and e4.id == "bankrupt", "未触发破产隐藏结局")
+
+    Expansion.TriggerEnding(s, e1, SaveService.prefs)
+    local ng = Expansion.StartNewGamePlus(s, "coder", SaveService.prefs)
+    V.assert(ng.ngPlusUnlocked and ng.ngPlusCount >= 1 and ng.cash == 480, "二周目继承失败")
+    print("[PASS] 全路径 Ch0->Ch8 + 4结局 + 二周目继承回归通过")
+end
+
+-- 2) 双端存档 + 换设备云读取失败防覆盖 + 兑换码 + 更新公告红点测试
+do
+    local s = GameEngine.StartNewGame("street")
+    s.cash = 1234
+    s.savedAt = 1700000100
+    SaveService.SaveLocal(s, { keepTimestamp = true })
+    local loaded = SaveService.PeekLocal()
+    V.assert(loaded and loaded.cash == 1234 and loaded.savedAt == 1700000100, "本地保存回读时间或数值不一致")
+
+    -- 模拟无本地档 + 云读取超时（防覆盖红线）
+    local mem = {}
+    SaveService.SetMocks(
+        { read = function(k) return mem[k] end, write = function(k, v) mem[k] = v; return true end },
+        {
+            userId = 999,
+            BatchGet = function()
+                local b = {}
+                function b:Key() return b end
+                function b:Fetch(ev) ev.timeout() end
+                return b
+            end,
+        }
+    )
+    local resOut = nil
+    SaveService.StartupSync(function(res) resOut = res end)
+    V.assert(resOut and resOut.needDecision and SaveService.status.needCloudDecision == true, "云失败未触发防覆盖弹窗保护")
+    V.assert(SaveService.status.cloudUnlocked == false, "云失败时错误解锁了自动云上传")
+
+    local ok1 = GameEngine.RedeemCode("wangba68")
+    local ok2 = GameEngine.RedeemCode("WANGBA68")
+    V.assert(ok1 == true and ok2 == false, "兑换码幂等防重复校验失败")
+
+    SaveService.prefs.seenUpdateNoteId = ""
+    s.seenUpdateNoteId = ""
+    V.assert(UpdateNotes.HasUnread(s, SaveService.prefs) == true, "未读公告应为true")
+    V.assert(UpdateNotes.MarkRead(s, SaveService.prefs) == true, "标记已读失败")
+    V.assert(UpdateNotes.HasUnread(s, SaveService.prefs) == false, "标记已读后未消红点")
+    SaveService.SetMocks({ read = function(k) return memFs[k] end, write = function(k, v) memFs[k] = v; return true end }, nil)
+    SaveService.prefs = cjson.decode(origPrefsJson)
+    SaveService.status.needCloudDecision = false
+    SaveService.status.hasLocalSave = false
+    GameEngine.mode = "title"
+    GameEngine.state = nil
+    print("[PASS] 双端存档防覆盖、兑换码幂等、公告红点测试通过")
+end
+
+-- 3) N=60 蒙特卡洛经济曲线与流派对标（4策略各15局，每局模拟10天）
+do
+    local function simStrategy(mode, seed)
+        local rng = Rng.New(seed)
+        local s = State.New(Origins.Get("street"))
+        s.chapter = 2
+        if mode == "esports_dual" then
+            s.p1.seat = "esports"
+            s.p1.dualOpen = true
+        end
+        for day = 1, 10 do
+            s.day = day
+            Market.RollDailyPrice(s, rng)
+            for slice = 1, 24 do -- 每天12小时白+夜活跃搬砖
+                s.minute = (10 * 60 + slice * 30) % 1440
+                Market.ProcessDuePayouts(s)
+                if s.p1.st.fu < 35 and s.cash >= 6 then
+                    Needs.BuyItem(s, Items.BAR[1], false)
+                end
+                if s.p1.st.mo < 48 and s.cash >= 15 then
+                    Needs.BuyItem(s, Items.BAR[6], false) -- 冰可乐稳心情
+                end
+                if s.p1.st.en < 18 and s.cash >= 22 then
+                    Needs.BuyItem(s, Items.BAR[5], false) -- 红牛续命防过劳进诊所
+                end
+                if s.p1.sleeping then
+                    -- wait for sleep end
+                elseif mode == "gold_plat" then
+                    s.p1.activity = "gold"
+                elseif mode == "raid_offline" then
+                    s.p1.raidTier = (s.cash >= 80) and 2 or 1
+                    s.p1.activity = "raid"
+                elseif mode == "esports_dual" then
+                    if s.p1.activity ~= "boost" then
+                        if slice % 6 == 1 and s.cash >= 25 then
+                            Work.Start(s, "boost")
+                        else
+                            s.p1.activity = "gold"
+                        end
+                    end
+                elseif mode == "companion_acc" then
+                    if s.p1.st.mo >= 46 then
+                        s.p1.activity = "companion"
+                    else
+                        s.p1.activity = "gold"
+                    end
+                end
+                Needs.StepSlice(s, rng)
+                Work.StepSlice(s, rng)
+            end
+            if s.p1.gold >= 1 then
+                Market.Sell(s, (mode == "raid_offline") and "offline_after" or "plat", rng)
+            end
+            -- 夜间收工睡眠（经济合算选青旅¥35，否则网吧趴睡）
+            if not s.p1.sleeping then
+                local sleepMode = (s.cash >= 50) and "hostel" or "seat"
+                Needs.Sleep(s, sleepMode, rng)
+            end
+            while s.p1.sleeping and (s.p1.sleepLeft or 0) > 0 do
+                s.minute = (s.minute + 30) % 1440
+                Needs.StepSlice(s, rng)
+                Market.ProcessDuePayouts(s)
+            end
+        end
+        s.day = 11
+        s.minute = 11 * 60
+        Market.ProcessDuePayouts(s)
+        return State.TotalAssets(s), s.p1.clinicCount
+    end
+
+    local strats = { "gold_plat", "raid_offline", "esports_dual", "companion_acc" }
+    local medians = {}
+    for idx, stName in ipairs(strats) do
+        V.atFrame(idx + 1, function()
+            local vals = {}
+            local clinics = 0
+            for run = 1, 15 do
+                local v, c = simStrategy(stName, 1000 + run * 37)
+                V.assert(v == v and v >= 0, "模拟产生NaN或负资产")
+                vals[#vals + 1] = v
+                clinics = clinics + c
+            end
+            table.sort(vals)
+            medians[stName] = vals[8]
+            print(string.format("[MonteCarlo %s] N=15 中位总资产=¥%.0f, P95=¥%.0f, 诊所=%.2f次",
+                stName, vals[8], vals[15], clinics / 15))
+        end)
+    end
+    V.atFrame(6, function()
+        local minM, maxM = 1e9, 0
+        for _, v in pairs(medians) do
+            if v < minM then minM = v end
+            if v > maxM then maxM = v end
+        end
+        V.assert(maxM / math.max(1, minM) <= 3.0, string.format("玩法收益严重失衡: max/min = %.2f", maxM / math.max(1, minM)))
+        print("[PASS] N=60 蒙特卡洛数值平衡达标")
+    end)
+end
+
+-- 4) B7 自动化 UI 树几何裁剪巡检（切遍标题页/一阶段/二阶段/主要弹窗）
+local function assertNoClippedLabels(root)
+    local issues = {}
+    local function walk(w, clipRect)
+        if not w or (w.IsVisible and not w:IsVisible()) then return end
+        local l = w.GetAbsoluteLayout and w:GetAbsoluteLayout() or nil
+        if w.__name == "Label" or (w.GetText and w.props and w.props.text ~= nil) then
+            local txt = w.GetText and w:GetText() or ""
+            if txt ~= "" and l and clipRect then
+                if l.x < clipRect.x - 2 or l.y < clipRect.y - 2
+                    or (l.x + l.w) > (clipRect.x + clipRect.w + 2)
+                    or (l.y + l.h) > (clipRect.y + clipRect.h + 2) then
+                    issues[#issues + 1] = string.format("Label溢出[%s]: (%.0f,%.0f,%.0f,%.0f) > clip(%.0f,%.0f,%.0f,%.0f)",
+                        txt, l.x, l.y, l.w, l.h, clipRect.x, clipRect.y, clipRect.w, clipRect.h)
+                end
+            end
+        end
+        local nextClip = clipRect
+        local isScroll = (w.state and w.state.scrollY ~= nil) or w.ScrollToTop ~= nil or w.__name == "ScrollView"
+        if l and w.props and w.props.overflow == "hidden" and not isScroll then
+            nextClip = l
+        end
+        for _, ch in ipairs(w.children or {}) do
+            walk(ch, nextClip)
+        end
+    end
+    walk(root, nil)
+    return issues
+end
+
+V.atFrame(8, function()
+    local root = UI.GetRoot()
+    V.assert(root ~= nil, "UI.GetRoot() 为空")
+    local i0 = assertNoClippedLabels(root)
+    V.assert(#i0 == 0, "标题页存在裁字: " .. table.concat(i0, "; "))
+
+    GameEngine.StartNewGame("street")
+    if W.SyncScreens then W.SyncScreens() end
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(14, function()
+    local i1 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i1 == 0, "一阶段HUD存在裁字: " .. table.concat(i1, "; "))
+    ModalRouter.OpenBar(1)
+end)
+
+V.atFrame(20, function()
+    local i2 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i2 == 0, "网格弹窗存在裁字: " .. table.concat(i2, "; "))
+    ModalGrid.Close()
+    GameEngine.state.phase = 2
+    GameEngine.state.chapter = 5
+    CafeSim.StartDay(GameEngine.state)
+    if W.SyncScreens then W.SyncScreens() end
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(26, function()
+    local i3 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i3 == 0, "二阶段HUD存在裁字: " .. table.concat(i3, "; "))
+    SystemModals.OpenSettings()
+end)
+
+V.atFrame(32, function()
+    local i4 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i4 == 0, "总设置存在裁字: " .. table.concat(i4, "; "))
+    SystemModals.OpenUpdateNotes()
+end)
+
+V.atFrame(38, function()
+    local i5 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i5 == 0, "更新公告存在裁字: " .. table.concat(i5, "; "))
+    SystemModals.CloseAll()
+    SaveService.SetMocks(nil, nil)
+    print("[PASS] B7 全界面几何防裁剪断言通过")
+end)

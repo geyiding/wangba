@@ -1,0 +1,584 @@
+-- ============================================================================
+-- SaveService: 双端存档（prefs.json + 30s 本地原子写 + 120s 云端 BatchSet + 启动比对与防覆盖）
+-- ============================================================================
+local State = require("core/State")
+
+local SaveService = {}
+
+local PREFS_FILE = "wangba_prefs.json"
+local SAVE_FILE  = "wangba_save.json"
+local TMP_FILE   = "wangba_save.json.tmp"
+local BAK_FILE   = "wangba_save.json.bak"
+
+local CLOUD_HAS  = "wangba_has_save"
+local CLOUD_META = "wangba_save_meta"
+local CLOUD_DATA = "wangba_save_data"
+
+local LOCAL_AUTO_INTERVAL = 30.0
+local CLOUD_AUTO_INTERVAL = 120.0
+local WATCHDOG_SECONDS    = 10.0
+local MAX_CLOUD_BYTES     = 900 * 1024
+
+SaveService.prefs = {
+    bgmOn = true,
+    sfxOn = true,
+    vibrateOn = true,
+    speedMul = 1,
+    seenUpdateNoteId = "",
+    ngPlusUnlocked = false,
+    ngPlusCount = 0,
+    endingsUnlocked = {},
+}
+
+SaveService.status = {
+    localText = "未保存",
+    localFail = false,
+    cloudText = "未连接",
+    cloudFail = false,
+    syncingStartup = false,
+    needCloudDecision = false,
+    cloudUnlocked = false,
+    cloudBlocked = false,
+    hasLocalSave = false,
+    cloudPromptMsg = "",
+    lastLocalAt = 0,
+    lastCloudAt = 0,
+    seq = 0,
+}
+
+local localTimer = 0
+local cloudTimer = 0
+local watchdogReqId = 0
+local watchdogElapsed = 0
+local watchdogActive = false
+local watchdogCallback = nil
+local onPrefsChangedCb = nil
+local onSaveStatusCb = nil
+
+-- 可选注入 FS / Cloud 桩用于单元测试
+local fsOverride = nil
+local cloudOverride = nil
+
+function SaveService.SetMocks(fsMock, cloudMock)
+    fsOverride = fsMock
+    cloudOverride = cloudMock
+end
+
+function SaveService.SetCallbacks(onPrefs, onStatus)
+    onPrefsChangedCb = onPrefs
+    onSaveStatusCb = onStatus
+end
+
+local function notifyStatus()
+    if onSaveStatusCb then onSaveStatusCb(SaveService.status) end
+end
+
+local function nowSec()
+    if common and common.get_server_time then
+        local t = common.get_server_time()
+        if type(t) == "number" and t > 0 then return math.floor(t) end
+    end
+    return os.time()
+end
+
+function SaveService.FormatTime(sec)
+    if not sec or sec <= 0 then return "未保存" end
+    return os.date("!%m-%d %H:%M:%S", sec + 8 * 3600)
+end
+
+-- ---------------------------------------------------------------------------
+-- 底层安全文件读写（原生 File / fileSystem 或测试注入桩）
+-- ---------------------------------------------------------------------------
+local function fsAvailable()
+    if fsOverride then return true end
+    return File ~= nil and fileSystem ~= nil
+end
+
+local function readText(path)
+    if fsOverride then return fsOverride.read(path) end
+    if not fsAvailable() then return nil end
+    if not fileSystem:FileExists(path) then return nil end
+    local f = File(path, FILE_READ)
+    if not f or not f:IsOpen() then return nil end
+    local txt = f:ReadString()
+    f:Close()
+    return txt
+end
+
+local function writeText(path, content)
+    if fsOverride then return fsOverride.write(path, content) end
+    if not fsAvailable() then return false end
+    local f = File(path, FILE_WRITE)
+    if not f or not f:IsOpen() then return false end
+    f:WriteString(content)
+    f:Close()
+    return true
+end
+
+local function atomicWriteJson(path, tbl)
+    local okEnc, jsonStr = pcall(cjson.encode, tbl)
+    if not okEnc or type(jsonStr) ~= "string" then return false end
+    if not fsAvailable() then return false end
+
+    if not writeText(TMP_FILE, jsonStr) then return false end
+    local verifyTxt = readText(TMP_FILE)
+    if not verifyTxt then return false end
+    local okDec, _ = pcall(cjson.decode, verifyTxt)
+    if not okDec then return false end
+
+    local oldTxt = readText(path)
+    if oldTxt and oldTxt ~= "" then
+        writeText(BAK_FILE, oldTxt)
+    end
+    if not writeText(path, jsonStr) then return false end
+    return true
+end
+
+local function readJsonWithBak(path)
+    local txt = readText(path)
+    if txt and txt ~= "" then
+        local ok, data = pcall(cjson.decode, txt)
+        if ok and type(data) == "table" then return data end
+    end
+    local bak = readText(BAK_FILE)
+    if bak and bak ~= "" then
+        local ok, data = pcall(cjson.decode, bak)
+        if ok and type(data) == "table" then return data end
+    end
+    return nil
+end
+
+-- ---------------------------------------------------------------------------
+-- 独立偏好持久化（prefs.json）
+-- ---------------------------------------------------------------------------
+function SaveService.LoadPrefs()
+    local txt = readText(PREFS_FILE)
+    if txt and txt ~= "" then
+        local ok, data = pcall(cjson.decode, txt)
+        if ok and type(data) == "table" then
+            for k, v in pairs(data) do
+                SaveService.prefs[k] = v
+            end
+        end
+    end
+    if onPrefsChangedCb then onPrefsChangedCb(SaveService.prefs) end
+    return SaveService.prefs
+end
+
+function SaveService.SavePrefs()
+    local ok = atomicWriteJson(PREFS_FILE, SaveService.prefs)
+    if onPrefsChangedCb then onPrefsChangedCb(SaveService.prefs) end
+    return ok
+end
+
+-- ---------------------------------------------------------------------------
+-- 云服务可用性 & 看门狗
+-- ---------------------------------------------------------------------------
+local function getCloud()
+    if cloudOverride then return cloudOverride end
+    return clientCloud
+end
+
+function SaveService.IsCloudAvailable()
+    local cc = getCloud()
+    if not cc then return false end
+    local uid = cc.userId or 0
+    return uid ~= 0 and uid ~= ""
+end
+
+local function startWatchdog(cb)
+    watchdogReqId = watchdogReqId + 1
+    watchdogElapsed = 0
+    watchdogActive = true
+    watchdogCallback = cb
+    return watchdogReqId
+end
+
+local function clearWatchdog(reqId)
+    if reqId ~= watchdogReqId or not watchdogActive then return false end
+    watchdogActive = false
+    watchdogCallback = nil
+    return true
+end
+
+function SaveService.Update(dt, gameState, canAutoSave)
+    local cdt = math.min(math.max(dt or 0, 0), 0.05)
+    if watchdogActive then
+        watchdogElapsed = watchdogElapsed + cdt
+        if watchdogElapsed >= WATCHDOG_SECONDS then
+            local cb = watchdogCallback
+            watchdogActive = false
+            watchdogCallback = nil
+            watchdogReqId = watchdogReqId + 1
+            if cb then cb() end
+        end
+    end
+
+    if not canAutoSave or not gameState then return end
+    if SaveService.status.syncingStartup or SaveService.status.needCloudDecision then return end
+
+    localTimer = localTimer + cdt
+    if localTimer >= LOCAL_AUTO_INTERVAL then
+        localTimer = 0
+        SaveService.SaveLocal(gameState)
+    end
+
+    cloudTimer = cloudTimer + cdt
+    if cloudTimer >= CLOUD_AUTO_INTERVAL then
+        cloudTimer = 0
+        if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
+            SaveService.SaveCloud(gameState, false)
+        end
+    end
+end
+
+function SaveService.ResetTimers()
+    localTimer = 0
+    cloudTimer = 0
+end
+
+-- ---------------------------------------------------------------------------
+-- 本地主存档读写
+-- ---------------------------------------------------------------------------
+function SaveService.PeekLocal()
+    local raw = readJsonWithBak(SAVE_FILE)
+    if not raw then
+        SaveService.status.hasLocalSave = false
+        return nil
+    end
+    local migrated = State.Deserialize(raw)
+    if migrated then
+        SaveService.status.hasLocalSave = true
+        SaveService.status.lastLocalAt = migrated.savedAt or 0
+        if migrated.savedAt and migrated.savedAt > 0 then
+            SaveService.status.localText = SaveService.FormatTime(migrated.savedAt)
+        end
+        SaveService.status.seq = math.max(SaveService.status.seq, migrated.saveSeq or 0)
+    end
+    return migrated
+end
+
+function SaveService.SaveLocal(gameState, opts)
+    opts = opts or {}
+    if not gameState then return false end
+    if not opts.keepTimestamp then
+        gameState.savedAt = nowSec()
+        SaveService.status.seq = SaveService.status.seq + 1
+        gameState.saveSeq = SaveService.status.seq
+    end
+    local payload = State.Serialize(gameState)
+    local ok = atomicWriteJson(SAVE_FILE, payload)
+    if ok then
+        SaveService.status.localFail = false
+        SaveService.status.hasLocalSave = true
+        SaveService.status.lastLocalAt = gameState.savedAt
+        SaveService.status.localText = SaveService.FormatTime(gameState.savedAt)
+        localTimer = 0
+    else
+        SaveService.status.localFail = true
+        SaveService.status.localText = "保存失败"
+    end
+    notifyStatus()
+    return ok
+end
+
+-- ---------------------------------------------------------------------------
+-- 领先对比: savedAt -> saveSeq -> progress
+-- ---------------------------------------------------------------------------
+local function makeMeta(gameState)
+    return {
+        savedAt = gameState.savedAt or 0,
+        saveSeq = gameState.saveSeq or 0,
+        progress = State.ProgressScore(gameState),
+        version = State.VERSION,
+        day = gameState.day or 1,
+        phase = gameState.phase or 1,
+        chapter = gameState.chapter or 0,
+    }
+end
+
+function SaveService.CompareRecords(a, b)
+    if not a and not b then return 0 end
+    if a and not b then return 1 end
+    if not a and b then return -1 end
+    local ta, tb = a.savedAt or 0, b.savedAt or 0
+    if ta ~= tb then return (ta > tb) and 1 or -1 end
+    local sa, sb = a.saveSeq or 0, b.saveSeq or 0
+    if sa ~= sb then return (sa > sb) and 1 or -1 end
+    local pa, pb = a.progress or 0, b.progress or 0
+    if pa ~= pb then return (pa > pb) and 1 or -1 end
+    return 0
+end
+
+-- ---------------------------------------------------------------------------
+-- 云端写入
+-- ---------------------------------------------------------------------------
+function SaveService.SaveCloud(gameState, isManual, cb)
+    if not gameState then
+        if cb then cb(false, "无存档数据") end
+        return
+    end
+    if not SaveService.IsCloudAvailable() then
+        SaveService.status.cloudFail = not isManual and SaveService.status.cloudFail or false
+        SaveService.status.cloudText = "未连接云端"
+        notifyStatus()
+        if cb then cb(false, "未连接云端") end
+        return
+    end
+    if SaveService.status.cloudBlocked and not isManual then
+        if cb then cb(false, "云同步已锁定") end
+        return
+    end
+
+    if isManual then
+        SaveService.status.cloudText = "正在保存…"
+        SaveService.status.cloudFail = false
+        notifyStatus()
+    end
+
+    local payload = State.Serialize(gameState)
+    local okJson, jsonStr = pcall(cjson.encode, payload)
+    if not okJson or #jsonStr > MAX_CLOUD_BYTES then
+        SaveService.status.cloudFail = true
+        SaveService.status.cloudText = "保存失败"
+        notifyStatus()
+        if cb then cb(false, "存档过大") end
+        return
+    end
+
+    local meta = makeMeta(gameState)
+    local cc = getCloud()
+    local finished = false
+    local reqId = startWatchdog(function()
+        if finished then return end
+        finished = true
+        SaveService.status.cloudFail = true
+        SaveService.status.cloudText = "保存失败"
+        notifyStatus()
+        if cb then cb(false, "超时") end
+    end)
+
+    cc:BatchSet()
+        :SetInt(CLOUD_HAS, 1)
+        :Set(CLOUD_META, meta)
+        :Set(CLOUD_DATA, { savedAt = meta.savedAt, saveSeq = meta.saveSeq, payload = payload })
+        :Save("网吧搬砖模拟器存档", {
+            ok = function()
+                clearWatchdog(reqId)
+                if finished then return end
+                finished = true
+                SaveService.status.cloudFail = false
+                SaveService.status.cloudUnlocked = true
+                SaveService.status.cloudBlocked = false
+                SaveService.status.lastCloudAt = meta.savedAt
+                SaveService.status.cloudText = SaveService.FormatTime(meta.savedAt)
+                cloudTimer = 0
+                notifyStatus()
+                if cb then cb(true) end
+            end,
+            error = function(code, reason)
+                clearWatchdog(reqId)
+                if finished then return end
+                finished = true
+                SaveService.status.cloudFail = true
+                SaveService.status.cloudText = "保存失败"
+                notifyStatus()
+                if cb then cb(false, tostring(reason or code)) end
+            end,
+            timeout = function()
+                clearWatchdog(reqId)
+                if finished then return end
+                finished = true
+                SaveService.status.cloudFail = true
+                SaveService.status.cloudText = "保存失败"
+                notifyStatus()
+                if cb then cb(false, "超时") end
+            end,
+        })
+end
+
+function SaveService.ManualSave(gameState, cb)
+    local lok = SaveService.SaveLocal(gameState)
+    if not SaveService.IsCloudAvailable() then
+        SaveService.status.cloudText = "未连接云端"
+        notifyStatus()
+        if cb then cb(lok, false) end
+        return
+    end
+    SaveService.SaveCloud(gameState, true, function(cok)
+        if cb then cb(lok, cok) end
+    end)
+end
+
+-- ---------------------------------------------------------------------------
+-- 启动双端对齐 + 换设备云读取失败防覆盖
+-- ---------------------------------------------------------------------------
+function SaveService.StartupSync(onResult)
+    local localSave = SaveService.PeekLocal()
+    SaveService.status.needCloudDecision = false
+    SaveService.status.cloudPromptMsg = ""
+
+    if not SaveService.IsCloudAvailable() then
+        SaveService.status.syncingStartup = false
+        SaveService.status.cloudUnlocked = false
+        SaveService.status.cloudText = "未连接云端"
+        notifyStatus()
+        if onResult then onResult({ ok = true, source = localSave and "local" or "none", state = localSave }) end
+        return
+    end
+
+    SaveService.status.syncingStartup = true
+    SaveService.status.cloudText = "同步中…"
+    notifyStatus()
+
+    local cc = getCloud()
+    local done = false
+    local function finish(res)
+        if done then return end
+        done = true
+        SaveService.status.syncingStartup = false
+        notifyStatus()
+        if onResult then onResult(res) end
+    end
+
+    local function failSync(reason)
+        if localSave then
+            SaveService.status.cloudFail = true
+            SaveService.status.cloudBlocked = true
+            SaveService.status.cloudUnlocked = false
+            SaveService.status.cloudText = "读取失败"
+            finish({ ok = true, source = "local", state = localSave, cloudError = reason })
+        else
+            SaveService.status.cloudFail = true
+            SaveService.status.cloudBlocked = true
+            SaveService.status.cloudUnlocked = false
+            SaveService.status.needCloudDecision = true
+            SaveService.status.cloudText = "读取失败"
+            SaveService.status.cloudPromptMsg = "检测到网络异常或云存档读取超时，为防覆盖已有进度，请重试或显式开始新档。"
+            finish({ ok = false, needDecision = true, reason = reason })
+        end
+    end
+
+    local req1 = startWatchdog(function() failSync("timeout") end)
+    cc:BatchGet():Key(CLOUD_HAS):Key(CLOUD_META):Fetch({
+        ok = function(values, iscores)
+            clearWatchdog(req1)
+            if done then return end
+            local hasInt = iscores and iscores[CLOUD_HAS] or 0
+            local cloudMeta = values and values[CLOUD_META] or nil
+            local hasCloud = (hasInt == 1) or (cloudMeta ~= nil)
+
+            if not hasCloud then
+                SaveService.status.cloudUnlocked = true
+                SaveService.status.cloudBlocked = false
+                SaveService.status.cloudFail = false
+                SaveService.status.cloudText = localSave and "待上传" or "暂无云档"
+                finish({ ok = true, source = localSave and "local" or "none", state = localSave })
+                return
+            end
+
+            local localMeta = localSave and makeMeta(localSave) or nil
+            if localSave and SaveService.CompareRecords(localMeta, cloudMeta) >= 0 then
+                SaveService.status.cloudUnlocked = true
+                SaveService.status.cloudBlocked = false
+                SaveService.status.cloudFail = false
+                SaveService.status.lastCloudAt = cloudMeta and cloudMeta.savedAt or 0
+                SaveService.status.cloudText = SaveService.FormatTime(SaveService.status.lastCloudAt)
+                finish({ ok = true, source = "local", state = localSave })
+                return
+            end
+
+            -- 云端领先或本地无档：拉取完整存档体
+            local req2 = startWatchdog(function() failSync("data_timeout") end)
+            cc:BatchGet():Key(CLOUD_DATA):Fetch({
+                ok = function(vals2)
+                    clearWatchdog(req2)
+                    if done then return end
+                    local rec = vals2 and vals2[CLOUD_DATA]
+                    local payload = rec and rec.payload
+                    local cloudState = payload and State.Deserialize(payload) or nil
+                    if not cloudState then
+                        failSync("corrupt_cloud")
+                        return
+                    end
+                    cloudState.savedAt = (rec.savedAt and rec.savedAt > 0) and rec.savedAt or (cloudState.savedAt or 0)
+                    cloudState.saveSeq = math.max(cloudState.saveSeq or 0, rec.saveSeq or 0)
+                    SaveService.status.seq = math.max(SaveService.status.seq, cloudState.saveSeq)
+                    -- 关键铁律：云端回写本地保留原时间戳
+                    SaveService.SaveLocal(cloudState, { keepTimestamp = true })
+                    SaveService.status.cloudUnlocked = true
+                    SaveService.status.cloudBlocked = false
+                    SaveService.status.cloudFail = false
+                    SaveService.status.lastCloudAt = cloudState.savedAt
+                    SaveService.status.cloudText = SaveService.FormatTime(cloudState.savedAt)
+                    finish({ ok = true, source = "cloud", state = cloudState })
+                end,
+                error = function(_, reason) clearWatchdog(req2); failSync(reason or "error") end,
+                timeout = function() clearWatchdog(req2); failSync("timeout") end,
+            })
+        end,
+        error = function(_, reason) clearWatchdog(req1); failSync(reason or "error") end,
+        timeout = function() clearWatchdog(req1); failSync("timeout") end,
+    })
+end
+
+function SaveService.ConfirmForceNewGame()
+    SaveService.status.needCloudDecision = false
+    SaveService.status.cloudBlocked = false
+    SaveService.status.cloudUnlocked = true
+    notifyStatus()
+end
+
+function SaveService.FetchCloudForSettings(onDone)
+    if not SaveService.IsCloudAvailable() then
+        if onDone then onDone(false, nil, "未连接云端") end
+        return
+    end
+    local cc = getCloud()
+    local finished = false
+    local req = startWatchdog(function()
+        if finished then return end
+        finished = true
+        if onDone then onDone(false, nil, "读取超时") end
+    end)
+    cc:BatchGet():Key(CLOUD_META):Key(CLOUD_DATA):Fetch({
+        ok = function(values)
+            clearWatchdog(req)
+            if finished then return end
+            finished = true
+            local rec = values and values[CLOUD_DATA]
+            local cloudState = rec and rec.payload and State.Deserialize(rec.payload) or nil
+            if not cloudState then
+                if onDone then onDone(false, nil, "云端暂无可用存档") end
+                return
+            end
+            cloudState.savedAt = (rec.savedAt and rec.savedAt > 0) and rec.savedAt or (cloudState.savedAt or 0)
+            cloudState.saveSeq = math.max(cloudState.saveSeq or 0, rec.saveSeq or 0)
+            SaveService.status.lastCloudAt = cloudState.savedAt
+            SaveService.status.cloudText = SaveService.FormatTime(cloudState.savedAt)
+            SaveService.status.cloudFail = false
+            notifyStatus()
+            if onDone then onDone(true, cloudState) end
+        end,
+        error = function(_, reason)
+            clearWatchdog(req)
+            if finished then return end
+            finished = true
+            SaveService.status.cloudFail = true
+            SaveService.status.cloudText = "读取失败"
+            notifyStatus()
+            if onDone then onDone(false, nil, tostring(reason or "读取失败")) end
+        end,
+        timeout = function()
+            clearWatchdog(req)
+            if finished then return end
+            finished = true
+            SaveService.status.cloudFail = true
+            SaveService.status.cloudText = "读取失败"
+            notifyStatus()
+            if onDone then onDone(false, nil, "读取超时") end
+        end,
+    })
+end
+
+return SaveService

@@ -1,0 +1,390 @@
+-- ============================================================================
+-- State: 完整游戏状态模型、构造、迁移、进度评估与序列化
+-- ============================================================================
+local State = {}
+
+State.VERSION = 2
+
+local function clamp(v, lo, hi)
+    lo = lo or 0
+    hi = hi or 100
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+State.Clamp = clamp
+
+local function deepCopy(t)
+    if type(t) ~= "table" then return t end
+    local out = {}
+    for k, v in pairs(t) do
+        out[k] = deepCopy(v)
+    end
+    return out
+end
+State.DeepCopy = deepCopy
+
+function State.New(originCfg, ngPlusMeta)
+    originCfg = originCfg or {
+        id = "street",
+        name = "精神小伙",
+        cash = 68,
+        st = { en = 68, fu = 45, mo = 58, he = 80, hy = 50 },
+        skills = { gold = 10, raid = 5, boost = 5, companion = 5, private = 0, account = 5 },
+        trustBonus = {},
+        chronic = { cervical = 0, stomach = 0, insomnia = 0 },
+    }
+    ngPlusMeta = ngPlusMeta or {}
+    local st0 = originCfg.st or {}
+    local sk0 = originCfg.skills or {}
+    local ch0 = originCfg.chronic or {}
+    local tb0 = originCfg.trustBonus or {}
+
+    local s = {
+        version = State.VERSION,
+        savedAt = 0,
+        saveSeq = 0,
+        originId = originCfg.id or "street",
+        playerName = originCfg.name or "精神小伙",
+        ngPlusCount = ngPlusMeta.ngPlusCount or 0,
+        ngPlusUnlocked = ngPlusMeta.ngPlusUnlocked or false,
+        endingsUnlocked = deepCopy(ngPlusMeta.endingsUnlocked or {}),
+        seenUpdateNoteId = ngPlusMeta.seenUpdateNoteId or "",
+        redeemedCodes = deepCopy(ngPlusMeta.redeemedCodes or {}),
+
+        phase = 1,            -- 1: 挂壁搬砖篇, 2: 网吧老板篇
+        chapter = 0,          -- 0: 序章, 1..4: 一阶段, 5..8: 二阶段
+        ended = false,
+        endingId = nil,
+        endlessMode = false,
+        tutorialStep = 1,     -- 1: 选座, 2: 开工, 3: 吃喝/出金, 0: 完成
+        day = 1,
+        minute = 18 * 60,     -- Day 1 傍晚 18:00 落地南城
+        speedMul = 1,         -- 1 | 2
+        paused = false,
+        cash = originCfg.cash or 68,
+        uiVer = 1,
+
+        p1 = {
+            gold = 0,
+            skill = {
+                gold = sk0.gold or 10,
+                raid = sk0.raid or 5,
+                boost = sk0.boost or 5,
+                companion = sk0.companion or 5,
+                private = sk0.private or 0,
+                account = sk0.account or 5,
+            },
+            st = {
+                en = st0.en or 68,
+                fu = st0.fu or 45,
+                mo = st0.mo or 58,
+                he = st0.he or 80,
+                hy = st0.hy or 50,
+            },
+            chronic = {
+                cervical = ch0.cervical or 0,
+                stomach = ch0.stomach or 0,
+                insomnia = ch0.insomnia or 0,
+            },
+            seat = "hall",
+            dualOpen = false,
+            activity = nil,         -- nil | "gold" | "raid" | "boost" | "companion" | "private" | "account"
+            windows = {},           -- 多开窗口列表 { id, key, mode, label, sessionCash, sessionGold, sessionSlices, sessionLogs, ... }
+            activeWinIdx = 0,       -- 当前置顶选中窗口下标
+            nextWinId = 1,
+            raidTier = 1,           -- 1: 裸跑(0), 2: 半装(15), 3: 满配(60)
+            workMode = {
+                gold = 1, raid = 1, boost = 1, companion = 1, private = 1, account = 1,
+            },
+            goldPotionSlices = 0,
+            privateBonus = false,
+            sessionCash = 0,
+            sessionGold = 0,
+            sessionSlices = 0,
+            sessionLogs = {},
+            activeBuddy = nil,
+            buddySlicesLeft = 0,
+            seatNo = 38,
+            deskItems = {},         -- 桌边实物摆件（最多3件）：{ id, name, icon, hot }
+            deskTrash = 0,          -- 桌面空罐/泡面桶垃圾数量 0..4
+            bgmPlaying = false,     -- 电脑内网抑云/QQ音乐摸鱼听歌开关
+            hallLagActive = false,  -- 大厅老机卡顿弹窗状态
+            qqUnread = true,        -- 桌面企鹅QQ未读提醒
+            qqReplied = {},         -- 已回复 QQ 消息 id
+            lowBalWarnedDay = 0,
+            dawnNotifiedDay = 0,
+            suwanqing = {
+                trust = 18,
+                chattedDay = 0,
+                giftedDay = 0,
+                teaDay = 0,
+            },
+            buddies = {
+                ajie   = { trust = 18, chattedDay = 0, treatedDay = 0, debt = 0 },
+                dapeng = { trust = 14, chattedDay = 0, treatedDay = 0, debt = 0 },
+                xiaoya = { trust = 12, chattedDay = 0, treatedDay = 0, debt = 0 },
+            },
+            boostLeft = 0,
+            boostDeposit = 0,
+            boostReward = 0,
+            companionSlices = 0,
+            privateInvest = 0,
+            privateDays = 0,
+            privateRugged = false,
+            accounts = {},          -- 最多2个养成中账号 { id, progress, target, cost }
+            strongDaysLeft = 0,     -- 在强哥工作室打短工剩余天数
+            strongLearned = false,  -- 学到多开技巧
+            sleeping = false,
+            sleepKind = nil,
+            sleepLeft = 0,
+            nightPass = false,
+            askedNight = false,
+            pendingList = {},       -- { amount, dueDay, dueMin, frozen }
+            bankFrozenDays = 0,
+            phoneLostDays = 0,
+            hasHome = false,
+            rentDueDay = 0,
+            gear = {},              -- 闲鱼二手外设: mouse=true, headset=true, chairPad=true, dualBox=true
+            hasSmokePack = 0,       -- 剩余烟盒可发烟次数
+            banWaveDays = 0,
+            regularBonus = false,   -- 老顾客身份
+            ateAt = -999,
+            continuousSitSlices = 0,
+            totalSentMom = 0,
+            dayJobDoneDay = 0,
+            totalEarnedP1 = 0,
+            lifetimeGoldSold = 0,
+            scamCount = 0,
+            banCount = 0,
+            clinicCount = 0,
+        },
+
+        studio = {
+            unlocked = false,
+            pcs = 0,                -- 0..5 台二手主机
+            workers = {},           -- { id, name, mood, energy, loyalty, wage, slacking, stolen }
+            spreadAccounts = false, -- 分散账号降封号风险
+            dailyFeed = true,       -- 包泡面
+            totalEarned = 0,
+            lastReport = nil,
+        },
+
+        pandian = {
+            unlocked = false,
+            investigated = { ledger = false, pcs = false, xiaoliu = false, lease = false },
+            askPrice = 120000,
+            downPayment = 80000,
+            negotiatedPrice = 120000,
+            negotiatedDown = 80000,
+            debtLeft = 0,
+            installmentRate = 0.15,
+            bargained = false,
+            completed = false,
+        },
+
+        market = {
+            goldPrice = 1.25,
+            history = { 1.18, 1.22, 1.15, 1.20, 1.28, 1.24, 1.25 },
+            trendLabel = "平稳震荡",
+            shockDays = 0,
+            shockText = "",
+        },
+
+        npcs = {
+            xiaoliu  = { trust = 20 + (tb0.xiaoliu or 0), met = true,  lastCallDay = 0, unread = false, flags = {} },
+            laowang  = { trust = 15 + (tb0.laowang or 0), met = true,  lastCallDay = 0, unread = true,  flags = {} },
+            abiao    = { trust = 10 + (tb0.abiao or 0),   met = false, lastCallDay = 0, unread = false, flags = {} },
+            qiangge  = { trust = 5  + (tb0.qiangge or 0), met = false, lastCallDay = 0, unread = false, flags = {} },
+            laoli    = { trust = 10 + (tb0.laoli or 0),   met = false, lastCallDay = 0, unread = false, flags = {} },
+            mom      = { trust = 50 + (tb0.mom or 0),     met = true,  lastCallDay = 0, unread = true,  flags = {} },
+            bosslady = { trust = 10 + (tb0.bosslady or 0),met = false, lastCallDay = 0, unread = false, flags = {} },
+        },
+
+        p2 = {
+            cafeName = "极速网吧",
+            cafeDay = 0,
+            level = 1,
+            xp = 0,
+            xpNeed = 300,
+            reputation = 3.2,
+            memberLiability = 0,
+            memberTier = 1,        -- 1: 普通, 2: 银卡, 3: 金卡
+            promoRecharge = false,
+            licensed = false,
+            policyBrickFriendly = false,
+            policyAbiaoDesk = false,
+            xiaoliuManager = false,
+            stage = "prep",        -- "prep" | "running" | "report"
+            minute = 9 * 60,       -- 营业日 09:00..24:00
+            prices = {
+                hall    = { day = 5,  night = 6,  overnight = 20 },
+                esports = { day = 8,  night = 10, overnight = 32 },
+                booth   = { day = 14, night = 16, overnight = 50 },
+            },
+            upgrades = {
+                pc = 1,            -- 1: 老旧, 2: 主流, 3: 电竞, 4: 旗舰
+                monitor = 1,       -- 1: 60Hz, 2: 144Hz, 3: 240Hz
+                periph = 1,        -- 1: 杂牌, 2: 品牌, 3: 电竞
+                chair = 1,         -- 1: 塑料, 2: 网椅, 3: 电竞椅
+                ac = 1,            -- 1: 老化, 2: 新装
+                net = 1,           -- 1: 100M, 2: 500M, 3: 千兆+加速
+                diskless = 0,      -- 0: 无, 1: 无盘还原系统
+                expand = 0,        -- 0: 原店, 1: 扩建隔壁铺面
+            },
+            zones = {
+                hall = true,
+                esports = true,
+                booth = true,
+                fiveStack = false,
+                stream = false,
+                lounge = false,
+                bar = false,
+            },
+            barStock = { drinks = 20, noodles = 15, meals = 5 },
+            staff = {},            -- { id, name, role, wage, skill, morale }
+            promoActive = nil,
+            promoDays = 0,
+            competitor = {
+                active = false,
+                threat = 0,
+                priceWarDays = 0,
+                reviewAttackDays = 0,
+                hotelOpen = false,
+                countered = 0,
+            },
+            expansion = {
+                branches = 1,
+                esportsHotel = false,
+                studioBranch = false,
+                esportsTeam = false,
+                teamWins = 0,
+            },
+            daily = {
+                revSeat = 0,
+                revBar = 0,
+                revRecharge = 0,
+                revOther = 0,
+                costRent = 0,
+                costWage = 0,
+                costRepair = 0,
+                costUtil = 0,
+                costStock = 0,
+                costDebt = 0,
+                guests = 0,
+                walkedAway = 0,
+                occNow = 0,
+                occCap = 28,
+                bubbles = {},      -- 场景气泡 { id, x, y, kind="coin"|"alert", amount, title, ttl }
+                complaints = {},   -- 待处理投诉
+                lastReport = nil,
+                revDeltaPct = 0,
+            },
+            tasks = {},            -- 今日3个任务
+            checkinDay = 0,
+            checkinStreak = 0,
+            totalRevP2 = 0,
+            totalGuestsP2 = 0,
+            upgradesDone = 0,
+            tournamentsWon = 0,
+        },
+
+        eventCooldowns = {},
+        eventsSeenCount = 0,
+        achievements = {},
+        historyLog = {},           -- 最近 25 条大事件日志
+    }
+    return s
+end
+
+function State.Migrate(raw)
+    if type(raw) ~= "table" then return nil end
+    local base = State.New()
+    local function merge(dst, src)
+        for k, v in pairs(src) do
+            if type(v) == "table" and type(dst[k]) == "table" then
+                -- Preserve array-like tables cleanly
+                if #v > 0 then
+                    dst[k] = deepCopy(v)
+                else
+                    merge(dst[k], v)
+                end
+            else
+                dst[k] = v
+            end
+        end
+    end
+    merge(base, raw)
+    base.version = State.VERSION
+    return base
+end
+
+function State.ProgressScore(s)
+    if not s then return 0 end
+    local score = (s.day or 1) * 100 + (s.chapter or 0) * 10000
+    if s.phase == 2 then
+        score = score + 200000 + (s.p2.cafeDay or 0) * 500 + (s.p2.level or 1) * 2000
+        score = score + ((s.p2.expansion and s.p2.expansion.branches) or 1) * 25000
+    end
+    score = score + math.floor(math.max(0, s.cash or 0))
+    return score
+end
+
+function State.TotalAssets(s)
+    if not s then return 0 end
+    local pendingSum = 0
+    for _, p in ipairs((s.p1 and s.p1.pendingList) or {}) do
+        pendingSum = pendingSum + (p.amount or 0)
+    end
+    local goldVal = (s.p1 and s.p1.gold or 0) * (s.market and s.market.goldPrice or 1.2)
+    return (s.cash or 0) + pendingSum + goldVal
+end
+
+function State.Bump(s)
+    if s then s.uiVer = (s.uiVer or 0) + 1 end
+end
+
+function State.Serialize(s)
+    return deepCopy(s)
+end
+
+function State.Deserialize(tbl)
+    return State.Migrate(tbl)
+end
+
+-- 运行期瞬态界面消息容器（不存盘）
+State.runtime = {
+    floats = {},
+    toast = { text = "", t = 0 },
+    activeEvent = nil,     -- { id, title, portrait, body, choices, onResolve }
+    chapterBanner = nil,   -- { title, subtitle, t }
+    logs = {},
+}
+
+function State.ClearRuntime()
+    State.runtime.floats = {}
+    State.runtime.toast = { text = "", t = 0 }
+    State.runtime.activeEvent = nil
+    State.runtime.chapterBanner = nil
+    State.runtime.logs = {}
+end
+
+function State.Float(text, color)
+    local fl = State.runtime.floats
+    if #fl >= 6 then table.remove(fl, 1) end
+    fl[#fl + 1] = { text = tostring(text), color = color or "amber", t = 0 }
+end
+
+function State.Toast(text)
+    State.runtime.toast.text = tostring(text or "")
+    State.runtime.toast.t = 2.4
+end
+
+function State.AddLog(s, text)
+    if s and s.historyLog then
+        table.insert(s.historyLog, 1, string.format("D%d %s", s.day or 1, tostring(text)))
+        if #s.historyLog > 25 then table.remove(s.historyLog) end
+    end
+end
+
+return State

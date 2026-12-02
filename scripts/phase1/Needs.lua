@@ -1,0 +1,357 @@
+-- ============================================================================
+-- Needs: 一阶段角色 5 条生命状态、慢性病、买吃喝外设、过夜与诊所逻辑
+-- ============================================================================
+local State = require("core/State")
+local Clock = require("core/Clock")
+local Seats = require("config/Seats")
+local Games = require("config/Games")
+local SleepCfg = require("config/Sleep")
+local Audio = require("core/AudioService")
+
+local Needs = {}
+local clamp = State.Clamp
+
+local function clearAllWork(p1)
+    if not p1 then return end
+    p1.activity = nil
+    p1.windows = {}
+    p1.activeWinIdx = 0
+end
+
+function Needs.Efficiency(s)
+    local p1 = s.p1
+    local st = p1.st
+    local e = 0.35 + 0.65 * (0.45 * st.en + 0.30 * st.fu + 0.25 * st.mo) / 100.0
+    if st.he < 30 then e = e * 0.75 end
+    if st.hy < 25 then e = e * 0.92 end
+    if st.en < 15 then e = e * 0.60 end
+    if (p1.chronic.cervical or 0) >= 60 then e = e * 0.92 end
+    return math.max(0.20, math.min(1.10, e))
+end
+
+function Needs.FormatFx(fx)
+    local map = { en = "精力", fu = "饱腹", mo = "心情", he = "健康", hy = "卫生" }
+    local parts = {}
+    for _, k in ipairs({ "en", "fu", "mo", "he", "hy" }) do
+        local v = fx[k]
+        if v and v ~= 0 then
+            parts[#parts + 1] = map[k] .. (v > 0 and "+" or "") .. tostring(v)
+        end
+    end
+    return table.concat(parts, " ")
+end
+
+function Needs.ApplyFx(s, fx)
+    if not fx then return end
+    local st = s.p1.st
+    if fx.en then st.en = clamp(st.en + fx.en) end
+    if fx.fu then st.fu = clamp(st.fu + fx.fu) end
+    if fx.mo then st.mo = clamp(st.mo + fx.mo) end
+    if fx.he then st.he = clamp(st.he + fx.he) end
+    if fx.hy then st.hy = clamp(st.hy + fx.hy) end
+    if fx.cash then s.cash = math.max(0, s.cash + fx.cash) end
+    if fx.gold then s.p1.gold = math.max(0, s.p1.gold + fx.gold) end
+    if fx.cervical then s.p1.chronic.cervical = clamp(s.p1.chronic.cervical + fx.cervical) end
+    if fx.stomach then s.p1.chronic.stomach = clamp(s.p1.chronic.stomach + fx.stomach) end
+    if fx.insomnia then s.p1.chronic.insomnia = clamp(s.p1.chronic.insomnia + fx.insomnia) end
+    if fx.resetSit then s.p1.continuousSitSlices = 0 end
+    if fx.actStop then clearAllWork(s.p1) end
+    if fx.dualOff then s.p1.dualOpen = false end
+    if fx.regularBonus then s.p1.regularBonus = true end
+    if fx.banWaveDays then s.p1.banWaveDays = math.max(s.p1.banWaveDays, fx.banWaveDays) end
+    if fx.strongDays then s.p1.strongDaysLeft = math.max(s.p1.strongDaysLeft, fx.strongDays) end
+    if fx.learnDual then s.p1.strongLearned = true end
+    if fx.sentMom then s.p1.totalSentMom = (s.p1.totalSentMom or 0) + fx.sentMom end
+    if fx.goldShock then
+        s.market.goldPrice = math.max(0.60, math.min(2.20, s.market.goldPrice * fx.goldShock))
+        s.market.shockDays = fx.shockDays or 2
+        s.market.trendLabel = fx.goldShock > 1 and "强势暴涨" or "抛压下跌"
+    end
+    for k, v in pairs(fx) do
+        if type(k) == "string" and k:sub(1, 6) == "trust_" then
+            local npcId = k:sub(7)
+            if s.npcs[npcId] then
+                s.npcs[npcId].trust = clamp((s.npcs[npcId].trust or 0) + v, 0, 100)
+            end
+        end
+    end
+end
+
+function Needs.GetBarPrice(s, item)
+    if not item then return 0 end
+    local p1 = s and s.p1
+    local sq = p1 and p1.suwanqing
+    if sq and (sq.trust or 0) >= 50 then
+        return math.max(1, math.floor(item.price * 0.9 + 0.5))
+    end
+    return item.price
+end
+
+function Needs.BuyItem(s, item, isStore, advanceMinutesFn)
+    if not item then return false, "无效商品" end
+    if item.morningOnly and not Clock.IsMorningWindow(s.minute) then
+        State.Toast("包子豆浆仅 06:00-10:00 出摊")
+        return false, "非早点时段"
+    end
+    local price = isStore and item.price or Needs.GetBarPrice(s, item)
+    if s.cash < price then
+        State.Toast("现金不够 ¥" .. tostring(price))
+        return false, "余额不足"
+    end
+    s.cash = s.cash - price
+    local fxCopy = State.DeepCopy(item.fx or {})
+    if item.lateMo and Clock.IsNight(s.minute) then
+        fxCopy.mo = (fxCopy.mo or 0) + item.lateMo
+    end
+    Needs.ApplyFx(s, fxCopy)
+    if item.eat then
+        s.p1.ateAt = s.day * 1440 + s.minute
+        if item.id:find("noodle") then
+            s.p1.chronic.stomach = clamp(s.p1.chronic.stomach + 1.2)
+        end
+    end
+    if item.giveSmoke then
+        s.p1.hasSmokePack = (s.p1.hasSmokePack or 0) + item.giveSmoke
+    end
+
+    -- 桌边摆件同步 + 垃圾积累（营造真实吃喝熬夜桌面氛围）
+    s.p1.deskItems = s.p1.deskItems or {}
+    s.p1.deskItems[#s.p1.deskItems + 1] = {
+        id = item.id,
+        name = item.name,
+        icon = item.icon,
+        hot = item.eat and true or false,
+    }
+    while #s.p1.deskItems > 3 do table.remove(s.p1.deskItems, 1) end
+    s.p1.deskTrash = math.min(4, (s.p1.deskTrash or 0) + 1)
+
+    if isStore and advanceMinutesFn then
+        advanceMinutesFn(20)
+    end
+    Audio.Play("wb_eat")
+    State.Float(Needs.FormatFx(fxCopy), "green")
+    State.Toast("买了" .. item.name .. (isStore and "（离座20分）" or ""))
+    State.Bump(s)
+    return true
+end
+
+function Needs.BuyGear(s, gear)
+    if not gear then return false end
+    if s.p1.gear[gear.id] then
+        State.Toast("已拥有该外设")
+        return false
+    end
+    if s.cash < gear.price then
+        State.Toast("余额不足 ¥" .. gear.price)
+        return false
+    end
+    s.cash = s.cash - gear.price
+    s.p1.gear[gear.id] = true
+    Audio.Play("wb_upgrade")
+    State.Float("装备：" .. gear.name, "amber")
+    State.Toast("闲鱼淘到：" .. gear.name)
+    State.AddLog(s, "购入闲鱼外设：" .. gear.name)
+    State.Bump(s)
+    return true
+end
+
+function Needs.RentRoom(s)
+    if s.p1.hasHome then
+        State.Toast("已经租下城中村单间了")
+        return false
+    end
+    if s.cash < 600 then
+        State.Toast("需要首月房租 ¥600")
+        return false
+    end
+    s.cash = s.cash - 600
+    s.p1.hasHome = true
+    s.p1.rentDueDay = s.day + 30
+    s.studio.unlocked = true
+    Audio.Play("wb_upgrade")
+    State.Toast("租下城中村单间！解锁「有家」与个人小工作室")
+    State.AddLog(s, "租下城中村单间（月租¥600）")
+    State.Bump(s)
+    return true
+end
+
+function Needs.Sleep(s, optId, rng)
+    if s.p1.sleeping then
+        State.Toast("已经在休息了")
+        return false
+    end
+    local opt = SleepCfg.Get(optId)
+    if opt.id == "home" and not s.p1.hasHome then
+        State.Toast("需先在「出门」租下城中村单间")
+        return false
+    end
+    if opt.cost > 0 then
+        if s.cash < opt.cost then
+            State.Toast("余额不足 ¥" .. opt.cost)
+            return false
+        end
+        s.cash = s.cash - opt.cost
+    end
+    clearAllWork(s.p1)
+    s.p1.sleeping = true
+    s.p1.sleepKind = opt.id
+    s.p1.sleepLeft = math.max(8, (opt.hours or 6) * 2)
+
+    -- 立即应用部分洗漱/舒适度反馈，余下精力在睡眠时间片恢复
+    local st = s.p1.st
+    if opt.hyDelta and opt.hyDelta ~= 0 then
+        st.hy = (opt.hyDelta >= 100) and 100 or clamp(st.hy + opt.hyDelta)
+    end
+    if opt.moDelta then st.mo = clamp(st.mo + opt.moDelta) end
+    if opt.fuDelta then st.fu = clamp(st.fu + opt.fuDelta) end
+    if opt.heDelta then st.he = clamp(st.he + opt.heDelta) end
+
+    -- 大厅/网吧趴睡被偷检查
+    if opt.id == "seat" then
+        local seat = Seats.Get(s.p1.seat)
+        if rng and rng:Next() < seat.theftProb then
+            if rng:Next() < 0.45 and s.p1.phoneLostDays == 0 then
+                s.p1.phoneLostDays = 1
+                st.mo = clamp(st.mo - 18)
+                State.Toast("坏了！趴桌上睡着，手机被人顺走了（1天内无法走平台出金）")
+                State.AddLog(s, "大厅趴睡丢了手机，一天无法平台结算")
+            else
+                local stolen = math.floor(math.min(s.cash, 15 + rng:Next() * 45))
+                if stolen > 0 then
+                    s.cash = s.cash - stolen
+                    st.mo = clamp(st.mo - 12)
+                    State.Toast(string.format("睡迷糊了被顺走 ¥%d！", stolen))
+                    State.AddLog(s, string.format("趴睡被顺走 ¥%d", stolen))
+                end
+            end
+        end
+    end
+
+    Audio.Play("wb_click")
+    State.Toast(opt.name .. "休息中…")
+    State.Bump(s)
+    return true
+end
+
+function Needs.StepSlice(s, rng)
+    local p1 = s.p1
+    local st = p1.st
+    local seat = Seats.Get(p1.seat)
+    local night = Clock.IsNight(s.minute)
+
+    -- 1) 网费扣费（洗浴/青旅/出租屋睡觉或包夜时段免扣）
+    local offSiteSleep = p1.sleeping and (p1.sleepKind ~= "seat")
+    if not offSiteSleep and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
+        local fee = (seat.price * (p1.regularBonus and 0.85 or 1.0)) * 0.5
+        if s.cash >= fee then
+            s.cash = s.cash - fee
+        else
+            if p1.activity or #(p1.windows or {}) > 0 then
+                clearAllWork(p1)
+                State.Toast("余额不足以支付下时段网费，电脑自动下机")
+            end
+            -- 如果连座位费都付不起，自动转免费休息或强制下机
+            if p1.seat ~= "hall" then
+                p1.seat = "hall"
+            end
+        end
+    end
+
+    -- 2) 状态衰减或恢复
+    if p1.sleeping then
+        local opt = SleepCfg.Get(p1.sleepKind)
+        local gain = (p1.sleepKind == "seat") and seat.sleepEnPerSlice or (opt.enGain / math.max(1, (opt.hours or 6) * 2))
+        st.en = clamp(st.en + gain)
+        st.fu = clamp(st.fu - 1.0)
+        p1.continuousSitSlices = 0
+        p1.sleepLeft = p1.sleepLeft - 1
+        if p1.sleepLeft <= 0 then
+            p1.sleeping = false
+            p1.sleepKind = nil
+            State.Toast("睡醒了！当前精力 " .. math.floor(st.en))
+        end
+    else
+        local mul = 0.75
+        local wins = p1.windows or {}
+        if #wins > 0 then
+            local maxM = 0.85
+            for _, w in ipairs(wins) do
+                local g = Games.Get(w.key)
+                local m = (g and g.drainEn) or 1.0
+                local wm = w.mode or 1
+                if w.key == "gold" and wm == 3 then m = m * 1.18 end
+                if w.key == "boost" and wm == 3 then m = m * 1.15 end
+                if w.key == "companion" and wm == 3 then m = m * 1.18 end
+                if m > maxM then maxM = m end
+            end
+            mul = maxM + 0.08 * math.max(0, #wins - 1)
+        elseif p1.activity then
+            local g = Games.Get(p1.activity)
+            mul = (g and g.drainEn) or 1.0
+            local wm = (p1.workMode and p1.workMode[p1.activity]) or 1
+            if p1.activity == "gold" and wm == 3 then mul = mul * 1.18 end
+            if p1.activity == "boost" and wm == 3 then mul = mul * 1.15 end
+            if p1.activity == "companion" and wm == 3 then mul = mul * 1.18 end
+        end
+        st.en = clamp(st.en - 2.6 * mul)
+        st.fu = clamp(st.fu - (night and 2.8 or 2.4))
+        st.hy = clamp(st.hy - 0.8)
+        p1.continuousSitSlices = (p1.continuousSitSlices or 0) + 1
+
+        if not p1.gear.headset and seat.moodPerHour ~= 0 then
+            local moDelta = seat.moodPerHour * 0.5
+            if p1.bgmPlaying and moDelta < 0 then
+                moDelta = moDelta * 0.65
+            end
+            st.mo = clamp(st.mo + moDelta)
+        elseif seat.moodPerHour > 0 then
+            st.mo = clamp(st.mo + seat.moodPerHour * 0.5)
+        end
+
+        if s.cash < 12 and (p1.activity ~= nil or #(p1.windows or {}) > 0) and (p1.lowBalWarnedDay or 0) < s.day then
+            p1.lowBalWarnedDay = s.day
+            State.Toast(string.format("网吧语音：尊敬的%d号机会员，余额不足 ¥12，请及时充值！", p1.seatNo or 38))
+        elseif (s.minute or 0) >= 7 * 60 and (s.minute or 0) <= 7 * 60 + 35 and (p1.dawnNotifiedDay or 0) < s.day then
+            p1.dawnNotifiedDay = s.day
+            State.Toast("清晨 07:00 · 通宵完拉开门帘，早上的太阳有点刺眼…")
+        end
+
+        if Clock.IsLateNight(s.minute) then
+            st.he = clamp(st.he - 0.5)
+            p1.chronic.insomnia = clamp(p1.chronic.insomnia + 0.5)
+        end
+        if st.fu < 15 or st.en < 12 then
+            st.he = clamp(st.he - 0.6)
+        end
+        local cervGain = p1.gear.chairPad and 0.25 or 0.45
+        if p1.continuousSitSlices >= 8 then
+            p1.chronic.cervical = clamp(p1.chronic.cervical + cervGain)
+        end
+    end
+
+    -- 3) 发烧进诊所判定 (he < 20)
+    if st.he < 20 and not p1.sleeping then
+        local bill = math.min(s.cash, 65)
+        s.cash = s.cash - bill
+        st.he = 52
+        st.en = 55
+        clearAllWork(p1)
+        p1.clinicCount = (p1.clinicCount or 0) + 1
+        p1.sleeping = true
+        p1.sleepKind = "hostel"
+        p1.sleepLeft = 10
+        Audio.Play("wb_alert")
+        State.Toast(string.format("熬出高烧送进社区诊所！花去 ¥%.0f 输液休息", bill))
+        State.AddLog(s, "健康过低进诊所输液")
+        return
+    end
+
+    -- 4) 精力耗尽当场趴下
+    if st.en <= 0 and not p1.sleeping then
+        Needs.Sleep(s, "seat", rng)
+        Audio.Play("wb_alert")
+        State.Toast("眼前一黑，直接趴键盘上睡着了！")
+    end
+end
+
+return Needs
