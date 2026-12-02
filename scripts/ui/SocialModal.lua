@@ -98,7 +98,8 @@ function SocialModal.Build(getStateFn, actions)
 
     refs.squadBanner = UI.Label {
         text = "当前：单排中", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan,
-        height = 16, whiteSpace = "nowrap",
+        height = 16, flexGrow = 1, flexShrink = 1, minWidth = 0, textAlign = "right",
+        whiteSpace = "nowrap", overflow = "hidden",
     }
 
     local gridCols = {}
@@ -222,7 +223,7 @@ function SocialModal.Build(getStateFn, actions)
             UI.Row {
                 width = "100%", height = 24, flexShrink = 0, alignItems = "center", gap = 6,
                 children = {
-                    UI.Label { text = "邻桌交友 · 网吧熟人圈", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" },
+                    UI.Label { text = "邻桌交友", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, flexShrink = 0, whiteSpace = "nowrap" },
                     refs.squadBanner,
                     UITheme.Button {
                         text = "×", variant = "slate", width = 26, height = 22, fontSize = 13, paddingHorizontal = 0,
@@ -236,7 +237,7 @@ function SocialModal.Build(getStateFn, actions)
             UI.Row { width = "100%", height = 178, flexShrink = 0, paddingHorizontal = 2, gap = 5, children = gridCols },
             detailBox,
             UI.Label {
-                text = "点击上方立绘选人 · 组队连坐3小时+18% · 熟了可借周转金",
+                text = "点立绘选熟人 · 专精对应游戏才触发组队加成 · 混熟可借急用钱",
                 fontSize = 9.5, height = 16, color = UITheme.C.textDim, width = "100%", textAlign = "center",
                 whiteSpace = "nowrap", overflow = "hidden",
             },
@@ -283,8 +284,8 @@ function SocialModal.Refresh()
     local p1 = s.p1
 
     if (p1.buddySlicesLeft or 0) > 0 and p1.activeBuddy and Npcs.BUDDIES[p1.activeBuddy] then
-        local bName = Npcs.BUDDIES[p1.activeBuddy].name
-        refs.squadBanner:SetText(string.format("与%s组队(剩%d分)", bName, p1.buddySlicesLeft * 30))
+        local bCfg = Npcs.BUDDIES[p1.activeBuddy]
+        refs.squadBanner:SetText(string.format("组队:%s·%s(%d分/+¥%.0f)", bCfg.name, bCfg.specialtyShort or "", p1.buddySlicesLeft * 30, p1.buddyBonusEarned or 0))
         refs.squadBanner:SetFontColor(UITheme.C.green)
     else
         refs.squadBanner:SetText("当前：单排中")
@@ -292,9 +293,9 @@ function SocialModal.Refresh()
     end
 
     for _, bid in ipairs(Npcs.BUDDY_ORDER or {}) do
-        local bd = (p1.buddies and p1.buddies[bid]) or { trust = 15 }
+        local bd = (p1.buddies and p1.buddies[bid]) or { trust = 5 }
         local cr = refs.cards[bid]
-        local trust = math.floor(bd.trust or 15)
+        local trust = math.floor(bd.trust or 5)
         local isSel = (bid == selectedId_)
         local isSquad = (p1.activeBuddy == bid and (p1.buddySlicesLeft or 0) > 0)
 
@@ -310,32 +311,33 @@ function SocialModal.Refresh()
     end
 
     local cfg = Npcs.BUDDIES[selectedId_] or Npcs.BUDDIES.ajie
-    local bd = (p1.buddies and p1.buddies[cfg.id]) or { trust = 15, chattedDay = 0, treatedDay = 0, debt = 0 }
-    local trust = math.floor(bd.trust or 15)
+    local bd = (p1.buddies and p1.buddies[cfg.id]) or { trust = 5, chattedDay = 0, treatedDay = 0, debt = 0 }
+    local trust = math.floor(bd.trust or 5)
     local isSquad = (p1.activeBuddy == cfg.id and (p1.buddySlicesLeft or 0) > 0)
+    local bonusPct = math.floor((cfg.squadBonus or 0.22) * 100 + 0.5)
 
     refs.detTitle:SetText(cfg.name .. " · " .. cfg.seatLabel)
-    refs.detStatus:SetText(isSquad and string.format("好感 %d · 组队+18%%中", trust) or string.format("好感 %d/100", trust))
+    refs.detStatus:SetText(isSquad and string.format("好感 %d · 组队剩%d分(+%d%%)", trust, p1.buddySlicesLeft * 30, bonusPct) or string.format("好感 %d/100", trust))
     refs.detStatus:SetFontColor(isSquad and UITheme.C.gold or UITheme.C.green)
-    refs.detAct:SetText("▶ 动态：" .. cfg.activity)
+    refs.detAct:SetText("★ 专精组队：" .. (cfg.specialtyLabel or cfg.activity))
 
-    local debtStr = ((bd.debt or 0) > 0) and string.format("（待还欠款 ¥%d）", bd.debt)
-        or string.format("（借¥%d需好感%d · 组队需好感%d）", cfg.borrowMax, cfg.borrowMinTrust, cfg.squadMinTrust)
+    local debtStr = ((bd.debt or 0) > 0) and string.format("（待还 ¥%d）", bd.debt)
+        or string.format("（组队需情%d · 借¥%d需情%d）", cfg.squadMinTrust, cfg.borrowMax, cfg.borrowMinTrust)
     refs.detDesc:SetText(cfg.desc .. debtStr)
 
     local chatDone = (bd.chattedDay == s.day)
-    refs.btnChat:SetLabel(chatDone and "已搭话" or "搭话+6")
+    refs.btnChat:SetLabel(chatDone and "已搭话" or "搭话+4")
     refs.btnChat:SetVariant(chatDone and "slate" or "cyan")
     refs.btnChat:SetBtnDisabled(chatDone)
 
     local treatDone = (bd.treatedDay == s.day)
     local smokeFree = (cfg.id == "ajie" and (p1.hasSmokePack or 0) > 0)
-    refs.btnTreat:SetLabel(treatDone and "已请客" or (smokeFree and "递烟+12" or ("请¥" .. cfg.treatCost)))
+    refs.btnTreat:SetLabel(treatDone and "已请客" or (smokeFree and "递烟+8" or ("请¥" .. cfg.treatCost .. "(+8)")))
     refs.btnTreat:SetVariant(treatDone and "slate" or "gold")
     refs.btnTreat:SetBtnDisabled(treatDone or (not smokeFree and s.cash < cfg.treatCost))
 
-    local canSquad = trust >= (cfg.squadMinTrust or 25)
-    refs.btnSquad:SetLabel(isSquad and "组队中" or (canSquad and "组队+18%" or ("需情" .. cfg.squadMinTrust)))
+    local canSquad = trust >= (cfg.squadMinTrust or 45)
+    refs.btnSquad:SetLabel(isSquad and "组队中" or (canSquad and ("组队+" .. bonusPct .. "%") or ("组队需情" .. cfg.squadMinTrust)))
     refs.btnSquad:SetVariant(isSquad and "gold" or (canSquad and "green" or "slate"))
     refs.btnSquad:SetBtnDisabled(not canSquad or isSquad)
 
@@ -345,7 +347,7 @@ function SocialModal.Refresh()
         refs.btnBorrow:SetVariant(canPay and "cyan" or "slate")
         refs.btnBorrow:SetBtnDisabled(not canPay)
     else
-        local canBorrow = trust >= (cfg.borrowMinTrust or 40)
+        local canBorrow = trust >= (cfg.borrowMinTrust or 65)
         refs.btnBorrow:SetLabel(canBorrow and ("借¥" .. cfg.borrowMax) or ("借需" .. cfg.borrowMinTrust))
         refs.btnBorrow:SetVariant(canBorrow and "cyan" or "slate")
         refs.btnBorrow:SetBtnDisabled(not canBorrow)

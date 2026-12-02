@@ -130,42 +130,38 @@ local function checkChapters()
         if ch == 0 and (assets >= 120 or s.day >= 2) then
             s.chapter = 1
             s.tutorialStep = 0
-            State.runtime.chapterBanner = { title = "Ch1 · 活下去", subtitle = "摸清网吧门道，解锁便利店与更多过夜去处！", t = 3.2 }
-            State.AddLog(s, "进入第一章：活下去")
         elseif ch == 1 and assets >= 500 and s.day >= 4 then
             s.chapter = 2
             s.npcs.abiao.met = true
             s.npcs.qiangge.met = true
             s.npcs.bosslady.met = true
-            State.runtime.chapterBanner = { title = "Ch2 · 立住脚", subtitle = "解锁代练/陪玩/养号、闲鱼外设与城中村单间！", t = 3.5 }
-            State.AddLog(s, "进入第二章：立住脚")
         elseif ch == 2 and (assets >= 4500 or s.studio.unlocked) then
             s.chapter = 3
             s.studio.unlocked = true
             s.npcs.laoli.met = true
-            State.runtime.chapterBanner = { title = "Ch3 · 小工作室", subtitle = "买二手机、雇挂壁哥，开启你的第一摊小生意！", t = 3.5 }
-            State.AddLog(s, "进入第三章：小工作室")
+            State.runtime.chapterBanner = { title = "★ 解锁城中村小工作室", subtitle = "积蓄已达标，可在右侧进「工作室」买二手机雇人打金！", t = 3.5 }
+            State.AddLog(s, "积蓄达标，开启个人小工作室")
         elseif ch == 3 and (assets >= 55000 or (s.studio.pcs >= 2 and assets >= 25000)) then
             s.chapter = 4
             s.pandian.unlocked = true
             s.npcs.laowang.unread = true
-            State.runtime.chapterBanner = { title = "Ch4 · 盘店谈判", subtitle = "老王有意转让极速网吧，快去「盘店」做尽调与谈价！", t = 3.8 }
-            State.AddLog(s, "进入第四章：盘店")
+            State.runtime.chapterBanner = { title = "★ 达到盘店谈判门槛", subtitle = "老王有意转让极速网吧，快去「盘店」尽调谈价准备当老板！", t = 3.8 }
+            State.AddLog(s, "达到盘店门槛，进入谈判阶段")
         end
     else
         local p2 = s.p2
         if ch == 5 and (p2.upgradesDone or 0) >= 3 and p2.reputation >= 3.6 then
             s.chapter = 6
-            State.runtime.chapterBanner = { title = "Ch6 · 翻身做主", subtitle = "店铺步入正轨，买正版授权并冲击分区改造！", t = 3.5 }
-            State.AddLog(s, "进入第六章：翻身做主")
+            State.runtime.chapterBanner = { title = "店铺步入正轨", subtitle = "口碑与硬件稳步提升，可购正版授权并扩展新分区！", t = 3.5 }
+            State.AddLog(s, "经营里程碑：店铺步入正轨")
         elseif ch == 6 and p2.level >= 4 and p2.reputation >= 4.2 then
             s.chapter = 7
-            State.runtime.chapterBanner = { title = "Ch7 · 对门开了连锁", subtitle = "对手打响1元价格战！稳住团队与口碑迎战！", t = 3.8 }
-            State.AddLog(s, "进入第七章：对门开了连锁")
+            State.runtime.chapterBanner = { title = "商战预警 · 对门开了连锁店", subtitle = "对手打响价格战！稳住团队与口碑迎战！", t = 3.8 }
+            State.AddLog(s, "经营里程碑：迎来对门连锁商战")
         elseif ch == 7 and (p2.competitor.countered or 0) >= 2 and p2.reputation >= 4.4 then
             s.chapter = 8
-            State.runtime.chapterBanner = { title = "Ch8 · 商业版图", subtitle = "解锁分店、电竞酒店与战队，开启传奇结局征程！", t = 3.8 }
-            State.AddLog(s, "进入第八章：商业版图")
+            State.runtime.chapterBanner = { title = "扩大商业版图", subtitle = "已解锁分店、电竞酒店与战队，向传奇结局冲刺！", t = 3.8 }
+            State.AddLog(s, "经营里程碑：开启商业版图扩张")
         end
     end
 end
@@ -215,10 +211,12 @@ function GameEngine.ResolveEventChoice(choiceIdx)
             return
         end
         s.cash = s.cash - ch.cost
+        if s.phase == 1 then State.RecordExpense(s, ch.cost, "other") end
     end
     local fx = ch.fx or {}
     if s.phase == 1 then
         Needs.ApplyFx(s, fx)
+        if fx.cash and fx.cash > 0 then State.RecordIncome(s, fx.cash, "other") end
     else
         if fx.cash then s.cash = s.cash + fx.cash end
         if fx.rep then s.p2.reputation = math.max(1.0, math.min(5.0, s.p2.reputation + fx.rep)) end
@@ -429,6 +427,7 @@ function GameEngine.InteractSuWanqing(action)
             return false
         end
         s.cash = s.cash - 12
+        State.RecordExpense(s, 12, "social")
         sq.giftedDay = s.day
         sq.trust = State.Clamp((sq.trust or 18) + 12, 0, 100)
         Needs.ApplyFx(s, { mo = 7 })
@@ -474,12 +473,12 @@ function GameEngine.InteractBuddy(buddyId, action)
             return false
         end
         bd.chattedDay = s.day
-        bd.trust = State.Clamp((bd.trust or 15) + 6, 0, 100)
+        bd.trust = State.Clamp((bd.trust or 5) + 4, 0, 100)
         Needs.ApplyFx(s, { mo = 4 })
         local lines = cfg.chatLines or {}
         local line = lines[((s.day + #lines) % math.max(1, #lines)) + 1] or "相互递了个眼神心照不宣"
         Audio.Play("wb_click")
-        State.Float(cfg.name .. "好感+6", "cyan")
+        State.Float(cfg.name .. "好感+4", "cyan")
         State.Toast(cfg.name .. "：" .. line)
         State.Bump(s)
         return true
@@ -498,26 +497,48 @@ function GameEngine.InteractBuddy(buddyId, action)
                 return false
             end
             s.cash = s.cash - cost
+            State.RecordExpense(s, cost, "social")
         end
         bd.treatedDay = s.day
-        bd.trust = State.Clamp((bd.trust or 15) + 12, 0, 100)
+        bd.trust = State.Clamp((bd.trust or 5) + 8, 0, 100)
         Needs.ApplyFx(s, cfg.treatBonusFx or { mo = 4 })
         Audio.Play("wb_eat")
-        State.Float(cfg.name .. "好感+12", "amber")
-        State.Toast(usedSmoke and ("给阿杰散了根烟聊几句，老哥瞬间热络起来（好感+12）") or (cfg.treatName .. "，交情更铁了（好感+12）"))
+        State.Float(cfg.name .. "好感+8", "amber")
+        State.Toast(usedSmoke and ("给阿杰散了根烟聊几句，关系拉近（好感+8）") or (cfg.treatName .. "，交情更铁了（好感+8）"))
         State.Bump(s)
         return true
     elseif action == "squad" then
-        if (bd.trust or 0) < (cfg.squadMinTrust or 25) then
-            State.Toast("与" .. cfg.name .. "好感需达 " .. tostring(cfg.squadMinTrust or 25) .. " 才肯和你组队")
+        local reqTrust = cfg.squadMinTrust or 45
+        if (bd.trust or 0) < reqTrust then
+            State.Toast("与" .. cfg.name .. "好感需达 " .. tostring(reqTrust) .. " 才肯和你组队")
             return false
         end
         p1.activeBuddy = buddyId
         p1.buddySlicesLeft = 6
-        bd.trust = State.Clamp((bd.trust or 15) + 2, 0, 100)
+        p1.buddyBonusEarned = 0
+        bd.trust = State.Clamp((bd.trust or 5) + 2, 0, 100)
         Audio.Play("wb_bigdrop")
-        State.Float("组队+18%效率!", "green")
-        State.Toast("拉上" .. cfg.name .. "组队连坐刷本！未来3小时搬砖效率 +18%")
+
+        -- 清晰反馈组队对应游戏、持续时长与实时加成状态
+        local matchedRunning = false
+        for _, w in ipairs(p1.windows or {}) do
+            if Npcs.BuddyMatchesGame(buddyId, w.key) then
+                matchedRunning = true
+                break
+            end
+        end
+        if not matchedRunning and p1.activity and Npcs.BuddyMatchesGame(buddyId, p1.activity) then
+            matchedRunning = true
+        end
+        local pct = math.floor((cfg.squadBonus or 0.22) * 100 + 0.5)
+        State.Float(string.format("组队+%d%%!", pct), "green")
+        if matchedRunning then
+            State.Toast(string.format("已拉上%s组队%s（3小时），当前窗口已生效：%s！",
+                cfg.name, cfg.specialtyShort or "", cfg.specialtyLabel or ""))
+        else
+            State.Toast(string.format("已与%s约定3小时组队！去开%s即可立享：%s",
+                cfg.name, cfg.specialtyShort or "", cfg.specialtyLabel or ""))
+        end
         State.Bump(s)
         return true
     elseif action == "borrow" then
@@ -568,6 +589,7 @@ function GameEngine.AdvanceMinutes(mins)
             if s.p1.hasHome and s.day >= (s.p1.rentDueDay or 999) then
                 if s.cash >= 600 then
                     s.cash = s.cash - 600
+                    State.RecordExpense(s, 600, "invest")
                     s.p1.rentDueDay = s.day + 30
                     State.Toast("扣本月城中村单间房租 ¥600")
                 else
@@ -578,9 +600,11 @@ function GameEngine.AdvanceMinutes(mins)
             if s.p1.strongDaysLeft > 0 then
                 s.p1.strongDaysLeft = s.p1.strongDaysLeft - 1
                 s.cash = s.cash + 120
+                State.RecordIncome(s, 120, "other")
                 State.Toast("强哥工作室日结保底 +¥120")
             end
             Studio.SettleDaily(s, GameEngine.rng)
+            State.RolloverDailyLedger(s)
         end
         if s.minute == 8 * 60 then
             s.p1.nightPass = false
@@ -626,6 +650,7 @@ function GameEngine.AnswerNight(yes)
             State.Toast("包夜费用不够 ¥" .. cost)
         else
             s.cash = s.cash - cost
+            State.RecordExpense(s, cost, "seat")
             s.p1.nightPass = true
             Audio.Play("wb_click")
             State.Toast("包夜 ¥" .. cost .. "（23:00-08:00 免小时费）")
@@ -660,7 +685,10 @@ function GameEngine.RedeemCode(rawCode)
     if s then
         s.redeemedCodes = s.redeemedCodes or {}
         s.redeemedCodes[key] = true
-        if cfg.cash then s.cash = s.cash + cfg.cash end
+        if cfg.cash then
+            s.cash = s.cash + cfg.cash
+            if s.phase == 1 then State.RecordIncome(s, cfg.cash, "other") end
+        end
         if cfg.gold and s.phase == 1 then Market.AddCurrency(s, "gold", cfg.gold) end
         if cfg.st and s.phase == 1 then Needs.ApplyFx(s, cfg.st) end
         if cfg.reputation and s.phase == 2 then
@@ -711,6 +739,11 @@ function GameEngine.Update(dt, isModalOpen)
             if prevMin ~= 23 * 60 and s.minute == 23 * 60 and not s.p1.sleeping and not s.p1.nightPass then
                 s.p1.askedNight = true
                 return "ask_night"
+            end
+            -- 一阶段每日总结弹窗（零点后醒来或零点时主动汇总昨日收入与支出）
+            if s.p1.pendingDailySummary and not s.p1.sleeping then
+                s.p1.pendingDailySummary = false
+                return "p1_daily_summary"
             end
             -- 每 3 小时有几率抽随机事件
             if s.minute % 180 == 30 and not s.p1.sleeping then

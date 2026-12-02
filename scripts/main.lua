@@ -132,6 +132,8 @@ local function BuildRootUI()
         onOut = ModalRouter.OpenOut,
         onSocial = ModalRouter.OpenSocial,
         onPhone = ModalRouter.OpenPhone,
+        onLedger = function() NarrativeModals.OpenP1DailySummary(true) end,
+        onStatGuide = function() NarrativeModals.OpenStatGuide() end,
         onMarket = NarrativeModals.OpenMarket,
         onStudioOrPanDian = ModalRouter.OpenStudioOrPanDian,
         onSettings = SystemModals.OpenSettings,
@@ -425,6 +427,8 @@ function HandleUpdate(eventType, eventData)
 
     if signal == "ask_night" and not modalBlocksPopup then
         ModalRouter.OpenNightAsk()
+    elseif signal == "p1_daily_summary" and not modalBlocksPopup then
+        NarrativeModals.OpenP1DailySummary(false)
     elseif signal == "daily_report" and not modalBlocksPopup then
         NarrativeModals.OpenDailyReport()
     end

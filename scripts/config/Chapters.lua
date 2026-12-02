@@ -1,51 +1,51 @@
 -- ============================================================================
--- Chapters: 序章 + Ch1-Ch8 章节目标与 4 大结局分支配置
+-- Chapters: 双阶段里程碑与 4 大结局分支配置（去除英文章节编号，全纯中文双阶段自由体验）
 -- ============================================================================
 local Chapters = {}
 
 Chapters.LIST = {
     [0] = {
-        id = 0, phase = 1, code = "序章", title = "落地南城",
-        goalText = "学会选座、开工、吃喝与过夜，赚够 ¥120 活过头两天",
+        id = 0, phase = 1, code = "搬砖篇", title = "落地南城",
+        goalText = "自由选择搬砖门路攒钱积蓄，向 ¥80,000 盘店资金冲刺",
         nextChapter = 1,
     },
     [1] = {
-        id = 1, phase = 1, code = "Ch1", title = "活下去",
-        goalText = "总资产达到 ¥500 且生存天数 ≥ 4 天，解锁楼下便利店与更多门路",
+        id = 1, phase = 1, code = "搬砖篇", title = "站稳脚跟",
+        goalText = "持续积累本金与熟练度，买号/多开/接单冲击 ¥80,000 盘店资金",
         nextChapter = 2,
     },
     [2] = {
-        id = 2, phase = 1, code = "Ch2", title = "立住脚",
-        goalText = "总资产达到 ¥4,500 或租下城中村单间，解锁个人小工作室",
+        id = 2, phase = 1, code = "搬砖篇", title = "积累资本",
+        goalText = "攒够资金可在「出门」租城中村单间并开启个人小工作室",
         nextChapter = 3,
     },
     [3] = {
-        id = 3, phase = 1, code = "Ch3", title = "小工作室",
-        goalText = "工作室购置 ≥ 2 台机且总资产达到 ¥55,000，进入盘店谈判",
+        id = 3, phase = 1, code = "搬砖篇", title = "小工作室",
+        goalText = "工作室购置二手机与稳步积蓄，凑齐首付即可向老王发起盘店谈判",
         nextChapter = 4,
     },
     [4] = {
-        id = 4, phase = 1, code = "Ch4", title = "盘店",
-        goalText = "完成老王网吧尽职调查与转让谈判并签下合同，翻身当老板！",
+        id = 4, phase = 1, code = "可盘店", title = "盘店谈判",
+        goalText = "完成老王网吧尽职调查与转让谈判并签下合同，开启网吧老板篇！",
         nextChapter = 5,
     },
     [5] = {
-        id = 5, phase = 2, code = "Ch5", title = "接手烂摊子",
-        goalText = "完成证照与设备整顿、口碑 ≥ 3.6★ 且升级 3 次硬件",
+        id = 5, phase = 2, code = "老板篇", title = "接手店铺",
+        goalText = "完成证照与设备整顿、稳步提升店铺口碑与硬件等级",
         nextChapter = 6,
     },
     [6] = {
-        id = 6, phase = 2, code = "Ch6", title = "翻身做主",
-        goalText = "购买正版授权、解锁新分区、口碑 ≥ 4.2★ 且网吧 Lv.4",
+        id = 6, phase = 2, code = "老板篇", title = "翻身做主",
+        goalText = "购买正版授权、解锁全新分区并提高店铺档次",
         nextChapter = 7,
     },
     [7] = {
-        id = 7, phase = 2, code = "Ch7", title = "对门开了连锁",
-        goalText = "抗住对手价格战与刷差评攻势（反制 ≥ 2 次且口碑 ≥ 4.4★）",
+        id = 7, phase = 2, code = "老板篇", title = "应对商战",
+        goalText = "稳住团队与口碑，迎战并反制对门连锁电竞馆攻势",
         nextChapter = 8,
     },
     [8] = {
-        id = 8, phase = 2, code = "Ch8", title = "商业版图",
+        id = 8, phase = 2, code = "老板篇", title = "商业版图",
         goalText = "冲击多店连锁、全城口碑第一守店人或电竞战队老板结局",
         nextChapter = nil,
     },
@@ -71,7 +71,7 @@ Chapters.ENDINGS = {
         title = "电竞战队老板",
         subtitle = "从城市赛场杀出的黑马俱乐部",
         badge = "热血结局 · 电竞豪门",
-        desc = "你在网吧最深处建起标准战队训练室，亲手带队捧回三座城市赛奖杯。聚光灯下，那个曾经在包厢里双开代练的背影站在了领奖台中央。",
+        desc = "你在网吧最深处建起标准战队训练室，亲手带队捧回三座城市赛奖杯。聚光灯下，那个曾经在包厢里搬砖攒钱的背影站在了领奖台中央。",
     },
     bankrupt = {
         id = "bankrupt",

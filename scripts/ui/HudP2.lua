@@ -118,7 +118,7 @@ function HudP2.Build(actions)
     actions = actions or {}
 
     refs.cafeName = UI.Label { text = "极速网吧", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.lvLbl    = UI.Label { text = "Lv.1 · Ch5", fontSize = 11, color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.lvLbl    = UI.Label { text = "Lv.1 · 老板篇", fontSize = 11, color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.cashLbl  = UI.Label { text = "¥0", fontSize = 13, fontWeight = "bold", color = UITheme.C.green, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.starLbl  = UI.Label { text = "3.2", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
 
@@ -302,9 +302,8 @@ function HudP2.Refresh()
     lastVer = s.uiVer
 
     local p2 = s.p2
-    local ch = Chapters.Get(s.chapter)
     refs.cafeName:SetText(p2.cafeName or "极速网吧")
-    refs.lvLbl:SetText(string.format("Lv.%d · %s", math.floor(p2.level or 1), ch.code))
+    refs.lvLbl:SetText(string.format("Lv.%d · 老板篇", math.floor(p2.level or 1)))
     refs.cashLbl:SetText(UITheme.FormatCash(s.cash))
     refs.starLbl:SetText(string.format("%.1f", p2.reputation or 3.0))
 

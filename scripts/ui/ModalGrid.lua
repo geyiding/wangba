@@ -228,11 +228,11 @@ function ModalGrid.Build()
         gridRows[r] = UI.Row { width = "100%", height = 96, gap = 6, children = rowCols }
     end
 
-    -- B1 固定高度两行详情区（首行图标+标题+短效，次行 100% 宽 ScrollView）
-    refs.detIcon = UITheme.HDImage { src = "", width = 26, height = 26 }
+    -- B1 固定高度两行详情区（首行图标+标题+短效，次行 100% 宽详情）
+    refs.detIcon = UITheme.HDImage { src = "", width = 22, height = 22 }
     refs.detTitle = UI.Label { text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.detTag = UI.Label { text = "", fontSize = 11, color = UITheme.C.green, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.detDesc = UI.Label { text = "", fontSize = 12, color = UITheme.C.textSub, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
+    refs.detDesc = UI.Label { text = "", fontSize = 11.5, color = UITheme.C.textSub, lineHeight = 1.30, width = "100%", flexGrow = 1, whiteSpace = "normal", overflow = "hidden" }
 
     refs.secBtn = UITheme.Button {
         text = "关闭", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 14,
@@ -271,7 +271,7 @@ function ModalGrid.Build()
         end,
         children = {
             UI.Panel {
-                width = 348, height = 538, padding = 12, gap = 6,
+                width = 348, height = 544, padding = 12, gap = 6,
                 flexDirection = "column", flexShrink = 0,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 onClick = function() end,
@@ -284,13 +284,13 @@ function ModalGrid.Build()
                     end)(),
                     UI.Column { width = "100%", height = 300, gap = 6, flexShrink = 0, children = gridRows },
                     UI.Panel {
-                        width = "100%", height = 88, paddingHorizontal = 8, paddingVertical = 6, gap = 4,
+                        width = "100%", height = 96, paddingHorizontal = 9, paddingVertical = 7, gap = 4,
                         flexDirection = "column", flexShrink = 0,
                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = {
                             UITheme.NineSlice { preset = "cell" },
-                            UI.Row { width = "100%", height = 26, alignItems = "center", gap = 6, children = { refs.detIcon, refs.detTitle, refs.detTag } },
-                            UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { refs.detDesc } },
+                            UI.Row { width = "100%", height = 26, flexShrink = 0, alignItems = "center", gap = 6, children = { refs.detIcon, refs.detTitle, refs.detTag } },
+                            refs.detDesc,
                         },
                     },
                     UI.Row { width = "100%", height = 38, gap = 10, children = { refs.secBtn, refs.okBtn } },

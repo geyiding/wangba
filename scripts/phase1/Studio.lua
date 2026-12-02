@@ -25,6 +25,7 @@ function Studio.BuyPC(s)
         return false
     end
     s.cash = s.cash - Studio.PC_PRICE
+    State.RecordExpense(s, Studio.PC_PRICE, "invest")
     st.pcs = st.pcs + 1
     s.achievements.studio_boss = true
     Audio.Play("wb_upgrade")
@@ -75,6 +76,7 @@ function Studio.FeedWorkers(s)
         return false
     end
     s.cash = s.cash - cost
+    State.RecordExpense(s, cost, "other")
     for _, w in ipairs(st.workers) do
         w.mood = math.min(100, w.mood + 22)
         w.energy = math.min(100, w.energy + 25)
@@ -92,7 +94,10 @@ function Studio.ToggleSpread(s)
         State.Toast("买多套认证小号池需要 ¥300")
         return false
     end
-    if not st.spreadAccounts then s.cash = s.cash - 300 end
+    if not st.spreadAccounts then
+        s.cash = s.cash - 300
+        State.RecordExpense(s, 300, "invest")
+    end
     st.spreadAccounts = not st.spreadAccounts
     Audio.Play("wb_click")
     State.Toast(st.spreadAccounts and "已启用「分散号池」：防封率大幅提升" or "已关闭分散号池")
@@ -136,6 +141,11 @@ function Studio.SettleDaily(s, rng)
     local utility = st.pcs * 22 + (st.dailyFeed and activeCount * 12 or 0)
     local net = gross - wages - utility
     s.cash = math.max(0, s.cash + net)
+    if net >= 0 then
+        State.RecordIncome(s, net, "studio")
+    else
+        State.RecordExpense(s, -net, "studio")
+    end
     st.totalEarned = (st.totalEarned or 0) + math.max(0, net)
     st.lastReport = {
         gross = gross, wages = wages, utility = utility, net = net,

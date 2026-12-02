@@ -24,10 +24,10 @@ Items.STORE = {
 }
 
 Items.GEAR = {
-    { id = "mouse",    name = "二手游戏鼠标", price = 85,  icon = "icons/game_raid.png",    minCh = 2, desc = "微动清脆！跑刀撤离率+6%，代练胜率+5%。" },
-    { id = "headset",  name = "二手降噪耳机", price = 110, icon = "icons/game_companion.png", minCh = 2, desc = "在大厅也能屏蔽噪音，陪玩打赏概率+15%，大厅心情不再额外掉落。" },
-    { id = "chairPad", name = "记忆棉护腰垫", price = 65,  icon = "icons/nav_seat.png",     minCh = 1, desc = "减缓颈椎与腰部劳损累积40%，久坐更稳。" },
-    { id = "dualBox",  name = "分屏多开盒子", price = 240, icon = "icons/studio.png",       minCh = 2, desc = "打金效率+12%，并学会硬件隔离减少15%封号风险。" },
+    { id = "mouse",    name = "二手游戏鼠标", price = 85,  icon = "icons/game_raid.png",      minCh = 0, desc = "微动清脆！摸金撤离率+6%，代练胜率+5%。" },
+    { id = "headset",  name = "二手降噪耳机", price = 110, icon = "icons/game_companion.png", minCh = 0, desc = "大厅屏蔽噪音不再额外扣心情，陪玩红包概率+15%。" },
+    { id = "chairPad", name = "记忆棉护腰垫", price = 65,  icon = "icons/nav_seat.png",       minCh = 0, desc = "减缓久坐劳损累积 40%，久坐搬砖更稳。" },
+    { id = "dualBox",  name = "分屏多开盒子", price = 240, icon = "icons/studio.png",         minCh = 0, desc = "代肝产出+12%，硬件隔离降低15%封号风险。" },
 }
 
 return Items

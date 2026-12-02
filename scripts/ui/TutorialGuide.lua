@@ -35,47 +35,43 @@ end
 local STEPS = {
     [1] = {
         tag = "新手向导 1/5",
-        text = "点「大厅区·在座」或「开工」即可打开电脑赚钱！",
+        text = "点「大厅区·在座」或下方「开工」即可打开电脑赚钱！",
         btn = "下一步",
     },
     [2] = {
         tag = "新手向导 2/5",
-        text = "各游戏掉不同币且汇价不同，挑高价进还能多开挂机！",
+        text = "各游戏特色各异：摸金吃大红、代肝稳开、买号高回报！",
         btn = "下一步",
     },
     [3] = {
         tag = "新手向导 3/5",
-        text = "状态太低接不了活！点「前台·苏晚晴」或「吧台」补给。",
+        text = "点「前台」可吃喝、换座与休息，点左上状态条可查属性。",
         btn = "下一步",
     },
     [4] = {
         tag = "新手向导 4/5",
-        text = "刷到币后在电脑点「去出金」变现，23点办包夜更省钱！",
+        text = "刷到币后点下方「行情出金」变现，「账本」可看每日盈亏！",
         btn = "下一步",
     },
     [5] = {
         tag = "新手向导 5/5",
-        text = "右「手机」联老妈熟人，「邻桌」找我组队效率+18%！",
+        text = "右「手机」联熟人，「邻桌」攒好感还能专精组队增收！",
         btn = "完成引导",
     },
 }
 
 local PROGRESSIVE_TIPS = {
-    ch2_unlock = {
-        tag = "Ch2 新玩法解锁",
-        text = "解锁「代练/陪玩/传世/养号」，出门能买外设和租房啦！",
-    },
     ch3_studio = {
-        tag = "Ch3 小工作室开启",
-        text = "右侧可进「工作室」，买二手机雇挂壁哥帮你自动打金！",
+        tag = "阶段里程碑 · 小工作室开启",
+        text = "右侧已开启「工作室」，买二手机雇挂壁哥帮你自动打金！",
     },
     ch4_pandian = {
-        tag = "Ch4 盘店机会",
-        text = "老王在「手机」找你谈盘店，先做完4项尽调再压价！",
+        tag = "阶段里程碑 · 盘店谈判",
+        text = "老王在「手机」找你谈盘店，先做完4项尽调再压价签约！",
     },
     phase2_boss = {
-        tag = "老板篇指引",
-        text = "恭喜当老板！先看「管理」调价招人，营业点场景收金币！",
+        tag = "第二阶段 · 网吧老板篇",
+        text = "恭喜翻身当老板！点「管理」调价招人，点营业中网吧收金币！",
     },
 }
 
@@ -103,8 +99,6 @@ local function getActiveTip(s)
         return "ch4_pandian", PROGRESSIVE_TIPS.ch4_pandian, false, "ch4_pandian"
     elseif s.phase == 1 and (s.chapter >= 3 or (s.studio and s.studio.unlocked)) and not seen.ch3_studio then
         return "ch3_studio", PROGRESSIVE_TIPS.ch3_studio, false, "ch3_studio"
-    elseif s.phase == 1 and s.chapter >= 2 and not seen.ch2_unlock then
-        return "ch2_unlock", PROGRESSIVE_TIPS.ch2_unlock, false, "ch2_unlock"
     end
     return nil
 end

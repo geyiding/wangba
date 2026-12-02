@@ -55,74 +55,42 @@ function ModalRouter.OpenSocial()
     SocialModal.Open()
 end
 
-function ModalRouter.OpenBar(defaultTab)
+function ModalRouter.OpenGear()
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
-    if defaultTab == nil or defaultTab == 1 then
-        ReceptionModal.Open(1)
-        return
-    end
     ModalGrid.Open({
-        title = "吃喝与外设",
-        tabIdx = defaultTab or 1,
-        tabs = {
-            {
-                label = "吧台",
-                items = function()
-                    local out = {}
-                    for _, it in ipairs(Items.BAR) do
-                        out[#out + 1] = {
-                            kind = "bar", cfg = it, icon = it.icon, name = it.name,
-                            num = "¥" .. tostring(it.price), fx = Needs.FormatFx(it.fx),
-                            desc = it.desc, action = "买 ¥" .. tostring(it.price),
-                            disabled = s.cash < it.price,
-                        }
-                    end
-                    return out
-                end,
-            },
-            {
-                label = "便利店",
-                items = function()
-                    local out = {}
-                    for _, it in ipairs(Items.STORE) do
-                        out[#out + 1] = {
-                            kind = "store", cfg = it, icon = it.icon, name = it.name,
-                            num = "¥" .. tostring(it.price), fx = Needs.FormatFx(it.fx),
-                            desc = it.desc, action = "跑腿买",
-                            disabled = s.cash < it.price,
-                        }
-                    end
-                    return out
-                end,
-            },
-            {
-                label = "闲鱼外设",
-                items = function()
-                    local out = {}
-                    for _, g in ipairs(Items.GEAR) do
-                        local owned = s.p1.gear[g.id]
-                        local locked = s.chapter < (g.minCh or 1)
-                        out[#out + 1] = {
-                            kind = "gear", cfg = g, icon = g.icon, name = g.name,
-                            num = owned and "已拥有" or ("¥" .. g.price),
-                            fx = owned and "永久生效" or (locked and ("Ch" .. g.minCh .. "解锁") or "二手精品"),
-                            desc = g.desc, action = owned and "已装备" or ("买 ¥" .. g.price),
-                            disabled = owned or locked or s.cash < g.price,
-                        }
-                    end
-                    return out
-                end,
-            },
-        },
+        title = "闲鱼二手外设",
+        subtitle = "一次淘货永久加成（无阶段门槛，攒够钱就能买）",
+        items = function()
+            local out = {}
+            for _, g in ipairs(Items.GEAR) do
+                local owned = s.p1.gear[g.id]
+                out[#out + 1] = {
+                    kind = "gear", cfg = g, icon = g.icon, name = g.name,
+                    num = owned and "已拥有" or ("¥" .. g.price),
+                    fx = owned and "永久生效" or "永久增益",
+                    desc = g.desc, action = owned and "已装备" or ("买 ¥" .. g.price),
+                    disabled = owned or s.cash < g.price,
+                }
+            end
+            return out
+        end,
         onConfirm = function(_, sel)
-            if sel.kind == "bar" then GameEngine.BuyItem(sel.cfg, false)
-            elseif sel.kind == "store" then GameEngine.BuyItem(sel.cfg, true)
-            elseif sel.kind == "gear" then Needs.BuyGear(s, sel.cfg) end
+            if sel.kind == "gear" then Needs.BuyGear(s, sel.cfg) end
             markDirty()
             return true
         end,
     })
+end
+
+function ModalRouter.OpenBar(defaultTab)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 then return end
+    if defaultTab == 3 then
+        ModalRouter.OpenGear()
+        return
+    end
+    ReceptionModal.Open(1)
 end
 
 function ModalRouter.OpenSeat()
@@ -142,24 +110,23 @@ function ModalRouter.OpenOut()
     if not s or s.phase ~= 1 then return end
     ModalGrid.Open({
         title = "出门办事",
-        subtitle = "离座省钱打工、买日结或租城中村单间",
+        subtitle = "闲鱼淘外设、租城中村单间开启工作室或跑日结零工",
         items = function()
             local out = {
-                { key = "store", icon = "ui_hd/icons/nav_shop.png", name = "楼下便利店", num = "省钱", fx = "离座20分", desc = "买便宜泡面、早点包子豆浆与红牛。", action = "进便利店" },
-                { key = "gear",  icon = "ui_hd/icons/game_raid.png", name = "闲鱼外设", num = "淘货", fx = "永久增益", desc = "淘二手高刷鼠键、降噪耳机与护腰垫。", action = "逛闲鱼" },
-                { key = "room",  icon = "ui_hd/icons/nav_sleep.png", name = "城中村单间", num = s.p1.hasHome and "已租" or "¥600", fx = "月租房/工作室", desc = "租下握手楼单间安顿下来，后续可改造为打金小工作室！", action = s.p1.hasHome and "进工作室" or "租下 ¥600", disabled = (not s.p1.hasHome and (s.cash < 600 or s.chapter < 2)) },
+                { key = "gear",  icon = "ui_hd/icons/game_raid.png", name = "闲鱼外设", num = "淘货", fx = "永久增益", desc = "淘二手高刷鼠标、降噪耳机、护腰垫与多开盒子，永久提升效率。", action = "逛闲鱼" },
+                { key = "room",  icon = "ui_hd/icons/nav_sleep.png", name = "城中村单间", num = s.p1.hasHome and "已租" or "¥600", fx = "月租房/开工作室", desc = "花 ¥600 租下握手楼单间安顿下来，直接开启个人打金工作室！", action = s.p1.hasHome and "进工作室" or "租下 ¥600", disabled = (not s.p1.hasHome and s.cash < 600) },
             }
             for _, dj in ipairs(Games.DAY_JOBS) do
                 local okJob, jobReason = Work.CheckDayJob(s, dj)
                 local doneToday = (s.p1.dayJobDoneDay == s.day)
                 local numTxt = doneToday and "今日已接" or (okJob and ("+¥" .. dj.pay) or "状态不足")
-                local actTxt = doneToday and "今日已接" or (okJob and ("去干 +¥" .. dj.pay) or (jobReason or "状态不足"))
+                local actTxt = doneToday and "今日已接" or (okJob and ("去干+¥" .. dj.pay) or "状态不足")
                 out[#out + 1] = {
                     key = "job_" .. dj.id, jobId = dj.id, icon = "ui_hd/icons/cash.png", name = dj.name,
                     num = numTxt,
                     numColor = okJob and UITheme.C.gold or UITheme.C.red,
-                    fx = dj.hours .. "小时日结" .. (okJob and "" or (" · 需精" .. dj.minEn .. "/饱" .. dj.minFu)),
-                    desc = okJob and dj.desc or (dj.desc .. "\n【当前无法接单】" .. (jobReason or "")),
+                    fx = dj.hours .. "小时 · " .. (jobReason or ("需精" .. dj.minEn .. "/饱" .. dj.minFu .. "/健" .. dj.minHe)),
+                    desc = dj.desc,
                     action = actTxt,
                     disabled = (not okJob),
                 }
@@ -167,8 +134,7 @@ function ModalRouter.OpenOut()
             return out
         end,
         onConfirm = function(_, sel)
-            if sel.key == "store" then ModalRouter.OpenBar(2); return true
-            elseif sel.key == "gear" then ModalRouter.OpenBar(3); return true
+            if sel.key == "gear" then ModalRouter.OpenGear(); return true
             elseif sel.key == "room" then
                 if s.p1.hasHome then ModalGrid.Close(); NarrativeModals.OpenStudio(); return false end
                 Needs.RentRoom(s); markDirty(); return true
@@ -207,8 +173,16 @@ end
 function ModalRouter.OpenChapterGoal()
     local s = GameEngine.state
     if not s then return end
-    local ch = Chapters.Get(s.chapter)
-    State.Toast(ch.code .. " " .. ch.title .. "：" .. ch.goalText)
+    local assets = State.TotalAssets(s)
+    if s.phase == 1 then
+        if s.chapter >= 4 or (s.pandian and s.pandian.unlocked) then
+            State.Toast("已达盘店门槛！可找老王尽调谈价盘下极速网吧，开启第二阶段老板篇！")
+        else
+            State.Toast(string.format("搬砖积蓄（当前总资产 ¥%.0f / 目标 ¥80,000）：自由赚钱攒本金即可盘店当老板！", assets))
+        end
+    else
+        State.Toast("老板经营篇：稳步提升店铺等级与口碑，向连锁帝国或传奇战队冲刺！")
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -230,13 +204,13 @@ function ModalRouter.OpenManage(defaultTab)
                 },
             },
             {
-                label = "Ch8 扩张",
+                label = "商业扩张",
                 items = function()
                     local out = {}
                     local ex = s.p2.expansion
                     for _, item in ipairs(P2Data.EXPANSIONS) do
                         local statusTxt = UITheme.FormatCash(item.cost)
-                        local dis = (s.chapter < 7 and s.p2.level < 4) or (s.cash < item.cost)
+                        local dis = (s.p2.level < 4) or (s.cash < item.cost)
                         if item.id == "branch" then
                             statusTxt = ex.branches .. "/5家"
                             if ex.branches >= 5 then dis = true end

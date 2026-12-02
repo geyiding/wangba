@@ -12,6 +12,7 @@ local Seats = require("config/Seats")
 local Games = require("config/Games")
 local Chapters = require("config/Chapters")
 local Origins = require("config/Origins")
+local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local UpdateNotes = require("data/UpdateNotes")
@@ -135,7 +136,7 @@ function HudP1.Build(actions)
 
     -- 顶栏：左侧头像 + 现金胶囊 + 金币胶囊（右侧预留 ~106px 给平台胶囊）
     refs.avatarName = UI.Label { text = "精神小伙", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.avatarDay  = UI.Label { text = "第1天 · 序章", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.avatarDay  = UI.Label { text = "第1天 · 搬砖篇", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.cashLbl    = UI.Label { text = "¥68", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.goldLbl    = UI.Label { text = "0.0万", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
 
@@ -162,8 +163,8 @@ function HudP1.Build(actions)
         }
     end
 
-    -- 章节/盘店进度条
-    refs.goalTitle = UI.Label { text = "序章", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
+    -- 盘店蓄力进度条
+    refs.goalTitle = UI.Label { text = "盘店目标", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
     refs.goalText  = UI.Label { text = "¥68/8万", fontSize = 11, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.goalBar   = SmoothBar { width = "100%", height = 7, color = UITheme.C.neonPink }
 
@@ -177,11 +178,10 @@ function HudP1.Build(actions)
     refs.warnLbl = refs.warnBadge:FindById("p1_warn_txt") --[[@as Label]]
     refs.warnBadge:SetVisible(false)
 
-    -- 右侧工具按钮栏（新增「邻桌」交友入口）
-    local btnOut    = makeRightToolBtn("Textures/ui_hd/icons/nav_out.png", "出门", false, "cyan", actions.onOut)
+    -- 右侧工具按钮栏（精简去重：邻桌 / 手机 / 账本 / 工作室 / 设置）
     local btnSocial = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "邻桌", false, "magenta", actions.onSocial)
     local btnPhone  = makeRightToolBtn("Textures/ui_hd/icons/phone.png", "手机", true, "green", actions.onPhone)
-    local btnMarket = makeRightToolBtn("Textures/ui_hd/icons/market.png", "行情", false, "gold", actions.onMarket)
+    local btnLedger = makeRightToolBtn("Textures/ui_hd/icons/market.png", "账本", false, "gold", actions.onLedger)
     local btnStudio = makeRightToolBtn("Textures/ui_hd/icons/studio.png", "工作室", false, "magenta", actions.onStudioOrPanDian)
     local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
     refs.phoneDot = btnPhone.dot
@@ -194,12 +194,11 @@ function HudP1.Build(actions)
     refs.effLbl  = UI.Label { text = "效率80%", fontSize = 11, color = UITheme.C.green, whiteSpace = "nowrap" }
     refs.actLbl  = UI.Label { text = "空闲 · 点下方开工赚钱", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
-    -- 底部 5 格导航栏（同步《推币机的狂欢》各自独立主色光条 + 亮金主按钮）
+    -- 底部 4 格精简核心导航（彻底去除重复功能键）
     local navWork = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "开工", true, "gold", actions.onWork)
-    local navBar  = makeNavBtn("Textures/ui_hd/icons/nav_bar.png", "吧台", false, "cyan", actions.onBar)
-    local navSell = makeNavBtn("Textures/ui_hd/icons/nav_sell.png", "出金", false, "green", actions.onSell)
-    local navSeat = makeNavBtn("Textures/ui_hd/icons/nav_seat.png", "座位", false, "magenta", actions.onSeat)
-    local navSleep= makeNavBtn("Textures/ui_hd/icons/nav_sleep.png", "过夜", false, "cyan", actions.onSleep)
+    local navBar  = makeNavBtn("Textures/ui_hd/icons/nav_bar.png", "前台", false, "cyan", actions.onBar)
+    local navSell = makeNavBtn("Textures/ui_hd/icons/nav_sell.png", "行情出金", false, "green", actions.onSell)
+    local navOut  = makeNavBtn("Textures/ui_hd/icons/nav_out.png", "出门", false, "magenta", actions.onOut)
     refs.navWork = navWork
 
     rootPanel = UI.Panel {
@@ -266,10 +265,18 @@ function HudP1.Build(actions)
                                         },
                                     },
                                     UI.Panel {
-                                        width = 156, paddingHorizontal = 10, paddingVertical = 8, gap = 2,
+                                        width = 156, paddingHorizontal = 10, paddingVertical = 7, gap = 2,
                                         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                                        onClick = actions.onStatGuide,
                                         children = {
                                             UITheme.NineSlice { preset = "cell" },
+                                            UI.Row {
+                                                width = "100%", height = 14, alignItems = "center", justifyContent = "space-between",
+                                                children = {
+                                                    UI.Label { text = "当前状态", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" },
+                                                    UI.Label { text = "点击看说明?", fontSize = 9, color = UITheme.C.textDim, whiteSpace = "nowrap" },
+                                                },
+                                            },
                                             statRows[1], statRows[2], statRows[3], statRows[4], statRows[5],
                                         },
                                     },
@@ -288,8 +295,8 @@ function HudP1.Build(actions)
                             },
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
-                                width = 48, gap = 4, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnOut.btn, btnSocial.btn, btnPhone.btn, btnMarket.btn, btnStudio.btn, btnSet.btn },
+                                width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
+                                children = { btnSocial.btn, btnPhone.btn, btnLedger.btn, btnStudio.btn, btnSet.btn },
                             },
                         },
                     },
@@ -326,14 +333,14 @@ function HudP1.Build(actions)
                         },
                     },
 
-                    -- 底部 5 按钮栏
+                    -- 底部 4 格精简核心按钮栏
                     UI.Panel {
-                        width = "100%", height = 68, padding = 5, gap = 6,
+                        width = "100%", height = 68, padding = 5, gap = 8,
                         flexDirection = "row", alignItems = "center",
                         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
                         children = {
                             UITheme.NineSlice { preset = "dock" },
-                            navWork.btn, navBar.btn, navSell.btn, navSeat.btn, navSleep.btn,
+                            navWork.btn, navBar.btn, navSell.btn, navOut.btn,
                         },
                     },
                 },
@@ -357,7 +364,7 @@ function HudP1.Refresh()
         refs.avatarImg:SetSource("Textures/" .. ori.portrait)
     end
     refs.avatarName:SetText(s.playerName or "精神小伙")
-    refs.avatarDay:SetText(string.format("D%d · %s", math.floor(s.day or 1), ch.code))
+    refs.avatarDay:SetText(string.format("第%d天 · 搬砖篇", math.floor(s.day or 1)))
     refs.cashLbl:SetText(UITheme.FormatCash(s.cash))
     refs.goldLbl:SetText(string.format("%.1f万", p1.gold or 0))
 
@@ -371,7 +378,7 @@ function HudP1.Refresh()
 
     local assets = State.TotalAssets(s)
     local target = (s.chapter >= 4) and (s.pandian.negotiatedDown or 80000) or 80000
-    refs.goalTitle:SetText(s.chapter >= 4 and "可盘店!" or ch.code)
+    refs.goalTitle:SetText(s.chapter >= 4 and "可盘店!" or "盘店目标")
     refs.goalText:SetText(UITheme.FormatCash(assets) .. "/8万")
     refs.goalBar:SetProgress(math.max(0.03, assets / math.max(1, target)))
 
@@ -411,7 +418,10 @@ function HudP1.Refresh()
     local seat = Seats.Get(p1.seat)
     local eff = math.floor(Needs.Efficiency(s) * 100 + 0.5)
     refs.seatLbl:SetText(seat.name .. (p1.dualOpen and "·双开" or (" ¥" .. seat.price .. "/h")))
-    local buddyTag = ((p1.buddySlicesLeft or 0) > 0) and " · 组队+18%" or ""
+    local buddyTag = ""
+    if (p1.buddySlicesLeft or 0) > 0 and p1.activeBuddy and Npcs.BUDDIES[p1.activeBuddy] then
+        buddyTag = " · 组队" .. Npcs.BUDDIES[p1.activeBuddy].name
+    end
     refs.effLbl:SetText((p1.nightPass and "包夜" or ("效率" .. eff .. "%")) .. buddyTag)
     refs.effLbl:SetFontColor(p1.nightPass and UITheme.C.green or (eff < 60 and UITheme.C.red or UITheme.C.green))
 

@@ -107,6 +107,7 @@ function Needs.BuyItem(s, item, isStore, advanceMinutesFn)
         return false, "余额不足"
     end
     s.cash = s.cash - price
+    State.RecordExpense(s, price, "food")
     local fxCopy = State.DeepCopy(item.fx or {})
     if item.lateMo and Clock.IsNight(s.minute) then
         fxCopy.mo = (fxCopy.mo or 0) + item.lateMo
@@ -154,6 +155,7 @@ function Needs.BuyGear(s, gear)
         return false
     end
     s.cash = s.cash - gear.price
+    State.RecordExpense(s, gear.price, "gear")
     s.p1.gear[gear.id] = true
     Audio.Play("wb_upgrade")
     State.Float("装备：" .. gear.name, "amber")
@@ -173,6 +175,7 @@ function Needs.RentRoom(s)
         return false
     end
     s.cash = s.cash - 600
+    State.RecordExpense(s, 600, "invest")
     s.p1.hasHome = true
     s.p1.rentDueDay = s.day + 30
     s.studio.unlocked = true
@@ -199,6 +202,7 @@ function Needs.Sleep(s, optId, rng)
             return false
         end
         s.cash = s.cash - opt.cost
+        State.RecordExpense(s, opt.cost, "sleep")
     end
     clearAllWork(s.p1)
     s.p1.sleeping = true
@@ -253,6 +257,7 @@ function Needs.StepSlice(s, rng)
         local fee = (seat.price * (p1.regularBonus and 0.85 or 1.0)) * 0.5
         if s.cash >= fee then
             s.cash = s.cash - fee
+            State.RecordExpense(s, fee, "seat")
         else
             if p1.activity or #(p1.windows or {}) > 0 then
                 clearAllWork(p1)
@@ -341,6 +346,7 @@ function Needs.StepSlice(s, rng)
     if st.he < 20 and not p1.sleeping then
         local bill = math.min(s.cash, 65)
         s.cash = s.cash - bill
+        State.RecordExpense(s, bill, "other")
         st.he = 52
         st.en = 55
         clearAllWork(p1)

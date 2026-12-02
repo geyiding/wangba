@@ -242,6 +242,7 @@ function Market.Sell(s, channel, rng, currencyKey)
             local net = val * rate
             s.cash = s.cash + net
             p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + net
+            State.RecordIncome(s, net, "sell")
             s.npcs.abiao.met = true
             s.npcs.abiao.trust = State.Clamp((s.npcs.abiao.trust or 10) + 6)
             Audio.Play("wb_cash")
@@ -266,6 +267,7 @@ function Market.Sell(s, channel, rng, currencyKey)
         local net = val * 1.05
         s.cash = s.cash + net
         p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + net
+        State.RecordIncome(s, net, "sell")
         s.npcs.abiao.trust = State.Clamp((s.npcs.abiao.trust or 10) + 3)
         Audio.Play("wb_cash")
         State.Float(string.format("+¥%.1f", net), "amber")
@@ -290,6 +292,7 @@ function Market.ProcessDuePayouts(s)
         if nowTotal >= dueTotal then
             s.cash = s.cash + p.amount
             p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + p.amount
+            State.RecordIncome(s, p.amount, "sell")
             table.remove(p1.pendingList, i)
             Audio.Play("wb_cash")
             State.Float(string.format("易金阁+¥%.1f", p.amount), "amber")

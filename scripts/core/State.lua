@@ -111,6 +111,8 @@ function State.New(originCfg, ngPlusMeta)
             sessionLogs = {},
             activeBuddy = nil,
             buddySlicesLeft = 0,
+            buddyBonusEarned = 0,
+            accountTeams = 0,
             seatNo = 38,
             deskItems = {},         -- 桌边实物摆件（最多3件）：{ id, name, icon, hot }
             deskTrash = 0,          -- 桌面空罐/泡面桶垃圾数量 0..4
@@ -127,9 +129,9 @@ function State.New(originCfg, ngPlusMeta)
                 teaDay = 0,
             },
             buddies = {
-                ajie   = { trust = 18, chattedDay = 0, treatedDay = 0, debt = 0 },
-                dapeng = { trust = 14, chattedDay = 0, treatedDay = 0, debt = 0 },
-                xiaoya = { trust = 12, chattedDay = 0, treatedDay = 0, debt = 0 },
+                ajie   = { trust = 8, chattedDay = 0, treatedDay = 0, debt = 0 },
+                dapeng = { trust = 6, chattedDay = 0, treatedDay = 0, debt = 0 },
+                xiaoya = { trust = 5, chattedDay = 0, treatedDay = 0, debt = 0 },
             },
             boostLeft = 0,
             boostDeposit = 0,
@@ -164,6 +166,17 @@ function State.New(originCfg, ngPlusMeta)
             scamCount = 0,
             banCount = 0,
             clinicCount = 0,
+            dailyLedger = {
+                day = 1,
+                income = 0,
+                expense = 0,
+                inc = {},
+                exp = {},
+                gold = { gold = 0, raid = 0, private = 0 },
+                bigReds = 0,
+            },
+            lastDailySummary = nil,
+            pendingDailySummary = false,
         },
 
         studio = {
@@ -346,6 +359,14 @@ function State.Migrate(raw)
         elseif wSum > 0 then
             base.p1.gold = wSum
         end
+        base.p1.accountTeams = math.max(base.p1.accountTeams or 0, #(base.p1.accounts or {}))
+        base.p1.buddyBonusEarned = base.p1.buddyBonusEarned or 0
+        if not base.p1.dailyLedger then
+            base.p1.dailyLedger = {
+                day = base.day or 1, income = 0, expense = 0,
+                inc = {}, exp = {}, gold = { gold = 0, raid = 0, private = 0 }, bigReds = 0,
+            }
+        end
     end
     if base.market then
         base.market.prices = base.market.prices or { gold = base.market.goldPrice or 1.25, raid = 1.42, private = 1.12 }
@@ -399,6 +420,91 @@ function State.TotalAssets(s)
         end
     end
     return (s.cash or 0) + pendingSum + goldVal
+end
+
+function State.EnsureDailyLedger(s)
+    if not s or not s.p1 then return nil end
+    local l = s.p1.dailyLedger
+    if not l then
+        l = {
+            day = s.day or 1,
+            income = 0,
+            expense = 0,
+            inc = {},
+            exp = {},
+            gold = { gold = 0, raid = 0, private = 0 },
+            bigReds = 0,
+        }
+        s.p1.dailyLedger = l
+    end
+    l.inc = l.inc or {}
+    l.exp = l.exp or {}
+    l.gold = l.gold or { gold = 0, raid = 0, private = 0 }
+    return l
+end
+
+function State.RecordIncome(s, amt, cat)
+    local v = tonumber(amt) or 0
+    if v <= 0 then return end
+    local l = State.EnsureDailyLedger(s)
+    if not l then return end
+    l.income = (l.income or 0) + v
+    local k = cat or "other"
+    l.inc[k] = (l.inc[k] or 0) + v
+end
+
+function State.RecordExpense(s, amt, cat)
+    local v = tonumber(amt) or 0
+    if v <= 0 then return end
+    local l = State.EnsureDailyLedger(s)
+    if not l then return end
+    l.expense = (l.expense or 0) + v
+    local k = cat or "other"
+    l.exp[k] = (l.exp[k] or 0) + v
+end
+
+function State.RecordGoldEarned(s, curKey, wan)
+    local v = tonumber(wan) or 0
+    if v <= 0 then return end
+    local l = State.EnsureDailyLedger(s)
+    if not l then return end
+    local k = curKey or "gold"
+    l.gold[k] = (l.gold[k] or 0) + v
+end
+
+function State.RecordBigRed(s)
+    local l = State.EnsureDailyLedger(s)
+    if l then l.bigReds = (l.bigReds or 0) + 1 end
+end
+
+function State.RolloverDailyLedger(s)
+    local l = State.EnsureDailyLedger(s)
+    if not l then return nil end
+    local finishedDay = l.day or math.max(1, (s.day or 2) - 1)
+    local snap = {
+        day = finishedDay,
+        income = l.income or 0,
+        expense = l.expense or 0,
+        net = (l.income or 0) - (l.expense or 0),
+        inc = deepCopy(l.inc or {}),
+        exp = deepCopy(l.exp or {}),
+        gold = deepCopy(l.gold or { gold = 0, raid = 0, private = 0 }),
+        bigReds = l.bigReds or 0,
+        cashEnd = s.cash or 0,
+        assetsEnd = State.TotalAssets(s),
+    }
+    s.p1.lastDailySummary = snap
+    s.p1.dailyLedger = {
+        day = s.day or (finishedDay + 1),
+        income = 0,
+        expense = 0,
+        inc = {},
+        exp = {},
+        gold = { gold = 0, raid = 0, private = 0 },
+        bigReds = 0,
+    }
+    s.p1.pendingDailySummary = true
+    return snap
 end
 
 function State.Bump(s)

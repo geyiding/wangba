@@ -1,5 +1,5 @@
 -- ============================================================================
--- Npcs: 7 位核心 NPC 定义与互动文本
+-- Npcs: 7 位核心 NPC、网吧前台苏晚晴 & 3 位专属特色组队邻桌熟人
 -- ============================================================================
 local Npcs = {}
 
@@ -17,7 +17,7 @@ Npcs.DATA = {
     abiao = {
         id = "abiao", name = "收金老哥阿彪", role = "线下游戏币渠道",
         portrait = "portraits/npc_abiao.png",
-        desc = "圈内熟面孔收金贩子。信誉低时容易压款甚至跑路，攒够信誉后可先款后货，二阶段还能入驻收金点。",
+        desc = "圈内熟面孔收金贩子。信誉低时容易压款甚至跑路，攒够信誉后可先款后货，经营阶段还能入驻收金点。",
     },
     qiangge = {
         id = "qiangge", name = "强哥", role = "打金工作室老板",
@@ -27,7 +27,7 @@ Npcs.DATA = {
     laoli = {
         id = "laoli", name = "挂壁哥老李", role = "住网吧三年的同行",
         portrait = "portraits/npc_xiaoliu.png",
-        desc = "睡大厅沙发比自己家还熟的老油条，教你省钱门道也爱借钱；Ch3 开工作室可以雇他干活。",
+        desc = "睡大厅沙发比自己家还熟的老油条，教你省钱门道；解锁城中村单间开工作室后可以雇他干活。",
     },
     mom = {
         id = "mom", name = "老家妈妈", role = "电话那头的牵挂",
@@ -56,8 +56,8 @@ Npcs.SUWANQING = {
     role = "极速网吧前台 · 值班主管",
     personality = "嘴硬心软 · 熬夜御姐",
     portrait = "portraits/npc_suwanqing.png",
-    vipTrust = 50,   -- 吧台9折门槛
-    teaTrust = 35,   -- 每日免费热茶门槛
+    vipTrust = 50,
+    teaTrust = 35,
     desc = "守着吧台和收银台的美女网管。嘴上总嫌你半夜又点泡面伤胃，背地里却悄悄给你留热水和靠谱机位。",
 }
 
@@ -88,7 +88,7 @@ function Npcs.GetSuWanqingDialogue(s)
 end
 
 -- ============================================================================
--- 邻桌交友系统 3 位真实网吧熟人
+-- 邻桌交友系统 3 位真实网吧熟人（各有专精组队游戏，需攒够好感方可组队）
 -- ============================================================================
 Npcs.BUDDIES = {
     ajie = {
@@ -101,13 +101,18 @@ Npcs.BUDDIES = {
         treatCost = 10,
         treatBonusFx = { mo = 4, en = 2 },
         borrowMax = 150,
-        borrowMinTrust = 40,
-        squadMinTrust = 25,
-        activity = "正全屏双开刷《阿拉德》格蓝迪",
-        desc = "混了五年网吧的搬砖老油条。混熟了能借应急周转金，组队刷本手速极稳。",
+        borrowMinTrust = 65,
+        squadMinTrust = 45,
+        specialtyGames = { gold = true },
+        specialtyShort = "《阿拉德搬砖记》",
+        specialtyLabel = "《阿拉德搬砖记》金币产出 +25%",
+        squadBonus = 0.25,
+        bigRedBonus = 0,
+        activity = "正全屏三开刷《阿拉德》格蓝迪",
+        desc = "混了五年网吧的搬砖老油条。只擅长刷《阿拉德搬砖记》，拉他组队连坐 3 小时产币直增 25%，混极熟才能借急用钱。",
         chatLines = {
             "「今天格蓝迪爆率还行，记得出金走熟人渠道稳当点。」",
-            "「隔壁大鹏昨晚又摸了个大红，气得我烟抽掉半包。」",
+            "「多开几把《搬砖记》叫上我！双人同步带图快一截。」",
             "「老机器开三个窗就开始掉帧了，记得点内存清理！」",
         },
     },
@@ -115,48 +120,64 @@ Npcs.BUDDIES = {
         id = "dapeng",
         name = "大鹏",
         seatLabel = "39号机 · 隔壁右座",
-        role = "熬夜泡面哥",
+        role = "摸金老油条",
         portrait = "portraits/buddy_dapeng.png",
         treatName = "合买加肠面",
         treatCost = 8,
         treatBonusFx = { fu = 12, mo = 4 },
         borrowMax = 120,
-        borrowMinTrust = 40,
-        squadMinTrust = 25,
+        borrowMinTrust = 65,
+        squadMinTrust = 45,
+        specialtyGames = { raid = true },
+        specialtyShort = "《三角行动：摸金》",
+        specialtyLabel = "《三角行动：摸金》收益 +25% · 大红率 +2%",
+        squadBonus = 0.25,
+        bigRedBonus = 0.02,
         activity = "在《三角行动》蹲保险箱撤离点",
-        desc = "通宵自备两桶泡面的爽朗胖哥。关系好了直接分你半桶热面加火腿肠，撤离配合贼靠谱。",
+        desc = "专精《三角行动：摸金》的架枪队友。拉他双排摸金 3 小时，不仅战利品 +25%，摸出「大红」概率额外提升 2%！",
         chatLines = {
             "「哥们借个打火机？这泡面汤你不喝我可全干了啊！」",
-            "「刚才差点在撤离点被老六阴死，还好听见耳机里脚步声！」",
-            "「晚晴姐刚巡场呢，桌面空罐头太多待会儿又要挨念叨。」",
+            "「刚才在航天基地差点被阴死，真缺个会架撤离点的双排兄弟！」",
+            "「等咱俩更熟了，直接双排摸金去抢核心区大红！」",
         },
     },
     xiaoya = {
         id = "xiaoya",
         name = "小雅",
         seatLabel = "电竞B12 · 邻区高手",
-        role = "女玩家/陪玩",
+        role = "女高手/陪玩",
         portrait = "portraits/buddy_xiaoya.png",
         treatName = "请喝冰可乐",
         treatCost = 12,
         treatBonusFx = { mo = 9, he = 1 },
         borrowMax = 100,
-        borrowMinTrust = 45,
-        squadMinTrust = 30,
+        borrowMinTrust = 70,
+        squadMinTrust = 50,
+        specialtyGames = { boost = true, companion = true },
+        specialtyShort = "《代打》/《陪玩》",
+        specialtyLabel = "《代打》胜率+10%赚+22% / 《陪玩》收益+22%",
+        squadBonus = 0.22,
+        bigRedBonus = 0,
         activity = "240Hz高刷屏单排带老板推水晶",
-        desc = "电竞区颜值能打、意识拉满的女高手兼职陪玩。熟了教你接梗解压，双排带飞效率狂飙。",
+        desc = "电竞区颜值能打、意识拉满的女高手兼职陪玩。混熟后组队 3 小时，打《王者代打》或连麦《陪玩》效率狂飙 +22%！",
         chatLines = {
             "「大厅那边是不是又吵又卡？赚够网费赶紧换来电竞区开黑呀！」",
-            "「接陪玩单记得嘴甜会抛梗，老板开心随手就刷个几十块打赏。」",
-            "「等会我排完这把，有空叫我组队，双排拉满效率！」",
+            "「接陪玩单记得保持好心情，心情高时老板随手就刷个几十块大红包。」",
+            "「等你跟我好感够了叫我双排，代打连胜包稳！」",
         },
     },
 }
 
 Npcs.BUDDY_ORDER = { "ajie", "dapeng", "xiaoya" }
 
+function Npcs.BuddyMatchesGame(buddyId, gameKey)
+    local b = buddyId and Npcs.BUDDIES[buddyId]
+    if not b or not b.specialtyGames or not gameKey then return false end
+    return b.specialtyGames[gameKey] == true
+end
+
 -- ============================================================================
--- 网吧实时环境音 / 邻桌低语 / 吧台广播（氛围感轮播）
+-- 网吧实时环境音 / 邻桌低语 / 吧台广播
 -- ============================================================================
 Npcs.CAFE_CHATTER = {
     "隔壁37号机阿杰低声：“兄弟借个火…这把出粉装请你抽华子！”",
@@ -170,7 +191,7 @@ Npcs.CAFE_CHATTER = {
 }
 
 -- ============================================================================
--- 怀旧企鹅 QQ 桌面彩蛋消息（上课翘课 / 搬砖收金 / 邻桌约玩）
+-- 怀旧企鹅 QQ 桌面彩蛋消息
 -- ============================================================================
 Npcs.QQ_MESSAGES = {
     {
@@ -189,10 +210,10 @@ Npcs.QQ_MESSAGES = {
         sender = "隔壁37号·阿杰",
         tag = "网吧熟人",
         time = "19:42",
-        body = "兄弟，你电脑这波图刷完了没？我这边正好缺个一起刷图的号，包烟请你喝冰可乐！",
+        body = "兄弟，你电脑这波图刷完了没？多跟我聊聊混熟点，回头拉我双排刷格蓝迪效率直接涨一截！",
         replies = {
-            { label = "等我清完包马上跟你组！", trustBuddy = "ajie", mo = 3, toast = "与阿杰约好组队（阿杰好感+3，心情+3）" },
-            { label = "先让我把这把深渊爆出来", trustBuddy = "ajie", mo = 2, toast = "阿杰发了个[抠鼻]：行，爆了分红哈（阿杰好感+2）" },
+            { label = "行啊，待会请你喝罐红牛！", trustBuddy = "ajie", mo = 3, toast = "与阿杰约好以后组队（阿杰好感+3，心情+3）" },
+            { label = "先各自肝一会，晚点组", trustBuddy = "ajie", mo = 2, toast = "阿杰发了个[抠鼻]：稳住节奏！（阿杰好感+2）" },
         },
     },
     {
@@ -200,9 +221,9 @@ Npcs.QQ_MESSAGES = {
         sender = "收金渠道·阿彪",
         tag = "线下金商",
         time = "20:08",
-        body = "今晚跨五金币刚需急收，比白天大盘高几个点。手里有货满10万可以直接走「出金」找我过单。",
+        body = "今晚跨五金币刚需急收，比白天大盘高几个点。手里有货满0.5万可以直接点下方「出金」找我过单。",
         replies = {
-            { label = "OK，攒一波找你出货", gold = 1.5, toast = "阿彪顺手发了点小单尝鲜（仓库+1.5万游戏币）" },
+            { label = "OK，攒一波找你出货", gold = 1.5, toast = "阿彪顺手发了点小单尝鲜（仓库+1.5万阿拉德金币）" },
             { label = "先看行情稳不稳再说", mo = 2, toast = "稳住心态不踩坑（心情+2）" },
         },
     },

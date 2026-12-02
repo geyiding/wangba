@@ -25,6 +25,7 @@ local NarrativeModals = W.NarrativeModals or require("ui/NarrativeModals")
 local SystemModals = W.SystemModals or require("ui/SystemModals")
 local SocialModal = W.SocialModal or require("ui/SocialModal")
 local PhoneModal = W.PhoneModal or require("ui/PhoneModal")
+local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
 local TutorialGuide = W.TutorialGuide or require("ui/TutorialGuide")
 local ModalRouter = W.ModalRouter or require("ui/ModalRouter")
 local UI = require("urhox-libs/UI")
@@ -47,15 +48,42 @@ do
     end
     V.assert(s.p1.gold > 0, "打金/跑刀未产出金币")
     V.assert(GameEngine.BuyItem(Items.BAR[1], false), "吧台买泡面失败")
-    s.cash = 800
+    s.cash = 1500
     s.chapter = 2
     V.assert(GameEngine.StartWork("boost"), "代练开工失败")
     GameEngine.AdvanceMinutes(120)
     s.p1.st.en = 90; s.p1.st.mo = 90; s.p1.st.fu = 80; s.p1.sleeping = false
     V.assert(GameEngine.StartWork("companion"), "陪玩开工失败")
     GameEngine.AdvanceMinutes(60)
-    V.assert(GameEngine.StartWork("account"), "养号开工失败")
-    GameEngine.AdvanceMinutes(420)
+    V.assert(GameEngine.StartWork("account"), "五开买号开工失败")
+    V.assert((s.p1.accountTeams or 0) >= 1, "未记录永久五开账号组")
+    GameEngine.AdvanceMinutes(120)
+
+    -- 验证摸金独占防多开 + 多开同游/异游并行累积 + 组队门槛与计数不加速消耗 + 每日账本汇总
+    s.cash = 1200
+    s.p1.st.en = 95; s.p1.st.fu = 90; s.p1.st.he = 90; s.p1.sleeping = false
+    V.assert(GameEngine.StartWork("raid"), "启动摸金失败")
+    V.assert(GameEngine.OpenWorkWindow("gold") == false, "摸金运行时竟然允许再开别的窗口!")
+    GameEngine.StopAllWork()
+    V.assert(GameEngine.StartWork("gold"), "启动代肝失败")
+    V.assert(GameEngine.OpenWorkWindow("raid") == false, "已有其他窗口时竟然允许再开摸金!")
+    V.assert(GameEngine.InteractBuddy("ajie", "squad") == false, "初遇低好感竟然允许组队!")
+    s.p1.buddies.ajie.trust = 50
+    V.assert(GameEngine.InteractBuddy("ajie", "squad"), "达标后阿杰组队失败")
+    V.assert(s.p1.buddySlicesLeft == 6, "组队初始化时间片应为6")
+    V.assert(GameEngine.OpenWorkWindow("private"), "并行加开传世私服失败")
+    s.p1.wallets.gold = 0; s.p1.wallets.private = 0; Market.SyncGold(s)
+    GameEngine.AdvanceMinutes(60)
+    V.assert(#s.p1.windows == 2, "多开窗口数异常")
+    V.assert((s.p1.windows[1].sessionGold or 0) > 0 and (s.p1.windows[2].sessionGold or 0) > 0, "多开时前置或后置窗口未各自累计收益!")
+    V.assert(Market.GetWallet(s, "gold") > 0 and Market.GetWallet(s, "private") > 0, "多开时各自货币钱包未同步增长!")
+    V.assert(s.p1.buddySlicesLeft == 4, "多开2窗60分钟应只扣2个组队时间片，实际剩余:" .. tostring(s.p1.buddySlicesLeft))
+    State.EnsureDailyLedger(s)
+    V.assert((s.p1.dailyLedger.income or 0) > 0 and (s.p1.dailyLedger.expense or 0) > 0, "每日账本未记录当日收支")
+    State.RolloverDailyLedger(s)
+    V.assert(s.p1.lastDailySummary ~= nil and s.p1.pendingDailySummary == true, "零点日结算未生成昨日总结")
+    s.p1.pendingDailySummary = false
+    GameEngine.StopAllWork()
     s.p1.st.en = 90; s.p1.st.fu = 80; s.p1.sleeping = false
     V.assert(Work.DoDayJob(s, "flyer"), "日结零工失败")
     -- 验证体力/饱腹不足时禁止接日结 & 余额不足禁止换高阶包厢区
@@ -414,6 +442,37 @@ V.atFrame(68, function()
     local i10 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i10 == 0, "出门办事网格存在裁字: " .. table.concat(i10, "; "))
     ModalGrid.Close()
+    NarrativeModals.OpenP1DailySummary(true)
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(74, function()
+    local i11 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i11 == 0, "每日账本总结存在裁字: " .. table.concat(i11, "; "))
+    NarrativeModals.OpenStatGuide()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(80, function()
+    local i12 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i12 == 0, "身体状态说明弹窗存在裁字: " .. table.concat(i12, "; "))
+    NarrativeModals.Close()
+    SocialModal.Open()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(86, function()
+    local i13 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i13 == 0, "邻桌交友弹窗存在裁字: " .. table.concat(i13, "; "))
+    SocialModal.Close()
+    PcDesktopModal.Open("desktop")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(92, function()
+    local i14 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i14 == 0, "电脑桌面特色窗存在裁字: " .. table.concat(i14, "; "))
+    PcDesktopModal.Close()
     SaveService.SetMocks(nil, nil)
     print("[PASS] B7 全界面几何防裁剪断言通过")
 end)

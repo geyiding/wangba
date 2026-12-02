@@ -22,7 +22,9 @@ local NarrativeModals = {}
 local activeKind = nil
 local overlays = {}
 local evRefs, mktRefs, nightRefs, stuRefs, pdRefs, repRefs, prcRefs, endRefs = {}, {}, {}, {}, {}, {}, {}, {}
+local sumRefs, statRefs = {}, {}
 local curMarketKey = "gold"
+local curSummaryMode = "today"
 
 -- 全幅无缝 cover 立绘控件（铁律4：最大化肖像展示，无内框挤压）
 local CoverPortrait = UI.Widget:Extend("NarrativeCoverPortrait")
@@ -363,7 +365,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
         onClick = function() Studio.FeedWorkers(GameEngine.state); NarrativeModals.RefreshStudio(); if onActionRefresh then onActionRefresh() end end }
     stuRefs.spreadBtn = UITheme.Button { text = "分散号池¥300", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12, variant = "magenta",
         onClick = function() Studio.ToggleSpread(GameEngine.state); NarrativeModals.RefreshStudio(); if onActionRefresh then onActionRefresh() end end }
-    built[#built + 1] = makeShell("studio", "Ch3 城中村工作室", "92%", 436, {
+    built[#built + 1] = makeShell("studio", "城中村小工作室", "92%", 436, {
         UI.Panel {
             width = "100%", height = 84, padding = 8, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
@@ -411,7 +413,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
             end
         end,
     }
-    built[#built + 1] = makeShell("pandian", "Ch4 盘店尽调与谈价", "92%", 496, {
+    built[#built + 1] = makeShell("pandian", "盘店尽调与谈价", "92%", 496, {
         UI.Row {
             width = "100%", height = 116, gap = 8,
             children = {
@@ -544,6 +546,132 @@ function NarrativeModals.BuildAll(onActionRefresh)
     }, true)
     endRefs.title = endTitle
     built[#built + 1] = endOv
+
+    -- H. 一阶段当日 / 昨日收支总结账单（无滚动条清晰看板）
+    sumRefs.tabToday = UITheme.Button {
+        text = "今日实时流水", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 12,
+        onClick = function() Audio.Play("wb_click"); curSummaryMode = "today"; NarrativeModals.RefreshP1DailySummary() end,
+    }
+    sumRefs.tabYest = UITheme.Button {
+        text = "昨日结算总结", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 12,
+        onClick = function() Audio.Play("wb_click"); curSummaryMode = "yesterday"; NarrativeModals.RefreshP1DailySummary() end,
+    }
+    sumRefs.subTitle = UI.Label { text = "", fontSize = 11.5, color = UITheme.C.cyan, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.kpiInc = UI.Label { text = "+¥0", fontSize = 15, fontWeight = "bold", color = UITheme.C.green, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.kpiExp = UI.Label { text = "-¥0", fontSize = 15, fontWeight = "bold", color = UITheme.C.red, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.kpiNet = UI.Label { text = "¥0", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+
+    local function kpiCard(titleTxt, valLbl)
+        return UI.Panel {
+            flexGrow = 1, flexBasis = 0, height = 52, paddingHorizontal = 6, paddingVertical = 6, gap = 2,
+            flexDirection = "column", justifyContent = "center", alignItems = "center",
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "cell" },
+                UI.Label { text = titleTxt, fontSize = 10.5, color = UITheme.C.textSub, whiteSpace = "nowrap" },
+                valLbl,
+            },
+        }
+    end
+
+    sumRefs.incDetail = UI.Label { text = "", fontSize = 11, color = UITheme.C.text, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
+    sumRefs.expDetail = UI.Label { text = "", fontSize = 11, color = UITheme.C.textSub, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
+    sumRefs.footNote = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.gold, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
+
+    local sumOv, sumTitle = makeShell("p1_summary", "每日收支总结", "92%", 444, {
+        UI.Row { width = "100%", height = 30, gap = 8, children = { sumRefs.tabToday, sumRefs.tabYest } },
+        sumRefs.subTitle,
+        UI.Row {
+            width = "100%", height = 52, gap = 6,
+            children = {
+                kpiCard("总收入", sumRefs.kpiInc),
+                kpiCard("总支出", sumRefs.kpiExp),
+                kpiCard("净结余", sumRefs.kpiNet),
+            },
+        },
+        UI.Row {
+            width = "100%", height = 166, gap = 8,
+            children = {
+                UI.Panel {
+                    flexGrow = 1, flexBasis = 0, height = "100%", padding = 8, gap = 4,
+                    flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                    children = {
+                        UITheme.NineSlice { preset = "cell" },
+                        UI.Label { text = "收入分类明细", fontSize = 12, fontWeight = "bold", color = UITheme.C.green, width = "100%" },
+                        sumRefs.incDetail,
+                    },
+                },
+                UI.Panel {
+                    flexGrow = 1, flexBasis = 0, height = "100%", padding = 8, gap = 4,
+                    flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                    children = {
+                        UITheme.NineSlice { preset = "cell" },
+                        UI.Label { text = "支出分类明细", fontSize = 12, fontWeight = "bold", color = UITheme.C.red, width = "100%" },
+                        sumRefs.expDetail,
+                    },
+                },
+            },
+        },
+        UI.Panel {
+            width = "100%", height = 56, paddingHorizontal = 9, paddingVertical = 6,
+            flexDirection = "column", justifyContent = "center",
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = { UITheme.NineSlice { preset = "hud_panel" }, sumRefs.footNote },
+        },
+    }, {
+        UITheme.Button { text = "合上账本", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
+    }, false)
+    sumRefs.title = sumTitle
+    built[#built + 1] = sumOv
+
+    -- I. 左上角五维状态条交互说明弹窗（点左状态条直弹，无滚动条）
+    local STAT_GUIDE_META = {
+        { key = "en", name = "精力", col = UITheme.C.gold,
+          gain = "↑ 前台红牛(+25) / 免费红枣茶(+12) / 过夜睡觉回满",
+          low  = "↓ <15 效率跌至6折；<10 无法开工；归0当场趴睡" },
+        { key = "fu", name = "饱腹", col = UITheme.C.amber,
+          gain = "↑ 前台泡面(+30) / 加肠面(+45) / 炒饭(+60) / 猪脚饭(+75)",
+          low  = "↓ ≤5 饿晕无法开工；<15 每半小时持续掉健康" },
+        { key = "mo", name = "心情", col = UITheme.C.green,
+          gain = "↑ 冰可乐 / 猪脚饭 / 电脑「听歌」缓降 / 聊熟人",
+          low  = "↓ <45 接不了陪玩，且明显拉低打赏红包与搬砖效率" },
+        { key = "he", name = "健康", col = UITheme.C.neonPink,
+          gain = "↑ 洗浴或出租屋过夜 / 矿泉水 / 猪脚饭与红枣茶缓回",
+          low  = "↓ <30 效率跌25%；<20 禁打工，过低高烧送诊所花¥65" },
+        { key = "hy", name = "卫生", col = UITheme.C.cyan,
+          gain = "↑ 电脑桌「清桌面」(+8) / 换好座 / 洗浴过夜洗满",
+          low  = "↓ <25 全游戏效率降8%，容易引发嫌弃与掉心情事件" },
+    }
+    statRefs.rows = {}
+    local statGuideCards = {}
+    for idx, gm in ipairs(STAT_GUIDE_META) do
+        local vLbl = UI.Label { text = "68/100", fontSize = 12, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" }
+        statRefs.rows[gm.key] = vLbl
+        statGuideCards[idx] = UI.Panel {
+            width = "100%", height = 68, paddingHorizontal = 9, paddingVertical = 6, gap = 2,
+            flexDirection = "column", justifyContent = "center",
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "cell" },
+                UI.Row {
+                    width = "100%", height = 18, alignItems = "center", justifyContent = "space-between",
+                    children = {
+                        UI.Label { text = gm.name, fontSize = 12.5, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" },
+                        vLbl,
+                    },
+                },
+                UI.Label { text = gm.gain, fontSize = 10, color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+                UI.Label { text = gm.low,  fontSize = 10, color = UITheme.C.red,   width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+            },
+        }
+    end
+    local statListBody = {
+        UI.Label { text = "精力 · 饱腹 · 心情综合决定搬砖效率（过低会锁操作甚至送诊所）", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+    }
+    for _, c in ipairs(statGuideCards) do statListBody[#statListBody + 1] = c end
+    built[#built + 1] = makeShell("stat_guide", "身体状态与恢复指南", "93%", 486, statListBody, {
+        UITheme.Button { text = "记住了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
+    }, false)
 
     return built
 end
@@ -778,6 +906,81 @@ function NarrativeModals.OpenEnding(ending)
         string.format("\n\n总历时：%d 天 | 最终资产：%s | 口碑：%.2f★",
             s and s.day or 1, UITheme.FormatCash(s and s.cash or 0), s and s.p2.reputation or 3.0))
     overlays.ending:SetVisible(true)
+end
+
+function NarrativeModals.RefreshP1DailySummary()
+    local s = GameEngine.state
+    if not s or not s.p1 then return end
+    State.EnsureDailyLedger(s)
+    local isToday = (curSummaryMode == "today") or (s.p1.lastDailySummary == nil)
+    if not isToday and not s.p1.lastDailySummary then isToday = true end
+
+    local snap = isToday and s.p1.dailyLedger or s.p1.lastDailySummary
+    local hasYest = (s.p1.lastDailySummary ~= nil)
+
+    sumRefs.tabToday:SetVariant(isToday and "gold" or "slate")
+    sumRefs.tabYest:SetVariant((not isToday) and "gold" or "slate")
+    sumRefs.tabYest:SetBtnDisabled(not hasYest)
+    sumRefs.tabYest:SetLabel(hasYest and string.format("第%d天总结", s.p1.lastDailySummary.day or 1) or "暂无昨日账单")
+
+    local dNum = (snap and snap.day) or (s.day or 1)
+    local incTotal = math.floor((snap and snap.income) or 0)
+    local expTotal = math.floor((snap and snap.expense) or 0)
+    local netVal = incTotal - expTotal
+
+    sumRefs.title:SetText(isToday and string.format("第 %d 天实时账本", dNum) or string.format("第 %d 天结束 · 当日总结", dNum))
+    sumRefs.subTitle:SetText(isToday and "统计今天开局到此刻的全部现金收入与支出" or string.format("第 %d 天 00:00~24:00 完整现金收支汇总", dNum))
+    sumRefs.kpiInc:SetText(string.format("+¥%d", incTotal))
+    sumRefs.kpiExp:SetText(string.format("-¥%d", expTotal))
+    sumRefs.kpiNet:SetText((netVal >= 0 and "+" or "") .. string.format("¥%d", netVal))
+    sumRefs.kpiNet:SetFontColor(netVal >= 0 and UITheme.C.gold or UITheme.C.red)
+
+    local incMap = (snap and snap.inc) or {}
+    local expMap = (snap and snap.exp) or {}
+    sumRefs.incDetail:SetText(string.format(
+        "出金变现：+¥%.0f\n梦幻五开：+¥%.0f\n王者代打：+¥%.0f\n语音陪玩：+¥%.0f\n日结零工：+¥%.0f\n工作室/其他：+¥%.0f",
+        incMap.sell or 0, incMap.account or 0, incMap.boost or 0,
+        incMap.companion or 0, incMap.job or 0, (incMap.studio or 0) + (incMap.other or 0)
+    ))
+    sumRefs.expDetail:SetText(string.format(
+        "机位/包夜：-¥%.0f\n吧台吃喝：-¥%.0f\n过夜休息：-¥%.0f\n买号/押金/租房：-¥%.0f\n淘外设：-¥%.0f\n请客/诊所等：-¥%.0f",
+        expMap.seat or 0, expMap.food or 0, expMap.sleep or 0,
+        expMap.invest or 0, expMap.gear or 0, (expMap.social or 0) + (expMap.studio or 0) + (expMap.other or 0)
+    ))
+
+    local gMap = (snap and snap.gold) or {}
+    local bigReds = (snap and snap.bigReds) or 0
+    sumRefs.footNote:SetText(string.format(
+        "打币: 阿拉德%.1f万 · 摸金%.1f万 · 元宝%.1f万 · 大红%d次\n当前余额 ¥%.0f · 总资产估值 %s",
+        gMap.gold or 0, gMap.raid or 0, gMap.private or 0, bigReds,
+        s.cash or 0, UITheme.FormatCash(State.TotalAssets(s))
+    ))
+end
+
+function NarrativeModals.OpenP1DailySummary(showToday)
+    local s = GameEngine.state
+    if not s or not s.p1 then return end
+    closeAll()
+    activeKind = "p1_summary"
+    curSummaryMode = (showToday or not s.p1.lastDailySummary) and "today" or "yesterday"
+    NarrativeModals.RefreshP1DailySummary()
+    overlays.p1_summary:SetVisible(true)
+end
+
+function NarrativeModals.OpenStatGuide()
+    local s = GameEngine.state
+    if not s or not s.p1 then return end
+    closeAll()
+    activeKind = "stat_guide"
+    local st = s.p1.st or {}
+    for k, lbl in pairs(statRefs.rows or {}) do
+        local v = math.floor((st[k] or 0) + 0.5)
+        lbl:SetText(string.format("%d / 100", v))
+        if v < 25 then lbl:SetFontColor(UITheme.C.red)
+        elseif v < 50 then lbl:SetFontColor(UITheme.C.amber)
+        else lbl:SetFontColor(UITheme.C.green) end
+    end
+    overlays.stat_guide:SetVisible(true)
 end
 
 function NarrativeModals.Close()
