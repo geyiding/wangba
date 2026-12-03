@@ -71,7 +71,6 @@ CLAUDE.md
 # Python 缓存
 __pycache__/
 *.pyc
-/.cache/
 
 # >>> TapTap Maker AI dev kit (local only) >>>
 .DS_Store
@@ -111,3 +110,4 @@ templates/
 tools/
 urhox-libs/
 # <<< TapTap Maker AI dev kit (local only) <<<
+/.cache/
