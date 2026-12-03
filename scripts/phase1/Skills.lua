@@ -1,5 +1,6 @@
 -- ============================================================================
--- Skills: 生活生存 / 搬砖技艺 / 人脉经营 三系可升级技能养成系统
+-- Skills: 生活生存 / 搬砖技艺 / 人脉经营 三系纯技能点养成 + 24项成就里程碑
+--   * 彻底取消金币直买，技能点严格由「成就/里程碑」达成领取，服务 20 小时中长线成长
 -- ============================================================================
 local State = require("core/State")
 local Audio = require("core/AudioService")
@@ -7,10 +8,14 @@ local Audio = require("core/AudioService")
 local Skills = {}
 
 Skills.CATEGORIES = {
-    { id = "life",   name = "生活生存" },
-    { id = "work",   name = "搬砖技艺" },
-    { id = "social", name = "人脉经营" },
+    { id = "life",   name = "生活" },
+    { id = "work",   name = "搬砖" },
+    { id = "social", name = "人脉" },
+    { id = "ach",    name = "成就" },
 }
+
+-- 20小时长线加点曲线：Lv.1=1点, Lv.2=2点, Lv.3=3点, Lv.4=5点, Lv.5=8点
+Skills.POINT_COSTS = { 1, 2, 3, 5, 8 }
 
 Skills.DEFS = {
     -- ---------------- 生活生存 (life) ----------------
@@ -19,48 +24,32 @@ Skills.DEFS = {
         cat = "life",
         name = "熬夜养生术",
         maxLv = 5,
-        costs = { 35, 80, 160, 280, 460 },
-        pts = { 0, 2, 4, 7, 11 },
-        desc = "调整呼吸节奏与坐姿，通宵搬砖掉精更慢、熬夜更抗造。",
-        effFmt = function(lv)
-            return string.format("耗精-%d%% · 熬夜伤-%d%%", lv * 4, lv * 10)
-        end,
+        desc = "调匀通宵节奏，降低挂机耗精与熬夜伤身。",
+        effShort = function(lv) return string.format("耗精-%d%%·熬夜-%d%%", lv * 4, lv * 10) end,
     },
     {
         id = "iron_stomach",
         cat = "life",
         name = "挂壁铁胃",
         maxLv = 5,
-        costs = { 30, 70, 140, 250, 420 },
-        pts = { 0, 2, 4, 7, 10 },
-        desc = "消化吸收拉满，一碗泡面也能顶半宿，饥饿掉得慢。",
-        effFmt = function(lv)
-            return string.format("吃喝+%d%% · 饿得慢%d%%", lv * 8, lv * 5)
-        end,
+        desc = "放大吃喝饱腹与心情回复，减缓饥饿下滑。",
+        effShort = function(lv) return string.format("吃喝+%d%%·耐饿+%d%%", lv * 8, lv * 5) end,
     },
     {
         id = "frugal_living",
         cat = "life",
         name = "精打细算",
         maxLv = 5,
-        costs = { 40, 90, 180, 320, 500 },
-        pts = { 0, 2, 4, 7, 11 },
-        desc = "熟知吧台与闲鱼底价，日常开销打折，卫生维持更久。",
-        effFmt = function(lv)
-            return string.format("买东西-%d%% · 脏得慢%d%%", lv * 4, lv * 8)
-        end,
+        desc = "吧台吃喝与闲鱼采购打折，桌面更耐脏。",
+        effShort = function(lv) return string.format("采购-%d%%·耐脏+%d%%", lv * 4, lv * 8) end,
     },
     {
         id = "fast_recovery",
         cat = "life",
         name = "深度回血术",
         maxLv = 5,
-        costs = { 35, 75, 150, 270, 440 },
-        pts = { 0, 2, 4, 7, 10 },
-        desc = "沾枕头就进入深睡，醒后状态更好，隔绝大厅噪音烦躁。",
-        effFmt = function(lv)
-            return string.format("睡多回健+%d心+%d · 抗吵%d%%", lv * 3, lv * 4, lv * 12)
-        end,
+        desc = "睡醒多回健康与心情，减轻大厅吵闹烦躁。",
+        effShort = function(lv) return string.format("醒+健%d心%d·隔音%d%%", lv * 3, lv * 4, lv * 12) end,
     },
 
     -- ---------------- 搬砖技艺 (work) ----------------
@@ -69,48 +58,32 @@ Skills.DEFS = {
         cat = "work",
         name = "极速手速流",
         maxLv = 5,
-        costs = { 45, 100, 210, 360, 580 },
-        pts = { 0, 2, 5, 8, 12 },
-        desc = "拉满切屏清图手速，毒奶粉与八宝粥出货量稳步抬高，少卡机。",
-        effFmt = function(lv)
-            return string.format("刷金+%d%% · 卡顿慢%d%%", lv * 6, lv * 8)
-        end,
+        desc = "抬高毒奶粉与八宝粥出货，减轻老机卡顿。",
+        effShort = function(lv) return string.format("刷金+%d%%·减卡%d%%", lv * 6, lv * 8) end,
     },
     {
         id = "macro_ops",
         cat = "work",
         name = "多开控场术",
         maxLv = 5,
-        costs = { 50, 110, 220, 380, 620 },
-        pts = { 0, 2, 5, 8, 12 },
-        desc = "多窗切换行云流水，显著压低封号检测风险，熟练涨得更快。",
-        effFmt = function(lv)
-            return string.format("封号-%d%% · 涨熟+%d%%", lv * 10, lv * 12)
-        end,
+        desc = "压低多开官方检测风险，加速熟练度成长。",
+        effShort = function(lv) return string.format("防封+%d%%·涨熟+%d%%", lv * 10, lv * 12) end,
     },
     {
         id = "rank_carry",
         cat = "work",
         name = "巅峰带飞意识",
         maxLv = 5,
-        costs = { 45, 105, 210, 360, 560 },
-        pts = { 0, 2, 5, 8, 12 },
-        desc = "抓机会与抗压心态拉满，农药急单与水友赛胜率、赏金双涨。",
-        effFmt = function(lv)
-            return string.format("胜率+%.1f%% · 单价+%d%%", lv * 2.5, lv * 5)
-        end,
+        desc = "提高农药单与水友赛胜率，并抬升单价。",
+        effShort = function(lv) return string.format("胜率+%.1f%%·佣金+%d%%", lv * 2.5, lv * 5) end,
     },
     {
         id = "market_sense",
         cat = "work",
         name = "盘口嗅觉",
         maxLv = 5,
-        costs = { 50, 120, 240, 400, 640 },
-        pts = { 0, 3, 5, 9, 13 },
-        desc = "洞悉平台与二手行价，压低易金阁抽水与抄底成本，砍价更稳。",
-        effFmt = function(lv)
-            return string.format("扣水-%d%% · 砍价+%d%%", lv * 1, lv * 4)
-        end,
+        desc = "减易金阁手续费与买币成本，砍价更稳。",
+        effShort = function(lv) return string.format("抽水-%d%%·砍价+%d%%", lv * 1, lv * 4) end,
     },
 
     -- ---------------- 人脉经营 (social) ----------------
@@ -119,48 +92,32 @@ Skills.DEFS = {
         cat = "social",
         name = "网吧社牛话术",
         maxLv = 5,
-        costs = { 35, 85, 170, 300, 480 },
-        pts = { 0, 2, 4, 7, 11 },
-        desc = "开口就能聊到点子上，QQ/邻桌涨好感更快，比心更容易吸粉。",
-        effFmt = function(lv)
-            return string.format("好感+%d%% · 涨粉+%d%%", lv * 15, lv * 8)
-        end,
+        desc = "聊天请客好感暴涨，同时加速连麦吸粉。",
+        effShort = function(lv) return string.format("好感+%d%%·涨粉+%d%%", lv * 15, lv * 8) end,
     },
     {
         id = "team_leader",
         cat = "social",
         name = "小队带队统筹",
         maxLv = 5,
-        costs = { 55, 130, 260, 440, 700 },
-        pts = { 0, 3, 6, 9, 14 },
-        desc = "合理排班催进度，网吧小弟打单更稳更快，老板出价更高。",
-        effFmt = function(lv)
-            return string.format("小弟胜+%.1f%% 速+%d%% 价+%d%%", lv * 2.5, lv * 6, lv * 5)
-        end,
+        desc = "提升手下小弟打单速度、胜率与老板单价。",
+        effShort = function(lv) return string.format("队胜+%.1f%%速+%d%%价+%d%%", lv * 2.5, lv * 6, lv * 5) end,
     },
     {
         id = "boss_network",
         cat = "social",
         name = "大老板客源网",
         maxLv = 5,
-        costs = { 50, 120, 250, 420, 660 },
-        pts = { 0, 3, 6, 9, 13 },
-        desc = "口碑传进阔佬圈，飞姐高价单与熟人肥单赏金层层加码。",
-        effFmt = function(lv)
-            return string.format("肥单/大老板价+%d%%", lv * 6)
-        end,
+        desc = "打入阔佬圈，抬高飞姐高价与熟人肥单赏金。",
+        effShort = function(lv) return string.format("高价肥单赏金+%d%%", lv * 6) end,
     },
     {
         id = "abiao_shield",
         cat = "social",
         name = "江湖防坑眼光",
         maxLv = 5,
-        costs = { 45, 105, 215, 370, 590 },
-        pts = { 0, 2, 5, 8, 12 },
-        desc = "练出火眼金睛避开黑商套路，线下出金更安全、溢价再抬一截。",
-        effFmt = function(lv)
-            return string.format("防骗防冻+%d%% · 收价+%.1f%%", lv * 15, lv * 1.5)
-        end,
+        desc = "大幅减低阿彪被骗与冻卡，收价再提一截。",
+        effShort = function(lv) return string.format("避坑+%d%%·收价+%.1f%%", lv * 15, lv * 1.5) end,
     },
 }
 
@@ -169,12 +126,72 @@ for _, d in ipairs(Skills.DEFS) do
     DEF_MAP[d.id] = d
 end
 
+local function statVal(s, k)
+    local st = s and s.p1 and s.p1.talents and s.p1.talents.stats
+    return (st and st[k]) or 0
+end
+
+local function maxNpcOrVisitorTrust(s)
+    local best = 0
+    if s and s.npcs then
+        for _, n in pairs(s.npcs) do
+            if (n.trust or 0) > best then best = n.trust or 0 end
+        end
+    end
+    if s and s.p1 and s.p1.crew and s.p1.crew.visitors then
+        for _, v in pairs(s.p1.crew.visitors) do
+            if (v.trust or 0) > best then best = v.trust or 0 end
+        end
+    end
+    if s and s.p1 and s.p1.buddies then
+        for _, b in pairs(s.p1.buddies) do
+            if (b.trust or 0) > best then best = b.trust or 0 end
+        end
+    end
+    return best
+end
+
+-- 24 项 20 小时贯通式里程碑成就（前期顺手拿点起步，中后期逐层攻坚）
+Skills.MILESTONES = {
+    { id = "m_round_3",    name = "初入网吧门",   desc = "累计完成 3 轮挂机或出货",     rewardPts = 1, target = 3,     get = function(s) return statVal(s, "roundsDone") end },
+    { id = "m_cash_300",   name = "第一桶零花",   desc = "一阶段累计赚取 ¥300",         rewardPts = 1, target = 300,   get = function(s) return math.floor((s.p1 and s.p1.totalEarnedP1) or 0) end },
+    { id = "m_self_1",     name = "首张亲手单",   desc = "亲自接打并交付 1 张订单",     rewardPts = 1, target = 1,     get = function(s) return statVal(s, "ordersSelfDone") end },
+    { id = "m_mem_5",      name = "手速清卡顿",   desc = "为大厅老机手动清内存 5 次",   rewardPts = 1, target = 5,     get = function(s) return statVal(s, "memCleans") end },
+    { id = "m_ev_3",       name = "见招拆招",     desc = "处理 3 次局内实况突发抉择",   rewardPts = 1, target = 3,     get = function(s) return statVal(s, "liveEvents") end },
+    { id = "m_gold_30",    name = "金库初具规模", desc = "累计变现出售 30 万游戏币",    rewardPts = 2, target = 30,    get = function(s) return math.floor((s.p1 and s.p1.lifetimeGoldSold) or 0) end },
+    { id = "m_round_18",   name = "夜班老油条",   desc = "累计完成 18 轮搬砖产出",      rewardPts = 2, target = 18,    get = function(s) return statVal(s, "roundsDone") end },
+    { id = "m_day_5",      name = "站稳南城脚",   desc = "坚持营业或搬砖到第 5 天",     rewardPts = 2, target = 5,     get = function(s) return s.day or 1 end },
+    { id = "m_trust_60",   name = "网吧自来熟",   desc = "任意人物好感度达到 60",       rewardPts = 2, target = 60,    get = function(s) return math.floor(maxNpcOrVisitorTrust(s)) end },
+    { id = "m_flip_4",     name = "砍价老手",     desc = "二手捡漏台成功收货 4 件",     rewardPts = 2, target = 4,     get = function(s) return statVal(s, "flipsBought") end },
+    { id = "m_self_8",     name = "金牌个人打手", desc = "亲自完成并交付 8 张订单",     rewardPts = 3, target = 8,     get = function(s) return statVal(s, "ordersSelfDone") end },
+    { id = "m_crew_1",     name = "首位签约小弟", desc = "成功收服第 1 名网吧小弟",     rewardPts = 3, target = 1,     get = function(s) return (s.p1 and s.p1.crew and #(s.p1.crew.members or {})) or 0 end },
+    { id = "m_red_1",      name = "撤离带出大红", desc = "在《八宝粥行动》摸出 1 次大红", rewardPts = 3, target = 1,   get = function(s) return math.max(statVal(s, "bigReds"), (s.achievements and s.achievements.big_red) and 1 or 0) end },
+    { id = "m_fans_500",   name = "热门连麦主播", desc = "《比心连麦》粉丝突破 500",    rewardPts = 3, target = 500,   get = function(s) return (s.p1 and s.p1.companionFans) or 0 end },
+    { id = "m_cash_2500",  name = "小有家底",     desc = "一阶段累计赚取 ¥2,500",       rewardPts = 3, target = 2500,  get = function(s) return math.floor((s.p1 and s.p1.totalEarnedP1) or 0) end },
+    { id = "m_round_60",   name = "百战熟练工",   desc = "累计完成 60 轮搬砖产出",      rewardPts = 4, target = 60,    get = function(s) return statVal(s, "roundsDone") end },
+    { id = "m_tourn_2",    name = "夜场双冠王",   desc = "极速杯夜场水友赛夺冠 2 次",   rewardPts = 4, target = 2,     get = function(s) return math.max(statVal(s, "tournWins"), (s.p1 and s.p1.tournament and s.p1.tournament.titlesWon) or 0) end },
+    { id = "m_day_20",     name = "南城常青树",   desc = "坚持奋斗至第 20 天",          rewardPts = 4, target = 20,    get = function(s) return s.day or 1 end },
+    { id = "m_trust_90",   name = "铁杆过命交情", desc = "任意人物好感度达到 90",       rewardPts = 4, target = 90,    get = function(s) return math.floor(maxNpcOrVisitorTrust(s)) end },
+    { id = "m_gold_200",   name = "职业倒金商",   desc = "累计变现出售 200 万游戏币",   rewardPts = 4, target = 200,   get = function(s) return math.floor((s.p1 and s.p1.lifetimeGoldSold) or 0) end },
+    { id = "m_self_25",    name = "全区单王口碑", desc = "亲自完成并交付 25 张订单",    rewardPts = 5, target = 25,    get = function(s) return statVal(s, "ordersSelfDone") end },
+    { id = "m_crew_3",     name = "四人核心班底", desc = "小队同时拥有 3 名签约小弟",   rewardPts = 5, target = 3,     get = function(s) return (s.p1 and s.p1.crew and #(s.p1.crew.members or {})) or 0 end },
+    { id = "m_crew_ord20", name = "王牌派单工头", desc = "小弟累计完单交付 20 次",      rewardPts = 5, target = 20,    get = function(s) return statVal(s, "ordersCrewDone") end },
+    { id = "m_cash_15000", name = "万元盘店大鳄", desc = "一阶段累计赚取 ¥15,000",      rewardPts = 6, target = 15000, get = function(s) return math.floor((s.p1 and s.p1.totalEarnedP1) or 0) end },
+}
+
+local MILESTONE_MAP = {}
+for _, m in ipairs(Skills.MILESTONES) do
+    MILESTONE_MAP[m.id] = m
+end
+
 function Skills.Ensure(s)
     if not s or not s.p1 then return nil end
-    s.p1.talents = s.p1.talents or { pts = 2, levels = {} }
+    s.p1.talents = s.p1.talents or { pts = 0, levels = {}, claimedMilestones = {}, stats = {} }
     local tl = s.p1.talents
     tl.pts = tl.pts or 0
     tl.levels = tl.levels or {}
+    tl.claimedMilestones = tl.claimedMilestones or {}
+    tl.stats = tl.stats or {}
     return tl
 end
 
@@ -211,6 +228,14 @@ function Skills.GetTotalLevel(s, cat)
     return cur, maxSum
 end
 
+function Skills.AddStat(s, key, delta)
+    local tl = Skills.Ensure(s)
+    if not tl or not key then return 0 end
+    local d = tonumber(delta) or 1
+    tl.stats[key] = (tl.stats[key] or 0) + d
+    return tl.stats[key]
+end
+
 function Skills.AddPoints(s, n)
     local tl = Skills.Ensure(s)
     local add = math.floor(tonumber(n) or 0)
@@ -219,21 +244,16 @@ function Skills.AddPoints(s, n)
     return tl.pts
 end
 
-function Skills.GetUpgradeCost(s, id, useEnergy)
+function Skills.GetUpgradeCost(s, id)
     local d = DEF_MAP[id]
-    if not d then return 0, 0, 0 end
+    if not d then return 0 end
     local lv = Skills.GetLevel(s, id)
     local maxLv = d.maxLv or 5
-    if lv >= maxLv then return 0, 0, 0 end
-    local nextLv = lv + 1
-    local baseCash = d.costs[nextLv] or 100
-    local ptsCost = d.pts[nextLv] or 0
-    local enCost = useEnergy and 6 or 0
-    local cashCost = useEnergy and math.max(10, math.floor(baseCash * 0.65 + 0.5)) or baseCash
-    return cashCost, ptsCost, enCost
+    if lv >= maxLv then return 0 end
+    return Skills.POINT_COSTS[lv + 1] or 8
 end
 
-function Skills.CanUpgrade(s, id, useEnergy)
+function Skills.CanUpgrade(s, id)
     local d = DEF_MAP[id]
     local tl = Skills.Ensure(s)
     if not s or not s.p1 or not d or not tl then return false, "状态异常" end
@@ -241,15 +261,9 @@ function Skills.CanUpgrade(s, id, useEnergy)
     if lv >= (d.maxLv or 5) then
         return false, "已满级"
     end
-    local cashCost, ptsCost, enCost = Skills.GetUpgradeCost(s, id, useEnergy)
-    if (tl.pts or 0) < ptsCost then
-        return false, "历练不足"
-    end
-    if (s.cash or 0) < cashCost then
-        return false, "现金不足"
-    end
-    if enCost > 0 and ((s.p1.st and s.p1.st.en) or 0) <= enCost + 4 then
-        return false, "精力过低"
+    local needPts = Skills.GetUpgradeCost(s, id)
+    if (tl.pts or 0) < needPts then
+        return false, "需" .. needPts .. "点"
     end
     return true, nil
 end
@@ -257,43 +271,126 @@ end
 function Skills.HasUpgradeable(s, cat)
     if not s or s.phase ~= 1 then return false end
     for _, d in ipairs(Skills.DEFS) do
-        if (not cat or d.cat == cat) and Skills.CanUpgrade(s, d.id, false) then
+        if (not cat or d.cat == cat) and Skills.CanUpgrade(s, d.id) then
             return true
         end
     end
     return false
 end
 
-function Skills.FormatEffect(def, lv)
-    if not def or not def.effFmt then return "" end
-    local n = math.max(0, math.min(def.maxLv or 5, math.floor(lv or 0)))
-    if n == 0 then return "未习得（点击进修）" end
-    return def.effFmt(n)
+function Skills.FormatProgressLine(def, lv)
+    if not def or not def.effShort then return "" end
+    local maxLv = def.maxLv or 5
+    local n = math.max(0, math.min(maxLv, math.floor(lv or 0)))
+    if n <= 0 then
+        return "未习得 · 下级：" .. def.effShort(1)
+    elseif n >= maxLv then
+        return "已满级：" .. def.effShort(maxLv)
+    else
+        return "当前：" .. def.effShort(n) .. " -> " .. def.effShort(n + 1)
+    end
 end
 
-function Skills.Upgrade(s, id, useEnergy)
-    local ok, reason = Skills.CanUpgrade(s, id, useEnergy)
+function Skills.Upgrade(s, id)
+    local ok, reason = Skills.CanUpgrade(s, id)
     if not ok then
-        State.Toast(reason or "暂不满足升级条件")
+        State.Toast(reason == "已满级" and "该技能已达最高级" or ("技能点不足（" .. (reason or "") .. "），完成成就可获点数"))
         return false
     end
     local d = DEF_MAP[id]
     local tl = Skills.Ensure(s)
-    local cashCost, ptsCost, enCost = Skills.GetUpgradeCost(s, id, useEnergy)
-    s.cash = (s.cash or 0) - cashCost
-    State.RecordExpense(s, cashCost, "other")
+    local ptsCost = Skills.GetUpgradeCost(s, id)
     tl.pts = math.max(0, (tl.pts or 0) - ptsCost)
-    if enCost > 0 and s.p1 and s.p1.st then
-        s.p1.st.en = State.Clamp((s.p1.st.en or 0) - enCost)
-    end
     local nextLv = Skills.GetLevel(s, id) + 1
     tl.levels[id] = nextLv
     Audio.Play("wb_bigdrop")
     State.Float(d.name .. " Lv." .. nextLv, "gold")
-    State.Toast(string.format("%s 升至 Lv.%d！%s", d.name, nextLv, Skills.FormatEffect(d, nextLv)))
-    State.AddLog(s, string.format("技能【%s】升至 Lv.%d（花¥%d）", d.name, nextLv, cashCost))
+    State.Toast(string.format("%s 升至 Lv.%d（-%d技能点）", d.name, nextLv, ptsCost))
+    State.AddLog(s, string.format("消耗 %d 技能点，【%s】升至 Lv.%d", ptsCost, d.name, nextLv))
     State.Bump(s)
     return true
+end
+
+-- ----------------------------------------------------------------------------
+-- 成就 / 里程碑奖励领取系统
+-- ----------------------------------------------------------------------------
+function Skills.GetMilestoneStatus(s, m)
+    local tl = Skills.Ensure(s)
+    local cur = math.max(0, math.floor(m.get and m.get(s) or 0))
+    local tgt = math.max(1, m.target or 1)
+    local claimed = (tl and tl.claimedMilestones and tl.claimedMilestones[m.id] == true) or false
+    local ready = (not claimed) and (cur >= tgt)
+    return {
+        cfg = m,
+        cur = math.min(tgt, cur),
+        rawCur = cur,
+        target = tgt,
+        claimed = claimed,
+        ready = ready,
+    }
+end
+
+function Skills.CountClaimableMilestones(s)
+    if not s or s.phase ~= 1 then return 0, 0 end
+    local readyCnt, claimedCnt = 0, 0
+    for _, m in ipairs(Skills.MILESTONES) do
+        local st = Skills.GetMilestoneStatus(s, m)
+        if st.claimed then
+            claimedCnt = claimedCnt + 1
+        elseif st.ready then
+            readyCnt = readyCnt + 1
+        end
+    end
+    return readyCnt, claimedCnt
+end
+
+function Skills.GetSortedMilestones(s)
+    local readyList, progList, doneList = {}, {}, {}
+    for _, m in ipairs(Skills.MILESTONES) do
+        local st = Skills.GetMilestoneStatus(s, m)
+        if st.ready then
+            readyList[#readyList + 1] = st
+        elseif st.claimed then
+            doneList[#doneList + 1] = st
+        else
+            progList[#progList + 1] = st
+        end
+    end
+    local out = {}
+    for _, v in ipairs(readyList) do out[#out + 1] = v end
+    for _, v in ipairs(progList) do out[#out + 1] = v end
+    for _, v in ipairs(doneList) do out[#out + 1] = v end
+    return out
+end
+
+function Skills.ClaimMilestone(s, id)
+    local m = MILESTONE_MAP[id]
+    local tl = Skills.Ensure(s)
+    if not m or not tl then return false end
+    local st = Skills.GetMilestoneStatus(s, m)
+    if st.claimed then
+        State.Toast("该成就奖励已领取过啦")
+        return false
+    end
+    if not st.ready then
+        State.Toast(string.format("尚未达成（%d/%d）", st.cur, st.target))
+        return false
+    end
+    tl.claimedMilestones[m.id] = true
+    local pts = m.rewardPts or 1
+    tl.pts = (tl.pts or 0) + pts
+    Audio.Play("wb_bigdrop")
+    State.Float("成就达成 +" .. pts .. "技能点", "gold")
+    State.Toast(string.format("领取【%s】：技能点 +%d（当前%d点）", m.name, pts, tl.pts))
+    State.AddLog(s, string.format("达成成就【%s】，获得 +%d 技能点", m.name, pts))
+    State.Bump(s)
+    return true
+end
+
+function Skills.HasNavAlert(s)
+    if not s or s.phase ~= 1 then return false end
+    local readyCnt = Skills.CountClaimableMilestones(s)
+    return readyCnt > 0 or Skills.HasUpgradeable(s)
 end
 
 -- ============================================================================

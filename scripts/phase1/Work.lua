@@ -145,7 +145,7 @@ function Work.CalcBoostWinRate(s, ordOrWin, buddyMatched)
     return math.max(0.18, math.min(cap, raw))
 end
 
-function Work.CanOpenWindow(s, key)
+function Work.CanOpenWindow(s, key, extraOpts)
     local p1 = s and s.p1
     if not p1 then return false, "未进入游戏" end
     if p1.sleeping then return false, "先睡醒再开机开窗" end
@@ -168,7 +168,7 @@ function Work.CanOpenWindow(s, key)
     end
 
     local g = Games.Get(key)
-    if key == "boost" then
+    if key == "boost" and not (extraOpts and extraOpts.bypassBoostCheck) then
         local ord = p1.boostDispatch and p1.boostDispatch.active
         if not ord then
             return false, "暂无QQ派单！请等飞姐派限时急单"
@@ -350,7 +350,7 @@ end
 
 function Work.OpenWindow(s, key, extraOpts)
     local p1 = s.p1
-    local ok, reason = Work.CanOpenWindow(s, key)
+    local ok, reason = Work.CanOpenWindow(s, key, extraOpts)
     if not ok then
         State.Toast(reason or "无法新建游戏窗口")
         return false
@@ -359,39 +359,47 @@ function Work.OpenWindow(s, key, extraOpts)
     local g = Games.Get(key)
     local winBoostDep, winBoostRew, winBoostLeft = 0, 0, 0
     local winBoostTier, winBoostTierTag, winBoostPriceNote, winBoostBaseWinRate = "normal", nil, nil, 0.78
-    local winOrderTitle = nil
+    local winOrderTitle = extraOpts and extraOpts.orderTitle or nil
     local winOrderWinPct = 78
 
     if key == "boost" then
-        local bd = p1.boostDispatch
-        local ord = bd and bd.active
-        if not ord then
-            State.Toast("当前暂无《农药峡谷》QQ派单，请留意飞姐急单推送")
-            return false
+        if extraOpts and extraOpts.bypassBoostCheck then
+            winBoostDep, winBoostRew = 0, extraOpts.bossPay or 48
+            winBoostLeft = math.max(1, math.floor(((extraOpts.duration or 60) + 29) / 30))
+            winBoostTier = "normal"
+            winOrderTitle = extraOpts.orderTitle or "大厅接单"
+            winOrderWinPct = 88
+        else
+            local bd = p1.boostDispatch
+            local ord = bd and bd.active
+            if not ord then
+                State.Toast("当前暂无《农药峡谷》QQ派单，请留意飞姐急单推送")
+                return false
+            end
+            local dep, rew, slc = ord.deposit or g.deposit or 35, ord.reward or g.reward or 68, ord.slices or g.slices or 4
+            if s.cash < dep then
+                State.Toast("抢《" .. (ord.title or "急单") .. "》需要押金 ¥" .. dep .. "，现金不足")
+                return false
+            end
+            s.cash = s.cash - dep
+            State.RecordExpense(s, dep, "invest")
+            winBoostDep, winBoostRew, winBoostLeft = dep, rew, slc
+            winBoostTier = ord.tier or "normal"
+            winBoostTierTag = ord.tierTag
+            winBoostPriceNote = ord.priceNote
+            winBoostBaseWinRate = ord.baseWinRate or 0.78
+            winOrderWinPct = math.floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
+            winOrderTitle = ord.title
+            p1.boostDeposit = dep
+            p1.boostReward = rew
+            p1.boostLeft = slc
+            p1.boostTier = winBoostTier
+            p1.boostBaseWinRate = winBoostBaseWinRate
+            local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+            bd.active = nil
+            bd.nextSpawnAt = absMin + 120 + (math.floor((s.minute or 0) * 1.7 + (s.day or 1) * 23) % 120)
+            if s.npcs and s.npcs.feijie then s.npcs.feijie.unread = false end
         end
-        local dep, rew, slc = ord.deposit or g.deposit or 35, ord.reward or g.reward or 68, ord.slices or g.slices or 4
-        if s.cash < dep then
-            State.Toast("抢《" .. (ord.title or "急单") .. "》需要押金 ¥" .. dep .. "，现金不足")
-            return false
-        end
-        s.cash = s.cash - dep
-        State.RecordExpense(s, dep, "invest")
-        winBoostDep, winBoostRew, winBoostLeft = dep, rew, slc
-        winBoostTier = ord.tier or "normal"
-        winBoostTierTag = ord.tierTag
-        winBoostPriceNote = ord.priceNote
-        winBoostBaseWinRate = ord.baseWinRate or 0.78
-        winOrderWinPct = math.floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
-        winOrderTitle = ord.title
-        p1.boostDeposit = dep
-        p1.boostReward = rew
-        p1.boostLeft = slc
-        p1.boostTier = winBoostTier
-        p1.boostBaseWinRate = winBoostBaseWinRate
-        local absMin = (s.day or 1) * 1440 + (s.minute or 0)
-        bd.active = nil
-        bd.nextSpawnAt = absMin + 120 + (math.floor((s.minute or 0) * 1.7 + (s.day or 1) * 23) % 120)
-        if s.npcs and s.npcs.feijie then s.npcs.feijie.unread = false end
     elseif key == "companion" then
         if p1.st.mo < (g.minMood or 45) then
             State.Toast("心情太差 (<45) 接不了语音陪玩单")
@@ -750,7 +758,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         State.RecordGoldEarned(s, "gold", g)
         addGoldYield(g)
         p1.skill.gold = math.min(100, (p1.skill.gold or 10) + 1.1 * (1 - (p1.skill.gold or 10) / 130) * Skills.ProfGainMul(s))
-        if roundMul > 1 then Skills.AddPoints(s, 1) end
+        if roundMul > 1 then Skills.AddStat(s, "roundsDone", 1) end
         State.Float(string.format("+%.1f万无色币", g), "amber")
         if win and roundMul > 1 then
             State.Toast(string.format("毒奶粉本轮满结 +%.1f万", g))
@@ -788,7 +796,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
 
         if rng:Next() < winRate then
             local baseWan = (2.4 + rng:Next() * 1.8) * roundMul * skillMul * buddyMul * Skills.WorkYieldMul(s)
-            Skills.AddPoints(s, 1)
+            Skills.AddStat(s, "roundsDone", 1)
             local bigRedChance = (0.032 + sk * 0.00025 + buddyBigRedBonus + (kshenBuff and 0.035 or 0)) * roundMul
             local bigRed = rng:Next() < bigRedChance
             if bigRed then
@@ -796,6 +804,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 local items = Games.RAID_BIG_REDS or { "非洲之心" }
                 local itemName = items[math.floor(rng:Next() * #items) + 1] or "非洲之心"
                 s.achievements.big_red = true
+                Skills.AddStat(s, "bigReds", 1)
                 State.RecordBigRed(s)
                 Audio.Play("wb_bigdrop")
                 State.Float("★摸出大红!", "amber")
@@ -861,7 +870,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 if tier == "whale" or tier == "gamble" or (p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder) then
                     rawPay = math.floor(rawPay * Skills.BossOrderMul(s) + 0.5)
                 end
-                Skills.AddPoints(s, 2)
+                Skills.AddStat(s, "roundsDone", 1)
                 local feijieExtra = ""
                 if p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder then
                     rawPay = math.floor(rawPay * 1.30 + 0.5)
@@ -961,7 +970,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             * (haogeBuff and 1.60 or 1.0)
             * (fans >= 1500 and 1.25 or (fans >= 500 and 1.15 or 1.0))
             * Skills.FanGainMul(s)
-        if roundMul > 1 then Skills.AddPoints(s, 1) end
+        if roundMul > 1 then Skills.AddStat(s, "roundsDone", 1) end
         local fanGain = math.max(3, math.floor((4 + rng:Next() * 3 + (p1.skill.companion or 5) * 0.04) * fanMul * roundMul + 0.5))
         p1.companionFans = fans + fanGain
         local newFans = p1.companionFans

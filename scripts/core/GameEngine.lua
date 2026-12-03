@@ -22,6 +22,7 @@ local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
 local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
+local Skills = require("phase1/Skills")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
@@ -69,6 +70,7 @@ function GameEngine.StartNewGame(originId)
     GameEngine.mode = "playing"
     State.ClearRuntime()
     clockAccum, sliceCounter, p2HourAccum = 0, 0, 0
+    Crew.InitRoster(s, GameEngine.rng)
     Crew.RefreshOrders(s, GameEngine.rng)
     LiveEvents.RefreshFlips(s, GameEngine.rng, true)
     SaveService.ResetTimers()
@@ -493,6 +495,7 @@ function GameEngine.FixHallLag()
     s.p1.memLoad = 0
     if s.p1.hallLagActive then
         s.p1.hallLagActive = false
+        Skills.AddStat(s, "memCleans", 1)
         Needs.ApplyFx(s, { mo = 2 })
         Audio.Play("wb_click")
         State.Toast("内存已清理，效率恢复!")
@@ -792,6 +795,7 @@ function GameEngine.AdvanceMinutes(mins)
                 State.Toast("强哥工作室日结保底 +¥120")
             end
             Studio.SettleDaily(s, GameEngine.rng)
+            Crew.OnNewDay(s, GameEngine.rng)
             if GameEngine.TickLoanDaily then GameEngine.TickLoanDaily(s) end
             SaveService.MarkDirty(s, true)
         end

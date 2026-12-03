@@ -230,6 +230,36 @@ Npcs.BUDDIES = {
             "「等你跟我好感够了叫我双排，排位连胜包稳！」",
         },
     },
+    laoli = {
+        id = "laoli", name = "老李", seatLabel = "大厅休息区", role = "全能老油条",
+        portrait = "portraits/npc_xiaoliu.png",
+        specialtyGames = { gold = true, raid = true, boost = true, companion = true },
+        specialtyShort = "全能搭子", squadBonus = 0.16, bigRedBonus = 0,
+    },
+    akai = {
+        id = "akai", name = "阿凯", seatLabel = "电竞B06", role = "巅峰打手",
+        portrait = "portraits/npc_kshen.png",
+        specialtyGames = { boost = true },
+        specialtyShort = "《农药峡谷》", squadBonus = 0.22, bigRedBonus = 0,
+    },
+    dayong = {
+        id = "dayong", name = "大勇", seatLabel = "包厢V01", role = "硬核搜打撤",
+        portrait = "portraits/npc_abiao.png",
+        specialtyGames = { raid = true },
+        specialtyShort = "《八宝粥行动》", squadBonus = 0.22, bigRedBonus = 0.02,
+    },
+    yanjing = {
+        id = "yanjing", name = "眼镜哥", seatLabel = "电竞B09", role = "多开脚本流",
+        portrait = "portraits/npc_laozhao.png",
+        specialtyGames = { gold = true, account = true },
+        specialtyShort = "《毒奶粉》", squadBonus = 0.22, bigRedBonus = 0,
+    },
+    alin = {
+        id = "alin", name = "阿琳", seatLabel = "包厢V02", role = "语音气氛组",
+        portrait = "portraits/npc_feijie.png",
+        specialtyGames = { companion = true },
+        specialtyShort = "《比心连麦》", squadBonus = 0.22, bigRedBonus = 0,
+    },
 }
 
 Npcs.BUDDY_ORDER = { "ajie", "dapeng", "xiaoya" }

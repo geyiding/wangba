@@ -102,11 +102,14 @@ function State.New(originCfg, ngPlusMeta)
             memLoad = 0,            -- 大厅老机内存压力 0..100
             cycleIndex = 1,         -- 当前第几个精力周期
             lastCycleSummary = nil, -- 上一精力周期结算快照
-            crew = {                -- 网吧小队（招小弟/多单池/发薪克扣博弈）
+            crew = {                -- 网吧在场人物与订单中心（常驻/流动访客/已接订单/发薪博弈）
                 rep = 10,
                 members = {},
                 orderPool = {},
+                acceptedOrders = {},
                 pendingPayouts = {},
+                visitors = {},
+                lastDailyVisitDay = 0,
                 lastPostCycle = 0,
                 lastNpcOrderCycle = 0,
                 orderSeq = 0,
@@ -124,9 +127,20 @@ function State.New(originCfg, ngPlusMeta)
                 lastCycle = 0,
                 titlesWon = 0,
             },
-            talents = {             -- 技能养成（生活/搬砖/人脉三系升级）
-                pts = 2,
+            talents = {             -- 技能养成（纯粹技能点升级 + 24项成就里程碑）
+                pts = 0,
                 levels = {},
+                claimedMilestones = {},
+                stats = {
+                    roundsDone = 0,
+                    ordersSelfDone = 0,
+                    ordersCrewDone = 0,
+                    memCleans = 0,
+                    flipsBought = 0,
+                    tournWins = 0,
+                    bigReds = 0,
+                    liveEvents = 0,
+                },
             },
             npcDaily = {},          -- 每日微信联系人聊过/动作冷却标记
             gold = 0,
@@ -457,12 +471,20 @@ function State.Migrate(raw)
         base.p1.phoneBuffs.kshenSlices = base.p1.phoneBuffs.kshenSlices or 0
         base.p1.memLoad = base.p1.memLoad or 0
         base.p1.cycleIndex = base.p1.cycleIndex or 1
-        base.p1.crew = base.p1.crew or { rep = 10, members = {}, orderPool = {}, pendingPayouts = {}, lastPostCycle = 0, lastNpcOrderCycle = 0, orderSeq = 0, treatBonus = {} }
+        base.p1.crew = base.p1.crew or { rep = 10, members = {}, orderPool = {}, acceptedOrders = {}, pendingPayouts = {}, visitors = {}, lastDailyVisitDay = 0, lastPostCycle = 0, lastNpcOrderCycle = 0, orderSeq = 0, treatBonus = {} }
+        base.p1.crew.acceptedOrders = base.p1.crew.acceptedOrders or {}
+        base.p1.crew.visitors = base.p1.crew.visitors or {}
+        base.p1.crew.lastDailyVisitDay = base.p1.crew.lastDailyVisitDay or 0
         base.p1.flips = base.p1.flips or { offers = {}, inventory = {}, lastCycle = 0, seq = 0, profitTotal = 0 }
         base.p1.tournament = base.p1.tournament or { active = nil, lastCycle = 0, titlesWon = 0 }
-        base.p1.talents = base.p1.talents or { pts = 2, levels = {} }
+        base.p1.talents = base.p1.talents or { pts = 0, levels = {}, claimedMilestones = {}, stats = {} }
         base.p1.talents.pts = base.p1.talents.pts or 0
         base.p1.talents.levels = base.p1.talents.levels or {}
+        base.p1.talents.claimedMilestones = base.p1.talents.claimedMilestones or {}
+        base.p1.talents.stats = base.p1.talents.stats or {}
+        for _, sk in ipairs({ "roundsDone", "ordersSelfDone", "ordersCrewDone", "memCleans", "flipsBought", "tournWins", "bigReds", "liveEvents" }) do
+            base.p1.talents.stats[sk] = base.p1.talents.stats[sk] or 0
+        end
         if base.market then
             base.market.avgCost = base.market.avgCost or { gold = 0, raid = 0, private = 0 }
         end
@@ -662,8 +684,7 @@ function State.RolloverCycleLedger(s)
     s.p1.lastCycleSummary = snap
     s.p1.lastDailySummary = snap
     s.p1.cycleIndex = cyc + 1
-    s.p1.talents = s.p1.talents or { pts = 2, levels = {} }
-    s.p1.talents.pts = (s.p1.talents.pts or 0) + 3
+    s.p1.talents = s.p1.talents or { pts = 0, levels = {}, claimedMilestones = {}, stats = {} }
     s.p1.dailyLedger = {
         day = s.day or 1,
         income = 0,

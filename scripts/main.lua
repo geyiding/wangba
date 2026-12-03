@@ -27,6 +27,7 @@ local ReceptionModal = require("ui/ReceptionModal")
 local SocialModal = require("ui/SocialModal")
 local PhoneModal = require("ui/PhoneModal")
 local CrewModal = require("ui/CrewModal")
+local OrderModal = require("ui/OrderModal")
 local SidePlayModal = require("ui/SidePlayModal")
 local SkillModal = require("ui/SkillModal")
 local TutorialGuide = require("ui/TutorialGuide")
@@ -63,6 +64,7 @@ local function SyncScreens()
         SocialModal.Close()
         PhoneModal.Close()
         CrewModal.Close()
+        OrderModal.Close()
         SidePlayModal.Close()
         SkillModal.Close()
         ConsumeModal.CancelSilent()
@@ -81,6 +83,7 @@ local function SyncScreens()
             SocialModal.Close()
             PhoneModal.Close()
             CrewModal.Close()
+            OrderModal.Close()
             SidePlayModal.Close()
             SkillModal.Close()
             ConsumeModal.CancelSilent()
@@ -94,7 +97,7 @@ end
 local function IsAnyModalOpen()
     return ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
-        or PhoneModal.IsOpen() or CrewModal.IsOpen() or SidePlayModal.IsOpen()
+        or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
         or SkillModal.IsOpen() or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
         or TutorialGuide.IsBlockingModalOpen()
 end
@@ -110,13 +113,14 @@ local function RefreshAllHud()
     if SocialModal.IsOpen() then SocialModal.Refresh() end
     if PhoneModal.IsOpen() then PhoneModal.Refresh() end
     if CrewModal.IsOpen() then CrewModal.Refresh() end
+    if OrderModal.IsOpen() then OrderModal.Refresh() end
     if SidePlayModal.IsOpen() then SidePlayModal.Refresh() end
     if SkillModal.IsOpen() then SkillModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
     TutorialGuide.Refresh(
         ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
-        or PhoneModal.IsOpen() or CrewModal.IsOpen() or SidePlayModal.IsOpen()
+        or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
     )
 end
@@ -167,7 +171,8 @@ local function BuildRootUI()
         onSleep = ModalRouter.OpenSleep,
         onOut = ModalRouter.OpenOut,
         onSkill = ModalRouter.OpenSkills,
-        onSocial = ModalRouter.OpenSocial,
+        onOrders = ModalRouter.OpenOrders,
+        onSocial = ModalRouter.OpenCrew,
         onPhone = ModalRouter.OpenPhone,
         onLedger = function() NarrativeModals.OpenP1DailySummary(true) end,
         onStatGuide = function() NarrativeModals.OpenStatGuide() end,
@@ -414,9 +419,17 @@ local function BuildRootUI()
             return false
         end,
     })
-    local crewOverlay = CrewModal.Build(function() return GameEngine.state end, function()
-        RefreshAllHud()
-    end)
+    local crewOverlay = CrewModal.Build(function() return GameEngine.state end, {
+        onAction = function() RefreshAllHud() end,
+        onOpenOrders = function(tab) ModalRouter.OpenOrders(tab) end,
+    })
+    local orderOverlay = OrderModal.Build(function() return GameEngine.state end, {
+        onAction = function() RefreshAllHud() end,
+        onOpenPcLive = function()
+            PcDesktopModal.Open("live")
+            RefreshAllHud()
+        end,
+    })
     local sidePlayOverlay = SidePlayModal.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
@@ -432,6 +445,7 @@ local function BuildRootUI()
             SocialModal.Close()
             PhoneModal.Close()
             CrewModal.Close()
+            OrderModal.Close()
             SidePlayModal.Close()
             SkillModal.Close()
             ConsumeModal.CancelSilent()
@@ -454,6 +468,7 @@ local function BuildRootUI()
             SocialModal.Close()
             PhoneModal.Close()
             CrewModal.Close()
+            OrderModal.Close()
             SidePlayModal.Close()
             SkillModal.Close()
             ConsumeModal.CancelSilent()
@@ -489,7 +504,7 @@ local function BuildRootUI()
     }
     toastPanel_:SetVisible(false)
 
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, receptionOverlay, socialOverlay, crewOverlay, skillOverlay, phoneOverlay, sidePlayOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay }
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
     rootChildren[#rootChildren + 1] = consumeOverlay
@@ -554,6 +569,7 @@ function Start()
         PhoneModal = PhoneModal,
         Crew = Crew,
         CrewModal = CrewModal,
+        OrderModal = OrderModal,
         LiveEvents = LiveEvents,
         SidePlayModal = SidePlayModal,
         Skills = Skills,

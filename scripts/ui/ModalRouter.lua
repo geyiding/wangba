@@ -22,6 +22,7 @@ local ReceptionModal = require("ui/ReceptionModal")
 local SocialModal = require("ui/SocialModal")
 local PhoneModal = require("ui/PhoneModal")
 local CrewModal = require("ui/CrewModal")
+local OrderModal = require("ui/OrderModal")
 local SidePlayModal = require("ui/SidePlayModal")
 local SkillModal = require("ui/SkillModal")
 local UITheme = require("ui/UITheme")
@@ -59,7 +60,7 @@ end
 function ModalRouter.OpenSocial()
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
-    SocialModal.Open()
+    CrewModal.Open("map")
 end
 
 function ModalRouter.OpenGear()
@@ -163,7 +164,13 @@ end
 function ModalRouter.OpenCrew()
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
-    CrewModal.Open()
+    CrewModal.Open("map")
+end
+
+function ModalRouter.OpenOrders(tab)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 then return end
+    OrderModal.Open(tab)
 end
 
 function ModalRouter.OpenSkills(cat)

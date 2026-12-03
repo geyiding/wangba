@@ -16,6 +16,7 @@ local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Skills = require("phase1/Skills")
+local Crew = require("phase1/Crew")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
 
@@ -182,15 +183,17 @@ function HudP1.Build(actions)
     refs.warnLbl = refs.warnBadge:FindById("p1_warn_txt") --[[@as Label]]
     refs.warnBadge:SetVisible(false)
 
-    -- 右侧工具按钮栏（邻桌 / 企鹅QQ / 账本 / 网吧小队 / 设置）
-    local btnSocial = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "邻桌", false, "magenta", actions.onSocial)
+    -- 右侧工具按钮栏（订单 / 企鹅QQ / 账本 / 网吧人脉小队 / 设置）
+    local btnOrders = makeRightToolBtn("Textures/ui_hd/icons/notice.png", "订单", true, "gold", actions.onOrders)
     local btnPhone  = makeRightToolBtn("Textures/ui_hd/icons/phone.png", "企鹅QQ", true, "green", actions.onPhone)
     local btnLedger = makeRightToolBtn("Textures/ui_hd/icons/market.png", "账本", false, "gold", actions.onLedger)
-    local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/studio.png", "小队", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
+    local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
     local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
-    refs.phoneDot = btnPhone.dot
-    refs.studioBtn = btnCrew
-    refs.crewDot = btnCrew.dot
+    refs.ordersBtn  = btnOrders
+    refs.ordersDot  = btnOrders.dot
+    refs.phoneDot   = btnPhone.dot
+    refs.studioBtn  = btnCrew
+    refs.crewDot    = btnCrew.dot
     refs.settingsDot = btnSet.dot
 
     -- 信息行：时间倍速 + 当前机位状态卡
@@ -330,7 +333,7 @@ function HudP1.Build(actions)
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
                                 width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnSocial.btn, btnPhone.btn, btnLedger.btn, btnCrew.btn, btnSet.btn },
+                                children = { btnOrders.btn, btnPhone.btn, btnLedger.btn, btnCrew.btn, btnSet.btn },
                             },
                         },
                     },
@@ -440,12 +443,13 @@ function HudP1.Refresh()
     end
     refs.phoneDot:SetVisible(hasUnreadNpc)
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
-    if refs.skillDot then refs.skillDot:SetVisible(Skills.HasUpgradeable(s)) end
+    if refs.skillDot then refs.skillDot:SetVisible(Skills.HasNavAlert(s)) end
+    if refs.ordersDot then refs.ordersDot:SetVisible(Crew.HasOrderAlert(s)) end
 
-    -- 网吧小队按钮（有待发薪订单时金底+红点醒目提醒）
+    -- 网吧在场人员与小队按钮（有待发薪订单时金底+红点醒目提醒）
     local cr = p1.crew
     local hasPayAlert = (cr ~= nil) and (#(cr.pendingPayouts or {}) > 0)
-    refs.studioBtn.lbl:SetText("小队")
+    refs.studioBtn.lbl:SetText("网吧")
     refs.studioBtn.bg:SetPreset(hasPayAlert and "btn_gold" or "btn_slate", nil, 1.0)
     refs.studioBtn.lbl:SetFontColor(hasPayAlert and UITheme.ButtonTextColor("gold") or UITheme.ButtonTextColor("slate"))
     if refs.crewDot then refs.crewDot:SetVisible(hasPayAlert) end

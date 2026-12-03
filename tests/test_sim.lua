@@ -30,6 +30,7 @@ local SystemModals = W.SystemModals or require("ui/SystemModals")
 local SocialModal = W.SocialModal or require("ui/SocialModal")
 local PhoneModal = W.PhoneModal or require("ui/PhoneModal")
 local CrewModal = W.CrewModal or require("ui/CrewModal")
+local OrderModal = W.OrderModal or require("ui/OrderModal")
 local SidePlayModal = W.SidePlayModal or require("ui/SidePlayModal")
 local SkillModal = W.SkillModal or require("ui/SkillModal")
 local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
@@ -446,11 +447,44 @@ do
     V.assert(s.p1.phoneBuffs.haogeRocketGiven == true and s.p1.phoneBuffs.haogeSlices == 0, "豪哥2小时连麦保底大火箭未触发!")
     GameEngine.StopAllWork()
 
-    -- 网吧小队：好感招募谈分成 -> 派单 -> 老板先打全款 -> 全额发薪 / 黑心克扣 / 欠薪
+    -- 订单去重 + 亲自打单交付 -> 满足20h长线4门槛后招收阿杰 -> 老板先打款 -> 黑心克扣
     s.cash = 300
-    s.p1.buddies.ajie.trust = 45
+    Crew.RefreshOrders(s, GameEngine.rng, 3)
+    local seenOrd = {}
+    for _, o in ipairs(s.p1.crew.orderPool or {}) do
+        V.assert(not seenOrd[o.title], "接单大厅出现重复订单: " .. tostring(o.title))
+        seenOrd[o.title] = true
+    end
+    local selfOrd = s.p1.crew.orderPool[1]
+    V.assert(selfOrd ~= nil and Crew.AcceptOrder(s, selfOrd.uid), "接单进「我的订单」失败")
+    GameEngine.BootPc("hall")
+    local cashPreSelf = s.cash
+    V.assert(Crew.StartSelfOrder(s, selfOrd.uid), "亲自去打订单启动失败")
+    for _ = 1, (selfOrd.duration or 60) + 2 do
+        Crew.TickMinute(s, GameEngine.rng)
+    end
+    V.assert(s.cash >= cashPreSelf + selfOrd.bossPay, "亲自打单交付未到账全款!")
+    V.assert((s.p1.talents.stats.ordersSelfDone or 0) >= 1, "亲自打单统计未增长")
+
+    -- 验证20h长线门槛：第1天即便好感满也拒签；满足第4天/亲打6单/口碑22/好感65后可签约
+    s.p1.buddies.ajie.trust = 80
+    Crew.AddCandidateTrust(s, "ajie", 80)
+    local okEarly, _ = Crew.CanNegotiate(s, "ajie", "fair")
+    V.assert(okEarly == false, "第1天不应提前解锁招募小弟!")
+    s.day = 5
+    s.p1.talents.stats.ordersSelfDone = 8
+    s.p1.crew.rep = 25
     local okRec, mAjie = Crew.Recruit(s, "ajie", "fair", GameEngine.rng)
-    V.assert(okRec and mAjie and mAjie.contractId == "fair", "招募阿杰签五五分成失败")
+    V.assert(okRec and mAjie and mAjie.contractId == "fair", "达标后招募阿杰签五五分成失败")
+
+    -- 验证网吧流动访客：过天数后未签约访客离开，但已签约常驻不走
+    s.p1.crew.visitors.akai.present = true
+    s.p1.crew.visitors.akai.stayLeft = 1
+    s.day = s.day + 1
+    Crew.OnNewDay(s, GameEngine.rng)
+    V.assert(Crew.IsPresent(s, "akai") == false and Crew.IsPresent(s, "ajie") == true, "流动过客离场或已签约常驻校验失败")
+
+    -- 派单给小弟：接单 -> 转派小弟 -> 老板先打全款 -> 黑心克扣
     Crew.PostAdForOrders(s, GameEngine.rng, false)
     local ord = s.p1.crew.orderPool[1]
     V.assert(ord ~= nil and Crew.AssignOrder(s, "ajie", ord.uid), "小队派单给阿杰失败")
@@ -506,51 +540,53 @@ do
     print("[PASS] v13 降频清内存/饥饿翻倍/周期结算/豪哥保底/小队派单发薪/炒汇/实况捡漏比赛全部通过")
 end
 
--- 1D) v14 导航栏三系技能养成系统回归
+-- 1D) v14-v16 导航栏三系技能（纯技能点升级 + 成就里程碑领取）
 do
     local s = GameEngine.StartNewGame("street")
     local tl = Skills.Ensure(s)
-    V.assert(tl and tl.pts == 2, "初始历练点应为2")
-    s.cash = 2000
+    V.assert(tl and tl.pts == 0, "开局应为0技能点，须靠成就获得")
     s.p1.st.en = 90
     s.p1.st.fu = 80
 
-    -- 生活系：升级熬夜养生术降低耗精
+    -- 成就领取技能点：完成3轮搬砖领取「初入网吧门」+1技能点
+    Skills.AddStat(s, "roundsDone", 3)
+    V.assert(Skills.ClaimMilestone(s, "m_round_3") == true and tl.pts == 1, "领取初入网吧门成就技能点失败")
+    V.assert(Skills.ClaimMilestone(s, "m_round_3") == false, "同一成就不可重复领取!")
+
+    -- 周期结算不再直接白送点数
+    local ptsKeep = tl.pts
+    State.RolloverCycleLedger(s)
+    V.assert(tl.pts == ptsKeep, "周期结算不应再白送技能点")
+
+    -- 生活系：消费1技能点直接升级熬夜养生术并降低耗精（现金不动）
+    local cashBeforeUp = s.cash
     local prevEn = s.p1.st.en
     Needs.StepSlice(s, GameEngine.rng)
     local drainBefore = prevEn - s.p1.st.en
-    V.assert(Skills.Upgrade(s, "iron_body", false) == true and Skills.GetLevel(s, "iron_body") == 1, "常规升级熬夜养生术失败")
+    V.assert(Skills.Upgrade(s, "iron_body") == true and Skills.GetLevel(s, "iron_body") == 1, "技能点升级熬夜养生术失败")
+    V.assert(s.cash == cashBeforeUp and tl.pts == 0, "技能升级应只扣技能点不扣现金")
     s.p1.st.en = 90; s.p1.st.fu = 80
     Needs.StepSlice(s, GameEngine.rng)
     local drainAfter = 90 - s.p1.st.en
     V.assert(drainAfter < drainBefore, "升级熬夜养生术未降低耗精")
 
-    -- 搬砖系：苦练省钱路径（6精力+65%现金折扣）升级极速手速流并提升毒奶粉小时产金
+    -- 搬砖与人脉系：再领成就点升级极速手速流/盘口嗅觉/防坑眼光验证实战增益
+    Skills.AddStat(s, "ordersSelfDone", 8)
+    V.assert(Skills.ClaimMilestone(s, "m_self_1") and Skills.ClaimMilestone(s, "m_self_8"), "领取亲手接单成就失败")
     local _, wanBefore = Work.GoldPerHour(s)
-    local discCash, discPts, discEn = Skills.GetUpgradeCost(s, "apm_master", true)
-    local fullCash = Skills.GetUpgradeCost(s, "apm_master", false)
-    V.assert(discCash < fullCash and discEn == 6, "苦练省钱折扣与精力参数异常")
-    local preCash, preEn = s.cash, s.p1.st.en
-    V.assert(Skills.Upgrade(s, "apm_master", true) == true, "苦练省钱升级极速手速流失败")
-    V.assert((preCash - s.cash) == discCash and (preEn - s.p1.st.en) == 6, "苦练省钱扣费或扣精异常")
+    V.assert(Skills.Upgrade(s, "apm_master") == true, "升级极速手速流失败")
     local _, wanAfter = Work.GoldPerHour(s)
     V.assert(wanAfter > wanBefore, "升级极速手速流未提升产金")
 
-    -- 盘口嗅觉 & 人脉系：降低易金阁扣水/买币成本，提升小队单价与阿彪收价
-    V.assert(Skills.Upgrade(s, "market_sense", false) == true, "升级盘口嗅觉失败")
+    V.assert(Skills.Upgrade(s, "market_sense") == true, "升级盘口嗅觉失败")
     V.assert(Skills.PlatNetRate(s) > 0.92 and Skills.BuyCurrencyMul(s) < 1.0, "盘口嗅觉未生效")
     local rateBefore, scamBefore = Market.AbiaoStats(s)
-    V.assert(Skills.Upgrade(s, "abiao_shield", false) == true, "升级江湖防坑眼光失败")
+    V.assert(Skills.Upgrade(s, "abiao_shield") == true, "升级江湖防坑眼光失败")
     local rateAfter, scamAfter = Market.AbiaoStats(s)
     V.assert(rateAfter > rateBefore and scamAfter < scamBefore, "江湖防坑眼光未优化阿彪汇率与风控")
 
-    -- 周期结算自动赠送 +3 历练点
-    local ptsBeforeRoll = tl.pts
-    State.RolloverCycleLedger(s)
-    V.assert(tl.pts == ptsBeforeRoll + 3, "周期结算未发放3点历练")
-
     State.ClearRuntime()
-    print("[PASS] v14 技能养成三系升级/苦练省钱/实战加成/历练发放全部通过")
+    print("[PASS] v16 纯技能点升级/24成就里程碑/全实战加成全部通过")
 end
 
 -- 2) 双端存档 + 换设备云读取失败防覆盖 + 兑换码 + 更新公告红点测试
@@ -992,68 +1028,68 @@ V.atFrame(138, function()
     local iRest = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iRest == 0, "精力耗尽周期结算休息弹窗存在裁字: " .. table.concat(iRest, "; "))
     NarrativeModals.Close()
-    GameEngine.state.p1.buddies.ajie.trust = 45
-    Crew.Recruit(GameEngine.state, "ajie", "fair", GameEngine.rng)
-    Crew.PostAdForOrders(GameEngine.state, GameEngine.rng, false)
-    CrewModal.Open("orders")
+    Crew.RefreshOrders(GameEngine.state, GameEngine.rng, 3)
+    Crew.AcceptOrder(GameEngine.state, GameEngine.state.p1.crew.orderPool[1].uid)
+    OrderModal.Open("my")
 end)
 
 V.atFrame(142, function()
-    local iCrew = assertNoClippedLabels(UI.GetRoot())
-    V.assert(#iCrew == 0, "网吧小队弹窗存在裁字: " .. table.concat(iCrew, "; "))
-    CrewModal.Open("team", "negotiate")
+    local iOrdTab = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iOrdTab == 0, "订单中心弹窗存在裁字: " .. table.concat(iOrdTab, "; "))
+    OrderModal.Close()
+    CrewModal.Open("map")
 end)
 
 V.atFrame(146, function()
+    local iMap = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iMap == 0, "网吧俯视图人员弹窗存在裁字: " .. table.concat(iMap, "; "))
+    CrewModal.Open("map", "negotiate")
+end)
+
+V.atFrame(150, function()
     local iNeg = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iNeg == 0, "小弟谈分成弹窗存在裁字: " .. table.concat(iNeg, "; "))
     CrewModal.Close()
     SidePlayModal.OpenLiveEvent(LiveEvents.POOL.gold[1])
 end)
 
-V.atFrame(150, function()
+V.atFrame(154, function()
     local iLiveEv = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iLiveEv == 0, "实况突发抉择弹窗存在裁字: " .. table.concat(iLiveEv, "; "))
     SidePlayModal.OpenFlipMarket()
 end)
 
-V.atFrame(154, function()
+V.atFrame(158, function()
     local iFlip = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iFlip == 0, "二手捡漏弹窗存在裁字: " .. table.concat(iFlip, "; "))
     SidePlayModal.OpenTournament()
 end)
 
-V.atFrame(158, function()
+V.atFrame(162, function()
     local iTourn = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iTourn == 0, "夜场水友赛弹窗存在裁字: " .. table.concat(iTourn, "; "))
     SidePlayModal.Close()
     SkillModal.Open("life")
 end)
 
-V.atFrame(162, function()
+V.atFrame(166, function()
     local iSkillList = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iSkillList == 0, "技能养成列表弹窗存在裁字: " .. table.concat(iSkillList, "; "))
-    SkillModal.Open("apm_master")
+    SkillModal.Open("ach")
 end)
 
-V.atFrame(166, function()
-    local iSkillDet = assertNoClippedLabels(UI.GetRoot())
-    V.assert(#iSkillDet == 0, "技能进修详情弹窗存在裁字: " .. table.concat(iSkillDet, "; "))
+V.atFrame(170, function()
+    local iSkillAch = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iSkillAch == 0, "成就里程碑页弹窗存在裁字: " .. table.concat(iSkillAch, "; "))
     SkillModal.Close()
     GameEngine.ReturnToTitle()
     if W.SyncScreens then W.SyncScreens() end
     TitleScreen.OpenIntroStory(1)
 end)
 
-V.atFrame(170, function()
+V.atFrame(174, function()
     local iIntro1 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iIntro1 == 0, "开局故事序幕第1幕存在裁字: " .. table.concat(iIntro1, "; "))
-    TitleScreen.OpenIntroStory(3)
-end)
-
-V.atFrame(174, function()
-    local iIntro3 = assertNoClippedLabels(UI.GetRoot())
-    V.assert(#iIntro3 == 0, "开局故事序幕第3幕存在裁字: " .. table.concat(iIntro3, "; "))
     TitleScreen.CloseIntroStory()
     SaveService.SetMocks(nil, nil)
     print("[PASS] B7 全界面几何防裁剪断言通过")

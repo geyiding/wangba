@@ -227,7 +227,7 @@ function LiveEvents.ResolveChoice(s, ev, choiceIdx)
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + fx.mo)
         parts[#parts + 1] = string.format("心情%s%d", fx.mo > 0 and "+" or "", fx.mo)
     end
-    Skills.AddPoints(s, 1)
+    Skills.AddStat(s, "liveEvents", 1)
     Audio.Play("wb_cash")
     State.Bump(s)
     return {
@@ -341,6 +341,7 @@ function LiveEvents.HaggleFlip(s, uid, mode, rng)
         end
         s.cash = s.cash - price
         State.RecordExpense(s, price, "invest")
+        Skills.AddStat(s, "flipsBought", 1)
         table.remove(fl.offers, idx)
         fl.seq = fl.seq + 1
         fl.inventory[#fl.inventory + 1] = {
@@ -502,9 +503,9 @@ function LiveEvents.PlayTournamentRound(s, tacticId, rng)
         local wonPrize = act.prizes[rIdx] or 50
         act.currentPrize = wonPrize
         p1.skill[act.trackKey] = math.min(100, sk + 2)
-        Skills.AddPoints(s, 2)
         if rIdx >= act.maxRounds then
             act.status = "champion"
+            Skills.AddStat(s, "tournWins", 1)
             act.logText = string.format("决赛横扫【%s】夺冠！奖金锁定 ¥%d！", act.oppName, wonPrize)
             Audio.Play("wb_bigdrop")
         else

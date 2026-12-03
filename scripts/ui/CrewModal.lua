@@ -1,6 +1,6 @@
 -- ============================================================================
--- CrewModal: 网吧小队（招小弟谈分成 / 多渠道派单大厅 / 老板先打款后发薪克扣博弈）
---   * zIndex = 60，全阶段独立交互画页，严禁一弹窗总结
+-- CrewModal: 极速网吧俯视图人员互动 + 20h高门槛谈分成收小弟 + 老板先打款发薪博弈
+--   * zIndex = 60，合并原「邻桌」，在网吧俯视图中直接点选包厢/电竞/大厅在场人员
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
@@ -10,37 +10,38 @@ local Audio = require("core/AudioService")
 local CrewModal = {}
 
 local stateRef = nil
-local onActionCb = nil
+local callbacksRef = {}
 local overlay_ = nil
 local isOpen_ = false
-local activeTab_ = "team" -- "team" | "orders" | "payout"
-local subStage_ = nil     -- nil | "negotiate" | "assign"
-local negCandId_ = "ajie"
-local assignOrderUid_ = nil
+local activeTab_ = "map" -- "map" | "payout"
+local subStage_ = nil    -- nil | "negotiate"
+local selectedPersonId_ = "ajie"
 
 local refs = {
     repLbl = nil,
-    tabTeam = nil,
-    tabOrders = nil,
+    tabMap = nil,
     tabPayout = nil,
     payoutDot = nil,
-    teamView = nil,
-    ordersView = nil,
+    mapView = nil,
     payoutView = nil,
     negView = nil,
-    assignView = nil,
-    memberCards = {},
-    candCards = {},
-    orderCards = {},
+    mapNodes = {},
+    selPortrait = nil,
+    selName = nil,
+    selTag = nil,
+    selSpec = nil,
+    selInfo = nil,
+    btnChat = nil,
+    btnTreat = nil,
+    btnSquad = nil,
+    btnRecruit = nil,
     negPortrait = nil,
     negName = nil,
     negTrust = nil,
+    negGateLbl = nil,
     negLine = nil,
     negTreatBtn = nil,
     negContractCards = {},
-    assignTitle = nil,
-    assignPayLbl = nil,
-    assignRows = {},
     payoutPortrait = nil,
     payoutHead = nil,
     payoutSpeech = nil,
@@ -50,19 +51,25 @@ local refs = {
     payoutFailBtns = {},
     payoutEmptyLbl = nil,
     payoutCardBox = nil,
+    payoutWinBox = nil,
+    payoutFailBox = nil,
 }
 
-local CrewPortrait = UI.Widget:Extend("CrewPortraitBox")
+local CrewPortrait = UI.Widget:Extend("CrewPortraitBoxV2")
 function CrewPortrait:Init(props)
     props = props or {}
     local src = props.src or "Textures/ui_hd/portraits/buddy_ajie.png"
+    local borderCol = props.borderCol
     props.src = nil
+    props.borderCol = nil
     props.pointerEvents = "none"
     UI.Widget.Init(self, props)
     self._src = UITheme.ResolvePath(src)
+    self._borderCol = borderCol or nvgRGBA(255, 206, 98, 185)
 end
-function CrewPortrait:SetSource(src)
+function CrewPortrait:SetSource(src, borderCol)
     self._src = UITheme.ResolvePath(src or "")
+    if borderCol then self._borderCol = borderCol end
 end
 function CrewPortrait:Render(nvg)
     local l = self:GetAbsoluteLayout()
@@ -73,9 +80,60 @@ function CrewPortrait:Render(nvg)
     nvgRestore(nvg)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, 6)
-    nvgStrokeWidth(nvg, 1.2)
-    nvgStrokeColor(nvg, nvgRGBA(255, 206, 98, 180))
+    nvgStrokeWidth(nvg, 1.3)
+    nvgStrokeColor(nvg, self._borderCol)
     nvgStroke(nvg)
+end
+
+-- 网吧俯视图平面图渲染器（包厢区 / 电竞区 / 大厅区 分层机位底图）
+local TopDownFloorBg = UI.Widget:Extend("TopDownFloorBg")
+function TopDownFloorBg:Init(props)
+    props = props or {}
+    props.position = "absolute"
+    props.left = 0
+    props.top = 0
+    props.width = "100%"
+    props.height = "100%"
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+end
+function TopDownFloorBg:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 20 or l.h <= 20 then return end
+    local x, y, w, h = l.x, l.y, l.w, l.h
+
+    UITheme.DrawNineSlice(nvg, "cell", x, y, w, h, nil, 0.95)
+
+    local bands = {
+        { top = 4,   bh = 70, name = "包厢区", col = nvgRGBA(225, 110, 255, 42), line = nvgRGBA(225, 110, 255, 130), labelCol = nvgRGBA(235, 150, 255, 200) },
+        { top = 78,  bh = 70, name = "电竞区", col = nvgRGBA(68, 195, 255, 36),  line = nvgRGBA(80, 210, 255, 130),  labelCol = nvgRGBA(110, 220, 255, 200) },
+        { top = 152, bh = 70, name = "大厅区", col = nvgRGBA(255, 198, 76, 30),  line = nvgRGBA(255, 206, 86, 120),  labelCol = nvgRGBA(255, 212, 115, 200) },
+    }
+    for _, b in ipairs(bands) do
+        local bx, by, bw, bh = x + 5, y + b.top, w - 10, b.bh
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, bx, by, bw, bh, 6)
+        nvgFillColor(nvg, b.col)
+        nvgFill(nvg)
+        nvgStrokeColor(nvg, b.line)
+        nvgStrokeWidth(nvg, 0.9)
+        nvgStroke(nvg)
+
+        -- 机位排桌装饰网格线
+        nvgBeginPath(nvg)
+        for dx = 36, bw - 20, 56 do
+            nvgRoundedRect(nvg, bx + dx, by + 6, 34, 8, 2)
+        end
+        nvgFillColor(nvg, nvgRGBA(18, 26, 48, 150))
+        nvgFill(nvg)
+
+        if UITheme.fontFace then
+            nvgFontFaceId(nvg, UITheme.fontFace)
+        end
+        nvgFontSize(nvg, 10)
+        nvgFillColor(nvg, b.labelCol)
+        nvgText(nvg, bx + 6, by + 16, b.name, nil)
+    end
 end
 
 local function setVis(w, v)
@@ -86,39 +144,50 @@ local function setVis(w, v)
 end
 
 local function notifyDirty()
-    if onActionCb then onActionCb() end
+    if callbacksRef.onAction then callbacksRef.onAction() end
 end
 
-function CrewModal.Build(getStateFn, onAction)
+local MAP_SLOTS = {
+    dayong  = { leftPct = "24%", top = 6 },
+    alin    = { leftPct = "58%", top = 6 },
+    xiaoya  = { leftPct = "10%", top = 80 },
+    akai    = { leftPct = "41%", top = 80 },
+    yanjing = { leftPct = "72%", top = 80 },
+    ajie    = { leftPct = "10%", top = 154 },
+    dapeng  = { leftPct = "41%", top = 154 },
+    laoli   = { leftPct = "72%", top = 154 },
+}
+
+function CrewModal.Build(getStateFn, callbacks)
     stateRef = getStateFn
-    onActionCb = onAction
+    if type(callbacks) == "function" then
+        callbacksRef = { onAction = callbacks }
+    else
+        callbacksRef = callbacks or {}
+    end
+
     if cache and cache.GetResource then
-        for _, c in ipairs(Crew.CANDIDATES) do
-            pcall(function() cache:GetResource("Texture2D", "Textures/" .. c.portrait) end)
+        for _, p in ipairs(Crew.ROSTER) do
+            pcall(function() cache:GetResource("Texture2D", "Textures/" .. p.portrait) end)
         end
     end
 
+    local titleLbl = UI.Label {
+        text = "极速网吧 · 在场人员", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
     refs.repLbl = UI.Label {
         text = "口碑 10", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan,
         whiteSpace = "nowrap", flexShrink = 0,
-    }
-    local titleLbl = UI.Label {
-        text = "网吧小队 · 派单生财", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold,
-        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     local closeBtn = UITheme.Button {
         text = "×", variant = "slate", width = 30, height = 30, fontSize = 15, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); CrewModal.Close() end,
     }
 
-    -- 3 tabs
-    refs.tabTeam = UITheme.Button {
-        text = "我的小队", variant = "gold", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 3,
-        onClick = function() Audio.Play("wb_click"); subStage_ = nil; activeTab_ = "team"; CrewModal.Refresh() end,
-    }
-    refs.tabOrders = UITheme.Button {
-        text = "接单大厅", variant = "slate", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 3,
-        onClick = function() Audio.Play("wb_click"); subStage_ = nil; activeTab_ = "orders"; CrewModal.Refresh() end,
+    refs.tabMap = UITheme.Button {
+        text = "网吧俯视图(0)", variant = "gold", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 3,
+        onClick = function() Audio.Play("wb_click"); subStage_ = nil; activeTab_ = "map"; CrewModal.Refresh() end,
     }
     refs.payoutDot = UITheme.RedDot { right = 3, top = 2 }
     refs.tabPayout = UITheme.Button {
@@ -130,129 +199,148 @@ function CrewModal.Build(getStateFn, onAction)
         children = { refs.tabPayout, refs.payoutDot },
     }
     local tabBar = UI.Row {
-        width = "100%", height = 30, gap = 5, paddingHorizontal = 2, flexShrink = 0,
-        children = { refs.tabTeam, refs.tabOrders, payoutWrap },
+        width = "100%", height = 30, gap = 6, paddingHorizontal = 2, flexShrink = 0,
+        children = { refs.tabMap, payoutWrap },
     }
 
-    -- 1. Team & Candidates view
-    local teamKids = {}
-    teamKids[#teamKids + 1] = UI.Label {
-        text = "在岗小弟（自动打单 · 完单老板先打全款给你）", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan,
-        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
-    }
-    for i = 1, 4 do
-        local pic = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 46, height = 46, flexShrink = 0 }
-        local nm = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local tag = UI.Label { text = "", fontSize = 10, color = UITheme.C.green, whiteSpace = "nowrap", flexShrink = 0 }
-        local stL = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local ordL = UI.Label { text = "", fontSize = 10, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local btnAct = UITheme.Button {
-            text = "派单", variant = "cyan", width = 62, height = 26, fontSize = 10.5, paddingHorizontal = 3, flexShrink = 0,
-            onClick = function()
-                local s = stateRef and stateRef()
-                local cr = Crew.Ensure(s)
-                local m = cr and cr.members[i]
-                if not m then return end
-                if (m.owedWage or 0) > 0 and m.strike then
-                    Crew.PayOwedWage(s, m.id)
-                    notifyDirty()
-                    CrewModal.Refresh()
-                elseif m.activeOrder then
-                    Crew.CareMember(s, m.id)
-                    notifyDirty()
-                    CrewModal.Refresh()
-                else
-                    subStage_ = nil
-                    activeTab_ = "orders"
-                    CrewModal.Refresh()
-                end
-            end,
+    -- -----------------------------------------------------------------------
+    -- 1. 网吧俯视图主舞台 + 选中人物资料与多路径互动栏
+    -- -----------------------------------------------------------------------
+    local mapChildren = { TopDownFloorBg {} }
+    for _, p in ipairs(Crew.ROSTER) do
+        local slot = MAP_SLOTS[p.id] or { leftPct = "10%", top = 149 }
+        local ring = UITheme.NineSlice { preset = "cell" }
+        local pic = CrewPortrait { src = "Textures/" .. p.portrait, width = 34, height = 34, flexShrink = 0 }
+        local nm = UI.Label {
+            text = p.name, fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text,
+            width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
         }
-        local card = UI.Panel {
-            width = "100%", height = 62, paddingHorizontal = 8, paddingVertical = 5, gap = 7,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
+        local tg = UI.Label {
+            text = p.permanent and "常客" or "过客", fontSize = 8.5, color = UITheme.C.cyan,
+            width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
+        }
+        local node = UI.Panel {
+            position = "absolute", left = slot.leftPct, top = slot.top,
+            width = 58, height = 66, padding = 2, gap = 1,
+            flexDirection = "column", alignItems = "center", justifyContent = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell_sel" },
-                pic,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1,
-                    children = {
-                        UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { nm, tag } },
-                        stL,
-                        ordL,
-                    },
-                },
-                btnAct,
-            },
-        }
-        refs.memberCards[i] = { card = card, pic = pic, nm = nm, tag = tag, stL = stL, ordL = ordL, btnAct = btnAct }
-        teamKids[#teamKids + 1] = card
-    end
-
-    refs.teamEmptyLbl = UI.Label {
-        text = "暂无签约小弟。去「邻桌/QQ」刷高熟人好感，下方即可面对面谈分成招募！",
-        fontSize = 10.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
-    }
-    teamKids[#teamKids + 1] = refs.teamEmptyLbl
-
-    teamKids[#teamKids + 1] = UI.Label {
-        text = "── 网吧可招募熟人 ──", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
-        width = "100%", textAlign = "center", paddingTop = 2,
-    }
-
-    for idx, c in ipairs(Crew.CANDIDATES) do
-        local pic = CrewPortrait { src = "Textures/" .. c.portrait, width = 44, height = 44, flexShrink = 0 }
-        local nm = UI.Label { text = c.name .. " · " .. c.seatLabel, fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local trL = UI.Label { text = "", fontSize = 10, color = UITheme.C.amber, whiteSpace = "nowrap", flexShrink = 0 }
-        local spL = UI.Label { text = "专精：" .. c.specialtyName, fontSize = 10, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local btnNeg = UITheme.Button {
-            text = "谈分成", variant = "gold", width = 62, height = 26, fontSize = 10.5, paddingHorizontal = 3, flexShrink = 0,
             onClick = function()
                 Audio.Play("wb_click")
-                negCandId_ = c.id
-                subStage_ = "negotiate"
+                selectedPersonId_ = p.id
                 CrewModal.Refresh()
             end,
+            children = { ring, pic, nm, tg },
         }
-        local cCard = UI.Panel {
-            width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 5, gap = 7,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell" },
-                pic,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
-                    children = {
-                        UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { nm, trL } },
-                        spL,
-                    },
-                },
-                btnNeg,
-            },
-        }
-        refs.candCards[idx] = { cfg = c, card = cCard, trL = trL, btnNeg = btnNeg }
-        teamKids[#teamKids + 1] = cCard
+        refs.mapNodes[p.id] = { cfg = p, node = node, ring = ring, pic = pic, nm = nm, tg = tg }
+        mapChildren[#mapChildren + 1] = node
     end
-
-    refs.teamView = UI.ScrollView {
-        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-        children = { UI.Column { width = "100%", gap = 5, children = teamKids } },
+    local mapStage = UI.Panel {
+        width = "100%", height = 226, flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = mapChildren,
     }
 
-    -- 2. Negotiation subview (talk -> treat RedBull -> choose contract)
-    refs.negPortrait = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 62, height = 62, flexShrink = 0 }
-    refs.negName = UI.Label { text = "阿杰", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.negTrust = UI.Label { text = "好感 35", fontSize = 11, color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
-    refs.negLine = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.text, width = "100%", whiteSpace = "normal", lineHeight = 1.28 }
-    refs.negTreatBtn = UITheme.Button {
-        text = "请喝红牛 ¥12 (+5好感 · 助签约)", variant = "cyan", width = "100%", height = 30, fontSize = 11, flexShrink = 0,
+    refs.selPortrait = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 52, height = 52, flexShrink = 0 }
+    refs.selName = UI.Label { text = "阿杰 · 大厅37号机", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.selTag = UI.Label { text = "常驻", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
+    refs.selSpec = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.selInfo = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.28 }
+
+    refs.btnChat = UITheme.Button {
+        text = "聊聊", variant = "slate", flexGrow = 0.8, flexBasis = 0, height = 32, fontSize = 10.5, paddingHorizontal = 2,
         onClick = function()
             local s = stateRef and stateRef()
-            if s then Crew.TreatBeforeTalk(s, negCandId_) end
-            notifyDirty()
-            CrewModal.Refresh()
+            if s then Crew.InteractPerson(s, selectedPersonId_, "chat") end
+            notifyDirty(); CrewModal.Refresh()
+        end,
+    }
+    refs.btnTreat = UITheme.Button {
+        text = "请客¥10", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 32, fontSize = 10.5, paddingHorizontal = 2,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s then Crew.InteractPerson(s, selectedPersonId_, "treat") end
+            notifyDirty(); CrewModal.Refresh()
+        end,
+    }
+    refs.btnSquad = UITheme.Button {
+        text = "组队开黑", variant = "slate", flexGrow = 1, flexBasis = 0, height = 32, fontSize = 10.5, paddingHorizontal = 2,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s then Crew.InteractPerson(s, selectedPersonId_, "squad") end
+            notifyDirty(); CrewModal.Refresh()
+        end,
+    }
+    refs.btnRecruit = UITheme.Button {
+        text = "收为小弟", variant = "gold", flexGrow = 1.15, flexBasis = 0, height = 32, fontSize = 10.5, paddingHorizontal = 2,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if not s then return end
+            local m = Crew.GetMember(s, selectedPersonId_)
+            if m then
+                if m.strike and (m.owedWage or 0) > 0 then
+                    Crew.PayOwedWage(s, m.id)
+                    notifyDirty(); CrewModal.Refresh()
+                elseif m.activeOrder then
+                    Crew.CareMember(s, m.id)
+                    notifyDirty(); CrewModal.Refresh()
+                else
+                    CrewModal.Close()
+                    if callbacksRef.onOpenOrders then callbacksRef.onOpenOrders("my") end
+                end
+            else
+                Audio.Play("wb_click")
+                subStage_ = "negotiate"
+                CrewModal.Refresh()
+            end
+        end,
+    }
+
+    local detailBox = UI.Panel {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, padding = 8, gap = 6,
+        flexDirection = "column", justifyContent = "space-between",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "cell_sel" },
+            UI.Row {
+                width = "100%", gap = 8, alignItems = "center",
+                children = {
+                    refs.selPortrait,
+                    UI.Column {
+                        flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
+                        children = {
+                            UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { refs.selName, refs.selTag } },
+                            refs.selSpec,
+                            refs.selInfo,
+                        },
+                    },
+                },
+            },
+            UI.Row {
+                width = "100%", height = 32, gap = 4, paddingHorizontal = 2,
+                children = { refs.btnChat, refs.btnTreat, refs.btnSquad, refs.btnRecruit },
+            },
+        },
+    }
+
+    refs.mapView = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
+        children = { mapStage, detailBox },
+    }
+
+    -- -----------------------------------------------------------------------
+    -- 2. 谈分成收小弟子页（显式展示 20h 四维招募门槛）
+    -- -----------------------------------------------------------------------
+    refs.negPortrait = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 56, height = 56, flexShrink = 0 }
+    refs.negName = UI.Label { text = "阿杰", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.negTrust = UI.Label { text = "好感 10", fontSize = 11, color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
+    refs.negLine = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
+    refs.negGateLbl = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.amber, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
+    refs.negTreatBtn = UITheme.Button {
+        text = "请喝红牛 ¥12 (+好感 · 每日1次)", variant = "cyan", width = "100%", height = 30, fontSize = 11, flexShrink = 0,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s then Crew.TreatBeforeTalk(s, selectedPersonId_) end
+            notifyDirty(); CrewModal.Refresh()
         end,
     }
     local contractKids = {}
@@ -261,21 +349,20 @@ function CrewModal.Build(getStateFn, onAction)
         local cTag = UI.Label { text = ct.tag, fontSize = 10, color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
         local cDesc = UI.Label { text = ct.desc, fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
         local cBtn = UITheme.Button {
-            text = "签下此约", variant = "gold", width = 74, height = 28, fontSize = 10.5, paddingHorizontal = 3, flexShrink = 0,
+            text = "签下此约", variant = "gold", width = 76, height = 28, fontSize = 10.5, paddingHorizontal = 2, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 if not s then return end
-                local ok = Crew.Recruit(s, negCandId_, ct.id)
-                if ok then
+                if Crew.Recruit(s, selectedPersonId_, ct.id) then
                     subStage_ = nil
-                    activeTab_ = "team"
+                    activeTab_ = "map"
                     notifyDirty()
                     CrewModal.Refresh()
                 end
             end,
         }
         local box = UI.Panel {
-            width = "100%", paddingHorizontal = 8, paddingVertical = 6, gap = 6,
+            width = "100%", paddingHorizontal = 8, paddingVertical = 5, gap = 6,
             flexDirection = "row", alignItems = "center", flexShrink = 0,
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
@@ -303,10 +390,11 @@ function CrewModal.Build(getStateFn, onAction)
                     UITheme.NineSlice { preset = "cell_sel" },
                     refs.negPortrait,
                     UI.Column {
-                        flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3,
+                        flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
                         children = {
                             UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { refs.negName, refs.negTrust } },
                             refs.negLine,
+                            refs.negGateLbl,
                         },
                     },
                 },
@@ -317,156 +405,15 @@ function CrewModal.Build(getStateFn, onAction)
                 children = { UI.Column { width = "100%", gap = 5, children = contractKids } },
             },
             UITheme.Button {
-                text = "‹ 返回小队", variant = "slate", width = "100%", height = 32, fontSize = 11.5, flexShrink = 0,
+                text = "‹ 返回网吧俯视图", variant = "slate", width = "100%", height = 32, fontSize = 11.5, flexShrink = 0,
                 onClick = function() Audio.Play("wb_click"); subStage_ = nil; CrewModal.Refresh() end,
             },
         },
     }
 
-    -- 3. Order Pool view
-    local ordActionRow = UI.Row {
-        width = "100%", height = 30, gap = 5, paddingHorizontal = 2, flexShrink = 0,
-        children = {
-            UITheme.Button {
-                text = "花¥10发帖揽单", variant = "gold", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 10.5, paddingHorizontal = 2,
-                onClick = function()
-                    local s = stateRef and stateRef()
-                    if s then Crew.PostAdForOrders(s, nil, false) end
-                    notifyDirty(); CrewModal.Refresh()
-                end,
-            },
-            UITheme.Button {
-                text = "耗5精刷单", variant = "cyan", flexGrow = 0.85, flexBasis = 0, height = 30, fontSize = 10.5, paddingHorizontal = 2,
-                onClick = function()
-                    local s = stateRef and stateRef()
-                    if s then Crew.PostAdForOrders(s, nil, true) end
-                    notifyDirty(); CrewModal.Refresh()
-                end,
-            },
-            UITheme.Button {
-                text = "熟人要肥单", variant = "magenta", flexGrow = 0.9, flexBasis = 0, height = 30, fontSize = 10.5, paddingHorizontal = 2,
-                onClick = function()
-                    local s = stateRef and stateRef()
-                    if s then Crew.RequestNpcOrder(s) end
-                    notifyDirty(); CrewModal.Refresh()
-                end,
-            },
-        },
-    }
-    local orderCardNodes = {}
-    for oi = 1, 6 do
-        local oTitle = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local oSrc = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
-        local oMeta = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local oBtn = UITheme.Button {
-            text = "派给小弟", variant = "gold", width = 68, height = 28, fontSize = 10.5, paddingHorizontal = 3, flexShrink = 0,
-            onClick = function()
-                local s = stateRef and stateRef()
-                local cr = Crew.Ensure(s)
-                local ord = cr and cr.orderPool[oi]
-                if not ord then return end
-                Audio.Play("wb_click")
-                assignOrderUid_ = ord.uid
-                subStage_ = "assign"
-                CrewModal.Refresh()
-            end,
-        }
-        local oc = UI.Panel {
-            width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 5, gap = 6,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell" },
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
-                    children = {
-                        UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { oTitle, oSrc } },
-                        oMeta,
-                    },
-                },
-                oBtn,
-            },
-        }
-        refs.orderCards[oi] = { card = oc, oTitle = oTitle, oSrc = oSrc, oMeta = oMeta, oBtn = oBtn }
-        orderCardNodes[oi] = oc
-    end
-    refs.ordersEmptyLbl = UI.Label {
-        text = "派单池空了！点上方「花¥10发帖」或「熟人要肥单」立刻进新单。",
-        fontSize = 11, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal",
-    }
-    orderCardNodes[#orderCardNodes + 1] = refs.ordersEmptyLbl
-    refs.ordersView = UI.Column {
-        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
-        children = {
-            ordActionRow,
-            UI.ScrollView {
-                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-                children = { UI.Column { width = "100%", gap = 5, children = orderCardNodes } },
-            },
-        },
-    }
-
-    -- 4. Assign order subview (choose which member + see exact cut!)
-    refs.assignTitle = UI.Label { text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.assignPayLbl = UI.Label { text = "", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    local assignListNodes = {}
-    for ai = 1, 4 do
-        local aName = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local aCut = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.green, whiteSpace = "nowrap", flexShrink = 0 }
-        local aSub = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local aBtn = UITheme.Button {
-            text = "派他接", variant = "gold", width = 62, height = 28, fontSize = 10.5, paddingHorizontal = 3, flexShrink = 0,
-            onClick = function()
-                local s = stateRef and stateRef()
-                local cr = Crew.Ensure(s)
-                local m = cr and cr.members[ai]
-                if m and assignOrderUid_ and Crew.AssignOrder(s, m.id, assignOrderUid_) then
-                    subStage_ = nil
-                    activeTab_ = "team"
-                    notifyDirty()
-                    CrewModal.Refresh()
-                end
-            end,
-        }
-        local ac = UI.Panel {
-            width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 5, gap = 6,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell" },
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
-                    children = {
-                        UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { aName, aCut } },
-                        aSub,
-                    },
-                },
-                aBtn,
-            },
-        }
-        refs.assignRows[ai] = { card = ac, aName = aName, aCut = aCut, aSub = aSub, aBtn = aBtn }
-        assignListNodes[ai] = ac
-    end
-    refs.assignView = UI.Column {
-        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
-        children = {
-            UI.Panel {
-                width = "100%", padding = 8, gap = 2, flexDirection = "column", flexShrink = 0,
-                borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                children = { UITheme.NineSlice { preset = "cell_sel" }, refs.assignTitle, refs.assignPayLbl },
-            },
-            UI.ScrollView {
-                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-                children = { UI.Column { width = "100%", gap = 5, children = assignListNodes } },
-            },
-            UITheme.Button {
-                text = "‹ 返回订单池", variant = "slate", width = "100%", height = 32, fontSize = 11.5, flexShrink = 0,
-                onClick = function() Audio.Play("wb_click"); subStage_ = nil; CrewModal.Refresh() end,
-            },
-        },
-    }
-
-    -- 5. Payout / Skim / Owe subview (boss paid you -> deal with member!)
+    -- -----------------------------------------------------------------------
+    -- 3. 发薪 / 克扣 / 欠薪博弈页
+    -- -----------------------------------------------------------------------
     refs.payoutPortrait = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 56, height = 56, flexShrink = 0 }
     refs.payoutHead = UI.Label { text = "", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.payoutCountLbl = UI.Label { text = "", fontSize = 10, color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
@@ -489,8 +436,7 @@ function CrewModal.Build(getStateFn, onAction)
                 local po = cr and cr.pendingPayouts[1]
                 if po then
                     Crew.ResolvePayout(s, po.uid, sp.id)
-                    notifyDirty()
-                    CrewModal.Refresh()
+                    notifyDirty(); CrewModal.Refresh()
                 end
             end,
         }
@@ -513,8 +459,7 @@ function CrewModal.Build(getStateFn, onAction)
                 local po = cr and cr.pendingPayouts[1]
                 if po then
                     Crew.ResolvePayout(s, po.uid, sp.id)
-                    notifyDirty()
-                    CrewModal.Refresh()
+                    notifyDirty(); CrewModal.Refresh()
                 end
             end,
         }
@@ -557,7 +502,7 @@ function CrewModal.Build(getStateFn, onAction)
         },
     }
     refs.payoutEmptyLbl = UI.Label {
-        text = "当前暂无待结账单。招募小弟并派单后，老板打款进你账户即可来此发薪！",
+        text = "当前暂无待发薪账单。招募小弟并转派订单完成后，老板全款打进你账户再回来结账。",
         fontSize = 11.5, color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "normal", lineHeight = 1.4,
     }
     refs.payoutView = UI.Column {
@@ -566,7 +511,7 @@ function CrewModal.Build(getStateFn, onAction)
     }
 
     local card = UI.Panel {
-        width = "92%", maxWidth = 358, height = 508, padding = 10, gap = 8,
+        width = "92%", maxWidth = 358, height = 532, padding = 10, gap = 8,
         flexDirection = "column", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
@@ -574,11 +519,9 @@ function CrewModal.Build(getStateFn, onAction)
             UITheme.NineSlice { preset = "panel" },
             UI.Row { width = "100%", height = 30, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { titleLbl, refs.repLbl, closeBtn } },
             tabBar,
-            refs.teamView,
-            refs.ordersView,
+            refs.mapView,
             refs.payoutView,
             refs.negView,
-            refs.assignView,
         },
     }
 
@@ -597,14 +540,16 @@ function CrewModal.Open(tab, stage)
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
     local cr = Crew.Ensure(s)
-    Crew.RefreshOrders(s)
-    subStage_ = stage
-    if tab then
-        activeTab_ = tab
+    Crew.InitRoster(s)
+    subStage_ = (stage == "negotiate") and "negotiate" or nil
+    if tab == "payout" then
+        activeTab_ = "payout"
+    elseif tab == "map" or tab == "team" then
+        activeTab_ = "map"
     elseif cr and #(cr.pendingPayouts or {}) > 0 then
         activeTab_ = "payout"
     else
-        activeTab_ = "team"
+        activeTab_ = "map"
     end
     isOpen_ = true
     if overlay_ then overlay_:SetVisible(true) end
@@ -631,133 +576,115 @@ function CrewModal.Refresh()
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
     local cr = Crew.Ensure(s)
+    Crew.InitRoster(s)
     local payouts = cr.pendingPayouts or {}
-    local orders = cr.orderPool or {}
+
+    local presentCnt = 0
+    for _, p in ipairs(Crew.ROSTER) do
+        if Crew.IsPresent(s, p.id) then presentCnt = presentCnt + 1 end
+    end
 
     refs.repLbl:SetText("口碑 " .. tostring(math.floor(cr.rep or 10)))
-    refs.tabTeam:SetLabel(string.format("我的小队(%d)", #(cr.members or {})))
-    refs.tabOrders:SetLabel(string.format("接单大厅(%d)", #orders))
+    refs.tabMap:SetLabel(string.format("网吧俯视图(%d)", presentCnt))
     refs.tabPayout:SetLabel(#payouts > 0 and string.format("发薪(%d)", #payouts) or "发薪结账")
     refs.payoutDot:SetVisible(#payouts > 0)
 
     local inNeg = (subStage_ == "negotiate")
-    local inAssign = (subStage_ == "assign")
-    refs.tabTeam:SetVariant((not inNeg and not inAssign and activeTab_ == "team") and "gold" or "slate")
-    refs.tabOrders:SetVariant((not inNeg and not inAssign and activeTab_ == "orders") and "gold" or "slate")
-    refs.tabPayout:SetVariant((not inNeg and not inAssign and activeTab_ == "payout") and "gold" or "slate")
+    refs.tabMap:SetVariant((not inNeg and activeTab_ == "map") and "gold" or "slate")
+    refs.tabPayout:SetVariant((not inNeg and activeTab_ == "payout") and "gold" or "slate")
 
     setVis(refs.negView, inNeg)
-    setVis(refs.assignView, inAssign)
-    setVis(refs.teamView, (not inNeg) and (not inAssign) and activeTab_ == "team")
-    setVis(refs.ordersView, (not inNeg) and (not inAssign) and activeTab_ == "orders")
-    setVis(refs.payoutView, (not inNeg) and (not inAssign) and activeTab_ == "payout")
+    setVis(refs.mapView, (not inNeg) and activeTab_ == "map")
+    setVis(refs.payoutView, (not inNeg) and activeTab_ == "payout")
 
     if inNeg then
-        local cand = Crew.CANDIDATES[1]
-        for _, c in ipairs(Crew.CANDIDATES) do
-            if c.id == negCandId_ then cand = c; break end
-        end
+        local cand = Crew.GetRosterPerson(selectedPersonId_) or Crew.ROSTER[1]
         local trust = Crew.GetCandidateTrust(s, cand)
-        local tb = (cr.treatBonus and cr.treatBonus[cand.id]) or 0
+        local gate = Crew.GetRecruitGate(s)
+        local selfDone = (s.p1 and s.p1.talents and s.p1.talents.stats and s.p1.talents.stats.ordersSelfDone) or 0
         refs.negPortrait:SetSource("Textures/" .. cand.portrait)
         refs.negName:SetText(cand.name .. " · " .. cand.specialtyName)
-        refs.negTrust:SetText(string.format("好感 %d%s", math.floor(trust), tb > 0 and ("+" .. tb) or ""))
+        refs.negTrust:SetText(string.format("好感 %d", math.floor(trust)))
         refs.negLine:SetText("「" .. cand.intro .. "」")
-        refs.negTreatBtn:SetBtnDisabled(tb >= 12 or (s.cash or 0) < 12)
+        refs.negGateLbl:SetText(string.format("入队条件：第%d天(%d) · 亲打%d单(%d) · 口碑%d(%d) · 好感%d",
+            gate.minDay, s.day or 1, gate.minOrders, selfDone, gate.minRep, math.floor(cr.rep or 10), gate.trust))
+        local vs = Crew.GetVisitorState(s, cand.id)
+        refs.negTreatBtn:SetBtnDisabled(((vs and vs.treatedDay) == (s.day or 1)) or (s.cash or 0) < 12)
         for _, row in ipairs(refs.negContractCards) do
             local ok, reason = Crew.CanNegotiate(s, cand.id, row.ct.id)
             row.btn:SetLabel(ok and "签下此约" or (reason or "条件不足"))
             row.btn:SetBtnDisabled(not ok)
         end
-    elseif inAssign then
-        local ord = nil
-        for _, o in ipairs(orders) do
-            if o.uid == assignOrderUid_ then ord = o; break end
-        end
-        if ord then
-            refs.assignTitle:SetText(string.format("派单：%s（%d分）", ord.title, ord.duration))
-            refs.assignPayLbl:SetText(string.format("老板全款 ¥%d · 选择接单小弟与抽成：", ord.bossPay))
-        else
-            refs.assignTitle:SetText("订单已失效")
-            refs.assignPayLbl:SetText("")
-        end
-        for ai = 1, 4 do
-            local row = refs.assignRows[ai]
-            local m = cr.members[ai]
-            if m and ord then
-                setVis(row.card, true)
-                local wage = Crew.CalcContractWage(m.contractId, ord.bossPay)
-                local net = ord.bossPay - wage
-                local specMatch = (m.specialty == "all" or m.specialty == ord.gameKey)
-                row.aName:SetText(string.format("%s（%s）", m.name, m.contractName))
-                row.aCut:SetText(string.format("你留 ¥%d", net))
-                row.aSub:SetText(string.format("小弟拿¥%d · %s · 忠诚%d", wage, specMatch and "专精+8%" or "跨界-4%", math.floor(m.loyalty or 65)))
-                local busy = (m.activeOrder ~= nil) or (m.strike == true)
-                row.aBtn:SetLabel(m.strike and "罢工中" or (m.activeOrder and "打单中" or "派他接"))
-                row.aBtn:SetBtnDisabled(busy)
-            else
-                setVis(row.card, false)
-            end
-        end
-    elseif activeTab_ == "team" then
-        local members = cr.members or {}
-        setVis(refs.teamEmptyLbl, #members == 0)
-        for i = 1, 4 do
-            local mc = refs.memberCards[i]
-            local m = members[i]
-            if m then
-                setVis(mc.card, true)
-                mc.pic:SetSource("Textures/" .. m.portrait)
-                mc.nm:SetText(m.name .. " · " .. m.contractName)
-                mc.tag:SetText(m.strike and "罢工!" or string.format("忠%d 士%d", math.floor(m.loyalty or 60), math.floor(m.morale or 70)))
-                mc.tag:SetFontColor(m.strike and UITheme.C.red or UITheme.C.green)
-                mc.stL:SetText(string.format("%s · 已完%d单%s", m.specialtyName, m.doneCount or 0, (m.owedWage or 0) > 0 and (" · 欠¥" .. m.owedWage) or ""))
-                if m.activeOrder then
-                    local el = math.floor(m.activeOrder.elapsed or 0)
-                    local tot = math.floor(m.activeOrder.duration or 60)
-                    mc.ordL:SetText(string.format("打单中：%s %d/%d分", m.activeOrder.title, el, tot))
-                    mc.btnAct:SetLabel("送面¥8")
-                    mc.btnAct:SetVariant("green")
-                    mc.btnAct:SetBtnDisabled((s.cash or 0) < 8)
-                elseif m.strike then
-                    mc.ordL:SetText("欠薪停工中，补清工资立即复工")
-                    mc.btnAct:SetLabel("补¥" .. (m.owedWage or 0))
-                    mc.btnAct:SetVariant("danger")
-                    mc.btnAct:SetBtnDisabled((s.cash or 0) < (m.owedWage or 0))
-                else
-                    mc.ordL:SetText("空闲待命，去「接单大厅」指派任务")
-                    mc.btnAct:SetLabel("去派单")
-                    mc.btnAct:SetVariant("cyan")
-                    mc.btnAct:SetBtnDisabled(false)
+    elseif activeTab_ == "map" then
+        for _, p in ipairs(Crew.ROSTER) do
+            local slot = refs.mapNodes[p.id]
+            if slot then
+                local present = Crew.IsPresent(s, p.id)
+                slot.node:SetVisible(present)
+                if present then
+                    local hired = Crew.GetMember(s, p.id) ~= nil
+                    local isSel = (selectedPersonId_ == p.id)
+                    local vs = Crew.GetVisitorState(s, p.id)
+                    slot.ring:SetPreset(isSel and "cell_sel" or "cell")
+                    local bCol = hired and nvgRGBA(88, 232, 148, 220)
+                        or (p.permanent and nvgRGBA(92, 206, 255, 200) or nvgRGBA(240, 128, 220, 210))
+                    slot.pic:SetSource("Textures/" .. p.portrait, bCol)
+                    slot.nm:SetFontColor(isSel and UITheme.C.gold or UITheme.C.text)
+                    if hired then
+                        slot.tg:SetText("已签约")
+                        slot.tg:SetFontColor(UITheme.C.green)
+                    elseif p.permanent then
+                        slot.tg:SetText("情" .. math.floor(Crew.GetCandidateTrust(s, p)))
+                        slot.tg:SetFontColor(UITheme.C.cyan)
+                    else
+                        slot.tg:SetText("剩" .. math.max(1, (vs and vs.stayLeft) or 1) .. "天")
+                        slot.tg:SetFontColor(UITheme.C.neonPink)
+                    end
                 end
+            end
+        end
+
+        local selP = Crew.GetRosterPerson(selectedPersonId_) or Crew.ROSTER[1]
+        if not Crew.IsPresent(s, selP.id) then
+            for _, p in ipairs(Crew.ROSTER) do
+                if Crew.IsPresent(s, p.id) then
+                    selP = p
+                    selectedPersonId_ = p.id
+                    break
+                end
+            end
+        end
+        local member = Crew.GetMember(s, selP.id)
+        local vs = Crew.GetVisitorState(s, selP.id)
+        local trust = math.floor(Crew.GetCandidateTrust(s, selP))
+
+        refs.selPortrait:SetSource("Textures/" .. selP.portrait)
+        refs.selName:SetText(selP.name .. " · " .. selP.seatLabel)
+        if member then
+            refs.selTag:SetText(member.strike and "罢工中!" or "已常驻")
+            refs.selTag:SetFontColor(member.strike and UITheme.C.red or UITheme.C.green)
+            refs.selSpec:SetText(string.format("%s · %s · 忠%d 士%d", member.specialtyName, member.contractName, math.floor(member.loyalty or 65), math.floor(member.morale or 70)))
+            if member.activeOrder then
+                refs.selInfo:SetText(string.format("正在打单【%s】%d/%d分，完单后老板打款进你账户", member.activeOrder.title, math.floor(member.activeOrder.elapsed or 0), math.floor(member.activeOrder.duration or 60)))
             else
-                setVis(mc.card, false)
+                refs.selInfo:SetText(string.format("已完 %d 单 · 空闲待命，可前往「订单」给他派活", member.doneCount or 0))
             end
+            refs.btnRecruit:SetLabel(member.strike and ("补¥" .. (member.owedWage or 0)) or (member.activeOrder and "送面¥8" or "去派活"))
+            refs.btnRecruit:SetVariant(member.strike and "danger" or (member.activeOrder and "green" or "gold"))
+            refs.btnRecruit:SetBtnDisabled(false)
+        else
+            local tagTxt = selP.permanent and ("常驻 · 好感" .. trust) or ("过客剩" .. math.max(1, (vs and vs.stayLeft) or 1) .. "天 · 情" .. trust)
+            refs.selTag:SetText(tagTxt)
+            refs.selTag:SetFontColor(selP.permanent and UITheme.C.cyan or UITheme.C.neonPink)
+            refs.selSpec:SetText("专精：" .. selP.specialtyName .. (selP.permanent and "" or "（到期会离开，签约可常驻）"))
+            refs.selInfo:SetText("「" .. selP.intro .. "」")
+            refs.btnRecruit:SetLabel("收为小弟")
+            refs.btnRecruit:SetVariant("gold")
+            refs.btnRecruit:SetBtnDisabled(false)
         end
-        for _, cc in ipairs(refs.candCards) do
-            local joined = Crew.GetMember(s, cc.cfg.id) ~= nil
-            setVis(cc.card, not joined)
-            if not joined then
-                local tr = Crew.GetCandidateTrust(s, cc.cfg)
-                cc.trL:SetText(string.format("情%d/%d", math.floor(tr), cc.cfg.reqTrust or 35))
-                cc.trL:SetFontColor(tr >= (cc.cfg.reqTrust or 35) and UITheme.C.green or UITheme.C.amber)
-            end
-        end
-    elseif activeTab_ == "orders" then
-        setVis(refs.ordersEmptyLbl, #orders == 0)
-        for oi = 1, 6 do
-            local oc = refs.orderCards[oi]
-            local ord = orders[oi]
-            if ord then
-                setVis(oc.card, true)
-                oc.oTitle:SetText(ord.title)
-                oc.oSrc:SetText(ord.sourceTag or "急单")
-                oc.oMeta:SetText(string.format("%s · 全款¥%d · %d分钟", ord.gameShort, ord.bossPay, ord.duration))
-                oc.oBtn:SetBtnDisabled(#(cr.members or {}) == 0)
-            else
-                setVis(oc.card, false)
-            end
-        end
+        refs.btnChat:SetBtnDisabled((vs and vs.chattedDay) == (s.day or 1))
+        refs.btnTreat:SetBtnDisabled(((vs and vs.treatedDay) == (s.day or 1)) or (s.cash or 0) < 10)
+        refs.btnSquad:SetBtnDisabled(trust < 30 or (s.p1.buddySlicesLeft or 0) > 0)
     elseif activeTab_ == "payout" then
         local po = payouts[1]
         setVis(refs.payoutCardBox, po ~= nil)
