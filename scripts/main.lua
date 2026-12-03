@@ -259,6 +259,23 @@ local function BuildRootUI()
             GameEngine.FixHallLag()
             RefreshAllHud()
         end,
+        onOpenQQ = function()
+            local s2 = GameEngine.state
+            if s2 and s2.p1 and s2.p1.boostDispatch and s2.p1.boostDispatch.active then
+                PhoneModal.Open("feijie")
+            else
+                PhoneModal.Open()
+            end
+            RefreshAllHud()
+        end,
+        hasQqAlert = function()
+            return PhoneModal.HasAlert(GameEngine.state)
+        end,
+        onAcceptBoostOrder = function(forceInterrupt)
+            local ok = GameEngine.AcceptBoostOrder(forceInterrupt)
+            RefreshAllHud()
+            return ok
+        end,
     })
     local receptionOverlay = ReceptionModal.Build(function() return GameEngine.state end, {
         onBuyBar = function(cfg)
@@ -366,6 +383,20 @@ local function BuildRootUI()
         onAction = function() RefreshAllHud() end,
         onOpenMarket = function(curKey) NarrativeModals.OpenMarket(curKey) end,
         onOpenPanDian = function() NarrativeModals.OpenPanDian() end,
+        onAcceptBoostOrder = function(forceInterrupt)
+            local s2 = GameEngine.state
+            if not s2 or not s2.p1 or not s2.p1.pcOnline then
+                State.Toast("请先点击底部「开机」刷卡上机，再来接《农药峡谷》急单！")
+                return false
+            end
+            if GameEngine.AcceptBoostOrder(forceInterrupt) then
+                PhoneModal.Close()
+                PcDesktopModal.Open("live")
+                RefreshAllHud()
+                return true
+            end
+            return false
+        end,
     })
     local tutorialCard = TutorialGuide.Build(function() RefreshAllHud() end)
     local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)

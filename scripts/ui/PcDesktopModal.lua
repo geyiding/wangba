@@ -918,6 +918,7 @@ local refs = {
     practiceBtn = nil,
     startBtn = nil,
     startBtnBg = nil,
+    startBtnIcon = nil,
     startBtnLbl = nil,
 
     liveClientIcon = nil,
@@ -925,6 +926,7 @@ local refs = {
     liveClockLbl = nil,
     liveSeatCashLbl = nil,
     liveHeroImg = nil,
+    liveYieldIcon = nil,
     liveYieldLbl = nil,
     liveEstValLbl = nil,
     liveRateLbl = nil,
@@ -1011,13 +1013,17 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     refs.topEnLbl = UI.Label {
-        text = "⚡68", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan,
+        text = "68", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan,
         height = 15, whiteSpace = "nowrap",
     }
     local enPill = UI.Panel {
-        height = 28, paddingHorizontal = 7, flexDirection = "row", alignItems = "center", flexShrink = 0,
+        height = 28, paddingHorizontal = 7, gap = 3, flexDirection = "row", alignItems = "center", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { SoftGlassBox { tone = "pill" }, refs.topEnLbl },
+        children = {
+            SoftGlassBox { tone = "pill" },
+            UITheme.VectorIcon { kind = "bolt", width = 11, height = 11, flexShrink = 0 },
+            refs.topEnLbl,
+        },
     }
 
     local closeCircleBtn = UI.Panel {
@@ -1158,11 +1164,17 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = { liveCanvas_ },
     }
 
-    -- 金币堆 + 大字产出 + 汇价 + 鎏金「去出金 »」按钮 (height = 98)
+    -- 金币堆 + 大字产出 + 汇价 + 鎏金「出金」按钮 (height = 98)
     refs.liveHeroImg = PropArtWidget { src = COIN_TEX, width = 66, height = 66, flexShrink = 0 }
+    refs.liveYieldIcon = UITheme.VectorIcon { kind = "shield", width = 14, height = 14, flexShrink = 0 }
+    refs.liveYieldIcon:SetVisible(false)
     refs.liveYieldLbl = UI.Label {
         text = "+6.4万 哈夫摸金币", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold,
-        width = "100%", height = 21, whiteSpace = "nowrap", overflow = "hidden",
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 21, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    local liveYieldRow = UI.Row {
+        width = "100%", height = 21, gap = 4, alignItems = "center",
+        children = { refs.liveYieldIcon, refs.liveYieldLbl },
     }
     refs.liveEstValLbl = UI.Label {
         text = "估值 ≈ ¥9.2 · 库存 6.4万", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text,
@@ -1209,7 +1221,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             refs.liveHeroImg,
             UI.Column {
                 flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, gap = 2, justifyContent = "center",
-                children = { refs.liveYieldLbl, refs.liveEstValLbl, refs.liveRateLbl, refs.liveEffSubLbl },
+                children = { liveYieldRow, refs.liveEstValLbl, refs.liveRateLbl, refs.liveEffSubLbl },
             },
             refs.cashOutBtn,
         },
@@ -1225,7 +1237,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         height = 16, whiteSpace = "nowrap",
     }
     refs.fixLagBtn = UITheme.Button {
-        text = "⚠ 老机卡顿·清内存", variant = "gold", width = 106, height = 18, fontSize = 8.5,
+        text = "老机卡顿·清内存", variant = "gold", width = 106, height = 18, fontSize = 8.5,
         paddingHorizontal = 4, paddingBottom = 1,
         onClick = function()
             if actionsRef.onFixHallLag then actionsRef.onFixHallLag() end
@@ -1283,7 +1295,15 @@ function PcDesktopModal.Build(getStateFn, actions)
             UI.Label { text = "企鹅QQ", fontSize = 9.5, color = UITheme.C.white, whiteSpace = "nowrap" },
             refs.railQqDot,
         },
-        onClick = function() Audio.Play("wb_click"); subView_ = "qq"; PcDesktopModal.Refresh() end,
+        onClick = function()
+            Audio.Play("wb_click")
+            if actionsRef.onOpenQQ then
+                actionsRef.onOpenQQ()
+            else
+                subView_ = "qq"
+                PcDesktopModal.Refresh()
+            end
+        end,
     }
     refs.railBgmLbl = UI.Label { text = "听歌", fontSize = 9.5, color = UITheme.C.white, whiteSpace = "nowrap" }
     refs.railBgmBtn = UI.Panel {
@@ -1301,7 +1321,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local desktopRail = UI.Column {
-        width = 52, height = 248, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
+        width = 52, height = 252, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
         children = { refs.railGameBtn, refs.railQqBtn, refs.railBgmBtn, refs.cleanTrashBtn },
     }
 
@@ -1314,15 +1334,17 @@ function PcDesktopModal.Build(getStateFn, actions)
             local gKey = Games.ORDER[idx]
             local g = Games.Get(gKey)
             local iconBg = DesktopIconBg {}
+            local tagIcon = UITheme.VectorIcon { kind = "flame", width = 10, height = 10, flexShrink = 0 }
+            tagIcon:SetVisible(false)
             local tagL = UI.Label {
                 text = "", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.white,
                 whiteSpace = "nowrap",
             }
             local tagBadge = UI.Panel {
-                position = "absolute", left = 5, top = 5, height = 16, paddingHorizontal = 5,
-                justifyContent = "center", alignItems = "center", borderRadius = 4,
+                position = "absolute", left = 5, top = 5, height = 16, paddingHorizontal = 5, gap = 3,
+                flexDirection = "row", justifyContent = "center", alignItems = "center", borderRadius = 4,
                 backgroundColor = { 8, 12, 24, 215 },
-                children = { tagL },
+                children = { tagIcon, tagL },
             }
             local runDot = UI.Panel {
                 position = "absolute", right = 6, top = 6, height = 16, paddingHorizontal = 5,
@@ -1339,14 +1361,14 @@ function PcDesktopModal.Build(getStateFn, actions)
                 children = { iconBg, tagBadge, runDot },
                 onClick = function() Audio.Play("wb_click"); selectedKey_ = gKey; PcDesktopModal.Refresh() end,
             }
-            refs.gameCells[idx] = { key = gKey, panel = cell, bg = iconBg, tagL = tagL, runDot = runDot, runLbl = runLbl }
+            refs.gameCells[idx] = { key = gKey, panel = cell, bg = iconBg, tagIcon = tagIcon, tagL = tagL, runDot = runDot, runLbl = runLbl }
             rowKids[#rowKids + 1] = cell
         end
         exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 96, gap = 5, children = rowKids }
     end
 
     refs.explorerWin = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 248, padding = 8, gap = 6,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 252, padding = 8, gap = 6,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
@@ -1396,7 +1418,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         }
     end
     refs.qqWin = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 248, padding = 8, gap = 6,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 252, padding = 8, gap = 6,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
@@ -1431,12 +1453,12 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     -- 底部特色玩法详情与熟练成长控台 (height = 188，去流派选择改为清晰唯一特色展示)
     refs.deckGameTitle = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, height = 18, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.deckRateTag = UI.Label { text = "", fontSize = 10, color = UITheme.C.cyan, height = 16, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.deckRateTag = UI.Label { text = "", fontSize = 10, color = UITheme.C.cyan, height = 16, flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.deckMultiTag = UI.Label { text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.amber, height = 16, whiteSpace = "nowrap", flexShrink = 0 }
 
-    refs.featBadge = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexShrink = 1, minWidth = 0, height = 15, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.featBadge = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 15, whiteSpace = "nowrap", overflow = "hidden" }
     refs.deckSkillLbl = UI.Label { text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.green, height = 15, whiteSpace = "nowrap", flexShrink = 0 }
-    refs.featDesc = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.textSub, width = "100%", height = 28, lineHeight = 1.25, whiteSpace = "normal", overflow = "hidden" }
+    refs.featDesc = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.textSub, width = "100%", height = 20, lineHeight = 1.25, whiteSpace = "normal", overflow = "hidden" }
 
     local skillBarFill = UI.Panel { width = "10%", height = "100%", borderRadius = 3, backgroundColor = UITheme.C.cyan }
     refs.skillBar = UI.Panel {
@@ -1444,21 +1466,31 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = { skillBarFill },
     }
     refs._skillBarFill = skillBarFill
-    refs.skillScalingLbl = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.cyan, flexGrow = 1, flexShrink = 1, minWidth = 0, height = 15, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.skillScalingLbl = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 15, whiteSpace = "nowrap", overflow = "hidden" }
 
-    refs.practiceName = UI.Label { text = "", fontSize = 10, color = UITheme.C.text, flexGrow = 1, flexShrink = 1, minWidth = 0, height = 15, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.practiceName = UI.Label { text = "", fontSize = 10, color = UITheme.C.text, flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 15, whiteSpace = "nowrap", overflow = "hidden" }
     refs.practiceBtn = UITheme.Button {
-        text = "练习 30分", variant = "cyan", width = 82, height = 23, fontSize = 10, paddingHorizontal = 4,
+        text = "练习", variant = "cyan", width = 64, height = 23, fontSize = 10, paddingHorizontal = 4,
         onClick = function() if actionsRef.onPractice then actionsRef.onPractice(selectedKey_) end; PcDesktopModal.Refresh() end,
     }
 
     refs.startBtnBg = GoldGlowBtnBg {}
-    refs.startBtnLbl = UI.Label { text = "▶ 启动游戏", fontSize = 12.5, fontWeight = "bold", color = { 46, 22, 4, 255 }, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.startBtnIcon = UITheme.VectorIcon { kind = "play", width = 14, height = 14, flexShrink = 0 }
+    refs.startBtnLbl = UI.Label { text = "启动游戏", fontSize = 12.5, fontWeight = "bold", color = { 46, 22, 4, 255 }, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.startBtn = UI.Panel {
-        width = "100%", height = 38, flexShrink = 0, justifyContent = "center", alignItems = "center",
+        width = "100%", height = 38, flexShrink = 0, flexDirection = "row", gap = 5, justifyContent = "center", alignItems = "center",
         paddingHorizontal = 6, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { refs.startBtnBg, refs.startBtnLbl },
+        children = { refs.startBtnBg, refs.startBtnIcon, refs.startBtnLbl },
         onClick = function()
+            local sNow = stateRef and stateRef()
+            local canOpenNow = sNow and Work.CanOpenWindow(sNow, selectedKey_)
+            if (not canOpenNow) and selectedKey_ == "boost" and sNow and sNow.p1 and sNow.p1.boostDispatch and sNow.p1.boostDispatch.active then
+                if actionsRef.onAcceptBoostOrder and actionsRef.onAcceptBoostOrder(true) then
+                    viewMode_ = "live"
+                    PcDesktopModal.Refresh()
+                    return
+                end
+            end
             local fn = actionsRef.onOpenWindow or actionsRef.onStartWork
             if fn then
                 local ok = fn(selectedKey_)
@@ -1468,21 +1500,21 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local strategyCard = UI.Panel {
-        width = "100%", height = 188, flexShrink = 0, paddingHorizontal = 9, paddingVertical = 6, gap = 4,
+        width = "100%", height = 184, flexShrink = 0, paddingHorizontal = 9, paddingVertical = 6, gap = 4,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
-            UI.Row { width = "100%", height = 18, flexShrink = 0, gap = 6, alignItems = "center", children = { refs.deckGameTitle, refs.deckRateTag, refs.deckMultiTag } },
+            UI.Row { id = "pc_deck_title_row", width = "100%", height = 18, paddingHorizontal = 2, flexShrink = 0, gap = 4, alignItems = "center", children = { refs.deckGameTitle, refs.deckRateTag, refs.deckMultiTag } },
             UI.Panel {
-                width = "100%", height = 54, flexShrink = 0, paddingHorizontal = 8, paddingVertical = 5, gap = 3,
-                flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                width = "100%", height = 48, flexShrink = 0, paddingHorizontal = 8, paddingVertical = 5, gap = 3,
+                flexDirection = "column", justifyContent = "flex-start", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
                     SoftGlassBox { tone = "hero" },
                     UI.Row { width = "100%", height = 15, flexShrink = 0, gap = 6, alignItems = "center", children = { refs.featBadge, refs.deckSkillLbl } },
                     refs.featDesc,
                 },
             },
-            UI.Row { width = "100%", height = 18, flexShrink = 0, gap = 6, alignItems = "center", children = { refs.skillBar, refs.skillScalingLbl } },
+            UI.Row { id = "pc_deck_skill_row", width = "100%", height = 18, paddingHorizontal = 2, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.skillBar, refs.skillScalingLbl } },
             UI.Row {
                 width = "100%", height = 28, flexShrink = 0, paddingHorizontal = 7, gap = 6, alignItems = "center",
                 borderRadius = 6, backgroundColor = { 16, 26, 48, 195 },
@@ -1495,7 +1527,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     desktopView_ = UI.Column {
         width = "100%", height = 442, flexShrink = 0, gap = 6,
         children = {
-            UI.Row { width = "100%", height = 248, flexShrink = 0, gap = 6, alignItems = "center", children = { desktopRail, refs.explorerWin, refs.qqWin } },
+            UI.Row { width = "100%", height = 252, flexShrink = 0, gap = 6, alignItems = "center", children = { desktopRail, refs.explorerWin, refs.qqWin } },
             strategyCard,
         },
     }
@@ -1588,7 +1620,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     refs.bootCardBalLbl = UI.Label { text = "上网卡余额：¥0.0", fontSize = 13, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap" }
 
     refs.bootActionBg = GoldGlowBtnBg {}
-    refs.bootActionLbl = UI.Label { text = "⚡ 刷卡上机 · 开机", fontSize = 15, fontWeight = "bold", color = { 46, 22, 4, 255 }, whiteSpace = "nowrap" }
+    refs.bootActionLbl = UI.Label { text = "刷卡上机 · 开机", fontSize = 15, fontWeight = "bold", color = { 46, 22, 4, 255 }, whiteSpace = "nowrap" }
     refs.bootActionBtn = UI.Panel {
         width = "100%", height = 46, justifyContent = "center", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
@@ -1727,6 +1759,10 @@ end
 function PcDesktopModal.OpenQQ()
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
+    if actionsRef and actionsRef.onOpenQQ then
+        actionsRef.onOpenQQ()
+        return
+    end
     viewMode_ = "desktop"
     subView_ = "qq"
     isOpen_ = true
@@ -1785,7 +1821,7 @@ function PcDesktopModal.Refresh()
     refs.topCardLbl:SetFontColor(cardBal < 4 and UITheme.C.red or UITheme.C.cyan)
     refs.topCashLbl:SetText(string.format("¥%.0f", s.cash or 0))
     local enVal = floor((p1.st and p1.st.en) or 0)
-    refs.topEnLbl:SetText(string.format("⚡%d", enVal))
+    refs.topEnLbl:SetText(string.format("%d", enVal))
     refs.topEnLbl:SetFontColor(enVal < 25 and UITheme.C.red or UITheme.C.cyan)
 
     if not p1.pcOnline then
@@ -1816,7 +1852,7 @@ function PcDesktopModal.Refresh()
         refs.bootCardBalLbl:SetText(string.format("当前上网卡余额：¥%.1f（扣卡费 · 现金 ¥%.0f 留吃喝）", cardBal, s.cash or 0))
         refs.bootCardBalLbl:SetFontColor(cardBal >= 1 and UITheme.C.green or UITheme.C.red)
         refs.bootActionBg:SetDisabled(cardBal < 1 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)))
-        refs.bootActionLbl:SetText(cardBal >= 1 and string.format("⚡ 刷卡上机 · %s开机", seatName) or "上网卡余额不足，点下方充卡 ›")
+        refs.bootActionLbl:SetText(cardBal >= 1 and string.format("刷卡上机 · %s开机", seatName) or "上网卡余额不足，点下方充卡 ›")
         return
     end
 
@@ -1858,12 +1894,13 @@ function PcDesktopModal.Refresh()
     refs.folderTabBox:SetTone("slate", not isLive)
 
     if not isLive then
-        local showQq = (subView_ == "qq")
-        setVis(refs.explorerWin, not showQq)
-        setVis(refs.qqWin, showQq)
-        refs.railGameBtn:SetStyle({ backgroundColor = (not showQq) and { 58, 155, 245, 72 } or UITheme.C.transparent })
-        refs.railQqBtn:SetStyle({ backgroundColor = showQq and { 58, 155, 245, 72 } or UITheme.C.transparent })
-        if refs.railQqDot then refs.railQqDot:SetVisible(p1.qqUnread == true) end
+        local showQq = false
+        setVis(refs.explorerWin, true)
+        setVis(refs.qqWin, false)
+        refs.railGameBtn:SetStyle({ backgroundColor = { 58, 155, 245, 72 } })
+        refs.railQqBtn:SetStyle({ backgroundColor = UITheme.C.transparent })
+        local hasQqAlert = (actionsRef.hasQqAlert and actionsRef.hasQqAlert()) or false
+        if refs.railQqDot then refs.railQqDot:SetVisible(hasQqAlert) end
 
         local bgmOn = p1.bgmPlaying == true
         refs.railBgmBtn:SetStyle({ backgroundColor = bgmOn and { 36, 148, 92, 72 } or UITheme.C.transparent })
@@ -1874,43 +1911,37 @@ function PcDesktopModal.Refresh()
         refs.cleanTrashBtn:SetVisible(trash > 0)
         if trash > 0 then refs.cleanTrashBtn:SetLabel("清(" .. trash .. ")") end
 
-        if showQq then
-            local repliedMap = p1.qqReplied or {}
-            local curMsg = Npcs.QQ_MESSAGES[1]
-            for _, qr in ipairs(refs.qqRows) do
-                local isSel = (qr.id == selectedQqId_)
-                qr.panel:SetStyle({ backgroundColor = isSel and { 44, 84, 142, 225 } or { 18, 28, 48, 175 } })
-                qr.name:SetFontColor(isSel and UITheme.C.gold or UITheme.C.text)
-                qr.dot:SetVisible(repliedMap[qr.id] == nil)
-            end
-            for _, m in ipairs(Npcs.QQ_MESSAGES or {}) do
-                if m.id == selectedQqId_ then curMsg = m; break end
-            end
-            if curMsg then
-                local already = repliedMap[curMsg.id] ~= nil
-                refs.qqHeaderLbl:SetText(string.format("%s (%s · %s)", curMsg.sender, curMsg.time, already and "已回复" or "未读"))
-                refs.qqBodyLbl:SetText(curMsg.body)
-                for rIdx = 1, 2 do
-                    local rep = curMsg.replies and curMsg.replies[rIdx]
-                    local btn = refs.qqReplyBtns[rIdx]
-                    if rep then
-                        btn:SetVisible(true)
-                        btn:SetLabel(already and ("✓ " .. rep.label) or rep.label)
-                        btn:SetBtnDisabled(already)
-                    else
-                        btn:SetVisible(false)
-                    end
-                end
-            end
-        else
+        do
             for _, cell in ipairs(refs.gameCells) do
                 local g = Games.Get(cell.key)
                 local isSel = (cell.key == selectedKey_)
                 local runCnt = Work.CountWindows(s, cell.key)
                 local isRun = (runCnt > 0) or (p1.activity == cell.key)
                 cell.bg:SetStateFlags(isSel, isRun, false, "Textures/" .. g.icon)
-                cell.tagL:SetText(g.exclusive and "独占" or (g.multiMode == "multi" and ("≤" .. (g.maxSame or 2) .. "窗") or "单开"))
-                cell.tagL:SetFontColor(g.exclusive and UITheme.C.red or UITheme.C.cyan)
+                if cell.key == "boost" then
+                    local ord = p1.boostDispatch and p1.boostDispatch.active
+                    if ord and ord.tier == "gamble" then
+                        if cell.tagIcon then cell.tagIcon:SetKind("shield"); cell.tagIcon:SetVisible(true) end
+                        cell.tagL:SetText("包赔")
+                        cell.tagL:SetFontColor(UITheme.C.red)
+                    elseif ord and ord.tier == "whale" then
+                        if cell.tagIcon then cell.tagIcon:SetKind("diamond"); cell.tagIcon:SetVisible(true) end
+                        cell.tagL:SetText("肥单")
+                        cell.tagL:SetFontColor(UITheme.C.gold)
+                    elseif ord then
+                        if cell.tagIcon then cell.tagIcon:SetKind("flame"); cell.tagIcon:SetVisible(true) end
+                        cell.tagL:SetText("急单")
+                        cell.tagL:SetFontColor(UITheme.C.gold)
+                    else
+                        if cell.tagIcon then cell.tagIcon:SetVisible(false) end
+                        cell.tagL:SetText("等单中")
+                        cell.tagL:SetFontColor(UITheme.C.textDim)
+                    end
+                else
+                    if cell.tagIcon then cell.tagIcon:SetVisible(false) end
+                    cell.tagL:SetText(g.exclusive and "独占" or (g.multiMode == "multi" and ("≤" .. (g.maxSame or 2) .. "窗") or "单开"))
+                    cell.tagL:SetFontColor(g.exclusive and UITheme.C.red or UITheme.C.cyan)
+                end
                 cell.runDot:SetVisible(isRun)
                 if isRun and cell.runLbl then
                     cell.runLbl:SetText((runCnt > 1) and ("●×" .. runCnt) or "●运行")
@@ -1921,13 +1952,38 @@ function PcDesktopModal.Refresh()
         local g = Games.Get(selectedKey_)
         local skVal = floor(p1.skill[selectedKey_] or 5)
         refs.deckGameTitle:SetText(g.name)
+        local boostOrd = (selectedKey_ == "boost") and p1.boostDispatch and p1.boostDispatch.active or nil
         if g.currencyKey then
-            refs.deckRateTag:SetText(string.format("%s ¥%.2f/万(%s)", g.currencyShort, Market.GetPrice(s, g.currencyKey), Market.GetTrend(s, g.currencyKey)))
+            refs.deckRateTag:SetText(string.format("%s ¥%.2f/万", g.currencyShort, Market.GetPrice(s, g.currencyKey)))
+        elseif selectedKey_ == "boost" then
+            local remMin = Work.GetBoostOrderRemainingMin(s)
+            if boostOrd and remMin then
+                local prefix = (boostOrd.tier == "gamble") and "包赔单" or ((boostOrd.tier == "whale") and "大老板" or "限时单")
+                refs.deckRateTag:SetText(prefix .. " · 剩" .. remMin .. "分")
+            else
+                refs.deckRateTag:SetText("等QQ派单")
+            end
         else
             refs.deckRateTag:SetText("现金直结 · 实到¥")
         end
-        refs.deckMultiTag:SetText(g.exclusive and "独占·禁多开" or (g.multiMode == "multi" and ("多开≤" .. (g.maxSame or 2) .. "窗") or "限单开"))
-        refs.deckMultiTag:SetFontColor(g.exclusive and UITheme.C.red or UITheme.C.amber)
+        if selectedKey_ == "boost" then
+            if boostOrd and boostOrd.tier == "gamble" then
+                refs.deckMultiTag:SetText("输赔押金")
+                refs.deckMultiTag:SetFontColor(UITheme.C.red)
+            elseif boostOrd and boostOrd.tier == "whale" then
+                refs.deckMultiTag:SetText("大老板单")
+                refs.deckMultiTag:SetFontColor(UITheme.C.gold)
+            elseif boostOrd then
+                refs.deckMultiTag:SetText("限时单")
+                refs.deckMultiTag:SetFontColor(UITheme.C.amber)
+            else
+                refs.deckMultiTag:SetText("QQ派单")
+                refs.deckMultiTag:SetFontColor(UITheme.C.amber)
+            end
+        else
+            refs.deckMultiTag:SetText(g.exclusive and "独占" or (g.multiMode == "multi" and ("≤" .. (g.maxSame or 2) .. "窗") or "单开"))
+            refs.deckMultiTag:SetFontColor(g.exclusive and UITheme.C.red or UITheme.C.amber)
+        end
 
         refs.featBadge:SetText("★ " .. (g.featureTag or g.tag or ""))
         refs.deckSkillLbl:SetText(string.format("熟练 %d/100", skVal))
@@ -1936,45 +1992,106 @@ function PcDesktopModal.Refresh()
         if refs._skillBarFill then
             refs._skillBarFill:SetStyle({ width = tostring(math.max(4, skVal)) .. "%" })
         end
-        if selectedKey_ == "raid" then
-            local mulNow = 0.55 + (skVal / 100) * 1.55
-            local redPct = 4.5 + skVal * 0.03
-            refs.skillScalingLbl:SetText(string.format("收益倍率 %.2fx → 上限 2.10x · 大红率 %.1f%%", mulNow, redPct))
-        elseif selectedKey_ == "gold" then
-            refs.skillScalingLbl:SetText(string.format("稳定代肝 · 当前效率加成 +%d%% · 波动极低", floor(skVal * 0.65)))
-        elseif selectedKey_ == "account" then
-            refs.skillScalingLbl:SetText(string.format("已拥五开组：%d/2 · 首组 ¥680 购入后高薪+出神装", p1.accountTeams or 0))
-        elseif selectedKey_ == "private" then
-            refs.skillScalingLbl:SetText(string.format("进服¥260 · %s", (p1.privateInvest or 0) > 0 and "赞助已激活·极速暴元宝" or "未赞助进服"))
-        elseif selectedKey_ == "boost" then
-            refs.skillScalingLbl:SetText(string.format("押¥30结¥%d · 不受金价波动影响", 105 + floor(skVal * 0.45)))
+        if selectedKey_ == "boost" then
+            local ord = boostOrd
+            if ord then
+                local winPct = floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
+                if ord.tier == "gamble" then
+                    refs.skillScalingLbl:SetText(string.format("押¥%d 赚¥%d · 胜率%d%%", ord.deposit, ord.reward, winPct))
+                    refs.skillScalingLbl:SetFontColor(UITheme.C.red)
+                elseif ord.tier == "whale" then
+                    refs.skillScalingLbl:SetText(string.format("%s · 押¥%d 赚¥%d · %d%%", ord.priceNote or "大老板", ord.deposit, ord.reward, winPct))
+                    refs.skillScalingLbl:SetFontColor(UITheme.C.gold)
+                else
+                    refs.skillScalingLbl:SetText(string.format("押¥%d 赚¥%d · 胜率%d%%", ord.deposit, ord.reward, winPct))
+                    refs.skillScalingLbl:SetFontColor(UITheme.C.cyan)
+                end
+            else
+                refs.skillScalingLbl:SetText("去企鹅QQ盯飞姐派单")
+                refs.skillScalingLbl:SetFontColor(UITheme.C.cyan)
+            end
         else
-            refs.skillScalingLbl:SetText(string.format("心情越佳老板红包越大（当前心情 %d）", floor((p1.st and p1.st.mo) or 50)))
+            refs.skillScalingLbl:SetFontColor(UITheme.C.cyan)
+            if selectedKey_ == "raid" then
+                local mulNow = 0.42 + (skVal / 100) * 1.38
+                local redPct = 3.2 + skVal * 0.025
+                refs.skillScalingLbl:SetText(string.format("倍率 %.2fx · 大红 %.1f%%", mulNow, redPct))
+            elseif selectedKey_ == "gold" then
+                refs.skillScalingLbl:SetText(string.format("熟练 +%d%% · 60分/轮", floor(skVal * 0.65)))
+            elseif selectedKey_ == "account" then
+                local accCost, hasDisc = Work.GetAccountBuyCost(s)
+                refs.skillScalingLbl:SetText(string.format("号组 %d/2 · ¥%d · 90分/轮", p1.accountTeams or 0, accCost))
+            elseif selectedKey_ == "private" then
+                refs.skillScalingLbl:SetText(string.format("赞助¥800 · %s", (p1.privateInvest or 0) > 0 and "已进服" or "未进服"))
+            else
+                local fans = p1.companionFans or 0
+                local tier = Work.GetCompanionTier(fans)
+                refs.skillScalingLbl:SetText(string.format("粉丝 %d · %s", fans, tier.label))
+            end
         end
 
         local pr = g.practice
         if pr then
             local costTxt = (pr.cost or 0) > 0 and ("¥" .. pr.cost) or "免费"
-            refs.practiceName:SetText(string.format("练习：%s (%s · 精%d 熟+%d)", pr.name, costTxt, pr.en or 0, pr.skillGain or 0))
+            refs.practiceName:SetText(string.format("%s (%s · 精%d 熟+%d)", pr.name, costTxt, pr.en or 0, pr.skillGain or 0))
             refs.practiceBtn:SetBtnDisabled(p1.st.en < 15 or s.cash < (pr.cost or 0))
         end
 
         local canOpen, blockReason = Work.CanOpenWindow(s, selectedKey_)
-        refs.startBtnBg:SetDisabled(not canOpen)
-        if not canOpen then
+        local canForceBoost = (not canOpen) and selectedKey_ == "boost" and p1.pcOnline
+            and (p1.boostDispatch and p1.boostDispatch.active ~= nil)
+            and (Work.CountSingleModeWindows(s) > 0 or Work.CountWindows(s, "raid") > 0 or #wins >= (Games.MAX_WINDOWS or 4))
+            and (p1.st.en >= 10 and p1.st.fu > 5 and p1.st.he >= 20)
+        refs.startBtnBg:SetDisabled((not canOpen) and (not canForceBoost))
+        if canForceBoost then
+            local ord = boostOrd
+            if ord and ord.tier == "gamble" then
+                refs.startBtnIcon:SetKind("shield")
+                refs.startBtnLbl:SetText(string.format("强切接包赔 · 押¥%d", ord.deposit))
+            else
+                refs.startBtnIcon:SetKind("bolt")
+                refs.startBtnLbl:SetText(string.format("强切抢单 · 赚¥%d", (ord and ord.reward) or 68))
+            end
+            refs.startBtnIcon:SetVisible(true)
+            refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
+        elseif not canOpen then
+            refs.startBtnIcon:SetVisible(false)
             refs.startBtnLbl:SetText(blockReason or "当前无法多开")
             refs.startBtnLbl:SetFontColor(UITheme.C.textDim)
+        elseif selectedKey_ == "boost" and boostOrd then
+            local ord = boostOrd
+            if ord.tier == "gamble" then
+                refs.startBtnIcon:SetKind("shield")
+                refs.startBtnLbl:SetText(string.format("接包赔 · 押¥%d赚¥%d", ord.deposit, ord.reward))
+            elseif ord.tier == "whale" then
+                refs.startBtnIcon:SetKind("diamond")
+                refs.startBtnLbl:SetText(string.format("抢肥单 · 赚¥%d", ord.reward))
+            else
+                refs.startBtnIcon:SetKind("flame")
+                refs.startBtnLbl:SetText(string.format("抢急单 · 赚¥%d", ord.reward))
+            end
+            refs.startBtnIcon:SetVisible(true)
+            refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
         elseif selectedKey_ == "account" and Work.CountWindows(s, "account") >= (p1.accountTeams or 0) then
-            refs.startBtnLbl:SetText(string.format("▶ 花¥%d 买第%d组五开号开刷", g.buyCost or 680, (p1.accountTeams or 0) + 1))
+            local accCost = Work.GetAccountBuyCost(s)
+            refs.startBtnIcon:SetKind("play")
+            refs.startBtnIcon:SetVisible(true)
+            refs.startBtnLbl:SetText(string.format("买号开刷 · ¥%d", accCost))
             refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
         elseif selectedKey_ == "private" and (p1.privateInvest or 0) == 0 then
-            refs.startBtnLbl:SetText("▶ 赞助 ¥260 进服双开抢宝")
+            refs.startBtnIcon:SetKind("play")
+            refs.startBtnIcon:SetVisible(true)
+            refs.startBtnLbl:SetText("赞助进服 · ¥800")
             refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
         elseif #wins > 0 then
-            refs.startBtnLbl:SetText(string.format("▶ 新建第 %d 个窗口 · %s", #wins + 1, g.short))
+            refs.startBtnIcon:SetKind("play")
+            refs.startBtnIcon:SetVisible(true)
+            refs.startBtnLbl:SetText(string.format("新建窗%d · %s", #wins + 1, g.short))
             refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
         else
-            refs.startBtnLbl:SetText("▶ 启动 " .. g.name)
+            refs.startBtnIcon:SetKind("play")
+            refs.startBtnIcon:SetVisible(true)
+            refs.startBtnLbl:SetText("启动 " .. g.short)
             refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
         end
         refs.hideActionLbl:SetText(hasAnyWork and "后台挂机 ›" or "离开电脑 ›")
@@ -2001,7 +2118,13 @@ function PcDesktopModal.Refresh()
                 squadTag = string.format(" · 组队%s+%d%%(%d分)", bCfg.name, floor((bCfg.squadBonus or 0.22) * 100), p1.buddySlicesLeft * 30)
             end
         end
-        refs.liveEffSubLbl:SetText(string.format("效%d%% · 多开%d%% · %s%s", effPct, winEffPct, actG.tag or "", squadTag))
+        local roundTag = ""
+        if actWin and actKey ~= "boost" then
+            roundTag = string.format(" · 本轮%d/%d分", (actWin.roundProgress or 0) * 30, (actWin.roundSlices or 2) * 30)
+        elseif actWin and actKey == "boost" then
+            roundTag = string.format(" · 急单剩%d分", (actWin.boostLeft or 0) * 30)
+        end
+        refs.liveEffSubLbl:SetText(string.format("效%d%% · 多开%d%%%s%s", effPct, winEffPct, roundTag, squadTag))
 
         if actG.key == "gold" or actG.key == "raid" or actG.key == "private" then
             local cName = actG.currencyName or "游戏币"
@@ -2010,33 +2133,66 @@ function PcDesktopModal.Refresh()
             local cTrend = Market.GetTrend(s, actG.key)
             local cVal = cBal * cPrice
             refs.liveHeroImg:SetSource(COIN_TEX, 1.0)
+            refs.liveYieldIcon:SetVisible(false)
             refs.liveYieldLbl:SetText(string.format("+%.1f万 %s", winGold, cName))
             refs.liveYieldLbl:SetFontColor(UITheme.C.gold)
             refs.liveEstValLbl:SetText(string.format("估值 ≈ ¥%.1f · 库存 %.1f万", cVal, cBal))
             refs.liveRateLbl:SetText(string.format("汇价 ¥%.2f/万 · %s", cPrice, cTrend))
             refs.liveRateLbl:SetFontColor(UITheme.C.green)
             refs.cashOutBg:SetDisabled(false)
-            refs.cashOutLbl:SetText("去出金 »")
+            refs.cashOutLbl:SetText("出金")
             refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
         elseif actG.key == "account" then
             refs.liveHeroImg:SetSource("Textures/ui_hd/icons/cash.png", 1.0)
+            refs.liveYieldIcon:SetVisible(false)
             refs.liveYieldLbl:SetText(string.format("本窗 +¥%.0f", winCash))
             refs.liveYieldLbl:SetFontColor(UITheme.C.green)
-            refs.liveEstValLbl:SetText(string.format("已拥五开组 %d/2 · 日常高回报", p1.accountTeams or 1))
-            refs.liveRateLbl:SetText(string.format("幸运可出无级别神装 · 熟练 %d/100", floor(p1.skill[actG.key] or 5)))
+            refs.liveEstValLbl:SetText(string.format("五开组 %d/2 · 日常高薪", p1.accountTeams or 1))
+            refs.liveRateLbl:SetText(string.format("概率出神装 · 熟练 %d/100", floor(p1.skill[actG.key] or 5)))
             refs.liveRateLbl:SetFontColor(UITheme.C.cyan)
             refs.cashOutBg:SetDisabled(false)
-            refs.cashOutLbl:SetText("切游戏 »")
+            refs.cashOutLbl:SetText("切游戏")
+            refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
+        elseif actG.key == "companion" then
+            local fans = p1.companionFans or 0
+            local tier = Work.GetCompanionTier(fans)
+            refs.liveHeroImg:SetSource("Textures/ui_hd/icons/cash.png", 1.0)
+            refs.liveYieldIcon:SetVisible(false)
+            refs.liveYieldLbl:SetText(string.format("本窗 +¥%.0f", winCash))
+            refs.liveYieldLbl:SetFontColor(UITheme.C.green)
+            refs.liveEstValLbl:SetText(string.format("粉丝 %d · %s", fans, tier.label))
+            refs.liveRateLbl:SetText(tier.nextFans and string.format("距下档打赏差 %d 粉", tier.nextFans - fans) or "头部人气 · 大哥常驻")
+            refs.liveRateLbl:SetFontColor(UITheme.C.cyan)
+            refs.cashOutBg:SetDisabled(false)
+            refs.cashOutLbl:SetText("切游戏")
+            refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
+        elseif actG.key == "boost" then
+            local bTier = (actWin and actWin.boostTier) or p1.boostTier or "normal"
+            local bDep = (actWin and actWin.boostDeposit) or p1.boostDeposit or 35
+            local bRew = (actWin and actWin.boostReward) or p1.boostReward or 68
+            local bSquad = (p1.buddySlicesLeft or 0) > 0 and p1.activeBuddy and Npcs.BuddyMatchesGame(p1.activeBuddy, "boost")
+            local bWinPct = floor(Work.CalcBoostWinRate(s, actWin or p1, bSquad) * 100 + 0.5)
+            refs.liveHeroImg:SetSource("Textures/ui_hd/icons/cash.png", 1.0)
+            refs.liveYieldIcon:SetKind(bTier == "gamble" and "shield" or (bTier == "whale" and "diamond" or "flame"))
+            refs.liveYieldIcon:SetVisible(true)
+            refs.liveYieldLbl:SetText(string.format("%s · +¥%d", bTier == "gamble" and "包赔硬单" or (bTier == "whale" and "大老板" or "急单"), bRew))
+            refs.liveYieldLbl:SetFontColor(bTier == "gamble" and UITheme.C.red or (bTier == "whale" and UITheme.C.gold or UITheme.C.green))
+            refs.liveEstValLbl:SetText(string.format("押¥%d · %s", bDep, bTier == "gamble" and "完不成罚款" or "完单退押"))
+            refs.liveRateLbl:SetText(string.format("胜率 %d%% · 熟练 %d/100", bWinPct, floor(p1.skill.boost or 5)))
+            refs.liveRateLbl:SetFontColor(bWinPct >= 75 and UITheme.C.green or (bWinPct >= 55 and UITheme.C.amber or UITheme.C.red))
+            refs.cashOutBg:SetDisabled(false)
+            refs.cashOutLbl:SetText("切游戏")
             refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
         else
             refs.liveHeroImg:SetSource("Textures/ui_hd/icons/cash.png", 1.0)
+            refs.liveYieldIcon:SetVisible(false)
             refs.liveYieldLbl:SetText(string.format("本窗 +¥%.0f", winCash))
             refs.liveYieldLbl:SetFontColor(UITheme.C.green)
             refs.liveEstValLbl:SetText("现金直结 · 实时到账")
-            refs.liveRateLbl:SetText(string.format("当前熟练度 %d/100", floor(p1.skill[actG.key] or 5)))
+            refs.liveRateLbl:SetText(string.format("熟练 %d/100", floor(p1.skill[actG.key] or 5)))
             refs.liveRateLbl:SetFontColor(UITheme.C.cyan)
             refs.cashOutBg:SetDisabled(false)
-            refs.cashOutLbl:SetText("切游戏 »")
+            refs.cashOutLbl:SetText("切游戏")
             refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
         end
 

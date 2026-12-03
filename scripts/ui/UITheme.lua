@@ -482,6 +482,156 @@ end
 UITheme.HDImage = HDImage
 
 -- ---------------------------------------------------------------------------
+-- 精致 NanoVG 程序化矢量图标（替代 Emoji，零缺字/高锐度霓虹科技质感）
+-- ---------------------------------------------------------------------------
+local VectorIcon = UI.Widget:Extend("VectorIcon")
+
+function VectorIcon:Init(props)
+    props = props or {}
+    local kind = props.kind or "shield"
+    local color = props.color
+    props.kind = nil
+    props.color = nil
+    props.pointerEvents = props.pointerEvents or "none"
+    UI.Widget.Init(self, props)
+    self._kind = kind
+    self._color = color
+end
+
+function VectorIcon:SetKind(kind)
+    if self._kind ~= kind then self._kind = kind end
+end
+
+function VectorIcon:SetColor(col)
+    self._color = col
+end
+
+function VectorIcon:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 2 or l.h <= 2 then return end
+    local cx = l.x + l.w * 0.5
+    local cy = l.y + l.h * 0.5
+    local s = math.min(l.w, l.h) * 0.44
+    local k = self._kind
+
+    if k == "diamond" then
+        local cTop = self._color or nvgRGBA(130, 238, 255, 255)
+        local cBot = nvgRGBA(255, 212, 82, 255)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.62, cy - s * 0.80)
+        nvgLineTo(nvg, cx + s * 0.62, cy - s * 0.80)
+        nvgLineTo(nvg, cx + s * 1.00, cy - s * 0.16)
+        nvgLineTo(nvg, cx, cy + s * 0.96)
+        nvgLineTo(nvg, cx - s * 1.00, cy - s * 0.16)
+        nvgClosePath(nvg)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - s, cx, cy + s, cTop, cBot))
+        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 1.1)
+        nvgStrokeColor(nvg, nvgRGBA(235, 250, 255, 240))
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.96, cy - s * 0.16)
+        nvgLineTo(nvg, cx + s * 0.96, cy - s * 0.16)
+        nvgMoveTo(nvg, cx - s * 0.36, cy - s * 0.78)
+        nvgLineTo(nvg, cx, cy + s * 0.92)
+        nvgLineTo(nvg, cx + s * 0.36, cy - s * 0.78)
+        nvgStrokeWidth(nvg, 0.85)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 165))
+        nvgStroke(nvg)
+    elseif k == "shield" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx, cy - s * 0.96)
+        nvgLineTo(nvg, cx + s * 0.84, cy - s * 0.62)
+        nvgLineTo(nvg, cx + s * 0.72, cy + s * 0.24)
+        nvgLineTo(nvg, cx, cy + s * 0.98)
+        nvgLineTo(nvg, cx - s * 0.72, cy + s * 0.24)
+        nvgLineTo(nvg, cx - s * 0.84, cy - s * 0.62)
+        nvgClosePath(nvg)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - s, cx, cy + s,
+            nvgRGBA(255, 118, 128, 255), nvgRGBA(184, 34, 52, 255)))
+        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 1.15)
+        nvgStrokeColor(nvg, nvgRGBA(255, 224, 150, 240))
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.12, cy - s * 0.44, s * 0.24, s * 0.56, s * 0.10)
+        nvgCircle(nvg, cx, cy + s * 0.36, s * 0.13)
+        nvgFillColor(nvg, nvgRGBA(255, 248, 232, 250))
+        nvgFill(nvg)
+    elseif k == "flame" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx + s * 0.12, cy - s * 0.98)
+        nvgBezierTo(nvg, cx + s * 0.92, cy - s * 0.24, cx + s * 0.84, cy + s * 0.86, cx, cy + s * 0.96)
+        nvgBezierTo(nvg, cx - s * 0.84, cy + s * 0.86, cx - s * 0.86, cy + s * 0.02, cx - s * 0.30, cy - s * 0.44)
+        nvgBezierTo(nvg, cx - s * 0.22, cy - s * 0.14, cx - s * 0.04, cy - s * 0.18, cx + s * 0.12, cy - s * 0.98)
+        nvgClosePath(nvg)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - s, cx, cy + s,
+            nvgRGBA(255, 226, 98, 255), nvgRGBA(246, 96, 38, 255)))
+        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 0.9)
+        nvgStrokeColor(nvg, nvgRGBA(255, 244, 185, 225))
+        nvgStroke(nvg)
+    elseif k == "bolt" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx + s * 0.22, cy - s * 0.96)
+        nvgLineTo(nvg, cx - s * 0.68, cy + s * 0.10)
+        nvgLineTo(nvg, cx - s * 0.04, cy + s * 0.10)
+        nvgLineTo(nvg, cx - s * 0.24, cy + s * 0.96)
+        nvgLineTo(nvg, cx + s * 0.68, cy - s * 0.10)
+        nvgLineTo(nvg, cx + s * 0.04, cy - s * 0.10)
+        nvgClosePath(nvg)
+        local c = self._color
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - s, cx, cy + s,
+            c or nvgRGBA(120, 240, 255, 255), c or nvgRGBA(255, 214, 72, 255)))
+        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 0.85)
+        nvgStrokeColor(nvg, nvgRGBA(240, 252, 255, 220))
+        nvgStroke(nvg)
+    elseif k == "warn" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx, cy - s * 0.92)
+        nvgLineTo(nvg, cx + s * 0.94, cy + s * 0.80)
+        nvgLineTo(nvg, cx - s * 0.94, cy + s * 0.80)
+        nvgClosePath(nvg)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - s, cx, cy + s,
+            nvgRGBA(255, 206, 76, 255), nvgRGBA(232, 92, 68, 255)))
+        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(255, 242, 186, 235))
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.10, cy - s * 0.34, s * 0.20, s * 0.56, s * 0.08)
+        nvgCircle(nvg, cx, cy + s * 0.44, s * 0.12)
+        nvgFillColor(nvg, nvgRGBA(36, 18, 8, 250))
+        nvgFill(nvg)
+    elseif k == "clock" then
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, s * 0.84)
+        nvgFillColor(nvg, nvgRGBA(22, 46, 78, 220))
+        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 1.35)
+        nvgStrokeColor(nvg, self._color or nvgRGBA(98, 224, 255, 245))
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx, cy - s * 0.46)
+        nvgLineTo(nvg, cx, cy + s * 0.02)
+        nvgLineTo(nvg, cx + s * 0.38, cy + s * 0.22)
+        nvgStrokeWidth(nvg, 1.35)
+        nvgStrokeColor(nvg, nvgRGBA(244, 250, 255, 245))
+        nvgStroke(nvg)
+    else -- "play"
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.52, cy - s * 0.78)
+        nvgLineTo(nvg, cx + s * 0.78, cy)
+        nvgLineTo(nvg, cx - s * 0.52, cy + s * 0.78)
+        nvgClosePath(nvg)
+        nvgFillColor(nvg, self._color or nvgRGBA(46, 22, 4, 245))
+        nvgFill(nvg)
+    end
+end
+UITheme.VectorIcon = VectorIcon
+
+-- ---------------------------------------------------------------------------
 -- 极小未读红点角标（<=14px 圆形红点，带白边）
 -- ---------------------------------------------------------------------------
 local RedDot = UI.Widget:Extend("RedDotBadge")

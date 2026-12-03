@@ -6,7 +6,7 @@ local Audio = require("core/AudioService")
 
 local Studio = {}
 
-Studio.PC_PRICE = 1500
+Studio.PC_PRICE = 2200
 Studio.MAX_PCS = 5
 Studio.WORKER_NAMES = { "挂壁哥老李", "熬夜小吴", "网吧阿强", "跑刀阿凯" }
 
@@ -21,7 +21,7 @@ function Studio.BuyPC(s)
         return false
     end
     if s.cash < Studio.PC_PRICE then
-        State.Toast("二手主机需要 ¥1,500")
+        State.Toast("二手主机需要 ¥" .. tostring(Studio.PC_PRICE))
         return false
     end
     s.cash = s.cash - Studio.PC_PRICE
@@ -121,7 +121,7 @@ function Studio.SettleDaily(s, rng)
         w.energy = math.max(15, w.energy - 22)
         w.mood = math.max(20, w.mood - 12)
         local eff = (0.55 + 0.45 * (w.mood + w.energy) / 200)
-        local out = math.floor(245 * eff * (s.market.goldPrice or 1.25) / 1.25)
+        local out = math.floor(185 * eff * (s.market.goldPrice or 1.25) / 1.25)
         if w.mood < 35 and rng:Next() < 0.28 then
             out = math.floor(out * 0.45)
             notes[#notes + 1] = w.name .. "偷懒刷视频"
@@ -138,7 +138,7 @@ function Studio.SettleDaily(s, rng)
     end
 
     local wages = activeCount * 100
-    local utility = st.pcs * 22 + (st.dailyFeed and activeCount * 12 or 0)
+    local utility = st.pcs * 25 + (st.dailyFeed and activeCount * 12 or 0)
     local net = gross - wages - utility
     s.cash = math.max(0, s.cash + net)
     if net >= 0 then

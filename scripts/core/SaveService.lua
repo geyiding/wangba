@@ -7,8 +7,6 @@ local SaveService = {}
 
 local PREFS_FILE = "wangba_prefs.json"
 local SAVE_FILE  = "wangba_save.json"
-local TMP_FILE   = "wangba_save.json.tmp"
-local BAK_FILE   = "wangba_save.json.bak"
 
 local CLOUD_HAS  = "wangba_has_save"
 local CLOUD_META = "wangba_save_meta"
@@ -48,6 +46,10 @@ SaveService.status = {
 
 local localTimer = 0
 local cloudTimer = 0
+local dirtyLocal_ = false
+local dirtyCloud_ = false
+local dirtyLocalCooldown_ = 0
+local dirtyCloudDelay_ = 0
 local watchdogReqId = 0
 local watchdogElapsed = 0
 local watchdogActive = false
@@ -120,18 +122,24 @@ local function atomicWriteJson(path, tbl)
     if not okEnc or type(jsonStr) ~= "string" then return false end
     if not fsAvailable() then return false end
 
-    if not writeText(TMP_FILE, jsonStr) then return false end
-    local verifyTxt = readText(TMP_FILE)
-    if not verifyTxt then return false end
-    local okDec, _ = pcall(cjson.decode, verifyTxt)
-    if not okDec then return false end
+    local tmpPath = path .. ".tmp"
+    local bakPath = path .. ".bak"
 
     local oldTxt = readText(path)
     if oldTxt and oldTxt ~= "" then
-        writeText(BAK_FILE, oldTxt)
+        writeText(bakPath, oldTxt)
     end
-    if not writeText(path, jsonStr) then return false end
-    return true
+
+    if writeText(tmpPath, jsonStr) then
+        local verifyTxt = readText(tmpPath)
+        if verifyTxt and verifyTxt ~= "" then
+            local okDec, _ = pcall(cjson.decode, verifyTxt)
+            if okDec and writeText(path, jsonStr) then
+                return true
+            end
+        end
+    end
+    return writeText(path, jsonStr)
 end
 
 local function readJsonWithBak(path)
@@ -140,7 +148,7 @@ local function readJsonWithBak(path)
         local ok, data = pcall(cjson.decode, txt)
         if ok and type(data) == "table" then return data end
     end
-    local bak = readText(BAK_FILE)
+    local bak = readText(path .. ".bak")
     if bak and bak ~= "" then
         local ok, data = pcall(cjson.decode, bak)
         if ok and type(data) == "table" then return data end
@@ -214,27 +222,69 @@ function SaveService.Update(dt, gameState, canAutoSave)
         end
     end
 
+    if dirtyLocalCooldown_ > 0 then dirtyLocalCooldown_ = math.max(0, dirtyLocalCooldown_ - cdt) end
+    if dirtyCloudDelay_ > 0 then dirtyCloudDelay_ = math.max(0, dirtyCloudDelay_ - cdt) end
+
     if not canAutoSave or not gameState then return end
     if SaveService.status.syncingStartup or SaveService.status.needCloudDecision then return end
+
+    if dirtyLocal_ and dirtyLocalCooldown_ <= 0 then
+        dirtyLocal_ = false
+        dirtyLocalCooldown_ = 2.0
+        SaveService.SaveLocal(gameState)
+    end
+
+    if dirtyCloud_ and dirtyCloudDelay_ <= 0 then
+        dirtyCloud_ = false
+        if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
+            SaveService.SaveCloud(gameState, false)
+        end
+    end
 
     localTimer = localTimer + cdt
     if localTimer >= LOCAL_AUTO_INTERVAL then
         localTimer = 0
+        dirtyLocal_ = false
         SaveService.SaveLocal(gameState)
     end
 
     cloudTimer = cloudTimer + cdt
     if cloudTimer >= CLOUD_AUTO_INTERVAL then
         cloudTimer = 0
+        dirtyCloud_ = false
         if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
             SaveService.SaveCloud(gameState, false)
         end
     end
 end
 
+function SaveService.MarkDirty(gameState, urgentCloud)
+    if not gameState then return end
+    dirtyLocal_ = true
+    if urgentCloud or dirtyLocalCooldown_ <= 0 then
+        dirtyLocal_ = false
+        dirtyLocalCooldown_ = 2.0
+        SaveService.SaveLocal(gameState)
+    end
+    dirtyCloud_ = true
+    if urgentCloud then
+        dirtyCloudDelay_ = 0
+        if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
+            dirtyCloud_ = false
+            SaveService.SaveCloud(gameState, false)
+        end
+    elseif dirtyCloudDelay_ <= 0 then
+        dirtyCloudDelay_ = 5.0
+    end
+end
+
 function SaveService.ResetTimers()
     localTimer = 0
     cloudTimer = 0
+    dirtyLocal_ = false
+    dirtyCloud_ = false
+    dirtyLocalCooldown_ = 0
+    dirtyCloudDelay_ = 0
 end
 
 -- ---------------------------------------------------------------------------
@@ -256,6 +306,18 @@ function SaveService.PeekLocal()
         SaveService.status.seq = math.max(SaveService.status.seq, migrated.saveSeq or 0)
     end
     return migrated
+end
+
+function SaveService.PeekLocalSummary()
+    local loaded = SaveService.PeekLocal()
+    if not loaded then return nil end
+    return {
+        day = loaded.day or 1,
+        cash = loaded.cash or 0,
+        cardBalance = (loaded.p1 and loaded.p1.cardBalance) or 0,
+        phase = loaded.phase or 1,
+        originId = loaded.originId or "street",
+    }
 end
 
 function SaveService.SaveLocal(gameState, opts)
@@ -361,7 +423,7 @@ function SaveService.SaveCloud(gameState, isManual, cb)
     cc:BatchSet()
         :SetInt(CLOUD_HAS, 1)
         :Set(CLOUD_META, meta)
-        :Set(CLOUD_DATA, { savedAt = meta.savedAt, saveSeq = meta.saveSeq, payload = payload })
+        :Set(CLOUD_DATA, { savedAt = meta.savedAt, saveSeq = meta.saveSeq, json = jsonStr })
         :Save("网吧搬砖模拟器存档", {
             ok = function()
                 clearWatchdog(reqId)
@@ -413,10 +475,28 @@ end
 -- ---------------------------------------------------------------------------
 -- 启动双端对齐 + 换设备云读取失败防覆盖
 -- ---------------------------------------------------------------------------
+local function decodeCloudRec(rec)
+    if type(rec) ~= "table" then return nil end
+    if type(rec.json) == "string" and rec.json ~= "" then
+        local ok, tbl = pcall(cjson.decode, rec.json)
+        if ok and type(tbl) == "table" then
+            return State.Deserialize(tbl)
+        end
+    end
+    if type(rec.payload) == "table" then
+        return State.Deserialize(rec.payload)
+    end
+    return nil
+end
+
 function SaveService.StartupSync(onResult)
     local localSave = SaveService.PeekLocal()
     SaveService.status.needCloudDecision = false
     SaveService.status.cloudPromptMsg = ""
+
+    local persistOk = (fileSystem and fileSystem.HasPersistentFS and fileSystem:HasPersistentFS())
+    print(string.format("[SaveService] StartupSync: hasLocal=%s, persistentFS=%s, cloud=%s",
+        tostring(localSave ~= nil), tostring(persistOk), tostring(SaveService.IsCloudAvailable())))
 
     if not SaveService.IsCloudAvailable() then
         SaveService.status.syncingStartup = false
@@ -495,8 +575,7 @@ function SaveService.StartupSync(onResult)
                     clearWatchdog(req2)
                     if done then return end
                     local rec = vals2 and vals2[CLOUD_DATA]
-                    local payload = rec and rec.payload
-                    local cloudState = payload and State.Deserialize(payload) or nil
+                    local cloudState = decodeCloudRec(rec)
                     if not cloudState then
                         failSync("corrupt_cloud")
                         return
@@ -547,7 +626,7 @@ function SaveService.FetchCloudForSettings(onDone)
             if finished then return end
             finished = true
             local rec = values and values[CLOUD_DATA]
-            local cloudState = rec and rec.payload and State.Deserialize(rec.payload) or nil
+            local cloudState = decodeCloudRec(rec)
             if not cloudState then
                 if onDone then onDone(false, nil, "云端暂无可用存档") end
                 return

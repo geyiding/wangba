@@ -9,6 +9,7 @@ local SaveService = W.SaveService or require("core/SaveService")
 local GameEngine = W.GameEngine or require("core/GameEngine")
 local Origins = require("config/Origins")
 local Items = require("config/Items")
+local Games = require("config/Games")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Market = require("phase1/Market")
@@ -80,21 +81,102 @@ do
     PhoneModal.FinishMomVideoCall()
     V.assert(PhoneModal.StartMomVideoCall() == false, "同一天竟然允许重复视频刷好感!")
 
-    -- 补齐各游戏窗口测试
-    s.cash = 1500
+    -- 补齐各游戏窗口 + QQ限时急单 + 一轮未完强退作废 + 0粉比心连麦 + ¥5800五开测试
+    s.cash = 1000
     s.p1.cardBalance = 200
     s.chapter = 2
-    V.assert(GameEngine.StartWork("boost"), "《农药峡谷》开工失败")
-    GameEngine.AdvanceMinutes(120)
-    s.p1.st.en = 90; s.p1.st.mo = 90; s.p1.st.fu = 80; s.p1.sleeping = false
+    s.p1.boostDispatch = { active = nil, nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 10, seq = 0 }
+    V.assert(Games.CURRENCY_META.boost == nil, "《农药峡谷》不应再存在游戏币/出金配置!")
+    V.assert(Work.CanOpenWindow(s, "boost") == false, "无QQ派单时竟然允许强开《农药峡谷》!")
+
+    -- 验证：常规现金单 vs 大老板溢价单 vs 高危对赌单（浮价/胜率/赔押金/赢爆赚）
+    do
+        local nOrd = GameEngine.RollBoostOrder(s, "normal")
+        local wOrd = GameEngine.RollBoostOrder(s, "whale")
+        local gOrd = GameEngine.RollBoostOrder(s, "gamble")
+        V.assert(nOrd and wOrd and gOrd, "三档《农药峡谷》派单生成失败")
+        V.assert(wOrd.priceMul >= 1.30, "大老板单未体现溢价波动: " .. tostring(wOrd.priceMul))
+        V.assert(gOrd.deposit >= 100 and gOrd.reward >= 200, "高危对赌单高押金/高回报配置异常")
+        local nWr = Work.CalcBoostWinRate(s, nOrd, false)
+        local gWr = Work.CalcBoostWinRate(s, gOrd, false)
+        V.assert(gWr < nWr and gWr <= 0.80, "高危对赌单胜率应显著低于常规单")
+
+        -- 强制模拟对赌赢与对赌输
+        local winCash0 = s.cash
+        s.p1.boostDispatch.active = gOrd
+        V.assert(GameEngine.AcceptBoostOrder(true), "接高危对赌单失败")
+        local gWin = s.p1.windows[#s.p1.windows]
+        gWin.boostLeft = 1
+        local prevRngNext = GameEngine.rng.Next
+        GameEngine.rng.Next = function() return 0.01 end -- 必胜
+        Work.StepSlice(s, GameEngine.rng)
+        V.assert(s.cash > winCash0 + 150, "对赌大胜后现金增长不足: " .. tostring(s.cash - winCash0))
+
+        local lossCash0 = s.cash
+        local gOrdLoss = GameEngine.RollBoostOrder(s, "gamble")
+        s.p1.boostDispatch.active = gOrdLoss
+        V.assert(GameEngine.AcceptBoostOrder(true), "接第二次对赌单失败")
+        local gWinLoss = s.p1.windows[#s.p1.windows]
+        gWinLoss.boostLeft = 1
+        GameEngine.rng.Next = function() return 0.99 end -- 必输
+        Work.StepSlice(s, GameEngine.rng)
+        GameEngine.rng.Next = prevRngNext
+        V.assert(math.abs((lossCash0 - s.cash) - gOrdLoss.deposit) <= 1, "对赌翻车未正确扣赔押金!")
+        GameEngine.StopAllWork()
+        s.p1.boostDispatch = { active = nil, nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 10, seq = 0 }
+    end
+
+    -- 测试：先开陪玩(single, 60m/轮)跑30m(半轮未结算)，期间QQ急单到来，强切抢单应作废陪玩半轮收益！
+    s.p1.st.en = 95; s.p1.st.mo = 90; s.p1.st.fu = 85; s.p1.sleeping = false
+    s.p1.companionFans = 0
+    local cashBeforeSemi = s.cash
     V.assert(GameEngine.StartWork("companion"), "《比心连麦》开工失败")
-    GameEngine.AdvanceMinutes(60)
+    GameEngine.AdvanceMinutes(30)
+    V.assert(s.cash == cashBeforeSemi, "《比心连麦》未打完一轮(30/60分)竟然提前发了收益!")
+    V.assert(s.p1.boostDispatch.active ~= nil, "到点未自动刷新飞姐QQ急单!")
+    V.assert(PhoneModal.HasAlert(s) == true, "有急单时企鹅QQ提醒状态应为true")
+    V.assert(GameEngine.AcceptBoostOrder(true), "强切抢QQ急单失败!")
+    V.assert(Work.CountWindows(s, "companion") == 0 and s.cash <= cashBeforeSemi, "强切抢单未清理或误结算未完轮!")
+    GameEngine.AdvanceMinutes(180)
+    -- 验证《比心连麦》0粉起号：3小时(180分)几乎赚不到钱但稳步涨粉
+    s.p1.st.en = 95; s.p1.st.mo = 90; s.p1.st.fu = 85; s.p1.sleeping = false
+    s.p1.companionFans = 0
+    local cashBeforeComp = s.cash
+    V.assert(GameEngine.StartWork("companion"), "《比心连麦》开工失败")
+    GameEngine.AdvanceMinutes(180)
+    local compGain = s.cash - cashBeforeComp
+    V.assert(compGain <= 35, "0粉《比心连麦》3小时收益过高: ¥" .. tostring(compGain))
+    V.assert((s.p1.companionFans or 0) >= 22, "《比心连麦》3小时涨粉不足: " .. tostring(s.p1.companionFans))
+    -- 验证粉丝破120解锁榜一大哥豪哥 + 老赵88折券买¥5800梦幻五开号
+    s.p1.companionFans = 130
+    GameEngine.CheckFriendUnlocks(s)
+    V.assert(s.npcs.haoge.requestPending == true, "粉丝达130未触发豪哥好友申请")
+    V.assert(GameEngine.AcceptFriend("haoge") and s.npcs.haoge.added == true, "通过豪哥好友失败")
+    s.cash = 6000
     V.assert(GameEngine.StartWork("account"), "《梦幻东游》买号开工失败")
     V.assert((s.p1.accountTeams or 0) >= 1, "未记录永久五开账号组")
     GameEngine.AdvanceMinutes(120)
 
+    -- 豹哥高利贷借还 + 净资产扣减负债 + 微信真时间线回复顺序校验
+    s.day = math.max(s.day, 2)
+    GameEngine.CheckFriendUnlocks(s)
+    V.assert(s.npcs.baoge.requestPending == true or s.npcs.baoge.added == true, "第2天未解锁豹哥好友申请")
+    V.assert(GameEngine.AcceptFriend("baoge"), "添加豹哥失败")
+    local assetsPreLoan = State.TotalAssets(s)
+    local cashPreLoan = s.cash
+    V.assert(GameEngine.BorrowLoan("l500") == true, "向豹哥借¥500失败")
+    V.assert(s.cash == cashPreLoan + 450 and s.p1.loan.totalOwed == 500, "豹哥高利贷砍头息实到/欠款额异常")
+    V.assert(math.abs(State.TotalAssets(s) - math.max(0, assetsPreLoan - 50)) <= 1, "总资产未扣除欠款负债")
+    local bLogs = s.p1.phoneLogs.baoge or {}
+    V.assert(#bLogs >= 2 and bLogs[#bLogs - 1].from == "me" and bLogs[#bLogs].from == "npc", "微信聊天气泡时间线顺序错乱")
+    GameEngine.TickLoanDaily(s)
+    V.assert(s.p1.loan.totalOwed > 500, "高利贷每日计息未滚利")
+    local owedNow = s.p1.loan.totalOwed
+    s.cash = s.cash + owedNow
+    V.assert(GameEngine.RepayLoan(owedNow) and s.p1.loan.totalOwed == 0, "全额还清豹哥高利贷失败")
+
     -- 验证摸金独占防多开 + 多开同游/异游并行累积 + 组队门槛与计数不加速消耗 + 每日账本汇总
-    s.cash = 1200
+    s.cash = 1500
     s.p1.st.en = 95; s.p1.st.fu = 90; s.p1.st.he = 90; s.p1.sleeping = false
     V.assert(GameEngine.StartWork("raid"), "启动摸金失败")
     V.assert(GameEngine.OpenWorkWindow("gold") == false, "摸金运行时竟然允许再开别的窗口!")
@@ -226,8 +308,15 @@ do
     s.cash = 1234
     s.savedAt = 1700000100
     SaveService.SaveLocal(s, { keepTimestamp = true })
+    s.cash = 1345
+    SaveService.SaveLocal(s, { keepTimestamp = true })
+    SaveService.SavePrefs()
+    local bakSaveRaw = memFs["wangba_save.json.bak"]
+    V.assert(bakSaveRaw and bakSaveRaw:find("1234"), "SavePrefs 误覆盖了 wangba_save.json.bak!")
+    local sumLocal = SaveService.PeekLocalSummary()
+    V.assert(sumLocal and sumLocal.cash == 1345, "PeekLocalSummary 未返回最新现金")
     local loaded = SaveService.PeekLocal()
-    V.assert(loaded and loaded.cash == 1234 and loaded.savedAt == 1700000100, "本地保存回读时间或数值不一致")
+    V.assert(loaded and loaded.cash == 1345 and loaded.savedAt == 1700000100, "本地保存回读时间或数值不一致")
 
     -- 模拟无本地档 + 云读取超时（防覆盖红线）
     local mem = {}
@@ -320,14 +409,20 @@ do
                     s.p1.activity = "raid"
                 elseif mode == "esports_dual" then
                     if s.p1.activity ~= "boost" then
-                        if slice % 6 == 1 and s.cash >= 25 then
+                        if slice % 12 == 1 and s.cash >= 65 then
+                            s.p1.boostDispatch = s.p1.boostDispatch or {}
+                            s.p1.boostDispatch.active = {
+                                uid = slice, id = "star_promo", title = "急单",
+                                deposit = 35, reward = 68, slices = 4, expireMin = 45,
+                                expiresAt = (s.day * 1440) + s.minute + 45,
+                            }
                             Work.Start(s, "boost")
                         else
                             s.p1.activity = "gold"
                         end
                     end
                 elseif mode == "companion_acc" then
-                    if s.p1.st.mo >= 46 then
+                    if s.p1.st.mo >= 46 and (s.cash >= 35 or (s.p1.companionFans or 0) >= 100) then
                         s.p1.activity = "companion"
                     else
                         s.p1.activity = "gold"
@@ -391,6 +486,7 @@ do
             if v < minM then minM = v end
             if v > maxM then maxM = v end
         end
+        V.assert(minM >= 150, string.format("玩法中位总资产过低无法生存: min=%.0f", minM))
         V.assert(maxM / math.max(1, minM) <= 3.0, string.format("玩法收益严重失衡: max/min = %.2f", maxM / math.max(1, minM)))
         print("[PASS] N=60 蒙特卡洛数值平衡达标")
     end)
@@ -557,21 +653,47 @@ end)
 V.atFrame(98, function()
     local i15 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i15 == 0, "电脑桌面封面页存在裁字: " .. table.concat(i15, "; "))
+    PcDesktopModal.OpenQQ()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(103, function()
+    V.assert(PhoneModal.IsOpen() == true, "PC端企鹅QQ未联动打开统一联系人弹窗")
+    local iQq = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iQq == 0, "统一企鹅QQ界面存在裁字: " .. table.concat(iQq, "; "))
+    PhoneModal.Close()
     PcDesktopModal.Close()
     PhoneModal.Open("mom")
     PhoneModal.StartMomVideoCall()
     if W.RefreshAllHud then W.RefreshAllHud() end
 end)
 
-V.atFrame(104, function()
+V.atFrame(108, function()
     local i16 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i16 == 0, "视频报平安通话页存在裁字: " .. table.concat(i16, "; "))
+    PhoneModal.Close()
+    GameEngine.CheckFriendUnlocks(GameEngine.state)
+    PhoneModal.OpenRequests()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(112, function()
+    local iReq = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iReq == 0, "新的朋友申请页存在裁字: " .. table.concat(iReq, "; "))
+    GameEngine.AcceptFriend("baoge")
+    PhoneModal.Open("baoge")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(116, function()
+    local iLoan = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iLoan == 0, "豹哥放款微信页存在裁字: " .. table.concat(iLoan, "; "))
     PhoneModal.Close()
     ConsumeModal.Start({ item = Items.BAR[1], fxCopy = Items.BAR[1].fx })
     if W.RefreshAllHud then W.RefreshAllHud() end
 end)
 
-V.atFrame(110, function()
+V.atFrame(121, function()
     local i17 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i17 == 0, "进食进度条弹窗存在裁字: " .. table.concat(i17, "; "))
     ConsumeModal.CancelSilent()
@@ -584,7 +706,7 @@ V.atFrame(110, function()
     })
 end)
 
-V.atFrame(116, function()
+V.atFrame(126, function()
     local i18 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i18 == 0, "面对面聊天对话弹窗存在裁字: " .. table.concat(i18, "; "))
     DialogChatModal.Close()

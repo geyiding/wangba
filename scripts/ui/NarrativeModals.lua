@@ -357,7 +357,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
         stuRefs.workers[i] = { row = row, nm = nm, st = st }
         wRows[i] = row
     end
-    stuRefs.buyPcBtn = UITheme.Button { text = "买二手机¥1500", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12, variant = "gold",
+    stuRefs.buyPcBtn = UITheme.Button { text = "买二手机¥2200", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12, variant = "gold",
         onClick = function() Studio.BuyPC(GameEngine.state); NarrativeModals.RefreshStudio(); if onActionRefresh then onActionRefresh() end end }
     stuRefs.hireBtn = UITheme.Button { text = "雇挂壁哥¥100/日", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12, variant = "cyan",
         onClick = function() Studio.HireWorker(GameEngine.state); NarrativeModals.RefreshStudio(); if onActionRefresh then onActionRefresh() end end }
@@ -943,6 +943,7 @@ function NarrativeModals.RefreshP1DailySummary()
         { label = "农药峡谷",   val = math.floor((incMap.boost or 0) + 0.5) },
         { label = "比心连麦",   val = math.floor((incMap.companion or 0) + 0.5) },
         { label = "日结零工",   val = math.floor((incMap.job or 0) + 0.5) },
+        { label = "高息借款",   val = math.floor((incMap.loan or 0) + 0.5) },
         { label = "工作室/其他", val = math.floor(((incMap.studio or 0) + (incMap.other or 0)) + 0.5) },
     }
     local incLines = {}

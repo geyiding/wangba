@@ -116,23 +116,77 @@ local function defineSounds()
     })
 
     SoundSynth.Define("wb_bgm_night", {
-        sampleRate = 22050, variants = 1, peak = 0.26, loop = true,
+        sampleRate = 22050, variants = 1, peak = 0.24, loop = true,
         build = function(ctx)
             local T = ctx.toolbox
             local rate = ctx.sampleRate
-            local sec = 4.0
+            local beat = 0.75 -- 80 BPM Chill Lo-Fi
+            local sec = beat * 16 -- 12.0s 4小节循环
             local buf = AudioBuffer(rate, sec)
-            local f1 = T.LoopFrequency(T.Hz(57), sec) -- A3
-            local f2 = T.LoopFrequency(T.Hz(60), sec) -- C4
-            local f3 = T.LoopFrequency(T.Hz(64), sec) -- E4
-            local f4 = T.LoopFrequency(T.Hz(67), sec) -- G4
-            buf:AddOscillator(WAVE_SINE, f1, 0, 0.32)
-            buf:AddOscillator(WAVE_SINE, f2, 0.15, 0.22)
-            buf:AddOscillator(WAVE_SINE, f3, 0.35, 0.20)
-            buf:AddOscillator(WAVE_SINE, f4, 0.55, 0.16)
+
+            local function rhodesNote(freq, dur)
+                local b = AudioBuffer(rate, dur)
+                b:AddOscillator(WAVE_SINE, freq, 0, 1.0)
+                b:AddOscillator(WAVE_SINE, freq * 2.0, 0, 0.20)
+                b:AddOscillator(WAVE_SINE, freq * 3.0, 0, 0.05)
+                return b:Decay(dur * 0.48, 0.012):Fade(0.01, 0.08)
+            end
+
+            local function bassNote(freq, dur)
+                return AudioBuffer(rate, dur)
+                    :AddOscillator(WAVE_SINE, freq, 0, 1.0)
+                    :Decay(dur * 0.55, 0.015)
+                    :Fade(0.01, 0.06)
+            end
+
+            -- 4小节 Lo-Fi 和弦进行：Am7 -> Fmaj7 -> Dm7 -> Em7
+            local bars = {
+                { bass = 45, chord = { 57, 60, 64, 67 } },
+                { bass = 41, chord = { 53, 57, 60, 64 } },
+                { bass = 38, chord = { 50, 53, 57, 60 } },
+                { bass = 40, chord = { 52, 55, 59, 62 } },
+            }
+            for bi, bar in ipairs(bars) do
+                local t0 = (bi - 1) * 4 * beat
+                for ni, midi in ipairs(bar.chord) do
+                    local keyBuf = rhodesNote(T.Hz(midi), 2.1)
+                    buf:Mix(keyBuf, t0 + (ni - 1) * 0.025, 0.22, true)
+                    local softRevoice = rhodesNote(T.Hz(midi), 1.3)
+                    buf:Mix(softRevoice, t0 + 2.5 * beat + (ni - 1) * 0.02, 0.12, true)
+                end
+                buf:Mix(bassNote(T.Hz(bar.bass), 1.35), t0, 0.32, true)
+                buf:Mix(bassNote(T.Hz(bar.bass), 1.05), t0 + 2.0 * beat, 0.24, true)
+            end
             coroutine.yield()
-            buf:Biquad(BIQUAD_LOWPASS, 900, 0.707)
-            return buf:LoopCrossfade(0.25, true)
+
+            -- 细腻治愈的五声音阶电钢主旋律（带呼吸留白）
+            local melody = {
+                { 0.5, 76, 1.1 }, { 2.0, 74, 0.9 }, { 3.0, 72, 1.1 },
+                { 4.5, 69, 1.2 }, { 6.0, 72, 0.9 }, { 7.0, 74, 1.0 },
+                { 8.5, 76, 1.1 }, { 10.0, 79, 1.0 }, { 11.0, 76, 0.9 },
+                { 12.5, 74, 1.0 }, { 14.0, 72, 1.1 }, { 15.0, 69, 1.4 },
+            }
+            for _, m in ipairs(melody) do
+                local bell = T.Bell(rate, T.Hz(m[2]), m[3])
+                buf:Mix(bell, m[1] * beat, 0.18, true)
+            end
+            coroutine.yield()
+
+            -- 轻柔低频 Lo-Fi 律动（底鼓+轻刷拍）
+            local kick = T.Thump(rate, 0.16, 86, 40, 0.032, 0.08)
+            for bi = 0, 3 do
+                local t0 = bi * 4 * beat
+                buf:Mix(kick, t0, 0.22, true)
+                buf:Mix(kick, t0 + 2.0 * beat, 0.18, true)
+                local hat1 = T.Burst(rate, ctx.rng, 0.030, 0.010, { highpass = 4800, lowpass = 8500 })
+                local hat2 = T.Burst(rate, ctx.rng, 0.030, 0.010, { highpass = 4800, lowpass = 8500 })
+                buf:Mix(hat1, t0 + 1.0 * beat, 0.055, true)
+                buf:Mix(hat2, t0 + 3.0 * beat, 0.055, true)
+            end
+
+            buf:Biquad(BIQUAD_LOWPASS, 2600, 0.707)
+            buf:SoftClip(1.25)
+            return buf:LoopCrossfade(0.20, true)
         end,
     })
 end

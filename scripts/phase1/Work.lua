@@ -90,6 +90,30 @@ function Work.CountSingleModeWindows(s)
     return n
 end
 
+function Work.GetBoostOrderRemainingMin(s)
+    local p1 = s and s.p1
+    local ord = p1 and p1.boostDispatch and p1.boostDispatch.active
+    if not ord then return nil end
+    local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+    return math.max(0, (ord.expiresAt or 0) - absMin)
+end
+
+function Work.CalcBoostWinRate(s, ordOrWin, buddyMatched)
+    local p1 = s and s.p1
+    if not p1 then return 0.78 end
+    local base = (ordOrWin and (ordOrWin.baseWinRate or ordOrWin.boostBaseWinRate)) or 0.78
+    local tier = (ordOrWin and (ordOrWin.tier or ordOrWin.boostTier)) or "normal"
+    local sk = (p1.skill and p1.skill.boost) or 5
+    local skillBonus = (tier == "gamble") and (sk * 0.0026) or (sk * 0.0014)
+    local gearBonus = (p1.gear and p1.gear.mouse) and 0.05 or 0
+    local buddyWin = buddyMatched and 0.08 or 0
+    local eff = Needs.Efficiency(s)
+    local seat = Seats.Get(p1.seat)
+    local cap = (tier == "gamble") and 0.80 or 0.95
+    local raw = (base + skillBonus + gearBonus + buddyWin) * (0.78 + 0.22 * eff) * math.min(1.08, (seat.techBonus or 1.0) / 1.05)
+    return math.max(0.18, math.min(cap, raw))
+end
+
 function Work.CanOpenWindow(s, key)
     local p1 = s and s.p1
     if not p1 then return false, "未进入游戏" end
@@ -112,6 +136,13 @@ function Work.CanOpenWindow(s, key)
     end
 
     local g = Games.Get(key)
+    if key == "boost" then
+        local ord = p1.boostDispatch and p1.boostDispatch.active
+        if not ord then
+            return false, "暂无QQ派单！请等飞姐派限时急单"
+        end
+    end
+
     local total = Work.CountWindows(s)
     if total >= (Games.MAX_WINDOWS or 4) then
         return false, string.format("电脑最多同时开 %d 个游戏窗口", Games.MAX_WINDOWS or 4)
@@ -167,15 +198,36 @@ function Work.WindowEfficiency(s)
     return mul, fps
 end
 
+function Work.GetAccountBuyCost(s)
+    local g = Games.Get("account")
+    local base = g.buyCost or 5800
+    if s and s.p1 and s.p1.phoneBuffs and s.p1.phoneBuffs.laozhaoDiscount then
+        return math.floor(base * 0.88 + 0.5), true
+    end
+    return base, false
+end
+
+function Work.GetCompanionTier(fans)
+    local f = fans or 0
+    if f >= 2000 then
+        return { level = 4, label = "头部大主播", nextFans = nil }
+    elseif f >= 500 then
+        return { level = 3, label = "热门声优", nextFans = 2000 }
+    elseif f >= 100 then
+        return { level = 2, label = "小有名气", nextFans = 500 }
+    end
+    return { level = 1, label = "新人冷启动", nextFans = 100 }
+end
+
 function Work.GoldPerHour(s)
     local p1 = s.p1
     local seat = Seats.Get(p1.seat)
     local eff = Needs.Efficiency(s)
     local skillFactor = 0.72 + (p1.skill.gold or 10) / 145.0
-    local dualMul = (p1.dualOpen and seat.dualAllowed) and 1.85 or 1.0
+    local dualMul = (p1.dualOpen and seat.dualAllowed) and 1.45 or 1.0
     local gearMul = p1.gear.dualBox and 1.12 or 1.0
     local cycleMul = Clock.GetCycle(s.day).goldMul or 1.0
-    local wan = 22.5 * skillFactor * seat.eff * eff * dualMul * gearMul * cycleMul
+    local wan = 11.4 * skillFactor * seat.eff * eff * dualMul * gearMul * cycleMul
     return wan * Market.GetPrice(s, "gold"), wan
 end
 
@@ -187,7 +239,7 @@ function Work.ToggleDualOpen(s)
     end
     s.p1.dualOpen = not s.p1.dualOpen
     Audio.Play("wb_click")
-    State.Toast(s.p1.dualOpen and "已开启双开代肝（产出×1.85，谨防封号）" or "已切回单开稳妥模式")
+    State.Toast(s.p1.dualOpen and "已开启双开代肝（产出×1.45，谨防封号）" or "已切回单开稳妥模式")
     State.Bump(s)
     return true
 end
@@ -264,19 +316,40 @@ function Work.OpenWindow(s, key, extraOpts)
 
     local g = Games.Get(key)
     local winBoostDep, winBoostRew, winBoostLeft = 0, 0, 0
+    local winBoostTier, winBoostTierTag, winBoostPriceNote, winBoostBaseWinRate = "normal", nil, nil, 0.78
+    local winOrderTitle = nil
+    local winOrderWinPct = 78
 
     if key == "boost" then
-        local dep, rew, slc = g.deposit or 30, g.reward or 105, g.slices or 4
+        local bd = p1.boostDispatch
+        local ord = bd and bd.active
+        if not ord then
+            State.Toast("当前暂无《农药峡谷》QQ派单，请留意飞姐急单推送")
+            return false
+        end
+        local dep, rew, slc = ord.deposit or g.deposit or 35, ord.reward or g.reward or 68, ord.slices or g.slices or 4
         if s.cash < dep then
-            State.Toast("接《农药峡谷》单需要押金 ¥" .. dep .. "，现金不足")
+            State.Toast("抢《" .. (ord.title or "急单") .. "》需要押金 ¥" .. dep .. "，现金不足")
             return false
         end
         s.cash = s.cash - dep
         State.RecordExpense(s, dep, "invest")
         winBoostDep, winBoostRew, winBoostLeft = dep, rew, slc
+        winBoostTier = ord.tier or "normal"
+        winBoostTierTag = ord.tierTag
+        winBoostPriceNote = ord.priceNote
+        winBoostBaseWinRate = ord.baseWinRate or 0.78
+        winOrderWinPct = math.floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
+        winOrderTitle = ord.title
         p1.boostDeposit = dep
         p1.boostReward = rew
         p1.boostLeft = slc
+        p1.boostTier = winBoostTier
+        p1.boostBaseWinRate = winBoostBaseWinRate
+        local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+        bd.active = nil
+        bd.nextSpawnAt = absMin + 120 + (math.floor((s.minute or 0) * 1.7 + (s.day or 1) * 23) % 120)
+        if s.npcs and s.npcs.feijie then s.npcs.feijie.unread = false end
     elseif key == "companion" then
         if p1.st.mo < (g.minMood or 45) then
             State.Toast("心情太差 (<45) 接不了语音陪玩单")
@@ -285,7 +358,7 @@ function Work.OpenWindow(s, key, extraOpts)
         p1.companionSlices = 0
     elseif key == "private" then
         if (p1.privateInvest or 0) == 0 then
-            local buyIn = g.buyIn or 260
+            local buyIn = g.buyIn or 800
             if s.cash < buyIn then
                 State.Toast(g.name .. " 赞助进服需要 ¥" .. buyIn .. "，现金不足")
                 return false
@@ -303,13 +376,16 @@ function Work.OpenWindow(s, key, extraOpts)
         local openAcc = Work.CountWindows(s, "account")
         local owned = p1.accountTeams or 0
         if openAcc >= owned then
-            local cost = g.buyCost or 680
+            local cost, usedDisc = Work.GetAccountBuyCost(s)
             if s.cash < cost then
                 State.Toast(string.format("购入第 %d 组《梦幻》五开成品号需 ¥%d，现金不足", owned + 1, cost))
                 return false
             end
             s.cash = s.cash - cost
             State.RecordExpense(s, cost, "invest")
+            if usedDisc and p1.phoneBuffs then
+                p1.phoneBuffs.laozhaoDiscount = false
+            end
             p1.accountTeams = owned + 1
             State.AddLog(s, string.format("花 ¥%d 购入第 %d 组梦幻五开号", cost, p1.accountTeams))
             State.Toast(string.format("花 ¥%d 买下第 %d 组五开号！开启每日高额回报", cost, p1.accountTeams))
@@ -323,21 +399,38 @@ function Work.OpenWindow(s, key, extraOpts)
     local sameCnt = Work.CountWindows(s, key) + 1
     local shortLbl = (g.multiMode == "multi" and sameCnt >= 2) and (g.short .. sameCnt) or g.short
 
+    local roundSlices = (key == "boost") and math.max(1, winBoostLeft) or (g.roundSlices or 2)
     local win = {
         id = winId,
         key = key,
         mode = 1,
         label = shortLbl,
-        modeName = g.featureTag or g.tag,
+        modeName = winOrderTitle or g.featureTag or g.tag,
+        roundSlices = roundSlices,
+        roundProgress = 0,
         boostDeposit = winBoostDep,
         boostReward = winBoostRew,
         boostLeft = winBoostLeft,
+        boostTier = winBoostTier,
+        boostTierTag = winBoostTierTag,
+        boostPriceNote = winBoostPriceNote,
+        boostBaseWinRate = winBoostBaseWinRate,
         sessionCash = 0,
         sessionGold = 0,
         sessionSlices = 0,
         sessionLogs = {},
     }
-    pushWindowLog(s, win, "启动 " .. g.name .. "（" .. (g.featureTag or g.tag) .. "）")
+    if key == "boost" then
+        if winBoostTier == "gamble" then
+            pushWindowLog(s, win, string.format("接【%s】押¥%d赚¥%d(%d%%)", winOrderTitle or "包赔单", winBoostDep, winBoostRew, winOrderWinPct))
+        elseif winBoostTier == "whale" then
+            pushWindowLog(s, win, string.format("抢到大老板单【%s】押¥%d 完单净赚¥%d", winOrderTitle or "大老板单", winBoostDep, winBoostRew))
+        else
+            pushWindowLog(s, win, string.format("抢到现金急单【%s】押¥%d 完单净赚¥%d", winOrderTitle or "现金急单", winBoostDep, winBoostRew))
+        end
+    else
+        pushWindowLog(s, win, "启动 " .. g.name .. "（" .. (winOrderTitle or (tostring(roundSlices * 30) .. "分/轮，强退作废")) .. "）")
+    end
     p1.windows[#p1.windows + 1] = win
     p1.activeWinIdx = #p1.windows
     Work.SyncLegacyActivity(s)
@@ -348,6 +441,59 @@ function Work.OpenWindow(s, key, extraOpts)
     return true
 end
 
+-- 强切抢单：若其他游戏正在打未完成的一轮，强行中止并作废其本轮未结收益！
+function Work.ForceAcceptBoostOrder(s)
+    local p1 = s and s.p1
+    if not p1 then return false end
+    local ord = p1.boostDispatch and p1.boostDispatch.active
+    if not ord then
+        State.Toast("当前暂无可用QQ急单")
+        return false
+    end
+    local ok = Work.CanOpenWindow(s, "boost")
+    if ok then
+        return Work.OpenWindow(s, "boost")
+    end
+
+    local dep = ord.deposit or 35
+    if (s.cash or 0) < dep then
+        State.Toast("抢《" .. (ord.title or "急单") .. "》需押金 ¥" .. dep .. "，现金不足")
+        return false
+    end
+
+    -- 检查是否能靠关闭冲突窗口（独占/实操/满窗）腾出槽位
+    local wins = p1.windows or {}
+    local forfeited = {}
+    if Work.CountWindows(s, "raid") > 0 or Work.CountSingleModeWindows(s) > 0 or #wins >= (Games.MAX_WINDOWS or 4) then
+        local kept = {}
+        local removedOne = false
+        for _, w in ipairs(wins) do
+            local wg = Games.Get(w.key)
+            local shouldDrop = (w.key == "raid") or (wg.multiMode == "single")
+                or ((not removedOne) and (#wins >= (Games.MAX_WINDOWS or 4)))
+            if shouldDrop then
+                removedOne = true
+                if (w.roundProgress or 0) > 0 then
+                    forfeited[#forfeited + 1] = w.label
+                elseif w.key == "boost" and (w.boostLeft or 0) > 0 then
+                    forfeited[#forfeited + 1] = w.label .. "(押金没收)"
+                end
+            else
+                kept[#kept + 1] = w
+            end
+        end
+        p1.windows = kept
+        p1.activeWinIdx = math.min(#kept, math.max(1, p1.activeWinIdx or 1))
+        Work.SyncLegacyActivity(s)
+    end
+
+    local okOpen = Work.OpenWindow(s, "boost")
+    if okOpen and #forfeited > 0 then
+        State.Toast("强切抢单！未完一轮收益已清")
+    end
+    return okOpen
+end
+
 function Work.Start(s, key, extraOpts)
     local p1 = s.p1
     if extraOpts and extraOpts.newWindow then
@@ -356,7 +502,7 @@ function Work.Start(s, key, extraOpts)
     local wins = p1.windows or {}
     for _, w in ipairs(wins) do
         if w.key == "boost" and (w.boostLeft or 0) > 0 and w.key ~= key then
-            State.Toast("代练中途放弃，押金 ¥" .. (w.boostDeposit or 30) .. " 被扣")
+            State.Toast("代练中途放弃，押金 ¥" .. (w.boostDeposit or 40) .. " 被扣")
         end
     end
     p1.windows = {}
@@ -385,8 +531,11 @@ function Work.CloseWindow(s, idx)
     local targetIdx = math.max(1, math.min(#wins, math.floor(idx or p1.activeWinIdx or 1)))
     local w = wins[targetIdx]
     if w and w.key == "boost" and (w.boostLeft or 0) > 0 then
-        State.Toast("代练单没打完关闭窗口，押金 ¥" .. (w.boostDeposit or 30) .. " 已没收")
+        State.Toast("代练单没打完关闭窗口，押金 ¥" .. (w.boostDeposit or 40) .. " 已没收")
         p1.boostLeft = 0
+    elseif w and (w.roundProgress or 0) > 0 then
+        State.Toast(string.format("强行中止《%s》(%d/%d分)，本轮未结收益已作废！",
+            w.label or "", (w.roundProgress or 0) * 30, (w.roundSlices or 2) * 30))
     else
         State.Toast("已关闭游戏窗口：" .. (w and w.label or ""))
     end
@@ -404,14 +553,20 @@ end
 
 function Work.Stop(s)
     local p1 = s.p1
+    local forfeitedNames = {}
     for _, w in ipairs(p1.windows or {}) do
         if w.key == "boost" and (w.boostLeft or 0) > 0 then
-            State.Toast("代练单没打完撤单，押金 ¥" .. (w.boostDeposit or 30) .. " 已没收")
+            State.Toast("代练单没打完撤单，押金 ¥" .. (w.boostDeposit or 40) .. " 已没收")
             p1.boostLeft = 0
+        elseif (w.roundProgress or 0) > 0 then
+            forfeitedNames[#forfeitedNames + 1] = w.label
         end
     end
+    if #forfeitedNames > 0 then
+        State.Toast("强行结束：" .. table.concat(forfeitedNames, "、") .. " 未打完本轮，本轮收益已作废！")
+    end
     if #(p1.windows or {}) == 0 and p1.activity == "boost" and (p1.boostLeft or 0) > 0 then
-        State.Toast("代练单没打完撤单，押金 ¥" .. (p1.boostDeposit or 30) .. " 已没收")
+        State.Toast("代练单没打完撤单，押金 ¥" .. (p1.boostDeposit or 40) .. " 已没收")
         p1.boostLeft = 0
     end
     p1.windows = {}
@@ -519,10 +674,23 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
     end
 
+    -- 一轮制承诺（窗体模式）：必须打满一整轮(60分/90分)才结算本轮全部收益，半途强切/关闭作废！
+    local roundMul = 1
+    if win and act ~= "boost" then
+        local rSlices = win.roundSlices or (Games.Get(act).roundSlices or 2)
+        win.roundProgress = (win.roundProgress or 0) + 1
+        if win.roundProgress < rSlices then
+            logFn(string.format("本轮 %d/%d分（满轮结算）", win.roundProgress * 30, rSlices * 30))
+            return
+        end
+        win.roundProgress = 0
+        roundMul = rSlices
+    end
+
     if act == "gold" then
         -- 特色1：替老板代肝——抛开金价波动，出币量极其稳定（±5%极小波动），多开不漏收益
         local _, wanH = Work.GoldPerHour(s)
-        local g = wanH * 0.5 * (0.95 + rng:Next() * 0.10) * buddyMul * (winEffMul or 1.0)
+        local g = wanH * 0.5 * roundMul * (0.95 + rng:Next() * 0.10) * buddyMul * (winEffMul or 1.0)
         if buddyMatched then
             local baseG = g / buddyMul
             p1.buddyBonusEarned = (p1.buddyBonusEarned or 0) + (g - baseG) * Market.GetPrice(s, "gold")
@@ -554,19 +722,20 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
 
     elseif act == "raid" then
-        -- 特色2：三角行动摸金——技术(熟练度0..100直接决定下限→上限) + 运气(大红满屏提醒暴富)，独占无法多开
+        -- 特色2：八宝粥行动——前期熟练低产出薄，熟练度越高收益越厚，大红暴富，独占无法多开
         local sk = p1.skill.raid or 5
-        local skillMul = 0.50 + (sk / 100.0) * 1.35 -- 起步 0.57x 较低，满级稳定拉到上限 1.85x
+        local skillMul = 0.42 + (sk / 100.0) * 1.38 -- 起步 0.49x 较低，满级稳定拉到上限 1.80x
         local gearBonus = p1.gear.mouse and 0.06 or 0
-        local winRate = math.min(0.88, (0.55 + sk * 0.0033 + gearBonus) * (0.85 + 0.15 * eff) * math.min(1.10, seat.techBonus))
+        local kshenBuff = (p1.phoneBuffs and (p1.phoneBuffs.kshenSlices or 0) > 0)
+        local winRate = math.min(0.90, (0.54 + sk * 0.0033 + gearBonus + (kshenBuff and 0.06 or 0)) * (0.85 + 0.15 * eff) * math.min(1.10, seat.techBonus))
         p1.skill.raid = math.min(100, sk + 1.25 * (1 - sk / 120))
 
         if rng:Next() < winRate then
-            local baseWan = (5.0 + rng:Next() * 3.8) * skillMul * buddyMul
-            local bigRedChance = 0.045 + sk * 0.0003 + buddyBigRedBonus
+            local baseWan = (2.4 + rng:Next() * 1.8) * roundMul * skillMul * buddyMul
+            local bigRedChance = (0.032 + sk * 0.00025 + buddyBigRedBonus + (kshenBuff and 0.035 or 0)) * roundMul
             local bigRed = rng:Next() < bigRedChance
             if bigRed then
-                baseWan = baseWan * 4.4
+                baseWan = baseWan * 5.5
                 local items = Games.RAID_BIG_REDS or { "非洲之心" }
                 local itemName = items[math.floor(rng:Next() * #items) + 1] or "非洲之心"
                 s.achievements.big_red = true
@@ -602,20 +771,25 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
 
     elseif act == "boost" then
-        -- 特色3：王者代打——无视金价行情波动，押金接高薪单直拿现金
+        -- 特色3：农药峡谷——纯现金QQ派单，单价随老板波动；偶刷高危对赌单，赢暴赚输赔押金
         local left = ((win and win.boostLeft) or p1.boostLeft or 0) - 1
         if win then win.boostLeft = left else p1.boostLeft = left end
         p1.skill.boost = math.min(100, (p1.skill.boost or 5) + 1.0 * (1 - (p1.skill.boost or 5) / 125))
         if left > 0 then
             logFn(string.format("巅峰上分连打中 剩%d分钟交单 %s", left * 30, buddyTag))
         else
-            local dep = (win and win.boostDeposit) or p1.boostDeposit or 30
-            local rew = (win and win.boostReward) or p1.boostReward or 105
-            local gearBonus = p1.gear.mouse and 0.05 or 0
-            local buddyWin = buddyMatched and 0.10 or 0
-            local winRate = math.min(0.95, (0.76 + gearBonus + (p1.skill.boost or 5) * 0.0014 + buddyWin) * (0.78 + 0.22 * eff) * math.min(1.08, seat.techBonus / 1.05))
+            local dep = (win and win.boostDeposit) or p1.boostDeposit or 40
+            local rew = (win and win.boostReward) or p1.boostReward or 32
+            local tier = (win and win.boostTier) or p1.boostTier or "normal"
+            local winRate = Work.CalcBoostWinRate(s, win or p1, buddyMatched)
             if rng:Next() < winRate then
-                local rawPay = rew + math.floor((p1.skill.boost or 5) * 0.45)
+                local rawPay = rew + math.floor((p1.skill.boost or 5) * 0.28)
+                local feijieExtra = ""
+                if p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder then
+                    rawPay = math.floor(rawPay * 1.30 + 0.5)
+                    p1.phoneBuffs.feijieBoostOrder = false
+                    feijieExtra = " [飞姐加价单+30%]"
+                end
                 local pay = math.floor(rawPay * buddyMul * (winEffMul or 1.0))
                 if buddyMatched then
                     p1.buddyBonusEarned = (p1.buddyBonusEarned or 0) + (pay - math.floor(rawPay * (winEffMul or 1.0)))
@@ -625,66 +799,141 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 addCashYield(pay)
                 p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + pay
                 State.RecordIncome(s, total, "boost")
-                p1.st.mo = State.Clamp(p1.st.mo + 6)
-                Audio.Play("wb_cash")
-                State.Float("完单+¥" .. pay, "amber")
-                State.Toast("代打完单退押金并净赚 +¥" .. pay .. " " .. buddyTag)
-                logFn(string.format("推爆水晶交单！利润 +¥%d %s", pay, buddyTag))
+                if tier == "gamble" then
+                    p1.st.mo = State.Clamp(p1.st.mo + 14)
+                    Audio.Play("wb_bigdrop")
+                    State.Float("硬单大胜 +¥" .. pay, "gold")
+                    State.Toast("包赔硬单大胜 +¥" .. pay)
+                    logFn(string.format("包赔硬单上分！退押¥%d 赚¥%d%s %s", dep, pay, feijieExtra, buddyTag))
+                elseif tier == "whale" then
+                    p1.st.mo = State.Clamp(p1.st.mo + 9)
+                    Audio.Play("wb_cash")
+                    State.Float("大老板结账 +¥" .. pay, "gold")
+                    State.Toast("大老板结账 +¥" .. pay)
+                    logFn(string.format("大老板结账 +¥%d%s %s", pay, feijieExtra, buddyTag))
+                else
+                    p1.st.mo = State.Clamp(p1.st.mo + 6)
+                    Audio.Play("wb_cash")
+                    State.Float("完单+¥" .. pay, "amber")
+                    State.Toast("完单净赚 +¥" .. pay)
+                    logFn(string.format("推爆水晶！赚 +¥%d%s %s", pay, feijieExtra, buddyTag))
+                end
             else
-                p1.st.mo = State.Clamp(p1.st.mo - 12)
-                Audio.Play("wb_alert")
-                State.Float("掉星扣押", "red")
-                State.Toast("连跪翻车没上去，押金 ¥" .. dep .. " 赔付老板了")
-                logFn(string.format("遭遇连跪翻车！押金 -¥%d 已赔付", dep))
+                if tier == "gamble" then
+                    p1.st.mo = State.Clamp(p1.st.mo - 18)
+                    Audio.Play("wb_alert")
+                    State.Float("罚没押金 -¥" .. dep, "red")
+                    State.Toast("硬单翻车赔押 -¥" .. dep)
+                    logFn(string.format("硬单翻车！罚没押金 -¥%d", dep))
+                else
+                    p1.st.mo = State.Clamp(p1.st.mo - 12)
+                    Audio.Play("wb_alert")
+                    State.Float("掉星扣押", "red")
+                    State.Toast("翻车赔押 -¥" .. dep)
+                    logFn(string.format("连跪翻车！赔押 -¥%d", dep))
+                end
             end
             stopThis()
         end
 
     elseif act == "companion" then
-        -- 特色4：比心语音陪玩——零本钱情绪变现，心情越高大红包爆率与金额越高
+        -- 特色4：比心连麦——0粉冷启动几乎无收益，靠心情与开麦攒粉丝后循序渐进迎来打赏暴涨！
         if p1.st.mo < 30 then
             stopThis()
-            State.Toast("心情跌破30，声音太丧无法继续语音陪玩")
-            logFn("心情见底唱不动了，暂停陪玩接单")
+            State.Toast("心情跌破30，声音太丧无法继续语音连麦")
+            logFn("心情见底嗓子哑了，暂停连麦接单")
             return
         end
-        p1.skill.companion = math.min(100, (p1.skill.companion or 5) + 0.8)
-        local basePay = math.floor(14 * (1 + (p1.skill.companion or 5) * 0.004) * (0.85 + 0.15 * eff) * buddyMul * (winEffMul or 1.0))
+        p1.skill.companion = math.min(100, (p1.skill.companion or 5) + 0.85)
+        local fans = p1.companionFans or 0
         local moodFactor = math.max(0, ((p1.st.mo or 50) - 40) / 60.0)
-        local phoneBossBonus = (p1.phoneBuffs and (p1.phoneBuffs.bossladySlices or 0) > 0) and 0.15 or 0
-        local tipChance = 0.14 + moodFactor * 0.24 + (p1.gear.headset and 0.12 or 0) + (buddyMatched and 0.10 or 0) + phoneBossBonus
-        local tip = (rng:Next() < tipChance) and math.floor((18 + rng:Next() * (22 + 30 * moodFactor)) * (winEffMul or 1.0)) or 0
+        local bossBuff = (p1.phoneBuffs and (p1.phoneBuffs.bossladySlices or 0) > 0)
+        local haogeBuff = (p1.phoneBuffs and (p1.phoneBuffs.haogeSlices or 0) > 0)
+
+        -- 涨粉（核心成长轴）：0->100粉需约8~10小时积累，500粉需数天苦熬
+        local fanMul = (0.85 + moodFactor * 0.50)
+            * (p1.gear.headset and 1.25 or 1.0)
+            * (bossBuff and 1.40 or 1.0)
+            * (haogeBuff and 1.60 or 1.0)
+            * (fans >= 1500 and 1.25 or (fans >= 500 and 1.15 or 1.0))
+        local fanGain = math.max(3, math.floor((4 + rng:Next() * 3 + (p1.skill.companion or 5) * 0.04) * fanMul * roundMul + 0.5))
+        p1.companionFans = fans + fanGain
+        local newFans = p1.companionFans
+
+        -- 分阶梯打赏收益（前期0~99粉几乎赚不到钱，100+微利，500+可观，2000+迎来爆红打赏）
+        local basePay, tip = 0, 0
+        local haogeRocket = false
+        if fans < 100 then
+            basePay = (rng:Next() < (0.35 * roundMul)) and (2 * roundMul) or 0
+            if rng:Next() < ((0.06 + moodFactor * 0.04) * roundMul) then
+                tip = math.floor(3 + rng:Next() * 3)
+            end
+        elseif fans < 500 then
+            basePay = math.floor((4 + rng:Next() * 2.5) * roundMul * (0.85 + 0.15 * eff) * buddyMul * (winEffMul or 1.0))
+            local tc = (0.10 + moodFactor * 0.06 + (p1.gear.headset and 0.05 or 0) + (buddyMatched and 0.05 or 0)) * math.min(1.6, roundMul)
+            if rng:Next() < tc then
+                tip = math.floor((6 + rng:Next() * 7) * roundMul * (winEffMul or 1.0))
+            end
+        elseif fans < 2000 then
+            basePay = math.floor((8 + rng:Next() * 3.5) * roundMul * (0.85 + 0.15 * eff) * buddyMul * (winEffMul or 1.0))
+            local tc = (0.15 + moodFactor * 0.08 + (p1.gear.headset and 0.06 or 0) + (buddyMatched and 0.06 or 0)) * math.min(1.6, roundMul)
+            if rng:Next() < tc then
+                tip = math.floor((12 + rng:Next() * 14) * roundMul * (winEffMul or 1.0))
+            end
+        else
+            basePay = math.floor((13 + rng:Next() * 5) * roundMul * (0.85 + 0.15 * eff) * buddyMul * (winEffMul or 1.0))
+            local tc = (0.18 + moodFactor * 0.10 + (p1.gear.headset and 0.06 or 0) + (buddyMatched and 0.08 or 0)) * math.min(1.6, roundMul)
+            if rng:Next() < tc then
+                tip = math.floor((25 + rng:Next() * 40) * roundMul * (winEffMul or 1.0))
+            end
+        end
+        if haogeBuff and newFans >= 120 and rng:Next() < (0.25 * math.min(1.5, roundMul)) then
+            local bonus = (newFans >= 2000) and 168 or ((newFans >= 500) and 98 or 48)
+            tip = tip + bonus
+            haogeRocket = true
+        end
+
         local totalGain = basePay + tip
-        if buddyMatched then
+        if buddyMatched and basePay > 0 then
             p1.buddyBonusEarned = (p1.buddyBonusEarned or 0) + math.floor(basePay * (1 - 1 / buddyMul) + 0.5)
         end
-        s.cash = s.cash + totalGain
-        addCashYield(totalGain)
-        p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + totalGain
-        State.RecordIncome(s, totalGain, "companion")
+        if totalGain > 0 then
+            s.cash = s.cash + totalGain
+            addCashYield(totalGain)
+            p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + totalGain
+            State.RecordIncome(s, totalGain, "companion")
+        end
         p1.st.mo = State.Clamp(p1.st.mo - 1.8)
         s.npcs.bosslady.trust = State.Clamp((s.npcs.bosslady.trust or 10) + 1)
-        Audio.Play(tip > 0 and "wb_bigdrop" or "wb_cash")
-        State.Float("+¥" .. totalGain, "amber")
-        if tip > 0 then
-            State.Toast(string.format("心情拉满带动气氛！老板猛刷大红包 +¥%d！", tip))
-            logFn(string.format("高心情整活获老板红包 +¥%d（总+¥%d）%s", tip, totalGain, buddyTag))
+        Audio.Play((tip > 0 or haogeRocket) and "wb_bigdrop" or "wb_cash")
+
+        if haogeRocket then
+            State.Float("豪哥刷火箭 +¥" .. totalGain, "amber")
+            State.Toast(string.format("榜一大哥·豪哥空降直播间连刷火箭！打赏 +¥%d（粉+%d→%d）", totalGain, fanGain, newFans))
+            logFn(string.format("★ 豪哥空降刷火箭 +¥%d！涨粉+%d（共%d粉）", totalGain, fanGain, newFans))
+        elseif tip > 0 then
+            State.Float("+¥" .. totalGain .. " 粉+" .. fanGain, "amber")
+            logFn(string.format("水友打赏 +¥%d（共+¥%d）涨粉+%d（%d粉）%s", tip, totalGain, fanGain, newFans, buddyTag))
+        elseif totalGain > 0 then
+            State.Float("+¥" .. totalGain .. " 粉+" .. fanGain, "cyan")
+            logFn(string.format("语音开麦半小时 收入+¥%d · 涨粉+%d（累计%d粉）%s", totalGain, fanGain, newFans, buddyTag))
         else
-            logFn(string.format("语音开黑半小时 底薪 +¥%d %s", basePay, buddyTag))
+            State.Float("粉丝+" .. fanGain, "cyan")
+            logFn(string.format("冷启动攒人气 · 涨粉+%d（累计%d/100粉起单）", fanGain, newFans))
         end
 
     elseif act == "private" then
-        -- 特色5：复古传世私服——前期赞助¥260，爆率最高支持双开赚快钱，随时可能关服跑路
+        -- 特色5：一刀999·贪玩私服——赞助¥800进服高爆元宝支持双开，开服第2天起随时跑路
         local subMul = ((sameActCount or 1) >= 2 and win and win ~= p1.windows[1]) and 0.85 or 1.0
         local skBonus = 1 + (p1.skill.private or 0) * 0.003
-        local wan = (24 + rng:Next() * 18) * skBonus * eff * buddyMul * (winEffMul or 1.0) * subMul
+        local wan = (11 + rng:Next() * 8) * roundMul * skBonus * eff * buddyMul * (winEffMul or 1.0) * subMul
         p1.skill.private = math.min(100, (p1.skill.private or 0) + 0.8)
         Market.AddCurrency(s, "private", wan)
         State.RecordGoldEarned(s, "private", wan)
         addGoldYield(wan)
         State.Float(string.format("+%.1f万贪玩元宝", wan), "amber")
         logFn(string.format("挂机狂爆 +%.1f万贪玩元宝（记得勤出金防跑路）", wan))
-        if (p1.privateDays or 0) >= 2 and rng:Next() < 0.065 then
+        if (p1.privateDays or 0) >= 2 and rng:Next() < 0.055 then
             p1.privateInvest = 0
             p1.privateDays = 0
             p1.privateBonus = false
@@ -703,16 +952,16 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
 
     elseif act == "account" then
-        -- 特色6：梦幻五开——前期花¥680买下永久五开成品号组，之后每天日常现金回报显著高出一截 + 幸运爆神装大赚一笔
+        -- 特色6：梦幻五开——前期投入¥5,800买下永久五开成品号组，之后日常稳产高薪 + 幸运爆无级别神装
         local sk = p1.skill.account or 5
-        local basePay = (22 + sk * 0.22) * seat.eff * eff * buddyMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20)
+        local basePay = (18 + sk * 0.12) * roundMul * seat.eff * eff * buddyMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20)
         local cashPay = math.floor(basePay + 0.5)
         p1.skill.account = math.min(100, sk + 0.9 * (1 - sk / 125))
 
-        local luckyDrop = rng:Next() < 0.045
+        local luckyDrop = rng:Next() < (0.038 * math.min(2.0, roundMul))
         local rareBonus = 0
         if luckyDrop then
-            rareBonus = math.floor(240 + rng:Next() * 180)
+            rareBonus = math.floor(320 + rng:Next() * 360)
             local rareNames = { "130级无级别限制武器", "高级必杀兽诀", "双加高伤简易铠甲" }
             local rareName = rareNames[math.floor(rng:Next() * #rareNames) + 1] or "无级别神装"
             State.runtime.chapterBanner = {
@@ -787,6 +1036,12 @@ function Work.StepSlice(s, rng)
     end
     if p1.phoneBuffs and (p1.phoneBuffs.bossladySlices or 0) > 0 then
         p1.phoneBuffs.bossladySlices = p1.phoneBuffs.bossladySlices - 1
+    end
+    if p1.phoneBuffs and (p1.phoneBuffs.haogeSlices or 0) > 0 then
+        p1.phoneBuffs.haogeSlices = p1.phoneBuffs.haogeSlices - 1
+    end
+    if p1.phoneBuffs and (p1.phoneBuffs.kshenSlices or 0) > 0 then
+        p1.phoneBuffs.kshenSlices = p1.phoneBuffs.kshenSlices - 1
     end
 end
 

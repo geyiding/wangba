@@ -326,7 +326,18 @@ function TitleScreen.Refresh()
     refs.continueBtn:SetVisible(st.hasLocalSave)
     refs.continueBtn:SetBtnDisabled(not canPlay)
     refs.newGameBtn:SetBtnDisabled(not canPlay)
-    refs.newGameBtn:SetLabel(ng and "开启二周目" or "开始闯荡")
+    if st.hasLocalSave then
+        local sum = SaveService.PeekLocalSummary()
+        local contLbl = sum and string.format("▶ 继续(D%d ¥%.0f)", sum.day or 1, sum.cash or 0) or "▶ 继续上次进度"
+        refs.continueBtn:SetLabel(contLbl)
+        refs.continueBtn:SetVariant("gold")
+        refs.newGameBtn:SetVariant("slate")
+        refs.newGameBtn:SetLabel(ng and "开启二周目" or "重开新档")
+    else
+        refs.continueBtn:SetVariant("gold")
+        refs.newGameBtn:SetVariant("gold")
+        refs.newGameBtn:SetLabel(ng and "开启二周目" or "开始闯荡")
+    end
 
     if st.syncingStartup then
         refs.syncLbl:SetText("正在同步云端存档，请稍候…")

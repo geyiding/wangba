@@ -69,7 +69,7 @@ local CORE = {
         body = "游戏公屏突然有人私聊：“急收大量金币，¥2.4/万，信誉担保你先邮寄我立刻扫码！”",
         choices = {
             { label = "拉黑不理", fx = { mo = 3 }, toast = "天上不会掉馅饼，躲过一坑" },
-            { label = "赌一把试2万", cond = function(s) return s.p1.gold >= 2 end,
+            { label = "拼一把试2万", cond = function(s) return s.p1.gold >= 2 end,
               fx = { gold = -2, mo = -14 }, toast = "邮件刚发过去，对方秒把你拉黑了！" },
         },
     },
@@ -127,7 +127,7 @@ local CORE = {
         body = "各路搬砖群哀鸿遍野：官方开启72小时严打同步器与多开号，封号率飙升 5 倍！",
         choices = {
             { label = "切单开稳妥保号", fx = { banWaveDays = 3, dualOff = true }, toast = "已切回单开模式，未来3天谨防封号" },
-            { label = "顶风双开赌一把", fx = { banWaveDays = 3, mo = 4 }, toast = "未来3天封号风险×5，请勤出金！" },
+            { label = "顶风硬扛双开", fx = { banWaveDays = 3, mo = 4 }, toast = "未来3天封号风险×5，请勤出金！" },
         },
     },
     {

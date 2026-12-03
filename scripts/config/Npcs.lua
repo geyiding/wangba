@@ -4,44 +4,108 @@
 local Npcs = {}
 
 Npcs.DATA = {
+    mom = {
+        id = "mom", name = "老家妈妈", role = "电话那头的牵挂",
+        portrait = "portraits/npc_mom.png",
+        startAdded = true,
+        desc = "隔几天打电话叮嘱你吃饭，寄钱能宽裕家里。",
+    },
     xiaoliu = {
         id = "xiaoliu", name = "网管小刘", role = "20岁 · 夜班网管",
         portrait = "portraits/npc_xiaoliu.png",
-        desc = "天天值大夜班的同龄网管，嘴贫心软，借你充电线、告诉你网吧真实内幕，盘店后可留用当店长。",
+        startAdded = true,
+        desc = "夜班网管，嘴贫心软，消息最灵通。",
     },
     laowang = {
         id = "laowang", name = "老王", role = "58岁 · 网吧老板",
         portrait = "portraits/npc_laowang.png",
-        desc = "极速网吧老老板，年纪大了扛不住熬夜，早早就流露出想把 28 台机器的店转让出去的想法。",
+        startAdded = true,
+        desc = "58岁网吧老板，盘算着把店转手。",
     },
     abiao = {
         id = "abiao", name = "收金老哥阿彪", role = "线下游戏币渠道",
         portrait = "portraits/npc_abiao.png",
-        desc = "圈内熟面孔收金贩子。信誉低时容易压款甚至跑路，攒够信誉后可先款后货，经营阶段还能入驻收金点。",
+        startAdded = true,
+        desc = "线下收金贩子，熟了可先款后货。",
     },
-    qiangge = {
-        id = "qiangge", name = "强哥", role = "打金工作室老板",
-        portrait = "portraits/npc_abiao.png",
-        desc = "包吃包住保底 ¥120/天的血汗工作室头子。去干几天能偷师「多开防封技巧」，但干久了失去自由。",
+    baoge = {
+        id = "baoge", name = "放款大哥·豹哥", role = "高息应急周转",
+        portrait = "portraits/npc_baoge.png",
+        startAdded = false,
+        unlockHint = "第2天或现金低于 ¥45 时主动来加你好友",
+        requestFrom = "网吧门口熟人推QQ名片",
+        requestMsg = "听兄弟说你在极速网吧搬砖手头紧？加个QQ，周转不求人，几百几千分钟到账，日息12%别逾期就行。",
+        desc = "高息周转大哥，砍头息+日息12%，慎借！",
+    },
+    bosslady = {
+        id = "bosslady", name = "陪玩店老板娘", role = "《比心》派单中介",
+        portrait = "portraits/npc_mom.png",
+        startAdded = false,
+        unlockHint = "开过一次《比心连麦》或到达第2天解锁",
+        requestFrom = "比心公会派单管理推送",
+        requestMsg = "看你在大厅连麦嗓音还不错？加姐QQ，姐给你推流量池帮新人涨粉！",
+        desc = "比心公会中介，能给直播间引流涨粉。",
+    },
+    haoge = {
+        id = "haoge", name = "榜一大哥·豪哥", role = "直播间金主",
+        portrait = "portraits/npc_haoge.png",
+        startAdded = false,
+        unlockHint = "《比心连麦》粉丝达到 120 解锁",
+        requestFrom = "来自《比心连麦》直播间榜一",
+        requestMsg = "刚才在比心房间听你整活挺乐呵，加哥个QQ，下次开麦喊一声，哥来给你刷火箭！",
+        desc = "包厢土豪常客，粉丝够了会刷火箭。",
+    },
+    feijie = {
+        id = "feijie", name = "代练派单·飞姐", role = "高价急单中介",
+        portrait = "portraits/npc_feijie.png",
+        startAdded = false,
+        unlockHint = "《农药峡谷》熟练≥12 或收到首笔急单解锁",
+        requestFrom = "来自「南城代练QQ接单群」",
+        requestMsg = "群里看到你战绩挺稳啊，加我QQ，限时《农药峡谷》高价急单直接派给你，过期可就没了！",
+        desc = "农药QQ派单头子，发大老板单与高价包赔单",
+    },
+    kshen = {
+        id = "kshen", name = "摸金老炮·K神", role = "八宝粥行动大神",
+        portrait = "portraits/npc_kshen.png",
+        startAdded = false,
+        unlockHint = "《八宝粥行动》熟练≥14 或开过一次大红解锁",
+        requestFrom = "来自《八宝粥行动》撤离频道",
+        requestMsg = "刚才看你那波拉枪撤离有点东西，加个好友，每天私发几个隐藏保险箱刷新点位。",
+        desc = "八宝粥老炮，私发隐藏保险箱点位。",
     },
     laoli = {
         id = "laoli", name = "挂壁哥老李", role = "住网吧三年的同行",
         portrait = "portraits/npc_xiaoliu.png",
-        desc = "睡大厅沙发比自己家还熟的老油条，教你省钱门道；解锁城中村单间开工作室后可以雇他干活。",
+        startAdded = false,
+        unlockHint = "到达第3天或总资产达到 ¥400 解锁",
+        requestFrom = "大厅沙发附近的人",
+        requestMsg = "小老弟，天天看你深夜刷图挺拼，加个QQ，有二手高性价比外设我推给你。",
+        desc = "住网吧三年的老哥，有二手外设门路。",
     },
-    mom = {
-        id = "mom", name = "老家妈妈", role = "电话那头的牵挂",
-        portrait = "portraits/npc_mom.png",
-        desc = "每隔几天打来电话问你吃得好不好。寄点钱回去能让家里宽裕，你的选择也会改写最终结局。",
+    laozhao = {
+        id = "laozhao", name = "五开号商·老赵", role = "藏宝阁资深号商",
+        portrait = "portraits/npc_laozhao.png",
+        startAdded = false,
+        unlockHint = "到达第5天或总资产达到 ¥1,200 解锁",
+        requestFrom = "收金老哥阿彪推荐名片",
+        requestMsg = "听阿彪说你想攒钱搞《梦幻东游》五开号？加老赵一个，这行几千块一组号水深，我给你拿内部88折批价。",
+        desc = "资深五开号商，买号能给88折批价。",
     },
-    bosslady = {
-        id = "bosslady", name = "陪玩店老板娘", role = "派单中介",
-        portrait = "portraits/npc_mom.png",
-        desc = "手握一大批情绪价值单的派单姐，心情好、设备稳就能给你推高打赏单，抽成规矩。",
+    qiangge = {
+        id = "qiangge", name = "强哥", role = "打金工作室老板",
+        portrait = "portraits/npc_abiao.png",
+        startAdded = false,
+        unlockHint = "到达第6天或总资产达到 ¥2,000 解锁",
+        requestFrom = "城中村招工信息联系人",
+        requestMsg = "听说你最近在极速网吧多开很稳？加个QQ交个朋友，工作室防封风向随时交流。",
+        desc = "打金工作室老板，懂防封，也能去顶班。",
     },
 }
 
-Npcs.ORDER = { "mom", "xiaoliu", "laowang", "abiao", "laoli", "qiangge", "bosslady" }
+Npcs.ORDER = {
+    "mom", "baoge", "xiaoliu", "abiao", "laowang",
+    "bosslady", "haoge", "feijie", "kshen", "laoli", "laozhao", "qiangge",
+}
 
 function Npcs.Get(id)
     return Npcs.DATA[id] or Npcs.DATA.xiaoliu
@@ -384,17 +448,97 @@ Npcs.PHONE_CHATS = {
     },
     bosslady = {
         topicLabel = "问问今日派单行情",
-        npcLine = "小帅哥上线挺勤快嘛，今天大厅还是电竞区开麦呀？",
+        npcLine = "小帅哥嗓子保重好没？《比心连麦》刚开麦没粉丝很正常，先把直播间气氛炒热攒粉最重要！",
         choices = {
             {
-                text = "姐，今天老板们打赏大方不？",
-                reply = "刚来好几个讲究哥点名要会接梗陪聊的，你记得把心情稳在 45 以上再来点《比心连麦》！",
+                text = "姐，新人怎么才能涨粉快一点？",
+                reply = "心情稳在 45 以上再来接麦！声音越元气越容易被系统推流，攒够 120 粉就有金主大哥留意你啦！",
                 trustDelta = 4, fx = { mo = 5 },
             },
             {
-                text = "嗓子状态拉满，随时可以接加急单！",
-                reply = "爽快！给你记优先派单名单里了，表现好大红包少不了~",
+                text = "明白，我这就稳住心态冲人气！",
+                reply = "这就对了！需要姐帮你冲流量池时点下面「引流推麦」就行~",
                 trustDelta = 4, fx = { mo = 5 },
+            },
+        },
+    },
+    baoge = {
+        topicLabel = "跟豹哥探探社会行情",
+        npcLine = "老弟在极速网吧熬夜呢？记着，做人讲信用最要紧，缺钱哥随时拿得出来，可到期不还哥也真上门找人。",
+        choices = {
+            {
+                text = "豹哥利息能给老弟便宜点不？",
+                reply = "哈哈想啥呢，哥做的是无抵押快钱，日息 12% 已经是熟人价！真周转不过来就借一笔顶两天，赚到立刻结清！",
+                trustDelta = 3, fx = { mo = 1 },
+            },
+            {
+                text = "放心豹哥，我手头稳着才借，绝不赖账",
+                reply = "痛快！就喜欢跟明白人打交道。要借要还直接点下面「借钱/还款」。",
+                trustDelta = 5, fx = { mo = 2 },
+            },
+        },
+    },
+    haoge = {
+        topicLabel = "跟榜一大哥套近乎",
+        npcLine = "小老弟最近人气涨挺快啊！今晚打算几点在《比心连麦》开播？",
+        choices = {
+            {
+                text = "豪哥今天来我直播间捧个场呗！",
+                reply = "必须的！你等会点下面「摇人捧场」，哥忙完手头事就过去挂房给你顶榜面！",
+                trustDelta = 5, fx = { mo = 5 },
+            },
+            {
+                text = "直播这行还是得慢慢攒真爱粉啊",
+                reply = "这话实在！哥就欣赏脚踏实地不浮躁的主播，坚持过 500 粉起飞贼快！",
+                trustDelta = 4, fx = { mo = 4 },
+            },
+        },
+    },
+    feijie = {
+        topicLabel = "打听峡谷急单行情",
+        npcLine = "这会儿巅峰赛和晋级赛挤爆了，群里缺稳当上分打手。",
+        choices = {
+            {
+                text = "飞姐手上有没有加价的稳单？",
+                reply = "有倒是有，每天能留给你一单 +30% 酬劳的加急单！记得保持精力充沛别连跪赔押金。",
+                trustDelta = 4, fx = { mo = 3 },
+            },
+            {
+                text = "姐平时怎么挑不掉分的老板号？",
+                reply = "接单前先练会儿手把熟练度拉上去，用电竞区高刷机胜率能稳涨一截！",
+                trustDelta = 4, fx = { mo = 3 },
+            },
+        },
+    },
+    kshen = {
+        topicLabel = "请教八宝粥点位技巧",
+        npcLine = "摸金这玩意儿切忌贪心，前期手生收益薄很正常，活着进撤离点才是钱。",
+        choices = {
+            {
+                text = "K神哪张图最容易刷「非洲之心」大红？",
+                reply = "熟练度拉到 40 以上再去冲高爆点位！点下面「要保险点位」哥把今天摸金高概率航线发你。",
+                trustDelta = 4, fx = { mo = 4 },
+            },
+            {
+                text = "难怪开《八宝粥》不能再多开别的游戏",
+                reply = "那是，听声辨位慢半秒成盒的就是你。单开专注干就完了！",
+                trustDelta = 4, fx = { mo = 3 },
+            },
+        },
+    },
+    laozhao = {
+        topicLabel = "咨询梦幻东游买号行价",
+        npcLine = "现在想在藏宝阁配齐一组像样的五开成品号，正常市价怎么也得 ¥5,800 起步。",
+        choices = {
+            {
+                text = "赵哥帮我盯一组性价比高的五开号呗！",
+                reply = "行，咱们熟了不算外人！点下面「内部88折券」就能省下 ¥696 买号本金，不过记得攒够了再入手。",
+                trustDelta = 5, fx = { mo = 4 },
+            },
+            {
+                text = "一组五开回本大概要刷多久？",
+                reply = "看你勤快程度和有没有爆神装，运气好出一件无级别直接回半口血！",
+                trustDelta = 4, fx = { mo = 3 },
             },
         },
     },
@@ -412,6 +556,56 @@ Npcs.MOM_VIDEO_SCRIPT = {
             text = "💪 汇报攒钱开店的大目标",
             momReply = "“哟，我儿子还真是干大事的料！一步一步稳着来，累了就早点睡，别熬通宵伤眼睛。”",
             meReply = "“嗯！等我在南城干出名堂，接你和爸过来转转！”",
+        },
+    },
+}
+
+-- ============================================================================
+-- 怀旧企鹅 QQ 桌面彩蛋消息
+-- ============================================================================
+Npcs.QQ_MESSAGES = {
+    {
+        id = "teacher",
+        sender = "辅导员·老张",
+        tag = "班群私聊",
+        time = "19:15",
+        body = "晚上自习点名怎么没看到你？室友说你又溜去校外极速网吧了？明天上午必须把课程作业交到群里！",
+        replies = {
+            { label = "我拉肚子在买药马上回", mo = 3, cash = 0, toast = "回完消息心跳加快：偷偷翘晚自习打游戏的感觉回来了！" },
+            { label = "已发室友代交，收到！", mo = 4, cash = 0, toast = "敷衍成功！继续安心坐在38号机刷图搬砖" },
+        },
+    },
+    {
+        id = "ajie_qq",
+        sender = "隔壁37号·阿杰",
+        tag = "网吧熟人",
+        time = "19:42",
+        body = "兄弟，你电脑这波图刷完了没？多来「邻桌」跟我聊聊混熟点，回头拉我双排打团效率直接涨一截！",
+        replies = {
+            { label = "行啊，待会请你喝冰可乐！", trustBuddy = "ajie", mo = 3, toast = "与阿杰约好以后组队（阿杰好感+3，心情+3）" },
+            { label = "先各自肝一会，晚点组", trustBuddy = "ajie", mo = 2, toast = "阿杰发了个[抠鼻]：稳住节奏！（阿杰好感+2）" },
+        },
+    },
+    {
+        id = "abiao_qq",
+        sender = "收金渠道·阿彪",
+        tag = "线下金商",
+        time = "20:08",
+        body = "今晚毒奶粉金币刚需急收，比白天大盘高几个点。手里有货满0.5万可以直接点下方「行情出金」找我过单。",
+        replies = {
+            { label = "OK，攒一波找你出货", gold = 1.5, toast = "阿彪顺手发了点小单尝鲜（仓库+1.5万毒奶粉金币）" },
+            { label = "先看行情稳不稳再说", mo = 2, toast = "稳住心态不踩坑（心情+2）" },
+        },
+    },
+    {
+        id = "wanqing_qq",
+        sender = "吧台·苏晚晴",
+        tag = "网管姐姐",
+        time = "21:30",
+        body = "38号机桌面那两个空可乐罐快堆成山了哈，别等我拿大垃圾袋亲自站在你身后瞪你。",
+        replies = {
+            { label = "收到姐，马上收拾桌面！", trustSq = 3, mo = 2, toast = "苏晚晴回了个白眼表情，嘴角其实藏不住笑（晚晴好感+3）" },
+            { label = "晚晴姐顺便留根烤肠呗~", trustSq = 2, fu = 4, toast = "嘴甜奏效！苏晚晴给你捎了根热烤肠（晚晴好感+2，饱腹+4）" },
         },
     },
 }

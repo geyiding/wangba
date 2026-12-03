@@ -72,9 +72,29 @@ function State.New(originCfg, ngPlusMeta)
             pcSessionMinutes = 0,   -- 本次上机已持续分钟数
             pcSessionCost = 0,      -- 本次上机累计扣卡网费
             hasEverBooted = false,  -- 是否已完成过第一次上机开机
+            companionFans = 0,      -- 《比心连麦》粉丝数量（0起号，养高后解锁高额打赏）
+            boostDispatch = {       -- 《农药峡谷》QQ急单派单队列（无单不可开，限时过期）
+                active = nil,
+                nextSpawnAt = 1 * 1440 + 18 * 60 + 40, -- 首日18:40首次刷出急单
+                seq = 0,
+            },
+            loan = {                -- 豹哥高利贷借款账本
+                principal = 0,
+                totalOwed = 0,
+                dailyRate = 0.12,
+                dueDay = 0,
+                overdueDays = 0,
+                borrowedCount = 0,
+            },
+            phoneLogs = {},         -- 手机微信分联系人真实时间线聊天记录 { npcId = { {from, text}, ... } }
+            phoneShakeDay = 0,      -- 今日「网吧扩列」日次标记
             phoneBuffs = {          -- 手机人脉实质短效增益
                 liuBoostSlices = 0,
                 bossladySlices = 0,
+                haogeSlices = 0,
+                kshenSlices = 0,
+                feijieBoostOrder = false,
+                laozhaoDiscount = false,
                 gearDiscount = false,
             },
             npcDaily = {},          -- 每日微信联系人聊过/动作冷却标记
@@ -205,10 +225,10 @@ function State.New(originCfg, ngPlusMeta)
         pandian = {
             unlocked = false,
             investigated = { ledger = false, pcs = false, xiaoliu = false, lease = false },
-            askPrice = 120000,
-            downPayment = 80000,
-            negotiatedPrice = 120000,
-            negotiatedDown = 80000,
+            askPrice = 68000,
+            downPayment = 42000,
+            negotiatedPrice = 68000,
+            negotiatedDown = 42000,
             debtLeft = 0,
             installmentRate = 0.15,
             bargained = false,
@@ -239,13 +259,18 @@ function State.New(originCfg, ngPlusMeta)
         },
 
         npcs = {
-            xiaoliu  = { trust = 20 + (tb0.xiaoliu or 0), met = true,  lastCallDay = 0, unread = false, flags = {} },
-            laowang  = { trust = 15 + (tb0.laowang or 0), met = true,  lastCallDay = 0, unread = true,  flags = {} },
-            abiao    = { trust = 10 + (tb0.abiao or 0),   met = false, lastCallDay = 0, unread = false, flags = {} },
-            qiangge  = { trust = 5  + (tb0.qiangge or 0), met = false, lastCallDay = 0, unread = false, flags = {} },
-            laoli    = { trust = 10 + (tb0.laoli or 0),   met = false, lastCallDay = 0, unread = false, flags = {} },
-            mom      = { trust = 50 + (tb0.mom or 0),     met = true,  lastCallDay = 0, unread = true,  flags = {} },
-            bosslady = { trust = 10 + (tb0.bosslady or 0),met = false, lastCallDay = 0, unread = false, flags = {} },
+            mom      = { trust = 50 + (tb0.mom or 0),     met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = true,  flags = {} },
+            xiaoliu  = { trust = 20 + (tb0.xiaoliu or 0), met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            laowang  = { trust = 15 + (tb0.laowang or 0), met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = true,  flags = {} },
+            abiao    = { trust = 10 + (tb0.abiao or 0),   met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            baoge    = { trust = 10,                      met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            bosslady = { trust = 10 + (tb0.bosslady or 0),met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            haoge    = { trust = 10,                      met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            feijie   = { trust = 10,                      met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            kshen    = { trust = 10,                      met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            laoli    = { trust = 10 + (tb0.laoli or 0),   met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            laozhao  = { trust = 10,                      met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
+            qiangge  = { trust = 5  + (tb0.qiangge or 0), met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
         },
 
         p2 = {
@@ -377,8 +402,30 @@ function State.Migrate(raw)
         base.p1.cardBalance = base.p1.cardBalance or 0
         base.p1.pcSessionMinutes = base.p1.pcSessionMinutes or 0
         base.p1.pcSessionCost = base.p1.pcSessionCost or 0
-        base.p1.phoneBuffs = base.p1.phoneBuffs or { liuBoostSlices = 0, bossladySlices = 0, gearDiscount = false }
+        base.p1.companionFans = base.p1.companionFans or 0
+        base.p1.boostDispatch = base.p1.boostDispatch or {
+            active = nil,
+            nextSpawnAt = (base.day or 1) * 1440 + ((base.minute or 0) + 40),
+            seq = 0,
+        }
+        base.p1.loan = base.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
+        base.p1.phoneLogs = base.p1.phoneLogs or {}
+        base.p1.phoneShakeDay = base.p1.phoneShakeDay or 0
+        base.p1.phoneBuffs = base.p1.phoneBuffs or {
+            liuBoostSlices = 0, bossladySlices = 0, haogeSlices = 0,
+            kshenSlices = 0, feijieBoostOrder = false, laozhaoDiscount = false, gearDiscount = false,
+        }
+        base.p1.phoneBuffs.haogeSlices = base.p1.phoneBuffs.haogeSlices or 0
+        base.p1.phoneBuffs.kshenSlices = base.p1.phoneBuffs.kshenSlices or 0
         base.p1.npcDaily = base.p1.npcDaily or {}
+        if base.npcs then
+            for nid, st in pairs(base.npcs) do
+                if st.added == nil then
+                    st.added = (nid == "mom" or nid == "xiaoliu" or nid == "laowang" or nid == "abiao" or st.met == true)
+                end
+                if st.requestPending == nil then st.requestPending = false end
+            end
+        end
         if (base.day or 1) > 1 or (base.chapter or 0) > 0 then
             if raw.p1 and raw.p1.idVerified == nil then base.p1.idVerified = true end
             if raw.p1 and raw.p1.hasEverBooted == nil then base.p1.hasEverBooted = true end
@@ -444,7 +491,8 @@ function State.TotalAssets(s)
         end
     end
     local cardBal = (s.p1 and s.p1.cardBalance) or 0
-    return (s.cash or 0) + cardBal + pendingSum + goldVal
+    local loanOwed = (s.p1 and s.p1.loan and s.p1.loan.totalOwed) or 0
+    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal - loanOwed)
 end
 
 function State.EnsureDailyLedger(s)

@@ -127,26 +127,29 @@ local function checkChapters()
 
     local ch = s.chapter
     if s.phase == 1 then
-        if ch == 0 and (assets >= 120 or s.day >= 2) then
+        if ch == 0 and (assets >= 100 or s.day >= 2) then
             s.chapter = 1
             s.tutorialStep = 0
-        elseif ch == 1 and assets >= 500 and s.day >= 4 then
+        elseif ch == 1 and assets >= 300 and s.day >= 4 then
             s.chapter = 2
             s.npcs.abiao.met = true
             s.npcs.qiangge.met = true
             s.npcs.bosslady.met = true
-        elseif ch == 2 and (assets >= 4500 or s.studio.unlocked) then
+        elseif ch == 2 and (assets >= 2800 or s.studio.unlocked) then
             s.chapter = 3
             s.studio.unlocked = true
             s.npcs.laoli.met = true
             State.runtime.chapterBanner = { title = "★ 解锁城中村小工作室", subtitle = "积蓄已达标，可在右侧进「工作室」买二手机雇人打金！", t = 3.5 }
             State.AddLog(s, "积蓄达标，开启个人小工作室")
-        elseif ch == 3 and (assets >= 55000 or (s.studio.pcs >= 2 and assets >= 25000)) then
+        elseif ch == 3 and (assets >= 22000 or (s.studio.pcs >= 2 and assets >= 12000)) then
             s.chapter = 4
             s.pandian.unlocked = true
             s.npcs.laowang.unread = true
             State.runtime.chapterBanner = { title = "★ 达到盘店谈判门槛", subtitle = "老王有意转让极速网吧，快去「盘店」尽调谈价准备当老板！", t = 3.8 }
             State.AddLog(s, "达到盘店门槛，进入谈判阶段")
+        end
+        if GameEngine.CheckFriendUnlocks then
+            GameEngine.CheckFriendUnlocks(s)
         end
     else
         local p2 = s.p2
@@ -256,6 +259,7 @@ function GameEngine.VerifyIdCard()
     end
     Audio.Play("wb_click")
     State.Toast("身份核验通过（已成年）！选一档上网卡充值活动吧")
+    SaveService.MarkDirty(s)
     State.Bump(s)
     return true
 end
@@ -282,6 +286,7 @@ function GameEngine.RechargeCard(tierId)
     State.Float(string.format("上网卡 +¥%.0f", tier.total), "cyan")
     State.Toast(string.format("充值成功！实付 ¥%d 得卡费 ¥%d（含赠送 ¥%d）", tier.cost, tier.total, tier.bonus))
     State.AddLog(s, string.format("前台充上网卡 ¥%d 得 ¥%d", tier.cost, tier.total))
+    SaveService.MarkDirty(s, true)
     State.Bump(s)
     return true
 end
@@ -332,6 +337,8 @@ function GameEngine.BootPc(seatKey)
     if (s.tutorialStep or 0) > 0 then
         s.tutorialStep = 0
     end
+    if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
+    SaveService.MarkDirty(s)
     State.Bump(s)
     return true
 end
@@ -353,6 +360,7 @@ function GameEngine.CheckoutPc(reason)
     Audio.Play("wb_click")
     State.Toast(string.format("%s：本次上机 %02d:%02d，累计扣卡 ¥%.1f，卡余 ¥%.1f",
         reason or "已结账下机", h, m, cost, p1.cardBalance or 0))
+    SaveService.MarkDirty(s)
     State.Bump(s)
     return true
 end
@@ -402,6 +410,8 @@ function GameEngine.StartWork(key, extraOpts)
     if not s or s.phase ~= 1 then return false end
     local ok = Work.Start(s, key, extraOpts)
     if ok and s.tutorialStep == 2 then s.tutorialStep = 3 end
+    if ok and GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
+    if ok then SaveService.MarkDirty(s) end
     return ok
 end
 
@@ -410,6 +420,8 @@ function GameEngine.OpenWorkWindow(key, extraOpts)
     if not s or s.phase ~= 1 then return false end
     local ok = Work.OpenWindow(s, key, extraOpts)
     if ok and s.tutorialStep == 2 then s.tutorialStep = 3 end
+    if ok and GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
+    if ok then SaveService.MarkDirty(s) end
     return ok
 end
 
@@ -719,18 +731,22 @@ function GameEngine.AdvanceMinutes(mins)
                 State.Toast("强哥工作室日结保底 +¥120")
             end
             Studio.SettleDaily(s, GameEngine.rng)
+            if GameEngine.TickLoanDaily then GameEngine.TickLoanDaily(s) end
             State.RolloverDailyLedger(s)
+            SaveService.MarkDirty(s, true)
         end
         if s.minute == 8 * 60 then
             s.p1.nightPass = false
             Market.RollDailyPrice(s, GameEngine.rng)
         end
         Market.ProcessDuePayouts(s)
+        if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
         sliceCounter = sliceCounter + 1
         if sliceCounter >= 30 then
             sliceCounter = 0
             Needs.StepSlice(s, GameEngine.rng)
             Work.StepSlice(s, GameEngine.rng)
+            SaveService.MarkDirty(s)
         end
     end
     checkChapters()
@@ -742,6 +758,7 @@ function GameEngine.BuyItem(item, isStore)
     if not s or s.phase ~= 1 then return false end
     local ok = Needs.BuyItem(s, item, isStore, GameEngine.AdvanceMinutes)
     if ok and s.tutorialStep == 3 then s.tutorialStep = 4 end
+    if ok then SaveService.MarkDirty(s) end
     checkChapters()
     return ok
 end
@@ -751,8 +768,462 @@ function GameEngine.SellGold(channel, currencyKey)
     if not s or s.phase ~= 1 then return false end
     local ok = Market.Sell(s, channel, GameEngine.rng, currencyKey)
     if ok and (s.tutorialStep == 3 or s.tutorialStep == 4) then s.tutorialStep = 5 end
+    if ok then SaveService.MarkDirty(s, true) end
     checkChapters()
     return ok
+end
+
+-- ---------------------------------------------------------------------------
+-- 微信聊天记录、分进度加好友解锁 & 豹哥高利贷借还体系
+-- ---------------------------------------------------------------------------
+function GameEngine.AppendPhoneLog(s, nid, from, text)
+    if not s or not s.p1 or not nid or not text then return end
+    s.p1.phoneLogs = s.p1.phoneLogs or {}
+    local list = s.p1.phoneLogs[nid]
+    if not list then
+        list = {}
+        s.p1.phoneLogs[nid] = list
+    end
+    list[#list + 1] = { from = from or "npc", text = tostring(text) }
+    while #list > 10 do table.remove(list, 1) end
+end
+
+local function evalFriendUnlock(s, nid)
+    local p1 = s.p1
+    if not p1 then return false end
+    local netAssets = State.TotalAssets(s)
+    local grossCash = (s.cash or 0) + (p1.cardBalance or 0)
+    local hasOpen = function(k)
+        if p1.activity == k then return true end
+        for _, w in ipairs(p1.windows or {}) do
+            if w.key == k then return true end
+        end
+        return false
+    end
+
+    if nid == "baoge" then
+        return (s.day or 1) >= 2 or grossCash < 45
+    elseif nid == "bosslady" then
+        return (s.day or 1) >= 2 or hasOpen("companion") or ((p1.skill and p1.skill.companion or 5) >= 8)
+    elseif nid == "haoge" then
+        return (p1.companionFans or 0) >= 120
+    elseif nid == "feijie" then
+        return (s.day or 1) >= 3 or ((p1.skill and p1.skill.boost or 5) >= 12) or hasOpen("boost")
+    elseif nid == "kshen" then
+        local reds = (p1.dailyLedger and p1.dailyLedger.bigReds) or 0
+        return ((p1.skill and p1.skill.raid or 5) >= 14) or reds >= 1 or (s.achievements and s.achievements.big_red)
+    elseif nid == "laoli" then
+        return (s.day or 1) >= 3 or netAssets >= 400
+    elseif nid == "laozhao" then
+        return (s.day or 1) >= 5 or netAssets >= 1200
+    elseif nid == "qiangge" then
+        return (s.day or 1) >= 6 or netAssets >= 2000 or (s.chapter or 0) >= 3
+    end
+    return false
+end
+
+function GameEngine.CheckFriendUnlocks(s)
+    s = s or GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 or not s.npcs then return 0 end
+    if (s.tutorialStep or 0) > 0 and (s.day or 1) == 1 and not s.p1.hasEverBooted then
+        return 0
+    end
+    local unlockedNow = 0
+    local firstName = nil
+    for _, nid in ipairs(Npcs.ORDER or {}) do
+        local st = s.npcs[nid]
+        if st and not st.added and not st.requestPending then
+            if evalFriendUnlock(s, nid) then
+                st.requestPending = true
+                st.unread = true
+                unlockedNow = unlockedNow + 1
+                if not firstName then
+                    local cfg = Npcs.Get(nid)
+                    firstName = cfg and cfg.name or nid
+                end
+            end
+        end
+    end
+    if unlockedNow > 0 then
+        Audio.Play("wb_phone")
+        State.Toast(string.format("📱 QQ新好友申请：%s 请求加你为好友！", firstName or "新联系人"))
+        SaveService.MarkDirty(s)
+        State.Bump(s)
+    end
+    return unlockedNow
+end
+
+function GameEngine.AcceptFriend(nid)
+    local s = GameEngine.state
+    if not s or not s.p1 or not s.npcs or not nid then return false end
+    local st = s.npcs[nid]
+    if not st then return false end
+    if st.added then return true end
+    st.added = true
+    st.requestPending = false
+    st.met = true
+    st.unread = false
+    local cfg = Npcs.Get(nid)
+    GameEngine.AppendPhoneLog(s, nid, "sys", "你已通过好友验证，现在可以开始聊天了")
+    local script = Npcs.PHONE_CHATS and Npcs.PHONE_CHATS[nid]
+    if script and script.npcLine then
+        GameEngine.AppendPhoneLog(s, nid, "npc", "「" .. script.npcLine .. "」")
+    end
+    Audio.Play("wb_bigdrop")
+    State.Toast("已添加【" .. (cfg and cfg.name or nid) .. "】为QQ好友！")
+    State.AddLog(s, "QQ通过好友申请：" .. (cfg and cfg.name or nid))
+    SaveService.MarkDirty(s)
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.ShakeForNewFriend()
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    if (s.p1.phoneShakeDay or 0) == (s.day or 1) then
+        State.Toast("今天已在网吧附近群扩列过一次了，明天再来")
+        return false
+    end
+    s.p1.phoneShakeDay = s.day or 1
+    local addedCount = GameEngine.CheckFriendUnlocks(s)
+    if addedCount > 0 then
+        return true
+    end
+    for _, nid in ipairs(Npcs.ORDER or {}) do
+        local st = s.npcs and s.npcs[nid]
+        if st and not st.added and not st.requestPending then
+            if nid == "baoge" or nid == "bosslady" then
+                st.requestPending = true
+                st.unread = true
+                local cfg = Npcs.Get(nid)
+                Audio.Play("wb_phone")
+                State.Toast(string.format("在附近网吧群加到【%s】，请在上方通过好友验证！", cfg.name))
+                State.Bump(s)
+                return true
+            end
+        end
+    end
+    Needs.ApplyFx(s, { mo = 3 })
+    Audio.Play("wb_click")
+    State.Toast("逛了一圈网吧开黑群，摸鱼心情+3（多提升熟练或天数解锁更多大佬）")
+    State.Bump(s)
+    return true
+end
+
+GameEngine.LOAN_TIERS = {
+    { id = "l500",  face = 500,  receive = 450,  days = 5, rate = 0.12 },
+    { id = "l1500", face = 1500, receive = 1350, days = 6, rate = 0.12 },
+    { id = "l4000", face = 4000, receive = 3600, days = 7, rate = 0.15 },
+}
+
+function GameEngine.BorrowLoan(tierId)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    local stBaoge = s.npcs and s.npcs.baoge
+    if not stBaoge or not stBaoge.added then
+        State.Toast("需要先添加豹哥为微信好友才好开口借钱")
+        return false
+    end
+    local loan = s.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
+    s.p1.loan = loan
+
+    local tier = nil
+    for _, t in ipairs(GameEngine.LOAN_TIERS) do
+        if t.id == tierId then tier = t; break end
+    end
+    if not tier then return false end
+    if (loan.totalOwed or 0) + tier.face > 6000 then
+        State.Toast("豹哥摆手：欠款额度上限 ¥6,000，先把之前的账清一清再借！")
+        return false
+    end
+    if (loan.overdueDays or 0) > 0 then
+        State.Toast("你上一笔已经逾期了！先还点钱消掉逾期再说")
+        return false
+    end
+
+    loan.principal = (loan.principal or 0) + tier.face
+    loan.totalOwed = (loan.totalOwed or 0) + tier.face
+    loan.dailyRate = math.max(loan.dailyRate or 0.12, tier.rate)
+    loan.dueDay = math.max(loan.dueDay or 0, (s.day or 1) + tier.days)
+    loan.borrowedCount = (loan.borrowedCount or 0) + 1
+
+    s.cash = (s.cash or 0) + tier.receive
+    State.RecordIncome(s, tier.receive, "loan")
+    GameEngine.AppendPhoneLog(s, "baoge", "me", string.format("「豹哥，最近实在周转不开，借 ¥%d 顶几天！」", tier.face))
+    GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「成，按规矩扣一成茶水费实转你 ¥%d！第 %d 天前连本带息还清，日息 %.0f%% 别耽误！」", tier.receive, loan.dueDay, loan.dailyRate * 100))
+
+    Audio.Play("wb_cash")
+    State.Float(string.format("借到 +¥%d（欠¥%d）", tier.receive, loan.totalOwed), "amber")
+    State.Toast(string.format("豹哥放款：签条 ¥%d，实到现金 ¥%d（日息 %.0f%%）", tier.face, tier.receive, loan.dailyRate * 100))
+    State.AddLog(s, string.format("向豹哥高息借款 ¥%d（实到 ¥%d，日息 %.0f%%）", tier.face, tier.receive, loan.dailyRate * 100))
+    SaveService.MarkDirty(s, true)
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.RepayLoan(amount)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    local loan = s.p1.loan
+    if not loan or (loan.totalOwed or 0) <= 0 then
+        State.Toast("当前没有任何欠款，一身轻松！")
+        return false
+    end
+    local pay = math.min(loan.totalOwed, math.floor(amount or loan.totalOwed), math.floor(s.cash or 0))
+    if pay <= 0 then
+        State.Toast("身上现金不够还款，先去搬砖攒钱吧")
+        return false
+    end
+
+    s.cash = s.cash - pay
+    State.RecordExpense(s, pay, "other")
+    loan.totalOwed = math.max(0, loan.totalOwed - pay)
+    GameEngine.AppendPhoneLog(s, "baoge", "me", string.format("「豹哥，先给你转过去 ¥%d！」", pay))
+
+    if loan.totalOwed <= 0 then
+        loan.principal = 0
+        loan.dueDay = 0
+        loan.overdueDays = 0
+        s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 6)
+        if s.npcs and s.npcs.baoge then
+            s.npcs.baoge.trust = State.Clamp((s.npcs.baoge.trust or 10) + 6)
+        end
+        GameEngine.AppendPhoneLog(s, "baoge", "npc", "「收到，账清了！小伙子真讲究，以后手头紧再喊哥。」")
+        Audio.Play("wb_bigdrop")
+        State.Float("还清高利贷! 心情+6", "green")
+        State.Toast(string.format("成功结清豹哥全部欠款 ¥%d，无债一身轻！", pay))
+        State.AddLog(s, string.format("还清豹哥高利贷 ¥%d", pay))
+    else
+        GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「¥%d 收到，账上还剩 ¥%d，抓紧搬砖早点结清！」", pay, loan.totalOwed))
+        Audio.Play("wb_cash")
+        State.Float(string.format("还款 -¥%d", pay), "cyan")
+        State.Toast(string.format("已向豹哥还款 ¥%d，剩余欠款 ¥%d", pay, loan.totalOwed))
+    end
+    SaveService.MarkDirty(s, true)
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.RollBoostOrder(s, forceTier)
+    s = s or GameEngine.state
+    if not s or not s.p1 then return nil end
+    local p1 = s.p1
+    local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+    local pool = Games.BOOST_ORDERS or {}
+    local cands = {}
+    for _, t in ipairs(pool) do
+        if forceTier then
+            if t.tier == forceTier then cands[#cands + 1] = t end
+        else
+            if (t.minDay or 1) <= (s.day or 1) or (s.cash or 0) >= 140 then
+                cands[#cands + 1] = t
+            end
+        end
+    end
+    if #cands == 0 then cands = pool end
+    if #cands == 0 then return nil end
+
+    local weights = {}
+    local totalW = 0
+    for i, t in ipairs(cands) do
+        local w = t.weight or 10
+        if not forceTier and (s.cash or 0) < 90 then
+            if t.tier == "normal" then w = w * 2
+            elseif t.tier == "gamble" then w = math.max(1, math.floor(w * 0.5)) end
+        end
+        weights[i] = w
+        totalW = totalW + w
+    end
+
+    local pickVal = GameEngine.rng:Next() * math.max(1, totalW)
+    local acc = 0
+    local tmpl = cands[1]
+    for i, t in ipairs(cands) do
+        acc = acc + weights[i]
+        if pickVal <= acc then
+            tmpl = t
+            break
+        end
+    end
+
+    local tier = tmpl.tier or "normal"
+    local vMin = tmpl.volMin or 0.9
+    local vMax = tmpl.volMax or 1.15
+    local priceMul = vMin + GameEngine.rng:Next() * (vMax - vMin)
+    local nightMul = Clock.IsNight(s.minute) and 1.08 or 1.0
+    local reward = math.floor((tmpl.baseReward or tmpl.reward or 68) * priceMul * nightMul + 0.5)
+    if p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder then
+        reward = math.floor(reward * 1.30 + 0.5)
+        p1.phoneBuffs.feijieBoostOrder = false
+    end
+    local baseDep = tmpl.baseDeposit or tmpl.deposit or 35
+    local deposit = (tier == "gamble")
+        and math.floor(baseDep * (0.95 + 0.15 * priceMul) + 0.5)
+        or baseDep
+
+    local priceNote
+    if tier == "whale" then
+        priceNote = string.format("大老板+%d%%", math.floor((priceMul - 1) * 100 + 0.5))
+    elseif tier == "gamble" then
+        priceNote = "高价包赔"
+    else
+        local pct = math.floor((priceMul - 1) * 100 + 0.5)
+        if priceMul >= 1.08 then
+            priceNote = string.format("溢价+%d%%", pct)
+        elseif priceMul <= 0.93 then
+            priceNote = string.format("压价%d%%", pct)
+        else
+            priceNote = "平价"
+        end
+    end
+
+    local tierTag = (tier == "gamble") and "高价包赔单"
+        or (tier == "whale" and "大老板单" or "现金急单")
+
+    local bd = p1.boostDispatch or {}
+    local nextUid = (bd.seq or 0) + 1
+    return {
+        uid = nextUid,
+        id = tmpl.id,
+        title = tmpl.title,
+        tier = tier,
+        tierTag = tierTag,
+        priceMul = priceMul,
+        priceNote = priceNote,
+        deposit = deposit,
+        reward = reward,
+        baseWinRate = tmpl.baseWinRate or 0.78,
+        slices = tmpl.slices or 4,
+        expireMin = tmpl.expireMin or 35,
+        expiresAt = absMin + (tmpl.expireMin or 35),
+    }
+end
+
+local function installBoostOrder(s, ord)
+    if not s or not s.p1 or not ord then return nil end
+    local p1 = s.p1
+    p1.boostDispatch = p1.boostDispatch or {
+        active = nil,
+        nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 40,
+        seq = 0,
+    }
+    local bd = p1.boostDispatch
+    bd.seq = math.max((bd.seq or 0) + 1, ord.uid or 1)
+    ord.uid = bd.seq
+    bd.active = ord
+
+    if s.npcs and s.npcs.feijie then
+        s.npcs.feijie.added = true
+        s.npcs.feijie.requestPending = false
+        s.npcs.feijie.met = true
+        s.npcs.feijie.unread = true
+    end
+
+    local winPct = math.floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
+    if ord.tier == "gamble" then
+        GameEngine.AppendPhoneLog(s, "feijie", "npc",
+            string.format("【包赔硬单】%s！押¥%d 完单赚¥%d（成单率%d%%），完不成扣押金，%d分内接！",
+                ord.title, ord.deposit, ord.reward, winPct, ord.expireMin))
+        State.Toast(string.format("包赔硬单 押¥%d赚¥%d", ord.deposit, ord.reward))
+    elseif ord.tier == "whale" then
+        GameEngine.AppendPhoneLog(s, "feijie", "npc",
+            string.format("【大老板单】%s（%s）！押¥%d 赚¥%d（成单率%d%%），%d分内抢！",
+                ord.title, ord.priceNote or "大老板", ord.deposit, ord.reward, winPct, ord.expireMin))
+        State.Toast(string.format("大老板单 赚¥%d", ord.reward))
+    else
+        GameEngine.AppendPhoneLog(s, "feijie", "npc",
+            string.format("【限时急单】%s（%s）押¥%d 赚¥%d（成单率%d%%），%d分内抢！",
+                ord.title, ord.priceNote or "平价", ord.deposit, ord.reward, winPct, ord.expireMin))
+        State.Toast(string.format("急单 赚¥%d（%d分）", ord.reward, ord.expireMin))
+    end
+    Audio.Play("wb_phone")
+    State.Bump(s)
+    return ord
+end
+
+function GameEngine.SpawnBoostOrder(forceTier)
+    local s = GameEngine.state
+    if not s or not s.p1 then return nil end
+    local ord = GameEngine.RollBoostOrder(s, forceTier)
+    return installBoostOrder(s, ord)
+end
+
+function GameEngine.TickBoostDispatch(s)
+    s = s or GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return end
+    local p1 = s.p1
+    if not p1.hasEverBooted then return end
+    p1.boostDispatch = p1.boostDispatch or {
+        active = nil,
+        nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 40,
+        seq = 0,
+    }
+    local bd = p1.boostDispatch
+    local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+
+    if bd.active then
+        if absMin >= (bd.active.expiresAt or 0) then
+            local lostTitle = bd.active.title or "限时急单"
+            bd.active = nil
+            bd.nextSpawnAt = absMin + 90 + GameEngine.rng:Int(0, 150)
+            if s.npcs and s.npcs.feijie then s.npcs.feijie.unread = false end
+            GameEngine.AppendPhoneLog(s, "feijie", "sys", "派单已超时被其他打手抢走")
+            State.Toast("⏰ 手慢了！企鹅QQ的【" .. lostTitle .. "】过期失效！")
+            State.Bump(s)
+        end
+        return
+    end
+
+    if Work.CountWindows(s, "boost") > 0 then return end
+    if absMin >= (bd.nextSpawnAt or 0) then
+        local ord = GameEngine.RollBoostOrder(s)
+        installBoostOrder(s, ord)
+    end
+end
+
+function GameEngine.AcceptBoostOrder(forceInterrupt)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    local ok = false
+    if forceInterrupt then
+        ok = Work.ForceAcceptBoostOrder(s)
+    else
+        ok = Work.OpenWindow(s, "boost")
+    end
+    if ok then
+        SaveService.MarkDirty(s)
+    end
+    return ok
+end
+
+function GameEngine.TickLoanDaily(s)
+    if not s or not s.p1 or not s.p1.loan then return end
+    local loan = s.p1.loan
+    if (loan.totalOwed or 0) <= 0 then return end
+    local rate = loan.dailyRate or 0.12
+    local interest = math.max(5, math.ceil(loan.totalOwed * rate))
+    loan.totalOwed = loan.totalOwed + interest
+
+    if (s.day or 1) > (loan.dueDay or 999) then
+        loan.overdueDays = (loan.overdueDays or 0) + 1
+        local penalty = math.ceil(loan.totalOwed * 0.05)
+        loan.totalOwed = loan.totalOwed + penalty
+        local seize = 0
+        if (s.cash or 0) >= 30 then
+            seize = math.min(loan.totalOwed, math.floor(s.cash * 0.35))
+            s.cash = s.cash - seize
+            loan.totalOwed = math.max(0, loan.totalOwed - seize)
+            State.RecordExpense(s, seize, "other")
+        end
+        s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 12)
+        s.p1.st.he = State.Clamp((s.p1.st.he or 80) - 4)
+        if s.npcs and s.npcs.baoge then s.npcs.baoge.unread = true end
+        GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「逾期%d天了老弟！违约金砸上，今日强制扣走¥%d，还欠 ¥%d 别等我去网吧堵你！」", loan.overdueDays, seize, loan.totalOwed))
+        State.AddLog(s, string.format("高利贷逾期第%d天！扣款¥%d，欠款滚到¥%d", loan.overdueDays, seize, loan.totalOwed))
+        State.Toast(string.format("豹哥催收！强扣 ¥%d，欠款 ¥%d", seize, loan.totalOwed))
+    else
+        GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「今日计息 +¥%d，当前欠款合计 ¥%d（第%d天到期）」。", interest, loan.totalOwed, loan.dueDay))
+    end
 end
 
 function GameEngine.AnswerNight(yes)
@@ -773,6 +1244,7 @@ function GameEngine.AnswerNight(yes)
         end
     end
     s.p1.askedNight = false
+    SaveService.MarkDirty(s)
     State.Bump(s)
 end
 

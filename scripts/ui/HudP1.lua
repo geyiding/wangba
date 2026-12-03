@@ -179,9 +179,9 @@ function HudP1.Build(actions)
     refs.warnLbl = refs.warnBadge:FindById("p1_warn_txt") --[[@as Label]]
     refs.warnBadge:SetVisible(false)
 
-    -- 右侧工具按钮栏（精简去重：邻桌 / 手机 / 账本 / 工作室 / 设置）
+    -- 右侧工具按钮栏（精简去重：邻桌 / 企鹅QQ / 账本 / 工作室 / 设置）
     local btnSocial = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "邻桌", false, "magenta", actions.onSocial)
-    local btnPhone  = makeRightToolBtn("Textures/ui_hd/icons/phone.png", "手机", true, "green", actions.onPhone)
+    local btnPhone  = makeRightToolBtn("Textures/ui_hd/icons/phone.png", "企鹅QQ", true, "green", actions.onPhone)
     local btnLedger = makeRightToolBtn("Textures/ui_hd/icons/market.png", "账本", false, "gold", actions.onLedger)
     local btnStudio = makeRightToolBtn("Textures/ui_hd/icons/studio.png", "工作室", false, "magenta", actions.onStudioOrPanDian)
     local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
@@ -404,9 +404,9 @@ function HudP1.Refresh()
     end
 
     local assets = State.TotalAssets(s)
-    local target = (s.chapter >= 4) and (s.pandian.negotiatedDown or 80000) or 80000
+    local target = (s.chapter >= 4) and (s.pandian.negotiatedDown or 42000) or 42000
     refs.goalTitle:SetText(s.chapter >= 4 and "可盘店!" or "盘店目标")
-    refs.goalText:SetText(UITheme.FormatCash(assets) .. "/8万")
+    refs.goalText:SetText(UITheme.FormatCash(assets) .. "/4.2万")
     refs.goalBar:SetProgress(math.max(0.03, assets / math.max(1, target)))
 
     local warns = {}
@@ -415,14 +415,18 @@ function HudP1.Refresh()
     if (p1.banWaveDays or 0) > 0 then warns[#warns + 1] = "封号潮" end
     if #warns > 0 then
         refs.warnBadge:SetVisible(true)
-        refs.warnLbl:SetText("⚠ " .. table.concat(warns, " · "))
+        refs.warnLbl:SetText("警报：" .. table.concat(warns, " · "))
     else
         refs.warnBadge:SetVisible(false)
     end
 
-    -- 手机未读红点 & 设置更新公告红点
-    local hasUnreadNpc = false
-    for _, n in pairs(s.npcs or {}) do if n.unread then hasUnreadNpc = true; break end end
+    -- 企鹅QQ未读红点 & 派单急单提醒
+    local hasUnreadNpc = (s.p1 and s.p1.boostDispatch and s.p1.boostDispatch.active ~= nil)
+    if not hasUnreadNpc then
+        for _, n in pairs(s.npcs or {}) do
+            if n.unread or n.requestPending then hasUnreadNpc = true; break end
+        end
+    end
     refs.phoneDot:SetVisible(hasUnreadNpc)
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
 
