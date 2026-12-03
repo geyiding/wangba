@@ -4,10 +4,14 @@
 -- ============================================================================
 local AudioService = {}
 
+local BGM_ASSET_PATH = "audio/Late_Night_Netcafe_Lo-Fi_20261203064533.mp3"
+
 local defined_ = false
 local inited_ = false
 local unlocked_ = false
 local bgmLoop_ = nil
+local bgmSource_ = nil
+local bgmSound_ = nil
 local rainLoop_ = nil
 local audioScene_ = nil
 local lastPlay_ = {}
@@ -122,7 +126,7 @@ local function defineSounds()
             local rate = ctx.sampleRate
             local beat = 0.75 -- 80 BPM Chill Lo-Fi
             local sec = beat * 16 -- 12.0s 4小节循环
-            local buf = AudioBuffer(rate, sec)
+            local buf = AudioBuffer(rate, sec + 0.35)
 
             local function rhodesNote(freq, dur)
                 local b = AudioBuffer(rate, dur)
@@ -186,7 +190,7 @@ local function defineSounds()
 
             buf:Biquad(BIQUAD_LOWPASS, 2600, 0.707)
             buf:SoftClip(1.25)
-            return buf:LoopCrossfade(0.20, true)
+            return buf:LoopCrossfade(sec, true)
         end,
     })
 end
@@ -204,6 +208,21 @@ function AudioService.Init(prefs)
         local listener = cam:CreateComponent("SoundListener")
         audio:SetListener(listener)
 
+        -- 优先尝试加载生成的真 Lo-Fi 成品 MP3，并用已修复的程序化 12s Lo-Fi 兜底
+        if cache then
+            pcall(function()
+                local snd = cache:GetResource("Sound", BGM_ASSET_PATH)
+                if snd then
+                    snd:SetLooped(true)
+                    local bgmNode = audioScene_:CreateChild("BgmMusicNode")
+                    local src = bgmNode:CreateComponent("SoundSource")
+                    src:SetSoundType(SOUND_MUSIC or "Music")
+                    bgmSound_ = snd
+                    bgmSource_ = src
+                end
+            end)
+        end
+
         SoundPlayer.Init({ scene = audioScene_, voices = { Dry = 8, Ambient = 4 } })
         SoundPlayer.Register("wb_click",    { bus = "Dry", max = 3, priority = 2, gain = 0.55 })
         SoundPlayer.Register("wb_cash",     { bus = "Dry", max = 3, priority = 5, gain = 0.75 })
@@ -212,7 +231,7 @@ function AudioService.Init(prefs)
         SoundPlayer.Register("wb_eat",      { bus = "Dry", max = 2, priority = 4, gain = 0.60 })
         SoundPlayer.Register("wb_phone",    { bus = "Dry", max = 2, priority = 7, gain = 0.70 })
         SoundPlayer.Register("wb_upgrade",  { bus = "Dry", max = 2, priority = 7, gain = 0.75 })
-        SoundPlayer.Register("wb_bgm_night",{ bus = "Ambient", gain = 0.45 })
+        SoundPlayer.Register("wb_bgm_night",{ bus = "Ambient", gain = 0.42 })
 
         SoundSynth.Prepare({ "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade", "wb_bigdrop", "wb_bgm_night" })
         inited_ = true
@@ -227,7 +246,22 @@ function AudioService.Update(dt)
 end
 
 local function refreshBgm()
-    if not inited_ or not SoundPlayer then return end
+    if not inited_ then return end
+    if bgmSource_ and bgmSound_ then
+        if unlocked_ and prefsRef.bgmOn then
+            pcall(function()
+                if not bgmSource_:IsPlaying() then
+                    bgmSource_:Play(bgmSound_, 0, 0.38)
+                else
+                    bgmSource_:SetGain(0.38)
+                end
+            end)
+        else
+            pcall(function() bgmSource_:SetGain(0) end)
+        end
+        return
+    end
+    if not SoundPlayer then return end
     if unlocked_ and prefsRef.bgmOn then
         if not bgmLoop_ then
             pcall(function()
@@ -260,9 +294,11 @@ function AudioService.SetPaused(paused)
         if paused then
             audio:PauseSoundType("Dry")
             audio:PauseSoundType("Ambient")
+            audio:PauseSoundType(SOUND_MUSIC or "Music")
         else
             audio:ResumeSoundType("Dry")
             audio:ResumeSoundType("Ambient")
+            audio:ResumeSoundType(SOUND_MUSIC or "Music")
         end
     end)
 end
@@ -291,6 +327,11 @@ function AudioService.Vibrate(kind)
 end
 
 function AudioService.Shutdown()
+    if bgmSource_ then
+        pcall(function() bgmSource_:StopImmediate() end)
+    end
+    bgmSource_ = nil
+    bgmSound_ = nil
     if inited_ and SoundPlayer then
         pcall(function()
             SoundPlayer.StopAll(0.1)

@@ -5,6 +5,7 @@ local State = require("core/State")
 local Clock = require("core/Clock")
 local Games = require("config/Games")
 local Audio = require("core/AudioService")
+local Skills = require("phase1/Skills")
 
 local Market = {}
 
@@ -168,8 +169,8 @@ end
 
 function Market.AbiaoStats(s)
     local trust = (s.npcs.abiao and s.npcs.abiao.trust) or 10
-    local rate = math.min(1.15, 1.08 + math.max(0, trust - 10) * 0.001)
-    local scamProb = math.max(0.01, 0.06 - math.max(0, trust - 10) * 0.002)
+    local rate = math.min(1.24, 1.08 + math.max(0, trust - 10) * 0.001 + Skills.AbiaoExtraRate(s))
+    local scamProb = math.max(0.004, (0.06 - math.max(0, trust - 10) * 0.002) * Skills.AbiaoRiskMul(s))
     return rate, scamProb, trust >= 30
 end
 
@@ -188,6 +189,40 @@ function Market.CalcValue(s, currencyKey)
         totalVal = totalVal + wan * Market.GetPrice(s, k)
     end
     return totalVal, totalWan
+end
+
+function Market.GetAvgCost(s, curKey)
+    local m = ensureMarketTables(s)
+    m.avgCost = m.avgCost or { gold = 0, raid = 0, private = 0 }
+    return m.avgCost[curKey or "gold"] or 0
+end
+
+function Market.BuyCurrency(s, curKey, wanAmount)
+    if not s or not s.p1 then return false end
+    local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
+    local wan = tonumber(wanAmount) or 5
+    if wan <= 0 then return false end
+    local price = Market.GetPrice(s, k)
+    local cost = math.max(1, math.floor(wan * price * Skills.BuyCurrencyMul(s) + 0.5))
+    if (s.cash or 0) < cost then
+        State.Toast("抄底需现金 ¥" .. cost)
+        return false
+    end
+    local prevWan = Market.GetWallet(s, k)
+    local prevAvg = Market.GetAvgCost(s, k)
+    local oldCostSum = (prevAvg > 0 and prevWan > 0) and (prevWan * prevAvg) or (prevWan * price)
+    local newTotalWan = prevWan + wan
+    s.market.avgCost[k] = (oldCostSum + cost) / math.max(0.1, newTotalWan)
+
+    s.cash = s.cash - cost
+    State.RecordExpense(s, cost, "invest")
+    Market.AddCurrency(s, k, wan)
+    Audio.Play("wb_cash")
+    State.Float(string.format("抄底 +%.0f万", wan), "cyan")
+    State.Toast(string.format("¥%.2f买入%.0f万%s(-¥%d)", price, wan, Market.GetCurrencyName(k), cost))
+    State.AddLog(s, string.format("汇价¥%.2f抄底买入 %.0f万%s（花¥%d）", price, wan, Market.GetCurrencyName(k), cost))
+    State.Bump(s)
+    return true
 end
 
 function Market.Sell(s, channel, rng, currencyKey)
@@ -211,14 +246,20 @@ function Market.Sell(s, channel, rng, currencyKey)
         p1.wallets.gold = 0
         p1.wallets.raid = 0
         p1.wallets.private = 0
+        if s.market and s.market.avgCost then
+            s.market.avgCost.gold = 0; s.market.avgCost.raid = 0; s.market.avgCost.private = 0
+        end
     else
         p1.wallets[currencyKey] = 0
+        if s.market and s.market.avgCost then
+            s.market.avgCost[currencyKey] = 0
+        end
     end
     p1.gold = (p1.wallets.gold or 0) + (p1.wallets.raid or 0) + (p1.wallets.private or 0)
     p1.lifetimeGoldSold = (p1.lifetimeGoldSold or 0) + soldWan
 
     if channel == "plat" then
-        local net = val * 0.92
+        local net = val * Skills.PlatNetRate(s)
         local audit = rng and rng:Next() < 0.02
         local dueDay = math.floor(s.day + (audit and 3 or 1))
         table.insert(p1.pendingList, { amount = net, dueDay = dueDay, dueMin = 10 * 60 })
@@ -248,7 +289,7 @@ function Market.Sell(s, channel, rng, currencyKey)
             Audio.Play("wb_cash")
             State.Float(string.format("+¥%.1f", net), "amber")
             State.Toast(string.format("阿彪秒收 %.1f万%s，现金 +¥%.1f（信誉+6）", soldWan, curName, net))
-            if rng and rng:Next() < 0.03 then
+            if rng and rng:Next() < (0.03 * Skills.AbiaoRiskMul(s)) then
                 p1.bankFrozenDays = 3
                 State.Toast("糟了！这笔转款触发银行非柜面风控，冻结3天！")
                 State.AddLog(s, "线下出金触发银行卡风控冻结3天")

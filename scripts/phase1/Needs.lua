@@ -7,6 +7,7 @@ local Seats = require("config/Seats")
 local Games = require("config/Games")
 local SleepCfg = require("config/Sleep")
 local Audio = require("core/AudioService")
+local Skills = require("phase1/Skills")
 
 local Needs = {}
 local clamp = State.Clamp
@@ -99,7 +100,8 @@ function Needs.ApplyFx(s, fx)
         if type(k) == "string" and k:sub(1, 6) == "trust_" then
             local npcId = k:sub(7)
             if s.npcs[npcId] then
-                s.npcs[npcId].trust = clamp((s.npcs[npcId].trust or 0) + v, 0, 100)
+                local dv = (v > 0) and math.max(1, math.floor(v * Skills.TrustGainMul(s) + 0.5)) or v
+                s.npcs[npcId].trust = clamp((s.npcs[npcId].trust or 0) + dv, 0, 100)
             end
         end
     end
@@ -109,10 +111,11 @@ function Needs.GetBarPrice(s, item)
     if not item then return 0 end
     local p1 = s and s.p1
     local sq = p1 and p1.suwanqing
+    local base = item.price
     if sq and (sq.trust or 0) >= 50 then
-        return math.max(1, math.floor(item.price * 0.9 + 0.5))
+        base = base * 0.9
     end
-    return item.price
+    return math.max(1, math.floor(base * Skills.ShopPriceMul(s) + 0.5))
 end
 
 function Needs.GetGearPrice(s, gear)
@@ -120,15 +123,18 @@ function Needs.GetGearPrice(s, gear)
     local p = gear.price or 0
     local pb = s and s.p1 and s.p1.phoneBuffs
     if pb and pb.gearDiscount then
-        return math.max(1, math.floor(p * 0.85 + 0.5))
+        p = p * 0.85
     end
-    return p
+    return math.max(1, math.floor(p * Skills.ShopPriceMul(s) + 0.5))
 end
 
 function Needs.FinishConsume(s, payload)
     if not s or not s.p1 or not payload then return false end
     local item = payload.item
-    local fxCopy = payload.fxCopy or {}
+    local fxCopy = State.DeepCopy(payload.fxCopy or {})
+    local fMul = Skills.FoodFxMul(s)
+    if (fxCopy.fu or 0) > 0 then fxCopy.fu = math.floor(fxCopy.fu * fMul + 0.5) end
+    if (fxCopy.mo or 0) > 0 then fxCopy.mo = math.floor(fxCopy.mo * fMul + 0.5) end
     Needs.ApplyFx(s, fxCopy)
     if item and item.eat then
         s.p1.ateAt = s.day * 1440 + s.minute
@@ -335,6 +341,9 @@ function Needs.StepSlice(s, rng)
         p1.sleepLeft = p1.sleepLeft - 1
         if p1.sleepLeft <= 0 then
             st.en = 100
+            local exHe, exMo = Skills.RestBonus(s)
+            if exHe > 0 then st.he = clamp(st.he + exHe) end
+            if exMo > 0 then st.mo = clamp(st.mo + exMo) end
             p1.sleeping = false
             p1.sleepKind = nil
             p1.mustRest = false
@@ -364,9 +373,13 @@ function Needs.StepSlice(s, rng)
             if p1.activity == "boost" and wm == 3 then mul = mul * 1.15 end
             if p1.activity == "companion" and wm == 3 then mul = mul * 1.18 end
         end
-        st.en = clamp(st.en - 2.6 * mul)
-        st.fu = clamp(st.fu - (night and 2.8 or 2.4))
-        st.hy = clamp(st.hy - ((p1.deskTrash or 0) >= 3 and 1.2 or 0.8))
+        local enDrain = 2.6 * mul * Skills.EnDrainMul(s)
+        if (st.fu or 0) < 20 then
+            enDrain = enDrain * 2.0
+        end
+        st.en = clamp(st.en - enDrain)
+        st.fu = clamp(st.fu - (night and 2.8 or 2.4) * Skills.HungerDrainMul(s))
+        st.hy = clamp(st.hy - ((p1.deskTrash or 0) >= 3 and 1.2 or 0.8) * Skills.HygieneDrainMul(s))
         p1.continuousSitSlices = (p1.continuousSitSlices or 0) + 1
         if (p1.continuousSitSlices % 4) == 0 and (p1.deskTrash or 0) < 4 then
             p1.deskTrash = math.min(4, (p1.deskTrash or 0) + 1)
@@ -376,6 +389,9 @@ function Needs.StepSlice(s, rng)
             local moDelta = seat.moodPerHour * 0.5
             if p1.bgmPlaying and moDelta < 0 then
                 moDelta = moDelta * 0.65
+            end
+            if moDelta < 0 then
+                moDelta = moDelta * Skills.HallNoiseMul(s)
             end
             st.mo = clamp(st.mo + moDelta)
         elseif seat.moodPerHour > 0 then
@@ -391,7 +407,7 @@ function Needs.StepSlice(s, rng)
         end
 
         if Clock.IsLateNight(s.minute) then
-            st.he = clamp(st.he - 0.5)
+            st.he = clamp(st.he - 0.5 * Skills.LateNightHealthMul(s))
             p1.chronic.insomnia = clamp(p1.chronic.insomnia + 0.5)
         end
         if st.fu < 15 or st.en < 12 then
@@ -423,14 +439,21 @@ function Needs.StepSlice(s, rng)
         return
     end
 
-    -- 4) 精力耗尽强制停工休息（不再静默趴睡，交由玩家选择休息恢复满精力）
+    -- 4) 精力耗尽强制结账下机、按周期结算并弹窗选休息
     if st.en <= 0 and not p1.sleeping then
         st.en = 0
         clearAllWork(p1)
+        if p1.pcOnline then
+            p1.pcOnline = false
+            p1.pcSessionMinutes = 0
+            p1.pcSessionCost = 0
+            p1.nightPass = false
+        end
+        State.RolloverCycleLedger(s)
         p1.mustRest = true
         State.runtime.pendingRestPrompt = true
         Audio.Play("wb_alert")
-        State.Toast("精力耗尽！请先休息回满")
+        State.Toast("精力耗尽下机！请结算休息")
     end
 end
 

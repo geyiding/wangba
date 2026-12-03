@@ -247,7 +247,25 @@ function NarrativeModals.BuildAll(onActionRefresh)
             if GameEngine.SellGold("offline_after", "all") then closeAll(); if onActionRefresh then onActionRefresh() end end
         end,
     }
-    built[#built + 1] = makeShell("market", "游戏币汇价与出金", "92%", 514, {
+    mktRefs.btnBuy5 = UITheme.Button {
+        text = "抄底买5万", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, variant = "cyan",
+        onClick = function()
+            if Market.BuyCurrency(GameEngine.state, curMarketKey, 5) then
+                NarrativeModals.RefreshMarket()
+                if onActionRefresh then onActionRefresh() end
+            end
+        end,
+    }
+    mktRefs.btnBuy10 = UITheme.Button {
+        text = "抄底买10万", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, variant = "gold",
+        onClick = function()
+            if Market.BuyCurrency(GameEngine.state, curMarketKey, 10) then
+                NarrativeModals.RefreshMarket()
+                if onActionRefresh then onActionRefresh() end
+            end
+        end,
+    }
+    built[#built + 1] = makeShell("market", "游戏币汇价与炒汇出金", "92%", 552, {
         UI.Row { width = "100%", height = 30, gap = 4, paddingHorizontal = 1, children = tabBtns },
         mktRefs.rateBanner,
         mktRefs.chart,
@@ -258,6 +276,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { mktRefs.info } },
             },
         },
+        UI.Row { width = "100%", height = 30, gap = 6, children = { mktRefs.btnBuy5, mktRefs.btnBuy10 } },
         UI.Column {
             width = "100%", gap = 5,
             children = {
@@ -730,19 +749,23 @@ function NarrativeModals.BuildAll(onActionRefresh)
     ordRefs.title = ordTitle
     built[#built + 1] = ordOv
 
-    -- K. 精力耗尽强制休息弹窗（选一档休息回满至 100）
+    -- K. 精力归零周期结算 + 必须选择休息方式弹窗（结算本周期收支 -> 选休息 -> 推进时间回满100）
+    restRefs.cycleLbl = UI.Label {
+        text = "本周期收支：收入 +¥0 · 支出 -¥0 · 净 +¥0", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", whiteSpace = "normal", lineHeight = 1.32, textAlign = "center",
+    }
     restRefs.subLbl = UI.Label {
-        text = "精力已归零，休息后回满至 100 再继续搬砖", fontSize = 11.5, color = UITheme.C.cyan,
+        text = "精力耗尽已自动下机，选一档休息推进时间回满 100", fontSize = 11, color = UITheme.C.cyan,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
     restRefs.btns = {}
     local restBtnsCol = {}
     for _, opt in ipairs(SleepCfg.OPTIONS) do
         local b = UITheme.Button {
-            text = opt.name, width = "100%", height = 40, fontSize = 12,
+            text = opt.name, width = "100%", height = 38, fontSize = 12,
             variant = (opt.id == "seat") and "slate" or ((opt.id == "bath") and "gold" or "cyan"),
             onClick = function()
-                if GameEngine.StartSleep(opt.id) then
+                if GameEngine.RestAndAdvance(opt.id) then
                     closeAll()
                     if onActionRefresh then onActionRefresh() end
                 end
@@ -751,12 +774,16 @@ function NarrativeModals.BuildAll(onActionRefresh)
         restRefs.btns[opt.id] = { opt = opt, btn = b }
         restBtnsCol[#restBtnsCol + 1] = b
     end
-    local restOv, restTitle = makeShell("must_rest", "精力耗尽 · 必须休息", "90%", nil, {
+    local restOv, restTitle = makeShell("must_rest", "本周期结算 · 选休息", "90%", nil, {
+        UI.Panel {
+            width = "100%", paddingHorizontal = 9, paddingVertical = 7, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = { UITheme.NineSlice { preset = "cell_sel" }, restRefs.cycleLbl },
+        },
         restRefs.subLbl,
         UI.Column { width = "100%", gap = 6, children = restBtnsCol },
     }, {
         UITheme.Button {
-            text = "先去前台补给", variant = "slate", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12,
+            text = "先去前台补给", variant = "slate", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 12,
             onClick = function()
                 Audio.Play("wb_click")
                 closeAll()
@@ -814,15 +841,27 @@ function NarrativeModals.RefreshMarket()
     mktRefs.chart:SetHistory(hist)
 
     local rate, scam, firstOk = Market.AbiaoStats(s)
+    local avg = Market.GetAvgCost(s, curMarketKey)
+    local avgStr = (avg > 0 and bal > 0.05) and string.format(" | 持仓均价 ¥%.2f/万", avg) or ""
     local txt = string.format(
-        "当前持有：%s %.1f万（当前估值 ¥%.1f）\n全仓库合计：%.1f万（总估值 ¥%.1f）\n易金阁：扣8%%手续费次日10点到账（丢手机不可用）\n阿彪先货：溢价%.0f%%即时拿钱（风控风险%.1f%%）\n阿彪先款：%s（需阿彪信誉≥30，当前%d）",
-        meta.name, bal, val,
+        "当前持有：%s %.1f万（当前估值 ¥%.1f%s）\n全仓库合计：%.1f万（总估值 ¥%.1f）\n易金阁：扣8%%手续费次日10点到账（丢手机不可用）\n阿彪先货：溢价%.0f%%即时拿钱（风控风险%.1f%%）\n阿彪先款：%s（需阿彪信誉≥30，当前%d）",
+        meta.name, bal, val, avgStr,
         totalAllWan, totalAllVal,
         (rate - 1) * 100, scam * 100,
         firstOk and ("已解锁(¥" .. string.format("%.1f", val * 1.05) .. ")") or "未解锁",
         math.floor(s.npcs.abiao.trust or 10)
     )
     mktRefs.info:SetText(txt)
+    if mktRefs.btnBuy5 then
+        local c5 = math.max(1, math.floor(5 * price + 0.5))
+        mktRefs.btnBuy5:SetLabel("买5万 ¥" .. c5)
+        mktRefs.btnBuy5:SetBtnDisabled((s.cash or 0) < c5)
+    end
+    if mktRefs.btnBuy10 then
+        local c10 = math.max(1, math.floor(10 * price + 0.5))
+        mktRefs.btnBuy10:SetLabel("买10万 ¥" .. c10)
+        mktRefs.btnBuy10:SetBtnDisabled((s.cash or 0) < c10)
+    end
 
     local emptyCur = bal < 0.5
     local emptyAll = totalAllWan < 0.5
@@ -1157,7 +1196,16 @@ function NarrativeModals.OpenRestPrompt()
     closeAll()
     activeKind = "must_rest"
     local p1 = s.p1
-    restRefs.subLbl:SetText(string.format("当前精力 %d/100 · 选一档休息回满至 100", math.floor((p1.st and p1.st.en) or 0)))
+    local snap = p1.lastCycleSummary or p1.dailyLedger or {}
+    local cycNo = snap.cycle or (p1.cycleIndex or 1)
+    local inc = math.floor(snap.income or 0)
+    local exp = math.floor(snap.expense or 0)
+    local net = inc - exp
+    local gm = snap.gold or {}
+    local coinNote = string.format("无色%.1f万 · 摸金%.1f万 · 元宝%.1f万", gm.gold or 0, gm.raid or 0, gm.private or 0)
+    restRefs.cycleLbl:SetText(string.format("第%d精力周期结束：入+¥%d / 出-¥%d / 净%s¥%d\n打币：%s",
+        cycNo, inc, exp, net >= 0 and "+" or "", net, coinNote))
+    restRefs.subLbl:SetText("选一档休息推进时间，精力回满 100 开启下轮")
     for id, item in pairs(restRefs.btns or {}) do
         local opt = item.opt
         local isHome = (id == "home")

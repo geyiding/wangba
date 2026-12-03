@@ -20,6 +20,8 @@ local Work = require("phase1/Work")
 local Market = require("phase1/Market")
 local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
+local Crew = require("phase1/Crew")
+local LiveEvents = require("phase1/LiveEvents")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
@@ -67,6 +69,8 @@ function GameEngine.StartNewGame(originId)
     GameEngine.mode = "playing"
     State.ClearRuntime()
     clockAccum, sliceCounter, p2HourAccum = 0, 0, 0
+    Crew.RefreshOrders(s, GameEngine.rng)
+    LiveEvents.RefreshFlips(s, GameEngine.rng, true)
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
     State.Toast("欢迎来到极速网吧！先在前台找苏晚晴验证身份证开卡吧")
@@ -481,10 +485,12 @@ function GameEngine.FixHallLag()
     if not s or s.phase ~= 1 then return false end
     local seat = Seats.Get(s.p1.seat)
     if not seat.lagProne then
+        s.p1.memLoad = 0
         s.p1.hallLagActive = false
         State.Toast("高配机稳帧，无需清内存")
         return false
     end
+    s.p1.memLoad = 0
     if s.p1.hallLagActive then
         s.p1.hallLagActive = false
         Needs.ApplyFx(s, { mo = 2 })
@@ -506,6 +512,26 @@ function GameEngine.StartSleep(optId)
         SaveService.MarkDirty(s)
     end
     return ok
+end
+
+function GameEngine.RestAndAdvance(optId)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 then return false end
+    if not Needs.Sleep(s, optId, GameEngine.rng) then
+        return false
+    end
+    local guard = 0
+    while s.p1.sleeping and guard < 40 do
+        guard = guard + 1
+        GameEngine.AdvanceMinutes(30)
+    end
+    s.p1.mustRest = false
+    State.runtime.pendingRestPrompt = false
+    Crew.OnNewCycle(s, GameEngine.rng)
+    LiveEvents.RefreshFlips(s, GameEngine.rng, true)
+    SaveService.MarkDirty(s, true)
+    State.Bump(s)
+    return true
 end
 
 function GameEngine.IsTimeFlowing(s)
@@ -767,7 +793,6 @@ function GameEngine.AdvanceMinutes(mins)
             end
             Studio.SettleDaily(s, GameEngine.rng)
             if GameEngine.TickLoanDaily then GameEngine.TickLoanDaily(s) end
-            State.RolloverDailyLedger(s)
             SaveService.MarkDirty(s, true)
         end
         if s.minute == 8 * 60 then
@@ -776,6 +801,7 @@ function GameEngine.AdvanceMinutes(mins)
         end
         Market.ProcessDuePayouts(s)
         if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
+        Crew.TickMinute(s, GameEngine.rng)
         Work.TickMinute(s)
         sliceCounter = sliceCounter + 1
         if sliceCounter >= 30 then
@@ -1364,6 +1390,9 @@ function GameEngine.Update(dt, isModalOpen)
         if rt.pendingRestPrompt and not s.p1.sleeping then
             return "must_rest"
         end
+        if rt.pendingLiveEvent then
+            return "live_event"
+        end
         if not GameEngine.IsTimeFlowing(s) then
             return nil
         end
@@ -1378,6 +1407,9 @@ function GameEngine.Update(dt, isModalOpen)
             end
             if rt.pendingRestPrompt and not s.p1.sleeping then
                 return "must_rest"
+            end
+            if rt.pendingLiveEvent then
+                return "live_event"
             end
             -- 23点问包夜（仅已开机且未持包夜卡时）
             if prevMin ~= 23 * 60 and s.minute == 23 * 60 and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass then

@@ -14,6 +14,7 @@ local Market = require("phase1/Market")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local State = require("core/State")
+local Skills = require("phase1/Skills")
 local Audio = require("core/AudioService")
 
 local PhoneModal = {}
@@ -701,8 +702,9 @@ function PhoneModal.Build(getStateFn, callbacks)
                     return
                 end
                 rec.chatDay = s.day
+                local gainTr = math.max(1, math.floor((ch.trustDelta or 4) * Skills.TrustGainMul(s) + 0.5))
                 if s.npcs[selectedNpcId_] then
-                    s.npcs[selectedNpcId_].trust = State.Clamp((s.npcs[selectedNpcId_].trust or 10) + (ch.trustDelta or 4))
+                    s.npcs[selectedNpcId_].trust = State.Clamp((s.npcs[selectedNpcId_].trust or 10) + gainTr)
                 end
                 if ch.fx then Needs.ApplyFx(s, ch.fx) end
                 -- 真实时间线：先压入玩家发出的消息，紧接在下方压入对方回复！
@@ -710,7 +712,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 appendChat(s, selectedNpcId_, "npc", "「" .. ch.reply .. "」")
                 pickingTopic_ = false
                 Audio.Play("wb_click")
-                State.Toast(string.format("%s已回复你（好感+%d）", Npcs.Get(selectedNpcId_).name, ch.trustDelta or 4))
+                State.Toast(string.format("%s已回复你（好感+%d）", Npcs.Get(selectedNpcId_).name, gainTr))
                 State.Bump(s)
                 if callbacksRef.onAction then callbacksRef.onAction() end
                 PhoneModal.Refresh()
@@ -748,7 +750,8 @@ function PhoneModal.Build(getStateFn, callbacks)
                 if s.cash >= 200 then
                     s.cash = s.cash - 200
                     s.p1.totalSentMom = (s.p1.totalSentMom or 0) + 200
-                    st.trust = State.Clamp((st.trust or 50) + 15)
+                    local trGain = math.max(1, math.floor(15 * Skills.TrustGainMul(s) + 0.5))
+                    st.trust = State.Clamp((st.trust or 50) + trGain)
                     s.p1.st.mo = State.Clamp(s.p1.st.mo + 18)
                     appendChat(s, "mom", "me", "「妈，给你转了 ¥200 生活费，买点排骨水果！」")
                     appendChat(s, "mom", "npc", "「收到啦儿子！你在外面别舍不得吃穿，自己兜里多留着钱！」")
@@ -780,12 +783,13 @@ function PhoneModal.Build(getStateFn, callbacks)
                     return
                 else
                     rec.actDay = s.day
-                    st.trust = State.Clamp((st.trust or 15) + 4)
+                    local trGain = math.max(1, math.floor(4 * Skills.TrustGainMul(s) + 0.5))
+                    st.trust = State.Clamp((st.trust or 15) + trGain)
                     Needs.ApplyFx(s, { mo = 4 })
                     appendChat(s, "laowang", "me", "「王哥，咱极速网吧平时上座率咋稳住的？」")
-                    appendChat(s, "laowang", "npc", "「多留心回头客和夜场水吧补给，等你摸透了咱店门道就水到渠成（好感+4）。」")
+                    appendChat(s, "laowang", "npc", "「多留心回头客和夜场水吧补给，等你摸透了咱店门道就水到渠成（好感+" .. trGain .. "）。」")
                     Audio.Play("wb_click")
-                    State.Toast("向王哥请教了网吧经营之道（好感+4）")
+                    State.Toast("向王哥请教了网吧经营之道（好感+" .. trGain .. "）")
                 end
             elseif selectedNpcId_ == "xiaoliu" then
                 if rec.actDay == s.day then
@@ -795,7 +799,8 @@ function PhoneModal.Build(getStateFn, callbacks)
                 rec.actDay = s.day
                 s.p1.phoneBuffs = s.p1.phoneBuffs or {}
                 s.p1.phoneBuffs.liuBoostSlices = 4
-                st.trust = State.Clamp((st.trust or 20) + 3)
+                local trGain = math.max(1, math.floor(3 * Skills.TrustGainMul(s) + 0.5))
+                st.trust = State.Clamp((st.trust or 20) + trGain)
                 appendChat(s, "xiaoliu", "me", "「刘哥，帮我把机位主网线往千兆专线并一下呗！」")
                 appendChat(s, "xiaoliu", "npc", "「搞定！接下来 2 小时给你挂稳专线，全游戏搬砖效率 +8%！」")
                 Audio.Play("wb_upgrade")
@@ -809,7 +814,8 @@ function PhoneModal.Build(getStateFn, callbacks)
                 rec.actDay = s.day
                 s.p1.phoneBuffs = s.p1.phoneBuffs or {}
                 s.p1.phoneBuffs.bossladySlices = 4
-                st.trust = State.Clamp((st.trust or 10) + 3)
+                local trGain = math.max(1, math.floor(3 * Skills.TrustGainMul(s) + 0.5))
+                st.trust = State.Clamp((st.trust or 10) + trGain)
                 appendChat(s, "bosslady", "me", "「姐，今天麻烦帮我《比心连麦》推点新观众进房呗！」")
                 appendChat(s, "bosslady", "npc", "「没问题！已把你置顶推荐位 2 小时，直播涨粉速度直接 +40%！」")
                 Audio.Play("wb_bigdrop")
@@ -823,12 +829,13 @@ function PhoneModal.Build(getStateFn, callbacks)
                 rec.actDay = s.day
                 s.p1.phoneBuffs = s.p1.phoneBuffs or {}
                 s.p1.phoneBuffs.haogeSlices = 4
+                s.p1.phoneBuffs.haogeRocketGiven = false
                 st.trust = State.Clamp((st.trust or 10) + 4)
                 appendChat(s, "haoge", "me", "「豪哥在忙不？一会儿我《比心》开麦啦，过来踩踩房！」")
-                appendChat(s, "haoge", "npc", "「妥了！哥挂你房里撑 2 小时，帮你吸 60% 流量，兴致来了一发大火箭送上！」")
+                appendChat(s, "haoge", "npc", "「妥了！哥只算你开播那 2 小时，吸 60% 流量外加保底给你刷发大火箭！」")
                 Audio.Play("wb_bigdrop")
                 State.Float("豪哥蹲房! 涨粉+60%", "amber")
-                State.Toast("豪哥进房撑场面：2小时《比心》涨粉+60%，且几率刷大额火箭打赏！")
+                State.Toast("豪哥就位：仅连麦耗时长，必刷火箭！")
             elseif selectedNpcId_ == "feijie" then
                 local bd = s.p1.boostDispatch and s.p1.boostDispatch.active
                 if bd then

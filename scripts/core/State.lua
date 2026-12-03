@@ -93,10 +93,40 @@ function State.New(originCfg, ngPlusMeta)
                 liuBoostSlices = 0,
                 bossladySlices = 0,
                 haogeSlices = 0,
+                haogeRocketGiven = false,
                 kshenSlices = 0,
                 feijieBoostOrder = false,
                 laozhaoDiscount = false,
                 gearDiscount = false,
+            },
+            memLoad = 0,            -- 大厅老机内存压力 0..100
+            cycleIndex = 1,         -- 当前第几个精力周期
+            lastCycleSummary = nil, -- 上一精力周期结算快照
+            crew = {                -- 网吧小队（招小弟/多单池/发薪克扣博弈）
+                rep = 10,
+                members = {},
+                orderPool = {},
+                pendingPayouts = {},
+                lastPostCycle = 0,
+                lastNpcOrderCycle = 0,
+                orderSeq = 0,
+                treatBonus = {},
+            },
+            flips = {               -- 网吧二手捡漏货摊与个人货架
+                offers = {},
+                inventory = {},
+                lastCycle = 0,
+                seq = 0,
+                profitTotal = 0,
+            },
+            tournament = {          -- 极速杯夜场水友赛
+                active = nil,
+                lastCycle = 0,
+                titlesWon = 0,
+            },
+            talents = {             -- 技能养成（生活/搬砖/人脉三系升级）
+                pts = 2,
+                levels = {},
             },
             npcDaily = {},          -- 每日微信联系人聊过/动作冷却标记
             gold = 0,
@@ -254,6 +284,11 @@ function State.New(originCfg, ngPlusMeta)
                 gold = "平稳震荡",
                 raid = "摸金热潮↑",
                 private = "新区波动",
+            },
+            avgCost = {
+                gold = 0,
+                raid = 0,
+                private = 0,
             },
             shockDays = 0,
             shockText = "",
@@ -418,7 +453,19 @@ function State.Migrate(raw)
             kshenSlices = 0, feijieBoostOrder = false, laozhaoDiscount = false, gearDiscount = false,
         }
         base.p1.phoneBuffs.haogeSlices = base.p1.phoneBuffs.haogeSlices or 0
+        base.p1.phoneBuffs.haogeRocketGiven = (base.p1.phoneBuffs.haogeRocketGiven == true)
         base.p1.phoneBuffs.kshenSlices = base.p1.phoneBuffs.kshenSlices or 0
+        base.p1.memLoad = base.p1.memLoad or 0
+        base.p1.cycleIndex = base.p1.cycleIndex or 1
+        base.p1.crew = base.p1.crew or { rep = 10, members = {}, orderPool = {}, pendingPayouts = {}, lastPostCycle = 0, lastNpcOrderCycle = 0, orderSeq = 0, treatBonus = {} }
+        base.p1.flips = base.p1.flips or { offers = {}, inventory = {}, lastCycle = 0, seq = 0, profitTotal = 0 }
+        base.p1.tournament = base.p1.tournament or { active = nil, lastCycle = 0, titlesWon = 0 }
+        base.p1.talents = base.p1.talents or { pts = 2, levels = {} }
+        base.p1.talents.pts = base.p1.talents.pts or 0
+        base.p1.talents.levels = base.p1.talents.levels or {}
+        if base.market then
+            base.market.avgCost = base.market.avgCost or { gold = 0, raid = 0, private = 0 }
+        end
         base.p1.npcDaily = base.p1.npcDaily or {}
         if base.npcs then
             for nid, st in pairs(base.npcs) do
@@ -593,6 +640,44 @@ function State.RolloverDailyLedger(s)
     return snap
 end
 
+function State.RolloverCycleLedger(s)
+    local l = State.EnsureDailyLedger(s)
+    if not l then return nil end
+    local cyc = (s.p1 and s.p1.cycleIndex) or 1
+    local snap = {
+        cycle = cyc,
+        day = s.day or 1,
+        income = l.income or 0,
+        expense = l.expense or 0,
+        cardSpent = l.cardSpent or 0,
+        net = (l.income or 0) - (l.expense or 0),
+        inc = deepCopy(l.inc or {}),
+        exp = deepCopy(l.exp or {}),
+        gold = deepCopy(l.gold or { gold = 0, raid = 0, private = 0 }),
+        bigReds = l.bigReds or 0,
+        cashEnd = s.cash or 0,
+        cardEnd = (s.p1 and s.p1.cardBalance) or 0,
+        assetsEnd = State.TotalAssets(s),
+    }
+    s.p1.lastCycleSummary = snap
+    s.p1.lastDailySummary = snap
+    s.p1.cycleIndex = cyc + 1
+    s.p1.talents = s.p1.talents or { pts = 2, levels = {} }
+    s.p1.talents.pts = (s.p1.talents.pts or 0) + 3
+    s.p1.dailyLedger = {
+        day = s.day or 1,
+        income = 0,
+        expense = 0,
+        cardSpent = 0,
+        inc = {},
+        exp = {},
+        gold = { gold = 0, raid = 0, private = 0 },
+        bigReds = 0,
+    }
+    s.p1.pendingDailySummary = false
+    return snap
+end
+
 function State.Bump(s)
     if s then s.uiVer = (s.uiVer or 0) + 1 end
 end
@@ -613,6 +698,7 @@ State.runtime = {
     chapterBanner = nil,   -- { title, subtitle, t }
     pendingOrderResult = nil,
     pendingRestPrompt = false,
+    pendingLiveEvent = nil,
     logs = {},
 }
 
@@ -623,6 +709,7 @@ function State.ClearRuntime()
     State.runtime.chapterBanner = nil
     State.runtime.pendingOrderResult = nil
     State.runtime.pendingRestPrompt = false
+    State.runtime.pendingLiveEvent = nil
     State.runtime.logs = {}
 end
 

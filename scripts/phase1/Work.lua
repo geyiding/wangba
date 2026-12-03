@@ -8,6 +8,8 @@ local Games = require("config/Games")
 local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
 local Market = require("phase1/Market")
+local LiveEvents = require("phase1/LiveEvents")
+local Skills = require("phase1/Skills")
 local Audio = require("core/AudioService")
 
 local Work = {}
@@ -137,9 +139,9 @@ function Work.CalcBoostWinRate(s, ordOrWin, buddyMatched)
     local buddyWin = buddyMatched and 0.08 or 0
     local eff = Needs.Efficiency(s)
     local seat = Seats.Get(p1.seat)
-    local cap = (tier == "gamble") and 0.80 or 0.96
+    local cap = (tier == "gamble") and 0.86 or 0.98
     local seatMul = math.min(1.06, 1.0 + math.max(0, (seat.techBonus or 1.0) - 1.0) * 0.24)
-    local raw = (base + skillBonus + gearBonus + buddyWin) * (0.88 + 0.12 * eff) * seatMul
+    local raw = (base + skillBonus + gearBonus + buddyWin) * (0.88 + 0.12 * eff) * seatMul + Skills.BoostWinBonus(s)
     return math.max(0.18, math.min(cap, raw))
 end
 
@@ -263,7 +265,7 @@ function Work.GoldPerHour(s)
     local dualMul = (p1.dualOpen and seat.dualAllowed) and 1.45 or 1.0
     local gearMul = p1.gear.dualBox and 1.12 or 1.0
     local cycleMul = Clock.GetCycle(s.day).goldMul or 1.0
-    local wan = 11.4 * skillFactor * seat.eff * eff * dualMul * gearMul * cycleMul
+    local wan = 11.4 * skillFactor * seat.eff * eff * dualMul * gearMul * cycleMul * Skills.WorkYieldMul(s)
     return wan * Market.GetPrice(s, "gold"), wan
 end
 
@@ -747,7 +749,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         Market.AddCurrency(s, "gold", g)
         State.RecordGoldEarned(s, "gold", g)
         addGoldYield(g)
-        p1.skill.gold = math.min(100, (p1.skill.gold or 10) + 1.1 * (1 - (p1.skill.gold or 10) / 130))
+        p1.skill.gold = math.min(100, (p1.skill.gold or 10) + 1.1 * (1 - (p1.skill.gold or 10) / 130) * Skills.ProfGainMul(s))
+        if roundMul > 1 then Skills.AddPoints(s, 1) end
         State.Float(string.format("+%.1f万无色币", g), "amber")
         if win and roundMul > 1 then
             State.Toast(string.format("毒奶粉本轮满结 +%.1f万", g))
@@ -760,6 +763,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         if p1.banWaveDays > 0 then baseBan = baseBan * 4.5 end
         if p1.strongLearned then baseBan = baseBan * 0.65 end
         if p1.gear.dualBox then baseBan = baseBan * 0.85 end
+        baseBan = baseBan * Skills.BanRiskMul(s)
         local curAld = Market.GetWallet(s, "gold")
         if curAld >= 5 and rng:Next() < baseBan then
             local lost = curAld * 0.38
@@ -779,11 +783,12 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local skillMul = 0.42 + (sk / 100.0) * 1.38 -- 起步 0.49x 较低，满级稳定拉到上限 1.80x
         local gearBonus = p1.gear.mouse and 0.06 or 0
         local kshenBuff = (p1.phoneBuffs and (p1.phoneBuffs.kshenSlices or 0) > 0)
-        local winRate = math.min(0.90, (0.54 + sk * 0.0033 + gearBonus + (kshenBuff and 0.06 or 0)) * (0.85 + 0.15 * eff) * math.min(1.10, seat.techBonus))
-        p1.skill.raid = math.min(100, sk + 1.25 * (1 - sk / 120))
+        local winRate = math.min(0.92, (0.54 + sk * 0.0033 + gearBonus + (kshenBuff and 0.06 or 0)) * (0.85 + 0.15 * eff) * math.min(1.10, seat.techBonus))
+        p1.skill.raid = math.min(100, sk + 1.25 * (1 - sk / 120) * Skills.ProfGainMul(s))
 
         if rng:Next() < winRate then
-            local baseWan = (2.4 + rng:Next() * 1.8) * roundMul * skillMul * buddyMul
+            local baseWan = (2.4 + rng:Next() * 1.8) * roundMul * skillMul * buddyMul * Skills.WorkYieldMul(s)
+            Skills.AddPoints(s, 1)
             local bigRedChance = (0.032 + sk * 0.00025 + buddyBigRedBonus + (kshenBuff and 0.035 or 0)) * roundMul
             local bigRed = rng:Next() < bigRedChance
             if bigRed then
@@ -833,7 +838,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         else
             p1.boostLeft = left
         end
-        p1.skill.boost = math.min(100, (p1.skill.boost or 5) + 1.0 * (1 - (p1.skill.boost or 5) / 125))
+        p1.skill.boost = math.min(100, (p1.skill.boost or 5) + 1.0 * (1 - (p1.skill.boost or 5) / 125) * Skills.ProfGainMul(s))
         if left > 0 then
             logFn(string.format("巅峰上分连打中 剩%d分钟交单 %s", left * 30, buddyTag))
         else
@@ -852,6 +857,11 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             end
             if rng:Next() < winRate then
                 local rawPay = rew + math.floor((p1.skill.boost or 5) * 0.28)
+                rawPay = math.floor(rawPay * Skills.BoostPayMul(s) + 0.5)
+                if tier == "whale" or tier == "gamble" or (p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder) then
+                    rawPay = math.floor(rawPay * Skills.BossOrderMul(s) + 0.5)
+                end
+                Skills.AddPoints(s, 2)
                 local feijieExtra = ""
                 if p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder then
                     rawPay = math.floor(rawPay * 1.30 + 0.5)
@@ -938,7 +948,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             logFn("心情见底嗓子哑了，暂停连麦接单")
             return
         end
-        p1.skill.companion = math.min(100, (p1.skill.companion or 5) + 0.85)
+        p1.skill.companion = math.min(100, (p1.skill.companion or 5) + 0.85 * Skills.ProfGainMul(s))
         local fans = p1.companionFans or 0
         local moodFactor = math.max(0, ((p1.st.mo or 50) - 40) / 60.0)
         local bossBuff = (p1.phoneBuffs and (p1.phoneBuffs.bossladySlices or 0) > 0)
@@ -950,6 +960,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             * (bossBuff and 1.40 or 1.0)
             * (haogeBuff and 1.60 or 1.0)
             * (fans >= 1500 and 1.25 or (fans >= 500 and 1.15 or 1.0))
+            * Skills.FanGainMul(s)
+        if roundMul > 1 then Skills.AddPoints(s, 1) end
         local fanGain = math.max(3, math.floor((4 + rng:Next() * 3 + (p1.skill.companion or 5) * 0.04) * fanMul * roundMul + 0.5))
         p1.companionFans = fans + fanGain
         local newFans = p1.companionFans
@@ -981,10 +993,15 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 tip = math.floor((25 + rng:Next() * 40) * roundMul * (winEffMul or 1.0))
             end
         end
-        if haogeBuff and newFans >= 120 and rng:Next() < (0.25 * math.min(1.5, roundMul)) then
-            local bonus = (newFans >= 2000) and 168 or ((newFans >= 500) and 98 or 48)
-            tip = tip + bonus
-            haogeRocket = true
+        if haogeBuff and newFans >= 120 then
+            local slicesLeft = (p1.phoneBuffs and p1.phoneBuffs.haogeSlices) or 0
+            local mustGive = (slicesLeft <= 2) and not (p1.phoneBuffs and p1.phoneBuffs.haogeRocketGiven)
+            if mustGive or (rng and rng:Next() < 0.45) then
+                local bonus = (newFans >= 2000) and 168 or ((newFans >= 500) and 98 or 48)
+                tip = tip + bonus
+                haogeRocket = true
+                if p1.phoneBuffs then p1.phoneBuffs.haogeRocketGiven = true end
+            end
         end
 
         local totalGain = basePay + tip
@@ -1113,10 +1130,12 @@ function Work.StepSlice(s, rng)
         end
         local seat = Seats.Get(p1.seat)
         if not seat.lagProne then
+            p1.memLoad = 0
             p1.hallLagActive = false
-        elseif #wins >= 1 and not p1.hallLagActive and rng then
-            local prob = (#wins >= 2) and (seat.lagProbMulti or 0.42) or (seat.lagProbSingle or 0.24)
-            if rng:Next() < prob then
+        elseif #wins >= 1 and not p1.hallLagActive then
+            local addLoad = ((#wins >= 2) and 10 or 8) * Skills.MemLoadMul(s)
+            p1.memLoad = math.min(100, (p1.memLoad or 0) + addLoad)
+            if p1.memLoad >= 100 then
                 p1.hallLagActive = true
                 State.Toast("老机卡顿！请点清内存")
             end
@@ -1142,10 +1161,18 @@ function Work.StepSlice(s, rng)
         p1.phoneBuffs.bossladySlices = p1.phoneBuffs.bossladySlices - 1
     end
     if p1.phoneBuffs and (p1.phoneBuffs.haogeSlices or 0) > 0 then
-        p1.phoneBuffs.haogeSlices = p1.phoneBuffs.haogeSlices - 1
+        if Work.CountWindows(s, "companion") > 0 or p1.activity == "companion" then
+            p1.phoneBuffs.haogeSlices = p1.phoneBuffs.haogeSlices - 1
+        end
     end
     if p1.phoneBuffs and (p1.phoneBuffs.kshenSlices or 0) > 0 then
         p1.phoneBuffs.kshenSlices = p1.phoneBuffs.kshenSlices - 1
+    end
+    if #(p1.windows or {}) > 0 and not State.runtime.pendingLiveEvent and not p1.sleeping then
+        local aw = Work.GetActiveWindow(s)
+        if aw then
+            LiveEvents.TryTrigger(s, aw.key, rng)
+        end
     end
 end
 

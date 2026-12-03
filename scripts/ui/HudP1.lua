@@ -15,6 +15,7 @@ local Origins = require("config/Origins")
 local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
+local Skills = require("phase1/Skills")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
 
@@ -101,13 +102,14 @@ local function makeRightToolBtn(iconPath, labelText, hasDot, accent, onClickFn)
     return { btn = btn, bg = bg, lbl = lbl, dot = dot }
 end
 
-local function makeNavBtn(iconPath, text, isPrimary, accent, onClickFn)
+local function makeNavBtn(iconPath, text, isPrimary, accent, onClickFn, hasDot)
     local bg = UITheme.NineSlice {
         preset = isPrimary and "btn_gold" or "btn_slate",
         accent = accent or "cyan",
     }
+    local dot = hasDot and UITheme.RedDot { right = 2, top = 2 } or nil
     local lbl = UI.Label {
-        text = text, fontSize = 12, fontWeight = "bold",
+        text = text, fontSize = 11, fontWeight = "bold",
         color = isPrimary and UITheme.ButtonTextColor("gold") or UITheme.ButtonTextColor("slate"),
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
         pointerEvents = "none",
@@ -120,15 +122,16 @@ local function makeNavBtn(iconPath, text, isPrimary, accent, onClickFn)
         overflow = "visible", transition = "scale 0.1s easeOut",
         children = {
             bg,
-            UITheme.HDImage { src = iconPath, width = 32, height = 32 },
+            UITheme.HDImage { src = iconPath, width = 28, height = 28 },
             lbl,
+            dot,
         },
         onPointerDown = function(_, obj) bg._pressed = true; obj:SetStyle({ scale = 0.94 }) end,
         onPointerUp = function(_, obj) bg._pressed = false; obj:SetStyle({ scale = 1.0 }) end,
         onPointerLeave = function(_, obj) bg._pressed = false; obj:SetStyle({ scale = 1.0 }) end,
         onClick = function() if onClickFn then onClickFn() end end,
     }
-    return { btn = w, bg = bg, lbl = lbl }
+    return { btn = w, bg = bg, lbl = lbl, dot = dot }
 end
 
 function HudP1.Build(actions)
@@ -179,14 +182,15 @@ function HudP1.Build(actions)
     refs.warnLbl = refs.warnBadge:FindById("p1_warn_txt") --[[@as Label]]
     refs.warnBadge:SetVisible(false)
 
-    -- 右侧工具按钮栏（精简去重：邻桌 / 企鹅QQ / 账本 / 工作室 / 设置）
+    -- 右侧工具按钮栏（邻桌 / 企鹅QQ / 账本 / 网吧小队 / 设置）
     local btnSocial = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "邻桌", false, "magenta", actions.onSocial)
     local btnPhone  = makeRightToolBtn("Textures/ui_hd/icons/phone.png", "企鹅QQ", true, "green", actions.onPhone)
     local btnLedger = makeRightToolBtn("Textures/ui_hd/icons/market.png", "账本", false, "gold", actions.onLedger)
-    local btnStudio = makeRightToolBtn("Textures/ui_hd/icons/studio.png", "工作室", false, "magenta", actions.onStudioOrPanDian)
+    local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/studio.png", "小队", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
     local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
     refs.phoneDot = btnPhone.dot
-    refs.studioBtn = btnStudio
+    refs.studioBtn = btnCrew
+    refs.crewDot = btnCrew.dot
     refs.settingsDot = btnSet.dot
 
     -- 信息行：时间倍速 + 当前机位状态卡
@@ -195,12 +199,14 @@ function HudP1.Build(actions)
     refs.effLbl  = UI.Label { text = "效率80%", fontSize = 11, color = UITheme.C.green, whiteSpace = "nowrap" }
     refs.actLbl  = UI.Label { text = "空闲 · 点下方开工赚钱", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
-    -- 底部 4 格精简核心导航（开机 / 前台 / 行情出金 / 出门）
-    local navWork = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "开机", true, "gold", actions.onWork)
-    local navBar  = makeNavBtn("Textures/ui_hd/icons/nav_bar.png", "前台", false, "cyan", actions.onBar)
-    local navSell = makeNavBtn("Textures/ui_hd/icons/nav_sell.png", "行情出金", false, "green", actions.onSell)
-    local navOut  = makeNavBtn("Textures/ui_hd/icons/nav_out.png", "出门", false, "magenta", actions.onOut)
+    -- 底部 5 格精简核心导航（开机 / 前台 / 行情出金 / 技能 / 出门）
+    local navWork  = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "开机", true, "gold", actions.onWork)
+    local navBar   = makeNavBtn("Textures/ui_hd/icons/nav_bar.png", "前台", false, "cyan", actions.onBar)
+    local navSell  = makeNavBtn("Textures/ui_hd/icons/nav_sell.png", "行情出金", false, "green", actions.onSell)
+    local navSkill = makeNavBtn("Textures/ui_hd/icons/nav_upgrade.png", "技能", false, "amber", actions.onSkill, true)
+    local navOut   = makeNavBtn("Textures/ui_hd/icons/nav_out.png", "出门", false, "magenta", actions.onOut)
     refs.navWork = navWork
+    refs.skillDot = navSkill.dot
     refs.bootGuideBadge = UI.Panel {
         position = "absolute", right = -2, top = -10, width = 76, height = 20,
         justifyContent = "center", alignItems = "center", borderWidth = 0,
@@ -305,23 +311,26 @@ function HudP1.Build(actions)
                                             statRows[1], statRows[2], statRows[3], statRows[4], statRows[5],
                                         },
                                     },
-                                    UI.Panel {
-                                        width = 156, paddingHorizontal = 10, paddingVertical = 8, gap = 4,
-                                        flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                                        onClick = actions.onChapterGoal,
-                                        children = {
-                                            UITheme.NineSlice { preset = "cell" },
-                                            UI.Row { width = "100%", alignItems = "center", gap = 4, children = { refs.goalTitle, refs.goalText } },
-                                            refs.goalBar,
-                                        },
-                                    },
+                                    (function()
+                                        refs.goalCard = UI.Panel {
+                                            width = 156, paddingHorizontal = 10, paddingVertical = 8, gap = 4,
+                                            flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                                            onClick = actions.onChapterGoal,
+                                            children = {
+                                                UITheme.NineSlice { preset = "cell" },
+                                                UI.Row { width = "100%", alignItems = "center", gap = 4, children = { refs.goalTitle, refs.goalText } },
+                                                refs.goalBar,
+                                            },
+                                        }
+                                        return refs.goalCard
+                                    end)(),
                                     refs.warnBadge,
                                 },
                             },
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
                                 width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnSocial.btn, btnPhone.btn, btnLedger.btn, btnStudio.btn, btnSet.btn },
+                                children = { btnSocial.btn, btnPhone.btn, btnLedger.btn, btnCrew.btn, btnSet.btn },
                             },
                         },
                     },
@@ -358,14 +367,14 @@ function HudP1.Build(actions)
                         },
                     },
 
-                    -- 底部 4 格精简核心按钮栏
+                    -- 底部 5 格精简核心按钮栏
                     UI.Panel {
-                        width = "100%", height = 68, padding = 5, gap = 8,
+                        width = "100%", height = 68, padding = 5, gap = 5,
                         flexDirection = "row", alignItems = "center",
                         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
                         children = {
                             UITheme.NineSlice { preset = "dock" },
-                            navWork.btn, navBar.btn, navSell.btn, navOut.btn,
+                            navWork.btn, navBar.btn, navSell.btn, navSkill.btn, navOut.btn,
                         },
                     },
                 },
@@ -373,6 +382,7 @@ function HudP1.Build(actions)
         },
     }
 
+    if refs.goalCard then refs.goalCard:SetVisible(false) end
     return rootPanel
 end
 
@@ -410,6 +420,7 @@ function HudP1.Refresh()
     refs.goalBar:SetProgress(math.max(0.03, assets / math.max(1, target)))
 
     local warns = {}
+    if p1.st and (p1.st.fu or 50) < 20 then warns[#warns + 1] = "饥饿耗精×2" end
     if (p1.phoneLostDays or 0) > 0 then warns[#warns + 1] = "丢手机" end
     if (p1.bankFrozenDays or 0) > 0 then warns[#warns + 1] = "冻卡" .. p1.bankFrozenDays .. "天" end
     if (p1.banWaveDays or 0) > 0 then warns[#warns + 1] = "封号潮" end
@@ -429,21 +440,15 @@ function HudP1.Refresh()
     end
     refs.phoneDot:SetVisible(hasUnreadNpc)
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
+    if refs.skillDot then refs.skillDot:SetVisible(Skills.HasUpgradeable(s)) end
 
-    -- 工作室 / 盘店按钮切换
-    if s.chapter >= 4 then
-        refs.studioBtn.lbl:SetText("盘店!")
-        refs.studioBtn.bg:SetPreset("btn_gold", nil, 1.0)
-        refs.studioBtn.lbl:SetFontColor(UITheme.ButtonTextColor("gold"))
-    elseif s.studio.unlocked or s.chapter >= 3 then
-        refs.studioBtn.lbl:SetText("工作室")
-        refs.studioBtn.bg:SetPreset("btn_slate", nil, 1.0)
-        refs.studioBtn.lbl:SetFontColor(UITheme.ButtonTextColor("slate"))
-    else
-        refs.studioBtn.lbl:SetText("工作室")
-        refs.studioBtn.bg:SetPreset("btn_slate", nil, 0.65)
-        refs.studioBtn.lbl:SetFontColor(UITheme.C.textDim)
-    end
+    -- 网吧小队按钮（有待发薪订单时金底+红点醒目提醒）
+    local cr = p1.crew
+    local hasPayAlert = (cr ~= nil) and (#(cr.pendingPayouts or {}) > 0)
+    refs.studioBtn.lbl:SetText("小队")
+    refs.studioBtn.bg:SetPreset(hasPayAlert and "btn_gold" or "btn_slate", nil, 1.0)
+    refs.studioBtn.lbl:SetFontColor(hasPayAlert and UITheme.ButtonTextColor("gold") or UITheme.ButtonTextColor("slate"))
+    if refs.crewDot then refs.crewDot:SetVisible(hasPayAlert) end
 
     if p1.sleeping then
         refs.timeLbl:SetText(string.format("%s · 休息中", Clock.FormatTime(s.minute)))
