@@ -8,6 +8,7 @@ local Games = require("config/Games")
 local SleepCfg = require("config/Sleep")
 local Audio = require("core/AudioService")
 local Skills = require("phase1/Skills")
+local Browser = require("phase1/Browser")
 
 local Needs = {}
 local clamp = State.Clamp
@@ -47,7 +48,11 @@ function Needs.Efficiency(s)
     if (p1.chronic and p1.chronic.cervical or 0) >= 60 then e = e * 0.92 end
     if p1.hallLagActive then e = e * 0.78 end
     if p1.phoneBuffs and (p1.phoneBuffs.liuBoostSlices or 0) > 0 then e = e * 1.08 end
-    return math.max(0.20, math.min(1.12, e))
+    local pb = Browser.GetPeripheralBonuses(s)
+    if (pb.effBonus or 0) > 0 then
+        e = e * (1.0 + pb.effBonus)
+    end
+    return math.max(0.20, math.min(1.25, e))
 end
 
 function Needs.FormatFx(fx)
@@ -329,6 +334,10 @@ function Needs.StepSlice(s, rng)
     if p1.phoneBuffs and (p1.phoneBuffs.liuBoostSlices or 0) > 0 then
         p1.phoneBuffs.liuBoostSlices = p1.phoneBuffs.liuBoostSlices - 1
     end
+    if p1.browser and (p1.browser.deskEffSlices or 0) > 0 then
+        p1.browser.deskEffSlices = p1.browser.deskEffSlices - 1
+    end
+    local pb = Browser.GetPeripheralBonuses(s)
 
     -- 2) 状态衰减或恢复
     if p1.sleeping then
@@ -391,7 +400,7 @@ function Needs.StepSlice(s, rng)
                 moDelta = moDelta * 0.65
             end
             if moDelta < 0 then
-                moDelta = moDelta * Skills.HallNoiseMul(s)
+                moDelta = moDelta * Skills.HallNoiseMul(s) * (pb and pb.moodSaveMul or 1.0)
             end
             st.mo = clamp(st.mo + moDelta)
         elseif seat.moodPerHour > 0 then
@@ -450,6 +459,7 @@ function Needs.StepSlice(s, rng)
             p1.nightPass = false
         end
         State.RolloverCycleLedger(s)
+        Browser.RefreshOffers(s, rng, false, false)
         p1.mustRest = true
         State.runtime.pendingRestPrompt = true
         Audio.Play("wb_alert")

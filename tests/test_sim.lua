@@ -18,6 +18,7 @@ local PanDian = require("phase1/PanDian")
 local Crew = W.Crew or require("phase1/Crew")
 local LiveEvents = W.LiveEvents or require("phase1/LiveEvents")
 local Skills = W.Skills or require("phase1/Skills")
+local Browser = W.Browser or require("phase1/Browser")
 local CafeSim = W.CafeSim or require("phase2/CafeSim")
 local Expansion = require("phase2/Expansion")
 local UpdateNotes = require("data/UpdateNotes")
@@ -33,6 +34,7 @@ local CrewModal = W.CrewModal or require("ui/CrewModal")
 local OrderModal = W.OrderModal or require("ui/OrderModal")
 local SidePlayModal = W.SidePlayModal or require("ui/SidePlayModal")
 local SkillModal = W.SkillModal or require("ui/SkillModal")
+local BrowserModal = W.BrowserModal or require("ui/BrowserModal")
 local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
 local TutorialGuide = W.TutorialGuide or require("ui/TutorialGuide")
 local ConsumeModal = W.ConsumeModal or require("ui/ConsumeModal")
@@ -779,6 +781,134 @@ do
     end)
 end
 
+-- 3.5) v17 闲鱼贴吧浏览器 + 仅限外设自用 + 双重行情波动 + 桌面抢修回归测试
+do
+    local rng = Rng.New(20261203)
+    local s = State.New()
+    s.cash = 2000
+    s.day = 4
+    s.p1.st.en = 100
+    Browser.RefreshOffers(s, rng, true, false)
+    local br = Browser.Ensure(s)
+    V.assert(#br.offers == 6, "闲鱼应刷出6件同城二手")
+
+    -- 1. 外设自用替换校验 vs 硬件禁止上桌校验
+    local perOffer, hwOffer = nil, nil
+    for _, o in ipairs(br.offers) do
+        if o.isPeripheral and not perOffer then perOffer = o end
+        if (not o.isPeripheral) and not hwOffer then hwOffer = o end
+    end
+    if not hwOffer then
+        Browser.RefreshOffers(s, rng, true, false)
+        for _, o in ipairs(br.offers) do
+            if o.isPeripheral and not perOffer then perOffer = o end
+            if (not o.isPeripheral) and not hwOffer then hwOffer = o end
+        end
+    end
+    V.assert(perOffer ~= nil and hwOffer ~= nil, "应包含外设与硬件品类")
+
+    local baseEff = Needs.Efficiency(s)
+    V.assert(Browser.ProbeOffer(s, perOffer.uid), "盘道验机失败")
+    local okBuyP, invP = Browser.BuyOffer(s, perOffer.uid)
+    V.assert(okBuyP and invP, "购买外设失败")
+    local okEq, eqErr = Browser.EquipPeripheral(s, invP.uid)
+    V.assert(okEq and eqErr == nil, "外设装上桌失败: " .. tostring(eqErr))
+    local boostedEff = Needs.Efficiency(s)
+    local pb = Browser.GetPeripheralBonuses(s)
+    V.assert(pb.equippedCount == 1 and boostedEff >= baseEff, "外设装上桌应提升面板效率")
+
+    local okBuyH, invH = Browser.BuyOffer(s, hwOffer.uid)
+    V.assert(okBuyH and invH, "购买硬件失败")
+    local okEqH, eqHErr = Browser.EquipPeripheral(s, invH.uid)
+    V.assert(not okEqH and eqHErr ~= nil, "非外设硬件竟然允许装上网吧桌!")
+
+    -- 2. 硬件翻新 + 生成买家出价 + 成交变现
+    Browser.InspectInventory(s, invH.uid)
+    if invH.quality == "minor" or invH.quality == "good" then
+        local preVal = invH.marketVal
+        V.assert(Browser.RefurbishItem(s, invH.uid), "清灰翻新失败")
+        V.assert(invH.marketVal > preVal, "清灰翻新后估价未提升")
+    end
+    local bids = Browser.GenerateBids(s, invH.uid, rng)
+    V.assert(bids and #bids == 2, "生成闲鱼买家出价失败")
+    local cashBefore = s.cash
+    local okSell, profit = Browser.AcceptBid(s, invH.uid, 1)
+    V.assert(okSell and s.cash > cashBefore and type(profit) == "number", "闲鱼买家成交收款失败")
+
+    -- 3. 贴吧情报查证 + 采纳联动次日暴涨 + 6游戏双重波动
+    Browser.RefreshIntel(s, rng, true)
+    V.assert(#br.intel == 3, "贴吧每日应刷出3条情报")
+    local mktPost = br.intel[1]
+    mktPost.isTrue = true
+    mktPost.targetGame = "gold"
+    mktPost.dir = "up"
+    V.assert(Browser.VerifyIntel(s, mktPost.id), "贴吧查证发帖记录失败")
+    V.assert(Browser.AdoptIntel(s, mktPost.id), "采纳实锤情报失败")
+    Market.RollDailyPrice(s, rng)
+    local gBoom, _, gTier = Market.GetGameBoom(s, "gold")
+    V.assert(gBoom >= 1.25 and gTier == "hot", "采纳看涨情报后次日《毒奶粉》未进入红利爆涨期: " .. tostring(gBoom))
+    local heat = Market.GetGameHeatSummary(s, "gold")
+    V.assert(heat and heat.combinedMul and heat.tag ~= "", "双重波动摘要计算异常")
+
+    -- 4. 桌面轻抢修弹窗（任务管理器杀流氓进程 & 防骗弹窗）
+    local alert = {
+        kind = "taskmgr", title = "任务管理器", subtitle = "测试",
+        procs = {
+            { id = "game", name = "Game_Client.exe", cpu = 22, rogue = false },
+            { id = "rogue", name = "Miner_Update.exe", cpu = 97, rogue = true },
+        },
+    }
+    s.p1.memLoad = 60
+    s.p1.hallLagActive = true
+    local rTask = Browser.ResolveDeskAlert(s, alert, "rogue")
+    V.assert(rTask and rTask.ok and not s.p1.hallLagActive and s.p1.memLoad < 60, "结束流氓进程未清空卡顿与内存压力")
+
+    local scam = { kind = "scam_ad", title = "诈骗弹窗", subtitle = "高价回收" }
+    local repBefore = s.p1.crew and s.p1.crew.rep or 10
+    local rScam = Browser.ResolveDeskAlert(s, scam, "block")
+    V.assert(rScam and rScam.ok and (s.p1.crew.rep or 0) == repBefore + 1, "识破诈骗弹窗未加口碑")
+
+    -- 5. N=60 闲鱼精明验机+翻新倒卖投资回报率(ROI)蒙特卡洛验算
+    local roiSum = 0
+    for run = 1, 60 do
+        local rs = State.New()
+        local rRng = Rng.New(7000 + run * 19)
+        rs.cash = 1500
+        rs.day = 4
+        rs.p1.st.en = 100
+        local spent, rev = 0, 0
+        for _ = 1, 3 do
+            Browser.RefreshOffers(rs, rRng, true, false)
+            local picked = rs.p1.browser.offers[1]
+            if picked then
+                Browser.ProbeOffer(rs, picked.uid)
+                if picked.quality ~= "flaw" then
+                    Browser.HaggleOffer(rs, picked.uid, "cut15", rRng)
+                    local pay = Browser.GetOfferPayPrice(rs, picked)
+                    local okB, inv = Browser.BuyOffer(rs, picked.uid)
+                    if okB and inv then
+                        spent = spent + pay
+                        if (inv.quality == "minor" or inv.quality == "good") and rs.p1.st.en >= 3 then
+                            if Browser.RefurbishItem(rs, inv.uid) then
+                                spent = spent + Browser.REFURBISH_COST
+                            end
+                        end
+                        local bds = Browser.GenerateBids(rs, inv.uid, rRng)
+                        local bestIdx = (bds[2] and bds[2].price > bds[1].price) and 2 or 1
+                        local got = bds[bestIdx].price
+                        Browser.AcceptBid(rs, inv.uid, bestIdx)
+                        rev = rev + got
+                    end
+                end
+            end
+        end
+        roiSum = roiSum + ((spent > 0) and ((rev - spent) / spent) or 0)
+    end
+    local avgRoi = roiSum / 60
+    V.assert(avgRoi >= 0.12 and avgRoi <= 0.85, string.format("闲鱼精明倒卖平均ROI越界: %.2f%%", avgRoi * 100))
+    print(string.format("[PASS] v17 闲鱼外设/贴吧风向/双波动/桌面抢修通过 (N=60 精明倒卖平均ROI=+%.1f%%)", avgRoi * 100))
+end
+
 -- 4) B7 自动化 UI 树几何裁剪巡检（切遍标题页/一阶段/二阶段/主要弹窗）
 local function assertNoClippedLabels(root)
     local issues = {}
@@ -1082,12 +1212,101 @@ V.atFrame(170, function()
     local iSkillAch = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iSkillAch == 0, "成就里程碑页弹窗存在裁字: " .. table.concat(iSkillAch, "; "))
     SkillModal.Close()
+
+    -- v17 电脑双波动桌面 + 闲鱼贴吧浏览器全标签页 + 桌面抢修弹窗 B7 巡检
+    GameEngine.state.cash = 1800
+    GameEngine.state.day = 4
+    GameEngine.state.p1.cardBalance = 80
+    GameEngine.BootPc("hall")
+    Work.OpenWindow(GameEngine.state, "gold")
+    Browser.OnNewDay(GameEngine.state, GameEngine.rng)
+    PcDesktopModal.Open("desktop")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(174, function()
+    local iPcDesk = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iPcDesk == 0, "电脑双波动桌面存在裁字: " .. table.concat(iPcDesk, "; "))
+    BrowserModal.Open("xianyu")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(178, function()
+    local iXianyu = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iXianyu == 0, "闲鱼淘货页存在裁字: " .. table.concat(iXianyu, "; "))
+    -- 实测挂机不暂停：打开闲鱼贴吧浏览器期间，后台搬砖窗口时间照常往前推进
+    local s = GameEngine.state
+    local minBefore = s.minute or 0
+    local elBefore = (s.p1.windows and s.p1.windows[1] and s.p1.windows[1].elapsedMin) or 0
+    local fakeEvt = { TimeStep = { GetFloat = function() return 0.05 end } }
+    for _ = 1, 25 do
+        if _G.HandleUpdate then _G.HandleUpdate("Update", fakeEvt) end
+    end
+    local minAfter = s.minute or 0
+    local elAfter = (s.p1.windows and s.p1.windows[1] and s.p1.windows[1].elapsedMin) or 0
+    V.assert(minAfter ~= minBefore or elAfter > elBefore, "打开闲鱼贴吧期间后台搬砖被意外暂停!")
+
+    local br = Browser.Ensure(s)
+    if br.offers[1] then
+        Browser.BuyOffer(s, br.offers[1].uid)
+    end
+    if br.offers[1] and br.offers[1].isPeripheral then
+        Browser.BuyOffer(s, br.offers[1].uid)
+    end
+    BrowserModal.Open("inv")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(182, function()
+    local iInv = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iInv == 0, "我的货架页存在裁字: " .. table.concat(iInv, "; "))
+    local s = GameEngine.state
+    local br = Browser.Ensure(s)
+    for _, inv in ipairs(br.inventory) do
+        if inv.isPeripheral then
+            Browser.EquipPeripheral(s, inv.uid)
+            break
+        end
+    end
+    BrowserModal.Open("tieba")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(186, function()
+    local iTieba = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iTieba == 0, "贴吧情报页存在裁字: " .. table.concat(iTieba, "; "))
+    BrowserModal.Open("desk")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(190, function()
+    local iDesk = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iDesk == 0, "桌边外设页存在裁字: " .. table.concat(iDesk, "; "))
+    BrowserModal.OpenDeskAlert({
+        kind = "taskmgr",
+        title = "任务管理器 · 后台卡顿预警",
+        subtitle = "有流氓进程狂吃CPU，揪出并结束它（误杀游戏扣10分）",
+        procs = {
+            { id = "game", name = "Game_Client.exe", desc = "当前搬砖游戏主程序", cpu = 22, rogue = false },
+            { id = "rogue", name = "Miner_Update.exe", desc = "后台偷跑挖矿弹窗进程", cpu = 96, rogue = true },
+            { id = "qq", name = "QQ_2014.exe", desc = "企鹅聊天与派单客户端", cpu = 4, rogue = false },
+            { id = "audio", name = "Audio_Svc.exe", desc = "网抑云背景音乐服务", cpu = 3, rogue = false },
+        },
+    })
+end)
+
+V.atFrame(194, function()
+    local iAlert = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iAlert == 0, "任务管理器弹窗存在裁字: " .. table.concat(iAlert, "; "))
+    BrowserModal.CloseAlert()
+    BrowserModal.Close()
+    PcDesktopModal.Close()
     GameEngine.ReturnToTitle()
     if W.SyncScreens then W.SyncScreens() end
     TitleScreen.OpenIntroStory(1)
 end)
 
-V.atFrame(174, function()
+V.atFrame(198, function()
     local iIntro1 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iIntro1 == 0, "开局故事序幕第1幕存在裁字: " .. table.concat(iIntro1, "; "))
     TitleScreen.CloseIntroStory()

@@ -837,6 +837,7 @@ function NarrativeModals.RefreshMarket()
 
     local bestK, bestP = Market.GetBestCurrency(s)
     local bestTag = (bestK == curMarketKey) and "【今日最高汇价】" or ("今日最肥：" .. Market.GetCurrencyName(bestK) .. string.format(" ¥%.2f/万", bestP))
+    local heat = Market.GetGameHeatSummary(s, meta.gameKey)
     mktRefs.rateBanner:SetText(string.format("%s · ¥%.2f/万（%s）· %s", meta.name, price, trend, bestTag))
     mktRefs.chart:SetHistory(hist)
 
@@ -844,9 +845,10 @@ function NarrativeModals.RefreshMarket()
     local avg = Market.GetAvgCost(s, curMarketKey)
     local avgStr = (avg > 0 and bal > 0.05) and string.format(" | 持仓均价 ¥%.2f/万", avg) or ""
     local txt = string.format(
-        "当前持有：%s %.1f万（当前估值 ¥%.1f%s）\n全仓库合计：%.1f万（总估值 ¥%.1f）\n易金阁：扣8%%手续费次日10点到账（丢手机不可用）\n阿彪先货：溢价%.0f%%即时拿钱（风控风险%.1f%%）\n阿彪先款：%s（需阿彪信誉≥30，当前%d）",
+        "当前持有：%s %.1f万（估值 ¥%.1f%s） · 全仓 %.1f万(¥%.1f)\n今日波动：%s\n易金阁：扣8%%手续费次日10点到账（丢手机不可用）\n阿彪先货：溢价%.0f%%即时拿钱（风控风险%.1f%%）\n阿彪先款：%s（需阿彪信誉≥30，当前%d）",
         meta.name, bal, val, avgStr,
         totalAllWan, totalAllVal,
+        (heat and heat.detailText) or "平稳",
         (rate - 1) * 100, scam * 100,
         firstOk and ("已解锁(¥" .. string.format("%.1f", val * 1.05) .. ")") or "未解锁",
         math.floor(s.npcs.abiao.trust or 10)

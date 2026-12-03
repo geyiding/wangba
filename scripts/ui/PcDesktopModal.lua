@@ -13,6 +13,7 @@ local Clock = require("core/Clock")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Market = require("phase1/Market")
+local Browser = require("phase1/Browser")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 
@@ -947,10 +948,14 @@ local refs = {
     addWinLbl = nil,
     folderTabBtn = nil,
     folderTabBox = nil,
+    browserTabBtn = nil,
+    browserTabDot = nil,
 
     railGameBtn = nil,
     railQqBtn = nil,
     railQqDot = nil,
+    railBrowserBtn = nil,
+    railBrowserDot = nil,
     railBgmBtn = nil,
     railBgmLbl = nil,
     cleanTrashBtn = nil,
@@ -1138,12 +1143,12 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     refs.addWinBox = SoftGlassBox { tone = "slate" }
     refs.addWinLbl = UI.Label {
-        text = "+ 新建", fontSize = 12, fontWeight = "bold", color = UITheme.C.text,
+        text = "+ 新建", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.text,
         width = "100%", textAlign = "center", whiteSpace = "nowrap",
     }
     refs.addWinBtn = UI.Panel {
-        flexGrow = 0.9, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 54,
-        justifyContent = "center", alignItems = "center", paddingHorizontal = 4,
+        flexGrow = 0.85, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 54,
+        justifyContent = "center", alignItems = "center", paddingHorizontal = 2,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { refs.addWinBox, refs.addWinLbl },
         onClick = function()
@@ -1157,13 +1162,13 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     refs.folderTabBox = SoftGlassBox { tone = "slate" }
     refs.folderTabBtn = UI.Panel {
-        width = 66, height = 54, flexShrink = 0, paddingVertical = 5, paddingHorizontal = 3, gap = 2,
+        width = 44, height = 54, flexShrink = 0, paddingVertical = 5, paddingHorizontal = 2, gap = 2,
         flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             refs.folderTabBox,
-            PcMiniIcon { kind = "folder", width = 22, height = 18 },
-            UI.Label { text = "游戏文件夹", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text, width = "100%", textAlign = "center", whiteSpace = "nowrap" },
+            PcMiniIcon { kind = "folder", width = 18, height = 16 },
+            UI.Label { text = "游戏", fontSize = 9, fontWeight = "bold", color = UITheme.C.text, width = "100%", textAlign = "center", whiteSpace = "nowrap" },
         },
         onClick = function()
             Audio.Play("wb_click")
@@ -1174,8 +1179,29 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
     topBarKids[#topBarKids + 1] = refs.folderTabBtn
 
+    refs.browserTabDot = UITheme.RedDot { right = 2, top = 2, size = 10 }
+    refs.browserTabDot:SetVisible(false)
+    refs.browserTabBtn = UI.Panel {
+        width = 50, height = 54, flexShrink = 0, paddingVertical = 5, paddingHorizontal = 2, gap = 2,
+        flexDirection = "column", alignItems = "center", justifyContent = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
+        children = {
+            SoftGlassBox { tone = "btn_blue" },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/market.png", width = 18, height = 17 },
+            UI.Label { text = "闲鱼贴吧", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", textAlign = "center", whiteSpace = "nowrap" },
+            refs.browserTabDot,
+        },
+        onClick = function()
+            Audio.Play("wb_click")
+            if actionsRef.onOpenBrowser then
+                actionsRef.onOpenBrowser("xianyu")
+            end
+        end,
+    }
+    topBarKids[#topBarKids + 1] = refs.browserTabBtn
+
     local topStrip = UI.Row {
-        width = "100%", height = 56, flexShrink = 0, gap = 6, alignItems = "center",
+        width = "100%", height = 56, flexShrink = 0, gap = 4, alignItems = "center",
         children = topBarKids,
     }
 
@@ -1254,7 +1280,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         width = "100%", height = 16, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.liveRateLbl = UI.Label {
-        text = "汇价 ¥1.42/万 · 摸金热潮↑", fontSize = 11, color = UITheme.C.green,
+        text = "汇价 ¥1.42/万 · 摸金热潮↑", fontSize = 10, color = UITheme.C.green,
         width = "100%", height = 15, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.liveEffSubLbl = UI.Label {
@@ -1357,23 +1383,23 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = { liveTopBar, gameScreenBox, liveCycleCard, currencyHeroCard, liveLogCard },
     }
 
-    -- C. 游戏文件夹 / 企鹅 QQ 桌面视图 (height = 442 FIXED，严锁与 liveView 等高)
+    -- C. 游戏文件夹 / 企鹅 QQ / 闲鱼贴吧 桌面视图 (height = 442 FIXED，严锁与 liveView 等高)
     refs.railGameBtn = UI.Panel {
-        width = 50, height = 52, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderRadius = 7, backgroundColor = { 58, 155, 245, 58 },
         children = {
-            PcMiniIcon { kind = "folder", width = 22, height = 20 },
-            UI.Label { text = "游戏", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" },
+            PcMiniIcon { kind = "folder", width = 20, height = 18 },
+            UI.Label { text = "游戏", fontSize = 9, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" },
         },
         onClick = function() Audio.Play("wb_click"); subView_ = "explorer"; PcDesktopModal.Refresh() end,
     }
-    refs.railQqDot = UITheme.RedDot { right = 4, top = 2 }
+    refs.railQqDot = UITheme.RedDot { right = 4, top = 2, size = 10 }
     refs.railQqBtn = UI.Panel {
-        width = 50, height = 52, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderRadius = 7, overflow = "visible",
         children = {
-            PcMiniIcon { kind = "qq", width = 22, height = 20 },
-            UI.Label { text = "企鹅QQ", fontSize = 9.5, color = UITheme.C.white, whiteSpace = "nowrap" },
+            PcMiniIcon { kind = "qq", width = 20, height = 18 },
+            UI.Label { text = "企鹅QQ", fontSize = 9, color = UITheme.C.white, whiteSpace = "nowrap" },
             refs.railQqDot,
         },
         onClick = function()
@@ -1386,24 +1412,39 @@ function PcDesktopModal.Build(getStateFn, actions)
             end
         end,
     }
-    refs.railBgmLbl = UI.Label { text = "听歌", fontSize = 9.5, color = UITheme.C.white, whiteSpace = "nowrap" }
+    refs.railBrowserDot = UITheme.RedDot { right = 4, top = 2, size = 10 }
+    refs.railBrowserDot:SetVisible(false)
+    refs.railBrowserBtn = UI.Panel {
+        width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        borderRadius = 7, backgroundColor = { 34, 110, 148, 65 }, overflow = "visible",
+        children = {
+            UITheme.HDImage { src = "Textures/ui_hd/icons/market.png", width = 18, height = 18 },
+            UI.Label { text = "闲鱼贴吧", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" },
+            refs.railBrowserDot,
+        },
+        onClick = function()
+            Audio.Play("wb_click")
+            if actionsRef.onOpenBrowser then actionsRef.onOpenBrowser("xianyu") end
+        end,
+    }
+    refs.railBgmLbl = UI.Label { text = "听歌", fontSize = 9, color = UITheme.C.white, whiteSpace = "nowrap" }
     refs.railBgmBtn = UI.Panel {
-        width = 50, height = 52, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderRadius = 7,
         children = {
-            PcMiniIcon { kind = "bgm", width = 22, height = 20 },
+            PcMiniIcon { kind = "bgm", width = 20, height = 18 },
             refs.railBgmLbl,
         },
         onClick = function() if actionsRef.onToggleBgm then actionsRef.onToggleBgm() end; PcDesktopModal.Refresh() end,
     }
     refs.cleanTrashBtn = UITheme.Button {
-        text = "清桌面", variant = "green", width = 50, height = 42, fontSize = 9, paddingHorizontal = 2,
+        text = "清桌面", variant = "green", width = 50, height = 38, fontSize = 9, paddingHorizontal = 2,
         onClick = function() if actionsRef.onCleanTrash then actionsRef.onCleanTrash() end; PcDesktopModal.Refresh() end,
     }
 
     local desktopRail = UI.Column {
         width = 52, height = 252, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
-        children = { refs.railGameBtn, refs.railQqBtn, refs.railBgmBtn, refs.cleanTrashBtn },
+        children = { refs.railGameBtn, refs.railQqBtn, refs.railBrowserBtn, refs.railBgmBtn, refs.cleanTrashBtn },
     }
 
     -- 3×2 全景带封面标题大图标网格（直接呈现带字全背景封面，无需额外拆 .exe 文案）
@@ -1977,6 +2018,9 @@ function PcDesktopModal.Refresh()
         refs.addWinBox:SetTone("slate", not isLive and subView_ == "explorer")
     end
     refs.folderTabBox:SetTone("slate", not isLive)
+    local hasBrUnread = Browser.HasUnread(s)
+    if refs.browserTabDot then refs.browserTabDot:SetVisible(hasBrUnread) end
+    if refs.railBrowserDot then refs.railBrowserDot:SetVisible(hasBrUnread) end
 
     if not isLive then
         local showQq = false
@@ -2009,6 +2053,11 @@ function PcDesktopModal.Refresh()
                 local runCnt = Work.CountWindows(s, cell.key)
                 local isRun = (runCnt > 0) or (p1.activity == cell.key)
                 cell.bg:SetStateFlags(isSel, isRun, false, "Textures/" .. g.icon)
+                local heat = Market.GetGameHeatSummary(s, cell.key)
+                local toneCol = (heat.tone == "gold" and UITheme.C.gold)
+                    or (heat.tone == "green" and UITheme.C.green)
+                    or (heat.tone == "red" and UITheme.C.red)
+                    or UITheme.C.cyan
                 if cell.key == "boost" then
                     local ord = p1.boostDispatch and p1.boostDispatch.active
                     if ord and ord.tier == "gamble" then
@@ -2024,14 +2073,22 @@ function PcDesktopModal.Refresh()
                         cell.tagL:SetText("急单")
                         cell.tagL:SetFontColor(UITheme.C.gold)
                     else
-                        if cell.tagIcon then cell.tagIcon:SetVisible(false) end
-                        cell.tagL:SetText("等单中")
-                        cell.tagL:SetFontColor(UITheme.C.textDim)
+                        if cell.tagIcon then cell.tagIcon:SetVisible(heat.tone == "gold") end
+                        if cell.tagIcon and heat.tone == "gold" then cell.tagIcon:SetKind("flame") end
+                        cell.tagL:SetText(heat.tag ~= "平稳" and heat.tag or "等单中")
+                        cell.tagL:SetFontColor(heat.tag ~= "平稳" and toneCol or UITheme.C.textDim)
                     end
                 else
-                    if cell.tagIcon then cell.tagIcon:SetVisible(false) end
-                    cell.tagL:SetText(g.exclusive and "独占" or (g.multiMode == "multi" and ("≤" .. (g.maxSame or 2) .. "窗") or "单开"))
-                    cell.tagL:SetFontColor(g.exclusive and UITheme.C.red or UITheme.C.cyan)
+                    if cell.tagIcon then
+                        if heat.tone == "gold" then
+                            cell.tagIcon:SetKind("flame")
+                            cell.tagIcon:SetVisible(true)
+                        else
+                            cell.tagIcon:SetVisible(false)
+                        end
+                    end
+                    cell.tagL:SetText(heat.tag)
+                    cell.tagL:SetFontColor(toneCol)
                 end
                 cell.runDot:SetVisible(isRun)
                 if isRun and cell.runLbl then
@@ -2044,18 +2101,19 @@ function PcDesktopModal.Refresh()
         local skVal = floor(p1.skill[selectedKey_] or 5)
         refs.deckGameTitle:SetText(g.name)
         local boostOrd = (selectedKey_ == "boost") and p1.boostDispatch and p1.boostDispatch.active or nil
+        local selHeat = Market.GetGameHeatSummary(s, selectedKey_)
         if g.currencyKey then
-            refs.deckRateTag:SetText(string.format("%s ¥%.2f/万", g.currencyShort, Market.GetPrice(s, g.currencyKey)))
+            refs.deckRateTag:SetText(string.format("%s¥%.2f · 单价%.2fx", g.currencyShort, Market.GetPrice(s, g.currencyKey), selHeat.boomMul or 1.0))
         elseif selectedKey_ == "boost" then
             local remMin = Work.GetBoostOrderRemainingMin(s)
             if boostOrd and remMin then
                 local prefix = (boostOrd.tier == "gamble") and "包赔单" or ((boostOrd.tier == "whale") and "大老板" or "限时单")
-                refs.deckRateTag:SetText(prefix .. " · 剩" .. remMin .. "分")
+                refs.deckRateTag:SetText(string.format("%s 剩%d分 · %.2fx", prefix, remMin, selHeat.boomMul or 1.0))
             else
-                refs.deckRateTag:SetText("等QQ派单")
+                refs.deckRateTag:SetText(string.format("今日单价 %.2fx", selHeat.boomMul or 1.0))
             end
         else
-            refs.deckRateTag:SetText("现金直结 · 实到¥")
+            refs.deckRateTag:SetText(string.format("今日单价 %.2fx · 现金", selHeat.boomMul or 1.0))
         end
         if selectedKey_ == "boost" then
             if boostOrd and boostOrd.tier == "gamble" then
@@ -2230,8 +2288,11 @@ function PcDesktopModal.Refresh()
             refs.liveCyclePctLbl:SetText("0%")
             refs.liveCycleBar:SetProgress(0, { 72, 226, 208 })
         end
-        refs.liveEffSubLbl:SetText(string.format("效%d%% · 多开%d%%%s%s", effPct, winEffPct, roundTag, squadTag))
+        local pb = Browser.GetPeripheralBonuses(s)
+        local periphTag = ((pb.effBonus or 0) > 0) and string.format("(+%.0f%%)", pb.effBonus * 100) or ""
+        refs.liveEffSubLbl:SetText(string.format("效%d%%%s · 窗%d%%%s%s", effPct, periphTag, winEffPct, roundTag, squadTag))
 
+        local actHeat = Market.GetGameHeatSummary(s, actG.key)
         if actG.key == "gold" or actG.key == "raid" or actG.key == "private" then
             local cName = actG.currencyName or "游戏币"
             local cBal = Market.GetWallet(s, actG.key)
@@ -2243,8 +2304,8 @@ function PcDesktopModal.Refresh()
             refs.liveYieldLbl:SetText(string.format("+%.1f万 %s", winGold, cName))
             refs.liveYieldLbl:SetFontColor(UITheme.C.gold)
             refs.liveEstValLbl:SetText(string.format("估值 ≈ ¥%.1f · 库存 %.1f万", cVal, cBal))
-            refs.liveRateLbl:SetText(string.format("汇价 ¥%.2f/万 · %s", cPrice, cTrend))
-            refs.liveRateLbl:SetFontColor(UITheme.C.green)
+            refs.liveRateLbl:SetText(string.format("汇¥%.2f · 产%.2fx · %s", cPrice, actHeat.boomMul or 1.0, actHeat.tag))
+            refs.liveRateLbl:SetFontColor(actHeat.tone == "red" and UITheme.C.red or (actHeat.tone == "gold" and UITheme.C.gold or UITheme.C.green))
             refs.cashOutBg:SetDisabled(false)
             refs.cashOutLbl:SetText("出金")
             refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })

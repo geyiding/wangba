@@ -9,6 +9,15 @@ local Skills = require("phase1/Skills")
 
 local Market = {}
 
+local DEFAULT_BOOMS = {
+    gold      = { mul = 1.12, tier = "up",   label = "版本热图↑" },
+    raid      = { mul = 1.00, tier = "flat", label = "平稳" },
+    boost     = { mul = 1.05, tier = "flat", label = "平稳" },
+    companion = { mul = 1.00, tier = "flat", label = "平稳" },
+    private   = { mul = 0.96, tier = "flat", label = "平稳" },
+    account   = { mul = 1.00, tier = "flat", label = "平稳" },
+}
+
 local function ensureMarketTables(s)
     if not s then return nil end
     s.market = s.market or {}
@@ -28,6 +37,14 @@ local function ensureMarketTables(s)
         raid = "摸金热潮↑",
         private = "新区波动",
     }
+    m.gameBooms = m.gameBooms or {}
+    for _, gKey in ipairs(Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }) do
+        if not m.gameBooms[gKey] then
+            local d = DEFAULT_BOOMS[gKey] or { mul = 1.0, tier = "flat", label = "平稳" }
+            m.gameBooms[gKey] = { mul = d.mul, tier = d.tier, label = d.label }
+        end
+    end
+    m.pendingForecast = m.pendingForecast or {}
     return m
 end
 
@@ -121,6 +138,173 @@ function Market.GetBestCurrency(s)
     return bestK, bestP
 end
 
+function Market.SetPendingForecast(s, gameKey, dir)
+    local m = ensureMarketTables(s)
+    if not m or not gameKey then return false end
+    m.pendingForecast[gameKey] = {
+        dir = (dir == "down") and "down" or "up",
+        source = "tieba",
+    }
+    return true
+end
+
+local function makeBoomEntry(tier, rng)
+    local r = rng and rng:Next() or 0.5
+    if tier == "hot" then
+        local mul = math.floor((1.28 + r * 0.18) * 100 + 0.5) / 100
+        return { mul = mul, tier = "hot", label = "新版本红利↑↑" }
+    elseif tier == "up" then
+        local mul = math.floor((1.12 + r * 0.12) * 100 + 0.5) / 100
+        return { mul = mul, tier = "up", label = "单价走强↑" }
+    elseif tier == "cold" then
+        local mul = math.floor((0.72 + r * 0.13) * 100 + 0.5) / 100
+        return { mul = mul, tier = "cold", label = "内卷贬值↓" }
+    else
+        local mul = math.floor((0.95 + r * 0.10) * 100 + 0.5) / 100
+        return { mul = mul, tier = "flat", label = "平稳" }
+    end
+end
+
+function Market.RollGameBooms(s, rng)
+    local m = ensureMarketTables(s)
+    if not m then return end
+    local order = Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }
+    local fc = m.pendingForecast or {}
+    local hasHotOrUp, hasCold = false, false
+
+    for _, gKey in ipairs(order) do
+        local fEntry = fc[gKey]
+        local tier
+        if fEntry then
+            tier = (fEntry.dir == "down") and "cold" or "hot"
+        else
+            local roll = rng and rng:Next() or 0.5
+            if roll < 0.20 then
+                tier = "hot"
+            elseif roll < 0.45 then
+                tier = "up"
+            elseif roll < 0.77 then
+                tier = "flat"
+            else
+                tier = "cold"
+            end
+        end
+        m.gameBooms[gKey] = makeBoomEntry(tier, rng)
+        if tier == "hot" or tier == "up" then hasHotOrUp = true end
+        if tier == "cold" then hasCold = true end
+    end
+
+    -- 保底每天至少有一款红利/走强与一款内卷贬值，驱动玩家轮换主攻游戏
+    if not hasHotOrUp and #order > 0 then
+        local pickIdx = rng and rng:Int(1, #order) or 1
+        local pk = order[pickIdx]
+        if not (fc[pk] and fc[pk].dir == "down") then
+            m.gameBooms[pk] = makeBoomEntry("hot", rng)
+        end
+    end
+    if not hasCold and #order > 1 then
+        for _, gKey in ipairs(order) do
+            if m.gameBooms[gKey] and m.gameBooms[gKey].tier == "flat" then
+                m.gameBooms[gKey] = makeBoomEntry("cold", rng)
+                hasCold = true
+                break
+            end
+        end
+        if not hasCold then
+            local lastK = order[#order]
+            if not (fc[lastK] and fc[lastK].dir == "up") then
+                m.gameBooms[lastK] = makeBoomEntry("cold", rng)
+            end
+        end
+    end
+end
+
+function Market.GetGameBoom(s, gameKey)
+    local m = ensureMarketTables(s)
+    if not m or not gameKey then return 1.0, "平稳", "flat" end
+    local b = m.gameBooms and m.gameBooms[gameKey]
+    if not b then return 1.0, "平稳", "flat" end
+    return b.mul or 1.0, b.label or "平稳", b.tier or "flat"
+end
+
+function Market.GetGameHeatSummary(s, gameKey)
+    local g = Games.Get(gameKey)
+    local boomMul, boomLabel, boomTier = Market.GetGameBoom(s, gameKey)
+    local curKey = g and g.currencyKey
+    if curKey then
+        local meta = Market.GetMeta(curKey)
+        local baseRate = meta.baseRate or 1.25
+        local curPrice = Market.GetPrice(s, curKey)
+        local rateRatio = curPrice / math.max(0.1, baseRate)
+        local combined = math.floor(boomMul * rateRatio * 100 + 0.5) / 100
+        local pct = math.floor((combined - 1.0) * 100 + 0.5)
+        if boomMul >= 1.12 and rateRatio >= 1.15 then
+            return {
+                combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
+                tag = "双涨暴利", tone = "gold",
+                detailText = string.format("单价%.2fx × 汇价¥%.2f = 综合+%d%%（双涨暴利）", boomMul, curPrice, pct),
+            }
+        elseif boomMul <= 0.86 and rateRatio <= 0.88 then
+            return {
+                combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
+                tag = "双重冰点", tone = "red",
+                detailText = string.format("单价%.2fx × 汇价¥%.2f = 综合%d%%（暂避）", boomMul, curPrice, pct),
+            }
+        elseif combined >= 1.25 or boomMul >= 1.25 then
+            return {
+                combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
+                tag = string.format("红利+%d%%", math.max(10, pct)), tone = "gold",
+                detailText = string.format("单价%.2fx · 汇价¥%.2f · 综合+%d%%", boomMul, curPrice, pct),
+            }
+        elseif combined >= 1.10 or boomMul >= 1.10 then
+            return {
+                combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
+                tag = string.format("走强+%d%%", math.max(6, pct)), tone = "green",
+                detailText = string.format("单价%.2fx · 汇价¥%.2f（%s）", boomMul, curPrice, boomLabel),
+            }
+        elseif combined <= 0.86 or boomMul <= 0.86 then
+            return {
+                combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
+                tag = string.format("回落%d%%", math.min(-8, pct)), tone = "red",
+                detailText = string.format("单价%.2fx · 汇价¥%.2f（%s）", boomMul, curPrice, boomLabel),
+            }
+        else
+            return {
+                combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
+                tag = "平稳", tone = "cyan",
+                detailText = string.format("单价%.2fx · 汇价¥%.2f（平稳）", boomMul, curPrice),
+            }
+        end
+    else
+        local pct = math.floor((boomMul - 1.0) * 100 + 0.5)
+        if boomMul >= 1.25 then
+            return {
+                combinedMul = boomMul, boomMul = boomMul, rateRatio = 1.0,
+                tag = string.format("红利+%d%%", pct), tone = "gold",
+                detailText = string.format("今日单价 %.2fx（%s）", boomMul, boomLabel),
+            }
+        elseif boomMul >= 1.10 then
+            return {
+                combinedMul = boomMul, boomMul = boomMul, rateRatio = 1.0,
+                tag = string.format("走强+%d%%", pct), tone = "green",
+                detailText = string.format("今日单价 %.2fx（%s）", boomMul, boomLabel),
+            }
+        elseif boomMul <= 0.86 then
+            return {
+                combinedMul = boomMul, boomMul = boomMul, rateRatio = 1.0,
+                tag = string.format("回落%d%%", pct), tone = "red",
+                detailText = string.format("今日单价 %.2fx（%s）", boomMul, boomLabel),
+            }
+        else
+            return {
+                combinedMul = boomMul, boomMul = boomMul, rateRatio = 1.0,
+                tag = "平稳", tone = "cyan",
+                detailText = string.format("今日单价 %.2fx（平稳）", boomMul),
+            }
+        end
+    end
+end
+
 function Market.RollDailyPrice(s, rng)
     local m = ensureMarketTables(s)
     local cycleMul = (Clock.GetCycle(s.day).goldMul or 1.0)
@@ -130,19 +314,32 @@ function Market.RollDailyPrice(s, rng)
         if m.shockDays == 0 then shockDown = true end
     end
 
+    local fc = m.pendingForecast or {}
+
     for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
         local meta = Market.GetMeta(k)
-        local mean = (meta.baseRate or 1.25) * cycleMul
-        local cur = (m.prices and m.prices[k]) or meta.baseRate or 1.25
-        local pull = (mean - cur) * 0.34
-        local vol = meta.vol or 0.28
-        local noise = ((rng and rng:Next() or 0.5) - 0.5) * vol * 1.15
-        -- 偶发局部行情感应（区分各款游戏当期热卖程度）
-        if rng and rng:Next() < 0.14 then
-            noise = noise + (rng:Next() < 0.52 and 0.18 or -0.15)
+        local baseRate = meta.baseRate or 1.25
+        local mean = baseRate * cycleMul
+        local cur = (m.prices and m.prices[k]) or baseRate
+        local pull = (mean - cur) * 0.22
+        local vol = meta.vol or 0.42
+        local noise = ((rng and rng:Next() or 0.5) - 0.5) * vol * 1.25
+
+        -- 更强烈的波段浪潮（28%概率大浪，且联动贴吧验证情报）
+        local fEntry = fc[meta.gameKey]
+        if fEntry then
+            local mag = 0.32 + (rng and rng:Next() or 0.5) * 0.16
+            noise = (fEntry.dir == "down") and (-mag) or mag
+        elseif rng and rng:Next() < 0.28 then
+            if rng:Next() < 0.54 then
+                noise = noise + (0.26 + rng:Next() * 0.20)
+            else
+                noise = noise - (0.22 + rng:Next() * 0.16)
+            end
         end
-        local lo = meta.rateMin or 0.60
-        local hi = meta.rateMax or 2.30
+
+        local lo = meta.rateMin or 0.50
+        local hi = meta.rateMax or 2.80
         local nextP = math.max(lo, math.min(hi, cur + pull + noise))
         nextP = math.floor(nextP * 100 + 0.5) / 100
         m.prices[k] = nextP
@@ -152,15 +349,22 @@ function Market.RollDailyPrice(s, rng)
         while #m.histories[k] > 7 do table.remove(m.histories[k], 1) end
 
         if (m.shockDays or 0) == 0 or shockDown then
-            if nextP > cur + 0.08 then
-                m.trends[k] = "热门走强↑"
+            if nextP >= baseRate * 1.28 then
+                m.trends[k] = "暴涨↑↑"
+            elseif nextP > cur + 0.08 then
+                m.trends[k] = "走强↑"
+            elseif nextP <= baseRate * 0.76 then
+                m.trends[k] = "大跌↓↓"
             elseif nextP < cur - 0.08 then
-                m.trends[k] = "出货回落↓"
+                m.trends[k] = "回落↓"
             else
-                m.trends[k] = "平稳震荡"
+                m.trends[k] = "震荡"
             end
         end
     end
+
+    Market.RollGameBooms(s, rng)
+    m.pendingForecast = {}
 
     m.goldPrice = m.prices.gold
     m.history = m.histories.gold

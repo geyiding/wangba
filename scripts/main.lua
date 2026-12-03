@@ -14,6 +14,7 @@ local Needs = require("phase1/Needs")
 local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
+local Browser = require("phase1/Browser")
 local CafeSim = require("phase2/CafeSim")
 local SceneView = require("ui/SceneView")
 local TitleScreen = require("ui/TitleScreen")
@@ -30,6 +31,7 @@ local CrewModal = require("ui/CrewModal")
 local OrderModal = require("ui/OrderModal")
 local SidePlayModal = require("ui/SidePlayModal")
 local SkillModal = require("ui/SkillModal")
+local BrowserModal = require("ui/BrowserModal")
 local TutorialGuide = require("ui/TutorialGuide")
 local ConsumeModal = require("ui/ConsumeModal")
 local DialogChatModal = require("ui/DialogChatModal")
@@ -67,6 +69,8 @@ local function SyncScreens()
         OrderModal.Close()
         SidePlayModal.Close()
         SkillModal.Close()
+        BrowserModal.Close()
+        BrowserModal.CloseAlert()
         ConsumeModal.CancelSilent()
         DialogChatModal.Close()
         TitleScreen.SetVisible(true)
@@ -86,6 +90,8 @@ local function SyncScreens()
             OrderModal.Close()
             SidePlayModal.Close()
             SkillModal.Close()
+            BrowserModal.Close()
+            BrowserModal.CloseAlert()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
         end
@@ -98,7 +104,7 @@ local function IsAnyModalOpen()
     return ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
-        or SkillModal.IsOpen() or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
+        or SkillModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen() or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
         or TutorialGuide.IsBlockingModalOpen()
 end
 
@@ -116,12 +122,13 @@ local function RefreshAllHud()
     if OrderModal.IsOpen() then OrderModal.Refresh() end
     if SidePlayModal.IsOpen() then SidePlayModal.Refresh() end
     if SkillModal.IsOpen() then SkillModal.Refresh() end
+    if BrowserModal.IsOpen() then BrowserModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
     TutorialGuide.Refresh(
         ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
-        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
+        or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen() or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
     )
 end
 
@@ -300,6 +307,10 @@ local function BuildRootUI()
             RefreshAllHud()
             return ok
         end,
+        onOpenBrowser = function(tabId)
+            BrowserModal.Open(tabId)
+            RefreshAllHud()
+        end,
     })
     local receptionOverlay = ReceptionModal.Build(function() return GameEngine.state end, {
         onBuyBar = function(cfg)
@@ -436,6 +447,10 @@ local function BuildRootUI()
     local skillOverlay = SkillModal.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
+    local browserOverlays = BrowserModal.Build(function() return GameEngine.state end, {
+        onAction = function() RefreshAllHud() end,
+        getRng = function() return GameEngine.rng end,
+    })
     local tutorialCard = TutorialGuide.Build(function() RefreshAllHud() end)
     local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)
         if navTo == "title" then
@@ -448,6 +463,8 @@ local function BuildRootUI()
             OrderModal.Close()
             SidePlayModal.Close()
             SkillModal.Close()
+            BrowserModal.Close()
+            BrowserModal.CloseAlert()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             SystemModals.CloseAll()
@@ -471,6 +488,8 @@ local function BuildRootUI()
             OrderModal.Close()
             SidePlayModal.Close()
             SkillModal.Close()
+            BrowserModal.Close()
+            BrowserModal.CloseAlert()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             NarrativeModals.Close()
@@ -505,6 +524,7 @@ local function BuildRootUI()
     toastPanel_:SetVisible(false)
 
     local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay }
+    for _, ov in ipairs(browserOverlays) do rootChildren[#rootChildren + 1] = ov end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
     rootChildren[#rootChildren + 1] = consumeOverlay
@@ -574,6 +594,8 @@ function Start()
         SidePlayModal = SidePlayModal,
         Skills = Skills,
         SkillModal = SkillModal,
+        Browser = Browser,
+        BrowserModal = BrowserModal,
         TutorialGuide = TutorialGuide,
         ConsumeModal = ConsumeModal,
         DialogChatModal = DialogChatModal,
@@ -615,11 +637,16 @@ function HandleUpdate(eventType, eventData)
     local dt = math.min(math.max(eventData["TimeStep"]:GetFloat(), 0), 0.05)
     local pcOpen = PcDesktopModal.IsOpen()
     local pcLive = PcDesktopModal.IsLiveRunning()
+    local sNow = GameEngine.state
+    local hasRunningWins = sNow and sNow.p1 and (#(sNow.p1.windows or {}) > 0 or sNow.p1.activity ~= nil)
     local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or PhoneModal.IsOpen()
         or CrewModal.IsOpen() or SidePlayModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
     local anyModal = IsAnyModalOpen()
-    local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen() or (pcOpen and not pcLive) or secOpen
+    local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
+        or BrowserModal.IsAlertOpen()
+        or (pcOpen and not pcLive and not (BrowserModal.IsOpen() and hasRunningWins))
+        or secOpen
     local modalBlocksPopup = pauseSim
     local signal = GameEngine.Update(dt, pauseSim)
 
@@ -640,6 +667,10 @@ function HandleUpdate(eventType, eventData)
         local ev = State.runtime.pendingLiveEvent
         State.runtime.pendingLiveEvent = nil
         if ev then SidePlayModal.OpenLiveEvent(ev) end
+    elseif signal == "desk_alert" and not BrowserModal.IsAlertOpen() and not NarrativeModals.IsOpen() then
+        local al = State.runtime.pendingDeskAlert
+        State.runtime.pendingDeskAlert = nil
+        if al then BrowserModal.OpenDeskAlert(al) end
     elseif signal == "ask_night" and not modalBlocksPopup then
         ModalRouter.OpenNightAsk()
     elseif signal == "p1_daily_summary" and not modalBlocksPopup then

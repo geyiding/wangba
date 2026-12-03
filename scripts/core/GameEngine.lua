@@ -23,6 +23,7 @@ local PanDian = require("phase1/PanDian")
 local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
+local Browser = require("phase1/Browser")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
@@ -73,6 +74,7 @@ function GameEngine.StartNewGame(originId)
     Crew.InitRoster(s, GameEngine.rng)
     Crew.RefreshOrders(s, GameEngine.rng)
     LiveEvents.RefreshFlips(s, GameEngine.rng, true)
+    Browser.OnNewDay(s, GameEngine.rng)
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
     State.Toast("欢迎来到极速网吧！先在前台找苏晚晴验证身份证开卡吧")
@@ -802,6 +804,7 @@ function GameEngine.AdvanceMinutes(mins)
         if s.minute == 8 * 60 then
             s.p1.nightPass = false
             Market.RollDailyPrice(s, GameEngine.rng)
+            Browser.OnNewDay(s, GameEngine.rng)
         end
         Market.ProcessDuePayouts(s)
         if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
@@ -1397,6 +1400,9 @@ function GameEngine.Update(dt, isModalOpen)
         if rt.pendingLiveEvent then
             return "live_event"
         end
+        if rt.pendingDeskAlert then
+            return "desk_alert"
+        end
         if not GameEngine.IsTimeFlowing(s) then
             return nil
         end
@@ -1414,6 +1420,9 @@ function GameEngine.Update(dt, isModalOpen)
             end
             if rt.pendingLiveEvent then
                 return "live_event"
+            end
+            if rt.pendingDeskAlert then
+                return "desk_alert"
             end
             -- 23点问包夜（仅已开机且未持包夜卡时）
             if prevMin ~= 23 * 60 and s.minute == 23 * 60 and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass then

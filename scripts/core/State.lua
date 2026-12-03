@@ -137,10 +137,30 @@ function State.New(originCfg, ngPlusMeta)
                     ordersCrewDone = 0,
                     memCleans = 0,
                     flipsBought = 0,
+                    flipsSold = 0,
+                    intelVerified = 0,
                     tournWins = 0,
                     bigReds = 0,
                     liveEvents = 0,
                 },
+            },
+            peripherals = {},       -- 桌边外设槽位(仅限外设替换网吧配置，最多5槽: keyboard/mouse/headset/mic/cooler)
+            browser = {             -- 电脑内置【闲鱼淘货 + 贴吧情报】浏览器状态
+                offers = {},
+                inventory = {},
+                intel = {},
+                lastRefreshCycle = 0,
+                lastIntelDay = 0,
+                seq = 0,
+                unreadOffers = true,
+                unreadIntel = true,
+                profitTotal = 0,
+                dealsClosed = 0,
+                scamsDodged = 0,
+                flipCoupon = false,
+                activeDeskAlert = nil,
+                deskEffSlices = 0,
+                alertCdSlices = 0,
             },
             npcDaily = {},          -- 每日微信联系人聊过/动作冷却标记
             gold = 0,
@@ -304,6 +324,15 @@ function State.New(originCfg, ngPlusMeta)
                 raid = 0,
                 private = 0,
             },
+            gameBooms = {
+                gold      = { mul = 1.12, tier = "up",   label = "版本热图↑" },
+                raid      = { mul = 1.00, tier = "flat", label = "平稳" },
+                boost     = { mul = 1.05, tier = "flat", label = "平稳" },
+                companion = { mul = 1.00, tier = "flat", label = "平稳" },
+                private   = { mul = 0.96, tier = "flat", label = "平稳" },
+                account   = { mul = 1.00, tier = "flat", label = "平稳" },
+            },
+            pendingForecast = {},
             shockDays = 0,
             shockText = "",
         },
@@ -482,11 +511,31 @@ function State.Migrate(raw)
         base.p1.talents.levels = base.p1.talents.levels or {}
         base.p1.talents.claimedMilestones = base.p1.talents.claimedMilestones or {}
         base.p1.talents.stats = base.p1.talents.stats or {}
-        for _, sk in ipairs({ "roundsDone", "ordersSelfDone", "ordersCrewDone", "memCleans", "flipsBought", "tournWins", "bigReds", "liveEvents" }) do
+        for _, sk in ipairs({ "roundsDone", "ordersSelfDone", "ordersCrewDone", "memCleans", "flipsBought", "flipsSold", "intelVerified", "tournWins", "bigReds", "liveEvents" }) do
             base.p1.talents.stats[sk] = base.p1.talents.stats[sk] or 0
         end
+        base.p1.peripherals = base.p1.peripherals or {}
+        base.p1.browser = base.p1.browser or {
+            offers = {}, inventory = {}, intel = {},
+            lastRefreshCycle = 0, lastIntelDay = 0, seq = 0,
+            unreadOffers = true, unreadIntel = true,
+            profitTotal = 0, dealsClosed = 0, scamsDodged = 0,
+            flipCoupon = false, activeDeskAlert = nil, deskEffSlices = 0, alertCdSlices = 0,
+        }
+        base.p1.browser.offers = base.p1.browser.offers or {}
+        base.p1.browser.inventory = base.p1.browser.inventory or {}
+        base.p1.browser.intel = base.p1.browser.intel or {}
         if base.market then
             base.market.avgCost = base.market.avgCost or { gold = 0, raid = 0, private = 0 }
+            base.market.gameBooms = base.market.gameBooms or {
+                gold      = { mul = 1.12, tier = "up",   label = "版本热图↑" },
+                raid      = { mul = 1.00, tier = "flat", label = "平稳" },
+                boost     = { mul = 1.05, tier = "flat", label = "平稳" },
+                companion = { mul = 1.00, tier = "flat", label = "平稳" },
+                private   = { mul = 0.96, tier = "flat", label = "平稳" },
+                account   = { mul = 1.00, tier = "flat", label = "平稳" },
+            }
+            base.market.pendingForecast = base.market.pendingForecast or {}
         end
         base.p1.npcDaily = base.p1.npcDaily or {}
         if base.npcs then
@@ -720,6 +769,7 @@ State.runtime = {
     pendingOrderResult = nil,
     pendingRestPrompt = false,
     pendingLiveEvent = nil,
+    pendingDeskAlert = nil,
     logs = {},
 }
 
@@ -731,6 +781,7 @@ function State.ClearRuntime()
     State.runtime.pendingOrderResult = nil
     State.runtime.pendingRestPrompt = false
     State.runtime.pendingLiveEvent = nil
+    State.runtime.pendingDeskAlert = nil
     State.runtime.logs = {}
 end
 
