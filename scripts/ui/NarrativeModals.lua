@@ -9,6 +9,7 @@ local State = require("core/State")
 local Chapters = require("config/Chapters")
 local Games = require("config/Games")
 local Seats = require("config/Seats")
+local SleepCfg = require("config/Sleep")
 local Npcs = require("config/Npcs")
 local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
@@ -22,7 +23,7 @@ local NarrativeModals = {}
 local activeKind = nil
 local overlays = {}
 local evRefs, mktRefs, nightRefs, stuRefs, pdRefs, repRefs, prcRefs, endRefs = {}, {}, {}, {}, {}, {}, {}, {}
-local sumRefs, statRefs = {}, {}
+local sumRefs, statRefs, ordRefs, restRefs = {}, {}, {}, {}
 local curMarketKey = "gold"
 local curSummaryMode = "today"
 
@@ -54,7 +55,7 @@ local function closeAll()
     for _, ov in pairs(overlays) do ov:SetVisible(false) end
 end
 
-local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, footerChildren, noBackdropClose)
+local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, footerChildren, noBackdropClose, zIndexVal)
     local titleLbl = UI.Label { text = titleText, fontSize = 18, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     local closeBtn = UITheme.Button {
         text = "×", variant = "slate", accent = "cyan", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
@@ -64,7 +65,7 @@ local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, foo
 
     local allChildren = {
         UITheme.NineSlice { preset = "panel" },
-        UI.Row { width = "100%", height = 32, alignItems = "center", gap = 8, children = { titleLbl, closeBtn } },
+        UI.Row { width = "100%", height = 32, paddingHorizontal = 2, alignItems = "center", gap = 8, children = { titleLbl, closeBtn } },
     }
     for _, ch in ipairs(bodyChildren) do allChildren[#allChildren + 1] = ch end
     if footerChildren and #footerChildren > 0 then
@@ -74,7 +75,7 @@ local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, foo
     local ov = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
-        zIndex = 52,
+        zIndex = zIndexVal or 52,
         onClick = function() if not noBackdropClose then closeAll() end end,
         children = {
             UI.Panel {
@@ -627,8 +628,8 @@ function NarrativeModals.BuildAll(onActionRefresh)
     -- I. 左上角五维状态条交互说明弹窗（点左状态条直弹，无滚动条）
     local STAT_GUIDE_META = {
         { key = "en", name = "精力", col = UITheme.C.gold,
-          gain = "↑ 前台红牛(+25) / 免费红枣茶(+12) / 过夜睡觉回满",
-          low  = "↓ <15 效率跌至6折；<10 无法开工；归0当场趴睡" },
+          gain = "↑ 前台红牛(+25) / 免费红枣茶(+12) / 休息回满100",
+          low  = "↓ ≥80(105%) <45(92%) <30(80%) <15(60%) 归0停工休息" },
         { key = "fu", name = "饱腹", col = UITheme.C.amber,
           gain = "↑ 前台泡面(+30) / 加肠面(+45) / 炒饭(+60) / 猪脚饭(+75)",
           low  = "↓ ≤5 饿晕无法开工；<15 每半小时持续掉健康" },
@@ -639,8 +640,8 @@ function NarrativeModals.BuildAll(onActionRefresh)
           gain = "↑ 洗浴或出租屋过夜 / 矿泉水 / 猪脚饭与红枣茶缓回",
           low  = "↓ <30 效率跌25%；<20 禁打工，过低高烧送诊所花¥65" },
         { key = "hy", name = "卫生", col = UITheme.C.cyan,
-          gain = "↑ 电脑桌「清桌面」(+8) / 换好座 / 洗浴过夜洗满",
-          low  = "↓ <25 全游戏效率降8%，容易引发嫌弃与掉心情事件" },
+          gain = "↑ 电脑「清桌」(+8) / 洗浴过夜回满（高配机免清内存）",
+          low  = "↓ <25 全游戏效率降8%，大厅老机卡顿未清内存效率-22%" },
     }
     statRefs.rows = {}
     local statGuideCards = {}
@@ -672,6 +673,99 @@ function NarrativeModals.BuildAll(onActionRefresh)
     built[#built + 1] = makeShell("stat_guide", "身体状态与恢复指南", "93%", 486, statListBody, {
         UITheme.Button { text = "记住了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
     }, false)
+
+    -- J. 《农药峡谷》代练结单结果弹窗（成功/失败明晰账目与押金规则）
+    ordRefs.icon = UITheme.VectorIcon { kind = "diamond", width = 18, height = 18, flexShrink = 0 }
+    ordRefs.orderTitle = UI.Label {
+        text = "星耀晋级加急单", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.white,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    ordRefs.tierTag = UI.Label {
+        text = "现金急单", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
+        whiteSpace = "nowrap", flexShrink = 0,
+    }
+    ordRefs.row1Lbl = UI.Label { text = "退还押金", fontSize = 12, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap" }
+    ordRefs.row1Val = UI.Label { text = "+¥30", fontSize = 13, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
+    ordRefs.row2Lbl = UI.Label { text = "完单佣金", fontSize = 12, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap" }
+    ordRefs.row2Val = UI.Label { text = "+¥62", fontSize = 13, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap" }
+    ordRefs.row3Lbl = UI.Label { text = "实到现金", fontSize = 13, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap" }
+    ordRefs.row3Val = UI.Label { text = "+¥92", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
+    ordRefs.ruleNote = UI.Label {
+        text = "成单率 90% · 押金规则：成退败赔", fontSize = 11, color = UITheme.C.textSub,
+        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    local ordOv, ordTitle = makeShell("order_result", "代练完单成功", "88%", 286, {
+        UI.Panel {
+            width = "100%", height = 38, paddingHorizontal = 10, gap = 6,
+            flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "cell_sel" },
+                ordRefs.icon,
+                ordRefs.orderTitle,
+                ordRefs.tierTag,
+            },
+        },
+        UI.Panel {
+            width = "100%", flexGrow = 1, flexBasis = 0, paddingHorizontal = 12, paddingVertical = 8, gap = 6,
+            flexDirection = "column", justifyContent = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "cell" },
+                UI.Row { width = "100%", height = 22, paddingHorizontal = 2, alignItems = "center", children = { ordRefs.row1Lbl, ordRefs.row1Val } },
+                UI.Row { width = "100%", height = 22, paddingHorizontal = 2, alignItems = "center", children = { ordRefs.row2Lbl, ordRefs.row2Val } },
+                UI.Panel { width = "100%", height = 1, backgroundColor = { 88, 120, 178, 110 } },
+                UI.Row { width = "100%", height = 24, paddingHorizontal = 2, alignItems = "center", children = { ordRefs.row3Lbl, ordRefs.row3Val } },
+            },
+        },
+        ordRefs.ruleNote,
+    }, {
+        UITheme.Button {
+            text = "知道了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38,
+            onClick = function()
+                Audio.Play("wb_click")
+                closeAll()
+                if onActionRefresh then onActionRefresh() end
+            end,
+        },
+    }, true, 70)
+    ordRefs.title = ordTitle
+    built[#built + 1] = ordOv
+
+    -- K. 精力耗尽强制休息弹窗（选一档休息回满至 100）
+    restRefs.subLbl = UI.Label {
+        text = "精力已归零，休息后回满至 100 再继续搬砖", fontSize = 11.5, color = UITheme.C.cyan,
+        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    restRefs.btns = {}
+    local restBtnsCol = {}
+    for _, opt in ipairs(SleepCfg.OPTIONS) do
+        local b = UITheme.Button {
+            text = opt.name, width = "100%", height = 40, fontSize = 12,
+            variant = (opt.id == "seat") and "slate" or ((opt.id == "bath") and "gold" or "cyan"),
+            onClick = function()
+                if GameEngine.StartSleep(opt.id) then
+                    closeAll()
+                    if onActionRefresh then onActionRefresh() end
+                end
+            end,
+        }
+        restRefs.btns[opt.id] = { opt = opt, btn = b }
+        restBtnsCol[#restBtnsCol + 1] = b
+    end
+    local restOv, restTitle = makeShell("must_rest", "精力耗尽 · 必须休息", "90%", nil, {
+        restRefs.subLbl,
+        UI.Column { width = "100%", gap = 6, children = restBtnsCol },
+    }, {
+        UITheme.Button {
+            text = "先去前台补给", variant = "slate", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12,
+            onClick = function()
+                Audio.Play("wb_click")
+                closeAll()
+                if onActionRefresh then onActionRefresh("reception") end
+            end,
+        },
+    }, true, 70)
+    restRefs.title = restTitle
+    built[#built + 1] = restOv
 
     return built
 end
@@ -1013,6 +1107,71 @@ function NarrativeModals.OpenStatGuide()
         else lbl:SetFontColor(UITheme.C.green) end
     end
     overlays.stat_guide:SetVisible(true)
+end
+
+function NarrativeModals.OpenOrderResult(res)
+    if not res then return end
+    closeAll()
+    activeKind = "order_result"
+    local isWin = (res.win == true)
+    local dep = math.floor(res.deposit or 30)
+    local rew = math.floor(res.reward or 0)
+    local tot = math.floor(res.totalReturned or (isWin and (dep + rew) or 0))
+    local tierTag = (res.tier == "gamble") and "包赔硬单" or ((res.tier == "whale") and "大老板单" or "现金急单")
+
+    ordRefs.title:SetText(isWin and "代练完单成功" or "代练冲分失败")
+    ordRefs.title:SetFontColor(isWin and UITheme.C.gold or UITheme.C.red)
+    ordRefs.icon:SetKind(isWin and (res.tier == "whale" and "diamond" or "flame") or "warn")
+    ordRefs.orderTitle:SetText(res.title or "农药峡谷急单")
+    ordRefs.tierTag:SetText(tierTag)
+    ordRefs.tierTag:SetFontColor(isWin and UITheme.C.gold or UITheme.C.red)
+
+    if isWin then
+        ordRefs.row1Lbl:SetText("退还押金")
+        ordRefs.row1Val:SetText("+¥" .. tostring(dep))
+        ordRefs.row1Val:SetFontColor(UITheme.C.cyan)
+        ordRefs.row2Lbl:SetText("完单佣金")
+        ordRefs.row2Val:SetText("+¥" .. tostring(rew))
+        ordRefs.row2Val:SetFontColor(UITheme.C.green)
+        ordRefs.row3Lbl:SetText("实到现金")
+        ordRefs.row3Val:SetText("+¥" .. tostring(tot))
+        ordRefs.row3Val:SetFontColor(UITheme.C.gold)
+    else
+        ordRefs.row1Lbl:SetText("押金赔付（不退）")
+        ordRefs.row1Val:SetText("-¥" .. tostring(dep))
+        ordRefs.row1Val:SetFontColor(UITheme.C.red)
+        ordRefs.row2Lbl:SetText("本单佣金")
+        ordRefs.row2Val:SetText("¥0")
+        ordRefs.row2Val:SetFontColor(UITheme.C.textDim)
+        ordRefs.row3Lbl:SetText("本单净损")
+        ordRefs.row3Val:SetText("-¥" .. tostring(dep))
+        ordRefs.row3Val:SetFontColor(UITheme.C.red)
+    end
+    ordRefs.ruleNote:SetText(string.format("成单率 %d%% · %s", math.floor(res.winPct or 85), res.note or "押金成退败赔"))
+    overlays.order_result:SetVisible(true)
+end
+
+function NarrativeModals.OpenRestPrompt()
+    local s = GameEngine.state
+    if not s or not s.p1 then return end
+    closeAll()
+    activeKind = "must_rest"
+    local p1 = s.p1
+    restRefs.subLbl:SetText(string.format("当前精力 %d/100 · 选一档休息回满至 100", math.floor((p1.st and p1.st.en) or 0)))
+    for id, item in pairs(restRefs.btns or {}) do
+        local opt = item.opt
+        local isHome = (id == "home")
+        if isHome and not p1.hasHome then
+            item.btn:SetVisible(false)
+        else
+            item.btn:SetVisible(true)
+            local costTxt = (opt.cost or 0) > 0 and ("¥" .. opt.cost) or "免费"
+            local extra = (id == "bath") and "·饱腹卫生" or ((id == "hostel") and "·卫生+40" or ((id == "home") and "·心情+12" or "·省钱"))
+            item.btn:SetLabel(string.format("%s · %s (%dh回满%s)", opt.name, costTxt, opt.hours or 6, extra))
+            item.btn:SetBtnDisabled((opt.cost or 0) > 0 and (s.cash or 0) < opt.cost)
+        end
+    end
+    overlays.must_rest:SetVisible(true)
 end
 
 function NarrativeModals.Close()

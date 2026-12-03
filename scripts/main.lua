@@ -300,11 +300,8 @@ local function BuildRootUI()
             RefreshAllHud()
         end,
         onSleep = function(optId)
-            local s = GameEngine.state
-            if s then
-                Needs.Sleep(s, optId, GameEngine.rng)
-                RefreshAllHud()
-            end
+            GameEngine.StartSleep(optId)
+            RefreshAllHud()
         end,
         onOpenSqChat = function()
             local s = GameEngine.state
@@ -410,6 +407,9 @@ local function BuildRootUI()
             DialogChatModal.Close()
             SystemModals.CloseAll()
             SyncScreens()
+        elseif navTo == "reception" then
+            ModalRouter.OpenReception(1)
+            RefreshAllHud()
         else
             SyncScreens()
             RefreshAllHud()
@@ -572,7 +572,14 @@ function HandleUpdate(eventType, eventData)
     PhoneModal.Update(dt)
     HudP1.Update(dt)
 
-    if signal == "ask_night" and not modalBlocksPopup then
+    if signal == "order_result" and not NarrativeModals.IsOpen() then
+        local res = State.runtime.pendingOrderResult
+        State.runtime.pendingOrderResult = nil
+        if res then NarrativeModals.OpenOrderResult(res) end
+    elseif signal == "must_rest" and not NarrativeModals.IsOpen() then
+        State.runtime.pendingRestPrompt = false
+        NarrativeModals.OpenRestPrompt()
+    elseif signal == "ask_night" and not modalBlocksPopup then
         ModalRouter.OpenNightAsk()
     elseif signal == "p1_daily_summary" and not modalBlocksPopup then
         NarrativeModals.OpenP1DailySummary(false)

@@ -18,16 +18,35 @@ local function clearAllWork(p1)
     p1.activeWinIdx = 0
 end
 
+function Needs.EnergyTier(en)
+    local v = en or 0
+    if v >= 80 then
+        return 1.05, "充沛"
+    elseif v >= 60 then
+        return 1.00, "正常"
+    elseif v >= 45 then
+        return 0.92, "微疲"
+    elseif v >= 30 then
+        return 0.86, "偏低"
+    elseif v >= 15 then
+        return 0.80, "疲惫"
+    else
+        return 0.60, "极困"
+    end
+end
+
 function Needs.Efficiency(s)
     local p1 = s.p1
     local st = p1.st
-    local e = 0.35 + 0.65 * (0.45 * st.en + 0.30 * st.fu + 0.25 * st.mo) / 100.0
-    if st.he < 30 then e = e * 0.75 end
-    if st.hy < 25 then e = e * 0.92 end
-    if st.en < 15 then e = e * 0.60 end
-    if (p1.chronic.cervical or 0) >= 60 then e = e * 0.92 end
+    local enMul = Needs.EnergyTier(st.en or 0)
+    local sub = 0.85 + 0.15 * (0.55 * (st.fu or 50) + 0.45 * (st.mo or 50)) / 100.0
+    local e = enMul * sub
+    if (st.he or 80) < 30 then e = e * 0.75 end
+    if (st.hy or 50) < 25 then e = e * 0.92 end
+    if (p1.chronic and p1.chronic.cervical or 0) >= 60 then e = e * 0.92 end
+    if p1.hallLagActive then e = e * 0.78 end
     if p1.phoneBuffs and (p1.phoneBuffs.liuBoostSlices or 0) > 0 then e = e * 1.08 end
-    return math.max(0.20, math.min(1.10, e))
+    return math.max(0.20, math.min(1.12, e))
 end
 
 function Needs.FormatFx(fx)
@@ -237,6 +256,7 @@ function Needs.Sleep(s, optId, rng)
     s.p1.sleeping = true
     s.p1.sleepKind = opt.id
     s.p1.sleepLeft = math.max(8, (opt.hours or 6) * 2)
+    State.runtime.pendingRestPrompt = false
 
     -- 立即应用部分洗漱/舒适度反馈，余下精力在睡眠时间片恢复
     local st = s.p1.st
@@ -307,15 +327,19 @@ function Needs.StepSlice(s, rng)
     -- 2) 状态衰减或恢复
     if p1.sleeping then
         local opt = SleepCfg.Get(p1.sleepKind)
-        local gain = (p1.sleepKind == "seat") and seat.sleepEnPerSlice or (opt.enGain / math.max(1, (opt.hours or 6) * 2))
+        local totalSlices = math.max(8, (opt.hours or 6) * 2)
+        local gain = (opt.enGain or 100) / totalSlices
         st.en = clamp(st.en + gain)
         st.fu = clamp(st.fu - 1.0)
         p1.continuousSitSlices = 0
         p1.sleepLeft = p1.sleepLeft - 1
         if p1.sleepLeft <= 0 then
+            st.en = 100
             p1.sleeping = false
             p1.sleepKind = nil
-            State.Toast("睡醒了！当前精力 " .. math.floor(st.en))
+            p1.mustRest = false
+            State.runtime.pendingRestPrompt = false
+            State.Toast("休息结束，精力已满100")
         end
     else
         local mul = 0.75
@@ -342,8 +366,11 @@ function Needs.StepSlice(s, rng)
         end
         st.en = clamp(st.en - 2.6 * mul)
         st.fu = clamp(st.fu - (night and 2.8 or 2.4))
-        st.hy = clamp(st.hy - 0.8)
+        st.hy = clamp(st.hy - ((p1.deskTrash or 0) >= 3 and 1.2 or 0.8))
         p1.continuousSitSlices = (p1.continuousSitSlices or 0) + 1
+        if (p1.continuousSitSlices % 4) == 0 and (p1.deskTrash or 0) < 4 then
+            p1.deskTrash = math.min(4, (p1.deskTrash or 0) + 1)
+        end
 
         if not p1.gear.headset and seat.moodPerHour ~= 0 then
             local moDelta = seat.moodPerHour * 0.5
@@ -384,6 +411,8 @@ function Needs.StepSlice(s, rng)
         st.he = 52
         st.en = 55
         clearAllWork(p1)
+        p1.mustRest = false
+        State.runtime.pendingRestPrompt = false
         p1.clinicCount = (p1.clinicCount or 0) + 1
         p1.sleeping = true
         p1.sleepKind = "hostel"
@@ -394,11 +423,14 @@ function Needs.StepSlice(s, rng)
         return
     end
 
-    -- 4) 精力耗尽当场趴下
+    -- 4) 精力耗尽强制停工休息（不再静默趴睡，交由玩家选择休息恢复满精力）
     if st.en <= 0 and not p1.sleeping then
-        Needs.Sleep(s, "seat", rng)
+        st.en = 0
+        clearAllWork(p1)
+        p1.mustRest = true
+        State.runtime.pendingRestPrompt = true
         Audio.Play("wb_alert")
-        State.Toast("眼前一黑，直接趴键盘上睡着了！")
+        State.Toast("精力耗尽！请先休息回满")
     end
 end
 

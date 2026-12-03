@@ -84,6 +84,7 @@ do
     -- 补齐各游戏窗口 + QQ限时急单 + 一轮未完强退作废 + 0粉比心连麦 + ¥5800五开测试
     s.cash = 1000
     s.p1.cardBalance = 200
+    s.day = 2
     s.chapter = 2
     s.p1.boostDispatch = { active = nil, nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 10, seq = 0 }
     V.assert(Games.CURRENCY_META.boost == nil, "《农药峡谷》不应再存在游戏币/出金配置!")
@@ -111,6 +112,8 @@ do
         GameEngine.rng.Next = function() return 0.01 end -- 必胜
         Work.StepSlice(s, GameEngine.rng)
         V.assert(s.cash > winCash0 + 150, "对赌大胜后现金增长不足: " .. tostring(s.cash - winCash0))
+        V.assert(State.runtime.pendingOrderResult and State.runtime.pendingOrderResult.win == true and State.runtime.pendingOrderResult.reward > 0, "胜单未生成结单结果弹窗数据")
+        State.runtime.pendingOrderResult = nil
 
         local lossCash0 = s.cash
         local gOrdLoss = GameEngine.RollBoostOrder(s, "gamble")
@@ -122,6 +125,8 @@ do
         Work.StepSlice(s, GameEngine.rng)
         GameEngine.rng.Next = prevRngNext
         V.assert(math.abs((lossCash0 - s.cash) - gOrdLoss.deposit) <= 1, "对赌翻车未正确扣赔押金!")
+        V.assert(State.runtime.pendingOrderResult and State.runtime.pendingOrderResult.win == false and State.runtime.pendingOrderResult.deposit == gOrdLoss.deposit, "败单未生成结单结果弹窗数据")
+        State.runtime.pendingOrderResult = nil
         GameEngine.StopAllWork()
         s.p1.boostDispatch = { active = nil, nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 10, seq = 0 }
     end
@@ -158,9 +163,9 @@ do
     GameEngine.AdvanceMinutes(120)
 
     -- 豹哥高利贷借还 + 净资产扣减负债 + 微信真时间线回复顺序校验
-    s.day = math.max(s.day, 2)
+    s.day = math.max(s.day, 4)
     GameEngine.CheckFriendUnlocks(s)
-    V.assert(s.npcs.baoge.requestPending == true or s.npcs.baoge.added == true, "第2天未解锁豹哥好友申请")
+    V.assert(s.npcs.baoge.requestPending == true or s.npcs.baoge.added == true, "第4天未解锁豹哥好友申请")
     V.assert(GameEngine.AcceptFriend("baoge"), "添加豹哥失败")
     local assetsPreLoan = State.TotalAssets(s)
     local cashPreLoan = s.cash
@@ -300,6 +305,72 @@ do
     local ng = Expansion.StartNewGamePlus(s, "coder", SaveService.prefs)
     V.assert(ng.ngPlusUnlocked and ng.ngPlusCount >= 1 and ng.cash == 480, "二周目继承失败")
     print("[PASS] 全路径 Ch0->Ch8 + 4结局 + 二周目继承回归通过")
+end
+
+-- 1B) v12 新特性专项测试（活动驱动时间 / 精力阶梯与强制休息 / 机区清内存 / 慢节奏 / 周期进度）
+do
+    local s = GameEngine.StartNewGame("street")
+    V.assert(GameEngine.BootPc() == false, "未充卡禁开机")
+    GameEngine.VerifyIdCard()
+    GameEngine.RechargeCard("r50")
+    GameEngine.BootPc("hall")
+    local m0, d0 = s.minute, s.day
+    for _ = 1, 20 do
+        GameEngine.Update(0.05, false)
+    end
+    V.assert(s.minute == m0 and s.day == d0, "未分配精力空闲时游戏时间竟然偷跑!")
+
+    -- Day 1 慢节奏检查：不刷农药急单，也不刷爆新好友
+    GameEngine.AdvanceMinutes(120)
+    V.assert(s.p1.boostDispatch.active == nil, "第1天不应主动推送《农药峡谷》急单!")
+    V.assert(GameEngine.CheckFriendUnlocks(s) == 0, "第1天开局不应一股脑解锁QQ好友!")
+
+    -- 开启游戏后时间随后台/前台推进且周期进度增长
+    V.assert(Work.OpenWindow(s, "gold"), "开启《毒奶粉》失败")
+    local w0 = Work.GetActiveWindow(s)
+    local beforeWorkMin = s.minute
+    for _ = 1, 25 do
+        GameEngine.Update(0.05, false)
+    end
+    V.assert(s.minute ~= beforeWorkMin, "分配精力运行游戏时游戏时间未推进!")
+    local elM, totM = Work.GetWindowProgress(w0)
+    V.assert(elM >= 1 and totM == 60, "周期分钟进度未同步累加: " .. tostring(elM))
+
+    -- 精力阶梯与机区清内存
+    local mulLow, lblLow = Needs.EnergyTier(25)
+    V.assert(math.abs(mulLow - 0.80) < 0.001 and lblLow == "疲惫", "精力<30效率阶梯未落到8成")
+    s.p1.st.en = 80; s.p1.st.fu = 100; s.p1.st.mo = 100; s.p1.st.he = 100; s.p1.st.hy = 100
+    s.p1.hallLagActive = false
+    local effNormal = Needs.Efficiency(s)
+    s.p1.hallLagActive = true
+    local effLag = Needs.Efficiency(s)
+    V.assert(effLag < effNormal * 0.82, "大厅老机卡顿未明显降低效率")
+    V.assert(GameEngine.FixHallLag() == true and s.p1.hallLagActive == false, "大厅清内存未恢复卡顿状态")
+    V.assert(Needs.Efficiency(s) >= effNormal, "清内存后效率未恢复")
+
+    -- 电竞区免卡顿
+    GameEngine.SwitchSeatDirect("esports")
+    GameEngine.BootPc()
+    Work.OpenWindow(s, "gold")
+    s.p1.hallLagActive = true
+    Work.StepSlice(s, GameEngine.rng)
+    V.assert(s.p1.hallLagActive == false, "高配电竞区未自动免疫卡顿/清内存状态")
+
+    -- 精力耗尽强制停工休息 -> 休息结束满精力100
+    s.p1.st.en = 1
+    s.p1.st.he = 90
+    s.p1.sleeping = false
+    Needs.StepSlice(s, GameEngine.rng)
+    V.assert(s.p1.st.en == 0 and s.p1.mustRest == true and State.runtime.pendingRestPrompt == true, "精力归零未触发强制休息状态")
+    V.assert(Work.CanOpenWindow(s, "gold") == false, "精力归零强制休息期间竟然允许继续开工!")
+    V.assert(GameEngine.StartSleep("seat") == true, "选择网吧趴睡休息失败")
+    for _ = 1, 50 do
+        if not s.p1.sleeping then break end
+        GameEngine.AdvanceMinutes(10)
+    end
+    V.assert(s.p1.sleeping == false and s.p1.st.en == 100 and s.p1.mustRest == false, "休息结束后精力未回满至100: " .. tostring(s.p1.st.en))
+    State.ClearRuntime()
+    print("[PASS] v12 活动驱动时间/精力阶梯/强制休息/机区清内存/慢节奏专项通过")
 end
 
 -- 2) 双端存档 + 换设备云读取失败防覆盖 + 兑换码 + 更新公告红点测试
@@ -710,6 +781,37 @@ V.atFrame(126, function()
     local i18 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i18 == 0, "面对面聊天对话弹窗存在裁字: " .. table.concat(i18, "; "))
     DialogChatModal.Close()
+    GameEngine.StartNewGame("street")
+    GameEngine.VerifyIdCard()
+    GameEngine.RechargeCard("r50")
+    GameEngine.BootPc("hall")
+    Work.OpenWindow(GameEngine.state, "gold")
+    GameEngine.state.p1.deskTrash = 2
+    GameEngine.state.p1.hallLagActive = true
+    PcDesktopModal.Open("live")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(130, function()
+    local iLive = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iLive == 0, "电脑LIVE进度条/清桌/清内存存在裁字: " .. table.concat(iLive, "; "))
+    PcDesktopModal.Close()
+    NarrativeModals.OpenOrderResult({
+        kind = "boost", win = false, tier = "normal", title = "星耀晋级加急单",
+        deposit = 30, reward = 0, totalReturned = 0, winPct = 90, note = "冲分未达标，所交押金已赔付不退",
+    })
+end)
+
+V.atFrame(134, function()
+    local iOrd = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iOrd == 0, "农药结单弹窗存在裁字: " .. table.concat(iOrd, "; "))
+    NarrativeModals.OpenRestPrompt()
+end)
+
+V.atFrame(138, function()
+    local iRest = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iRest == 0, "精力耗尽强制休息弹窗存在裁字: " .. table.concat(iRest, "; "))
+    NarrativeModals.Close()
     SaveService.SetMocks(nil, nil)
     print("[PASS] B7 全界面几何防裁剪断言通过")
 end)

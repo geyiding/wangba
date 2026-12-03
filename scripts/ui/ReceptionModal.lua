@@ -205,7 +205,7 @@ local function buildTabItems(s)
                 icon = opt.icon,
                 name = opt.name,
                 num = num,
-                fx = "精力+" .. opt.enGain .. " · " .. opt.hours .. "小时",
+                fx = "精力回满(100) · " .. opt.hours .. "小时",
                 desc = opt.desc,
                 action = locked and "暂未解锁" or "去休息",
                 disabled = locked or (opt.cost > 0 and s.cash < opt.cost),

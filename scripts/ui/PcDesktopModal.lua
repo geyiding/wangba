@@ -301,10 +301,12 @@ function ThumbTabBg:Init(props)
     UI.Widget.Init(self, props)
     self._tex = SCENE_TEX.gold
     self._sel = false
+    self._prog = 0
 end
-function ThumbTabBg:SetState(tex, sel)
+function ThumbTabBg:SetState(tex, sel, prog)
     self._tex = tex or SCENE_TEX.gold
     self._sel = not not sel
+    self._prog = math.max(0, math.min(1, prog or 0))
 end
 function ThumbTabBg:Render(nvg)
     local l = self:GetAbsoluteLayout()
@@ -324,12 +326,63 @@ function ThumbTabBg:Render(nvg)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h - 22, x, y + h,
         nvgRGBA(8, 12, 24, 0), nvgRGBA(8, 12, 24, 235)))
     nvgFill(nvg)
+    if self._prog > 0.005 then
+        local pw = math.max(3, (w - 4) * self._prog)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 2, y + h - 4, pw, 2.5, 1.2)
+        nvgFillColor(nvg, self._sel and nvgRGBA(255, 214, 92, 245) or nvgRGBA(72, 236, 188, 225))
+        nvgFill(nvg)
+    end
     nvgRestore(nvg)
 
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.7, y + 0.7, w - 1.4, h - 1.4, r)
     nvgStrokeWidth(nvg, self._sel and 1.6 or 1.0)
     nvgStrokeColor(nvg, self._sel and nvgRGBA(255, 212, 92, 245) or nvgRGBA(120, 175, 245, 78))
+    nvgStroke(nvg)
+end
+
+-- 周期/交单进度条控件
+local CycleBar = UI.Widget:Extend("PcCycleBar")
+function CycleBar:Init(props)
+    props = props or {}
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._ratio = 0
+    self._col = { 72, 226, 208 }
+end
+function CycleBar:SetProgress(r, col)
+    self._ratio = math.max(0, math.min(1, r or 0))
+    if col then self._col = col end
+end
+function CycleBar:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 2 then return end
+    local rad = l.h * 0.5
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, rad)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x, l.y + l.h,
+        nvgRGBA(10, 16, 34, 228), nvgRGBA(18, 28, 54, 228)))
+    nvgFill(nvg)
+    local fw = l.w * self._ratio
+    if fw >= 1.5 then
+        local c = self._col
+        local dw = math.min(l.w, math.max(l.h, fw))
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x, l.y, dw, l.h, rad)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x + dw, l.y,
+            nvgRGBA(math.floor(c[1] * 0.55), math.floor(c[2] * 0.55), math.floor(c[3] * 0.65), 255),
+            nvgRGBA(c[1], c[2], c[3], 255)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x + 1, l.y + 0.8, math.max(0, dw - 2), l.h * 0.42, rad)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 76))
+        nvgFill(nvg)
+    end
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, rad)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(88, 154, 232, 165))
     nvgStroke(nvg)
 end
 
@@ -1158,14 +1211,34 @@ function PcDesktopModal.Build(getStateFn, actions)
         },
     }
 
-    liveCanvas_ = PcGameCanvas { width = "100%", height = 192, getState = stateRef }
+    liveCanvas_ = PcGameCanvas { width = "100%", height = 168, getState = stateRef }
     local gameScreenBox = UI.Panel {
-        width = "100%", height = 192, flexShrink = 0, borderRadius = 8, overflow = "hidden",
+        width = "100%", height = 168, flexShrink = 0, borderRadius = 8, overflow = "hidden",
         children = { liveCanvas_ },
     }
 
-    -- 金币堆 + 大字产出 + 汇价 + 鎏金「出金」按钮 (height = 98)
-    refs.liveHeroImg = PropArtWidget { src = COIN_TEX, width = 66, height = 66, flexShrink = 0 }
+    -- 明显周期进度条卡 (height = 36)
+    refs.liveCycleLbl = UI.Label {
+        text = "本轮进度 0/60分", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 14, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.liveCyclePctLbl = UI.Label {
+        text = "0% · 满轮结算", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold,
+        height = 14, whiteSpace = "nowrap",
+    }
+    refs.liveCycleBar = CycleBar { width = "100%", height = 9 }
+    local liveCycleCard = UI.Panel {
+        width = "100%", height = 36, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 4, gap = 3,
+        flexDirection = "column", justifyContent = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            SoftGlassBox { tone = "slate" },
+            UI.Row { width = "100%", height = 14, paddingHorizontal = 2, gap = 4, alignItems = "center", children = { refs.liveCycleLbl, refs.liveCyclePctLbl } },
+            refs.liveCycleBar,
+        },
+    }
+
+    -- 金币堆 + 大字产出 + 汇价 + 鎏金「出金」按钮 (height = 92)
+    refs.liveHeroImg = PropArtWidget { src = COIN_TEX, width = 60, height = 60, flexShrink = 0 }
     refs.liveYieldIcon = UITheme.VectorIcon { kind = "shield", width = 14, height = 14, flexShrink = 0 }
     refs.liveYieldIcon:SetVisible(false)
     refs.liveYieldLbl = UI.Label {
@@ -1173,7 +1246,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 21, whiteSpace = "nowrap", overflow = "hidden",
     }
     local liveYieldRow = UI.Row {
-        width = "100%", height = 21, gap = 4, alignItems = "center",
+        width = "100%", height = 21, paddingHorizontal = 2, gap = 4, alignItems = "center",
         children = { refs.liveYieldIcon, refs.liveYieldLbl },
     }
     refs.liveEstValLbl = UI.Label {
@@ -1185,7 +1258,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         width = "100%", height = 15, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.liveEffSubLbl = UI.Label {
-        text = "效72% · 多开100% · 裸装跑刀鼠鼠流", fontSize = 9, color = UITheme.C.textSub,
+        text = "效72% · 多开100% · 稳健跑图中", fontSize = 9, color = UITheme.C.textSub,
         width = "100%", height = 14, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.cashOutBg = GoldGlowBtnBg {}
@@ -1214,7 +1287,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         end,
     }
     local currencyHeroCard = UI.Panel {
-        width = "100%", height = 98, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6, gap = 8,
+        width = "100%", height = 92, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 5, gap = 8,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "hero" },
@@ -1227,18 +1300,26 @@ function PcDesktopModal.Build(getStateFn, actions)
         },
     }
 
-    -- 实时战绩卡 (height = 110)
+    -- 实时战绩卡 (height = 102)：标题 + 常驻「清桌」+ 机区「清内存」/「高配稳帧」+ 3行战报 + 邻桌
     refs.liveLogHeadLbl = UI.Label {
-        text = "实时战绩", fontSize = 12, fontWeight = "bold", color = UITheme.C.text,
-        height = 17, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap",
+        text = "实时战绩", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text,
+        height = 16, flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.liveCleanDeskBtn = UITheme.Button {
+        text = "桌面净", variant = "slate", width = 56, height = 18, fontSize = 8.5,
+        paddingHorizontal = 3, paddingBottom = 1, flexShrink = 0,
+        onClick = function()
+            if actionsRef.onCleanTrash then actionsRef.onCleanTrash() end
+            PcDesktopModal.Refresh()
+        end,
     }
     refs.liveEnvBadgeLbl = UI.Label {
-        text = "🌙 深夜 · 网吧人多", fontSize = 10, color = UITheme.C.cyan,
-        height = 16, whiteSpace = "nowrap",
+        text = "高配·免清内存", fontSize = 9.5, color = UITheme.C.cyan,
+        height = 16, whiteSpace = "nowrap", flexShrink = 0,
     }
     refs.fixLagBtn = UITheme.Button {
-        text = "老机卡顿·清内存", variant = "gold", width = 106, height = 18, fontSize = 8.5,
-        paddingHorizontal = 4, paddingBottom = 1,
+        text = "清内存", variant = "slate", width = 76, height = 18, fontSize = 8.5,
+        paddingHorizontal = 3, paddingBottom = 1, flexShrink = 0,
         onClick = function()
             if actionsRef.onFixHallLag then actionsRef.onFixHallLag() end
             PcDesktopModal.Refresh()
@@ -1256,13 +1337,13 @@ function PcDesktopModal.Build(getStateFn, actions)
         width = "100%", flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     local liveLogCard = UI.Panel {
-        width = "100%", height = 110, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 8, gap = 3,
+        width = "100%", height = 102, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6, gap = 2,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
             UI.Row {
-                width = "100%", height = 18, flexShrink = 0, alignItems = "center", gap = 5,
-                children = { PcMiniIcon { kind = "log", width = 14, height = 14 }, refs.liveLogHeadLbl, refs.liveEnvBadgeLbl, refs.fixLagBtn },
+                width = "100%", height = 20, flexShrink = 0, paddingHorizontal = 2, alignItems = "center", gap = 4,
+                children = { PcMiniIcon { kind = "log", width = 14, height = 14 }, refs.liveLogHeadLbl, refs.liveCleanDeskBtn, refs.liveEnvBadgeLbl, refs.fixLagBtn },
             },
             refs.liveLogLbls[1],
             refs.liveLogLbls[2],
@@ -1272,8 +1353,8 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     liveView_ = UI.Column {
-        width = "100%", height = 442, flexShrink = 0, gap = 6,
-        children = { liveTopBar, gameScreenBox, currencyHeroCard, liveLogCard },
+        width = "100%", height = 442, flexShrink = 0, gap = 5,
+        children = { liveTopBar, gameScreenBox, liveCycleCard, currencyHeroCard, liveLogCard },
     }
 
     -- C. 游戏文件夹 / 企鹅 QQ 桌面视图 (height = 442 FIXED，严锁与 liveView 等高)
@@ -1781,7 +1862,8 @@ end
 
 function PcDesktopModal.IsLiveRunning()
     local s = stateRef and stateRef()
-    return isOpen_ and viewMode_ == "live" and s and s.phase == 1 and (s.p1.activity ~= nil)
+    if not isOpen_ or viewMode_ ~= "live" or not s or s.phase ~= 1 or not s.p1 then return false end
+    return (#(s.p1.windows or {}) > 0) or (s.p1.activity ~= nil)
 end
 
 function PcDesktopModal.SelectGame(key, forceView)
@@ -1813,7 +1895,7 @@ function PcDesktopModal.Refresh()
     local sessMins = math.floor(p1.pcSessionMinutes or 0)
     local cardBal = p1.cardBalance or 0
     if p1.pcOnline then
-        refs.topSeatLbl:SetText(string.format("%s·%d号 ⏱%02d:%02d", seatName, seatNo, math.floor(sessMins / 60), sessMins % 60))
+        refs.topSeatLbl:SetText(string.format("%s·%d号 %02d:%02d", seatName, seatNo, math.floor(sessMins / 60), sessMins % 60))
     else
         refs.topSeatLbl:SetText(string.format("%s·%d号 未开机", seatName, seatNo))
     end
@@ -1851,8 +1933,10 @@ function PcDesktopModal.Refresh()
         refs.bootZoneDescLbl:SetText((seatCfg and seatCfg.desc) or "")
         refs.bootCardBalLbl:SetText(string.format("当前上网卡余额：¥%.1f（扣卡费 · 现金 ¥%.0f 留吃喝）", cardBal, s.cash or 0))
         refs.bootCardBalLbl:SetFontColor(cardBal >= 1 and UITheme.C.green or UITheme.C.red)
-        refs.bootActionBg:SetDisabled(cardBal < 1 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)))
-        refs.bootActionLbl:SetText(cardBal >= 1 and string.format("刷卡上机 · %s开机", seatName) or "上网卡余额不足，点下方充卡 ›")
+        local canBoot = (cardBal >= 1 or (p1.nightPass and Clock.IsOvernightWindow(s.minute)))
+        refs.bootActionBg:SetDisabled(not canBoot)
+        refs.bootActionLbl:SetText(canBoot and string.format("刷卡上机 · %s开机", seatName) or "上网卡余额不足，点下方充卡 ›")
+        refs.bootActionLbl:SetFontColor(canBoot and { 46, 22, 4, 255 } or UITheme.C.textSub)
         return
     end
 
@@ -1867,7 +1951,8 @@ function PcDesktopModal.Refresh()
             setVis(tab.panel, true)
             local wg = Games.Get(w.key)
             local isSelTab = isLive and (i == actIdx)
-            tab.bg:SetState(SCENE_TEX[wg.key] or SCENE_TEX.gold, isSelTab)
+            local _, _, wRatio = Work.GetWindowProgress(w)
+            tab.bg:SetState(SCENE_TEX[wg.key] or SCENE_TEX.gold, isSelTab, wRatio)
             tab.lbl:SetText(w.label or wg.short)
             tab.lbl:SetFontColor(isSelTab and UITheme.C.gold or UITheme.C.white)
             if wg.currencyKey then
@@ -1908,8 +1993,14 @@ function PcDesktopModal.Refresh()
         refs.railBgmLbl:SetFontColor(bgmOn and UITheme.C.green or UITheme.C.white)
 
         local trash = p1.deskTrash or 0
-        refs.cleanTrashBtn:SetVisible(trash > 0)
-        if trash > 0 then refs.cleanTrashBtn:SetLabel("清(" .. trash .. ")") end
+        refs.cleanTrashBtn:SetVisible(true)
+        if trash > 0 then
+            refs.cleanTrashBtn:SetVariant("gold")
+            refs.cleanTrashBtn:SetLabel("清桌(" .. trash .. ")")
+        else
+            refs.cleanTrashBtn:SetVariant("slate")
+            refs.cleanTrashBtn:SetLabel("桌干净")
+        end
 
         do
             for _, cell in ipairs(refs.gameCells) do
@@ -1997,13 +2088,13 @@ function PcDesktopModal.Refresh()
             if ord then
                 local winPct = floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
                 if ord.tier == "gamble" then
-                    refs.skillScalingLbl:SetText(string.format("押¥%d 赚¥%d · 胜率%d%%", ord.deposit, ord.reward, winPct))
+                    refs.skillScalingLbl:SetText(string.format("押¥%d(成退败赔) 赚¥%d · %d%%", ord.deposit, ord.reward, winPct))
                     refs.skillScalingLbl:SetFontColor(UITheme.C.red)
                 elseif ord.tier == "whale" then
-                    refs.skillScalingLbl:SetText(string.format("%s · 押¥%d 赚¥%d · %d%%", ord.priceNote or "大老板", ord.deposit, ord.reward, winPct))
+                    refs.skillScalingLbl:SetText(string.format("%s · 押¥%d(成退败赔) 赚¥%d · %d%%", ord.priceNote or "大老板", ord.deposit, ord.reward, winPct))
                     refs.skillScalingLbl:SetFontColor(UITheme.C.gold)
                 else
-                    refs.skillScalingLbl:SetText(string.format("押¥%d 赚¥%d · 胜率%d%%", ord.deposit, ord.reward, winPct))
+                    refs.skillScalingLbl:SetText(string.format("押¥%d(成退败赔) 赚¥%d · %d%%", ord.deposit, ord.reward, winPct))
                     refs.skillScalingLbl:SetFontColor(UITheme.C.cyan)
                 end
             else
@@ -2119,10 +2210,25 @@ function PcDesktopModal.Refresh()
             end
         end
         local roundTag = ""
-        if actWin and actKey ~= "boost" then
-            roundTag = string.format(" · 本轮%d/%d分", (actWin.roundProgress or 0) * 30, (actWin.roundSlices or 2) * 30)
-        elseif actWin and actKey == "boost" then
-            roundTag = string.format(" · 急单剩%d分", (actWin.boostLeft or 0) * 30)
+        if actWin then
+            local elMin, totMin, ratio = Work.GetWindowProgress(actWin)
+            local pct = floor(ratio * 100 + 0.5)
+            local remMin = math.max(0, totMin - elMin)
+            if actKey == "boost" then
+                refs.liveCycleLbl:SetText(string.format("交单进度 %d/%d分 · 剩%d分", elMin, totMin, remMin))
+                refs.liveCyclePctLbl:SetText(string.format("%d%% · 成退败赔", pct))
+                refs.liveCycleBar:SetProgress(ratio, { 255, 198, 72 })
+                roundTag = string.format(" · 剩%d分", remMin)
+            else
+                refs.liveCycleLbl:SetText(string.format("本轮进度 %d/%d分 · 剩%d分", elMin, totMin, remMin))
+                refs.liveCyclePctLbl:SetText(string.format("%d%% · 满轮结算", pct))
+                refs.liveCycleBar:SetProgress(ratio, { 72, 226, 208 })
+                roundTag = string.format(" · 本轮%d/%d分", elMin, totMin)
+            end
+        else
+            refs.liveCycleLbl:SetText("本轮进度 0/60分")
+            refs.liveCyclePctLbl:SetText("0%")
+            refs.liveCycleBar:SetProgress(0, { 72, 226, 208 })
         end
         refs.liveEffSubLbl:SetText(string.format("效%d%% · 多开%d%%%s%s", effPct, winEffPct, roundTag, squadTag))
 
@@ -2177,7 +2283,7 @@ function PcDesktopModal.Refresh()
             refs.liveYieldIcon:SetVisible(true)
             refs.liveYieldLbl:SetText(string.format("%s · +¥%d", bTier == "gamble" and "包赔硬单" or (bTier == "whale" and "大老板" or "急单"), bRew))
             refs.liveYieldLbl:SetFontColor(bTier == "gamble" and UITheme.C.red or (bTier == "whale" and UITheme.C.gold or UITheme.C.green))
-            refs.liveEstValLbl:SetText(string.format("押¥%d · %s", bDep, bTier == "gamble" and "完不成罚款" or "完单退押"))
+            refs.liveEstValLbl:SetText(string.format("押¥%d(成退败赔) · 约%d分交单", bDep, actWin and (actWin.totalMin or 120) or 120))
             refs.liveRateLbl:SetText(string.format("胜率 %d%% · 熟练 %d/100", bWinPct, floor(p1.skill.boost or 5)))
             refs.liveRateLbl:SetFontColor(bWinPct >= 75 and UITheme.C.green or (bWinPct >= 55 and UITheme.C.amber or UITheme.C.red))
             refs.cashOutBg:SetDisabled(false)
@@ -2196,11 +2302,20 @@ function PcDesktopModal.Refresh()
             refs.cashOutLbl:SetFontColor({ 46, 22, 4, 255 })
         end
 
-        local lag = (p1.hallLagActive == true)
-        setVis(refs.fixLagBtn, lag)
-        setVis(refs.liveEnvBadgeLbl, not lag)
-        if not lag then
-            refs.liveEnvBadgeLbl:SetText(Clock.IsNight(s.minute) and "🌙 深夜 · 网吧人多" or "☀️ 白天 · 机房凉爽")
+        local trash = p1.deskTrash or 0
+        if refs.liveCleanDeskBtn then
+            refs.liveCleanDeskBtn:SetVariant(trash > 0 and "gold" or "slate")
+            refs.liveCleanDeskBtn:SetLabel(trash > 0 and ("清桌(" .. trash .. ")") or "桌面净")
+        end
+        local lagProne = (seatCfg and seatCfg.lagProne == true)
+        local lag = lagProne and (p1.hallLagActive == true)
+        setVis(refs.fixLagBtn, lagProne)
+        setVis(refs.liveEnvBadgeLbl, not lagProne)
+        if lagProne then
+            refs.fixLagBtn:SetVariant(lag and "danger" or "slate")
+            refs.fixLagBtn:SetLabel(lag and "卡顿·清内存" or "清内存")
+        else
+            refs.liveEnvBadgeLbl:SetText((seatCfg and seatCfg.hwLabel) or "高配·免清内存")
         end
 
         local logs = (actWin and actWin.sessionLogs) or p1.sessionLogs or {}
@@ -2210,7 +2325,7 @@ function PcDesktopModal.Refresh()
 
         local chatList = Npcs.CAFE_CHATTER or {}
         local chatIdx = (floor((s.minute or 0) / 15) % max(1, #chatList)) + 1
-        refs.ambientChatterLbl:SetText("💬 " .. (chatList[chatIdx] or ""))
+        refs.ambientChatterLbl:SetText("[邻桌] " .. (chatList[chatIdx] or ""))
         refs.hideActionLbl:SetText("后台挂机 ›")
     end
 end

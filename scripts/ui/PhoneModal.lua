@@ -980,7 +980,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     end
     refs.vcReplyBox = UI.Column { width = "100%", gap = 6, children = refs.vcChoiceBtns }
     refs.vcDoneNote = UI.Label {
-        text = "💬 妈妈看你气色不错彻底安心啦（点下方红色挂断结束通话）",
+        text = "妈妈看你气色不错彻底安心啦（点下方红色挂断结束通话）",
         fontSize = 10.5, fontWeight = "bold", color = UITheme.C.amber, width = "100%", textAlign = "center", whiteSpace = "normal",
     }
 
@@ -1289,17 +1289,17 @@ function PhoneModal.Refresh()
                 if ord.tier == "gamble" then
                     refs.loanBannerIcon:SetKind("shield")
                     refs.loanBannerIcon:SetVisible(true)
-                    refs.loanBannerLbl:SetText(string.format("包赔单 · 押¥%d赚¥%d · %d%% · %d分", ord.deposit, ord.reward, winPct, rem))
+                    refs.loanBannerLbl:SetText(string.format("包赔 押¥%d(成退败赔) 赚¥%d %d%% %d分", ord.deposit, ord.reward, winPct, rem))
                     refs.loanBannerLbl:SetFontColor(UITheme.C.red)
                 elseif ord.tier == "whale" then
                     refs.loanBannerIcon:SetKind("diamond")
                     refs.loanBannerIcon:SetVisible(true)
-                    refs.loanBannerLbl:SetText(string.format("肥单 · 押¥%d赚¥%d · %d%% · %d分", ord.deposit, ord.reward, winPct, rem))
+                    refs.loanBannerLbl:SetText(string.format("肥单 押¥%d(成退败赔) 赚¥%d %d%% %d分", ord.deposit, ord.reward, winPct, rem))
                     refs.loanBannerLbl:SetFontColor(UITheme.C.gold)
                 else
                     refs.loanBannerIcon:SetKind("flame")
                     refs.loanBannerIcon:SetVisible(true)
-                    refs.loanBannerLbl:SetText(string.format("急单 · 押¥%d赚¥%d · %d%% · %d分", ord.deposit, ord.reward, winPct, rem))
+                    refs.loanBannerLbl:SetText(string.format("急单 押¥%d(成退败赔) 赚¥%d %d%% %d分", ord.deposit, ord.reward, winPct, rem))
                     refs.loanBannerLbl:SetFontColor(UITheme.C.gold)
                 end
             else

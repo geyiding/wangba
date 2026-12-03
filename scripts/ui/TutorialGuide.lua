@@ -114,7 +114,7 @@ function TutorialGuide.Build(onChanged)
         width = "100%", gap = 8,
         children = {
             UITheme.Button {
-                text = "🪪 递上身份证 · 确认已成年", variant = "gold",
+                text = "递上身份证 · 确认已成年", variant = "gold",
                 width = "100%", height = 42, fontSize = 14,
                 onClick = function()
                     GameEngine.VerifyIdCard()

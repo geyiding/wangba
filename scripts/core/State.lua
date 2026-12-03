@@ -73,11 +73,12 @@ function State.New(originCfg, ngPlusMeta)
             pcSessionCost = 0,      -- 本次上机累计扣卡网费
             hasEverBooted = false,  -- 是否已完成过第一次上机开机
             companionFans = 0,      -- 《比心连麦》粉丝数量（0起号，养高后解锁高额打赏）
-            boostDispatch = {       -- 《农药峡谷》QQ急单派单队列（无单不可开，限时过期）
+            boostDispatch = {       -- 《农药峡谷》QQ急单派单队列（第2天10点后起步，前期不骚扰）
                 active = nil,
-                nextSpawnAt = 1 * 1440 + 18 * 60 + 40, -- 首日18:40首次刷出急单
+                nextSpawnAt = 2 * 1440 + 10 * 60,
                 seq = 0,
             },
+            mustRest = false,       -- 精力耗尽必须休息回满标记
             loan = {                -- 豹哥高利贷借款账本
                 principal = 0,
                 totalOwed = 0,
@@ -405,9 +406,10 @@ function State.Migrate(raw)
         base.p1.companionFans = base.p1.companionFans or 0
         base.p1.boostDispatch = base.p1.boostDispatch or {
             active = nil,
-            nextSpawnAt = (base.day or 1) * 1440 + ((base.minute or 0) + 40),
+            nextSpawnAt = 2 * 1440 + 10 * 60,
             seq = 0,
         }
+        base.p1.mustRest = (base.p1.mustRest == true)
         base.p1.loan = base.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
         base.p1.phoneLogs = base.p1.phoneLogs or {}
         base.p1.phoneShakeDay = base.p1.phoneShakeDay or 0
@@ -609,6 +611,8 @@ State.runtime = {
     toast = { text = "", t = 0 },
     activeEvent = nil,     -- { id, title, portrait, body, choices, onResolve }
     chapterBanner = nil,   -- { title, subtitle, t }
+    pendingOrderResult = nil,
+    pendingRestPrompt = false,
     logs = {},
 }
 
@@ -617,6 +621,8 @@ function State.ClearRuntime()
     State.runtime.toast = { text = "", t = 0 }
     State.runtime.activeEvent = nil
     State.runtime.chapterBanner = nil
+    State.runtime.pendingOrderResult = nil
+    State.runtime.pendingRestPrompt = false
     State.runtime.logs = {}
 end
 

@@ -329,6 +329,9 @@ function GameEngine.BootPc(seatKey)
         p1.pcSessionMinutes = 0
         p1.pcSessionCost = 0
         p1.hasEverBooted = true
+        if not seat.lagProne then
+            p1.hallLagActive = false
+        end
         Audio.Play("wb_upgrade")
         State.Float("开机成功!", "cyan")
         State.Toast(string.format("刷卡开机：%s · %d号机（¥%d/h，卡内余额 ¥%.1f）",
@@ -378,6 +381,7 @@ function GameEngine.SwitchSeatDirect(targetKey)
     p1.seat = targetKey
     p1.nightPass = false
     if not dstSeat.dualAllowed then p1.dualOpen = false end
+    if not dstSeat.lagProne then p1.hallLagActive = false end
     Audio.Play("wb_click")
     State.Toast(string.format("已切换至【%s】（¥%d/h），可点击「刷卡上机」开机", dstSeat.name, dstSeat.price))
     State.Bump(s)
@@ -475,12 +479,43 @@ end
 function GameEngine.FixHallLag()
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
-    s.p1.hallLagActive = false
-    Needs.ApplyFx(s, { mo = 2 })
-    Audio.Play("wb_click")
-    State.Toast("一键清理老机器后台内存，帧率回稳！")
+    local seat = Seats.Get(s.p1.seat)
+    if not seat.lagProne then
+        s.p1.hallLagActive = false
+        State.Toast("高配机稳帧，无需清内存")
+        return false
+    end
+    if s.p1.hallLagActive then
+        s.p1.hallLagActive = false
+        Needs.ApplyFx(s, { mo = 2 })
+        Audio.Play("wb_click")
+        State.Toast("内存已清理，效率恢复!")
+    else
+        Audio.Play("wb_click")
+        State.Toast("内存已刷新，运行顺畅")
+    end
     State.Bump(s)
     return true
+end
+
+function GameEngine.StartSleep(optId)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 then return false end
+    local ok = Needs.Sleep(s, optId, GameEngine.rng)
+    if ok then
+        SaveService.MarkDirty(s)
+    end
+    return ok
+end
+
+function GameEngine.IsTimeFlowing(s)
+    s = s or GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    local p1 = s.p1
+    return (p1.sleeping == true)
+        or (#(p1.windows or {}) > 0)
+        or (p1.activity ~= nil)
+        or ((p1.strongDaysLeft or 0) > 0)
 end
 
 function GameEngine.ReplyQqMessage(msgId, choiceIdx)
@@ -741,6 +776,7 @@ function GameEngine.AdvanceMinutes(mins)
         end
         Market.ProcessDuePayouts(s)
         if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
+        Work.TickMinute(s)
         sliceCounter = sliceCounter + 1
         if sliceCounter >= 30 then
             sliceCounter = 0
@@ -802,22 +838,22 @@ local function evalFriendUnlock(s, nid)
     end
 
     if nid == "baoge" then
-        return (s.day or 1) >= 2 or grossCash < 45
+        return ((s.day or 1) >= 3 and grossCash < 60) or (s.day or 1) >= 4
     elseif nid == "bosslady" then
-        return (s.day or 1) >= 2 or hasOpen("companion") or ((p1.skill and p1.skill.companion or 5) >= 8)
+        return (s.day or 1) >= 3 or ((s.day or 1) >= 2 and (hasOpen("companion") or ((p1.skill and p1.skill.companion or 5) >= 10)))
     elseif nid == "haoge" then
         return (p1.companionFans or 0) >= 120
     elseif nid == "feijie" then
-        return (s.day or 1) >= 3 or ((p1.skill and p1.skill.boost or 5) >= 12) or hasOpen("boost")
+        return ((s.day or 1) >= 2 and netAssets >= 220) or (s.day or 1) >= 3 or ((p1.skill and p1.skill.boost or 5) >= 15)
     elseif nid == "kshen" then
         local reds = (p1.dailyLedger and p1.dailyLedger.bigReds) or 0
-        return ((p1.skill and p1.skill.raid or 5) >= 14) or reds >= 1 or (s.achievements and s.achievements.big_red)
+        return (s.day or 1) >= 3 and (((p1.skill and p1.skill.raid or 5) >= 16) or reds >= 1 or (s.achievements and s.achievements.big_red))
     elseif nid == "laoli" then
-        return (s.day or 1) >= 3 or netAssets >= 400
+        return ((s.day or 1) >= 4 and netAssets >= 450) or (s.day or 1) >= 5
     elseif nid == "laozhao" then
-        return (s.day or 1) >= 5 or netAssets >= 1200
+        return ((s.day or 1) >= 6 and netAssets >= 1500) or (s.day or 1) >= 7
     elseif nid == "qiangge" then
-        return (s.day or 1) >= 6 or netAssets >= 2000 or (s.chapter or 0) >= 3
+        return ((s.day or 1) >= 7 and netAssets >= 2600) or (s.chapter or 0) >= 3
     end
     return false
 end
@@ -846,7 +882,7 @@ function GameEngine.CheckFriendUnlocks(s)
     end
     if unlockedNow > 0 then
         Audio.Play("wb_phone")
-        State.Toast(string.format("📱 QQ新好友申请：%s 请求加你为好友！", firstName or "新联系人"))
+        State.Toast(string.format("QQ新好友申请：%s", firstName or "新联系人"))
         SaveService.MarkDirty(s)
         State.Bump(s)
     end
@@ -889,23 +925,25 @@ function GameEngine.ShakeForNewFriend()
     if addedCount > 0 then
         return true
     end
-    for _, nid in ipairs(Npcs.ORDER or {}) do
-        local st = s.npcs and s.npcs[nid]
-        if st and not st.added and not st.requestPending then
-            if nid == "baoge" or nid == "bosslady" then
-                st.requestPending = true
-                st.unread = true
-                local cfg = Npcs.Get(nid)
-                Audio.Play("wb_phone")
-                State.Toast(string.format("在附近网吧群加到【%s】，请在上方通过好友验证！", cfg.name))
-                State.Bump(s)
-                return true
+    if (s.day or 1) >= 2 then
+        for _, nid in ipairs(Npcs.ORDER or {}) do
+            local st = s.npcs and s.npcs[nid]
+            if st and not st.added and not st.requestPending then
+                if nid == "baoge" or nid == "bosslady" then
+                    st.requestPending = true
+                    st.unread = true
+                    local cfg = Npcs.Get(nid)
+                    Audio.Play("wb_phone")
+                    State.Toast(string.format("在网吧群加到【%s】，请通过验证", cfg.name))
+                    State.Bump(s)
+                    return true
+                end
             end
         end
     end
     Needs.ApplyFx(s, { mo = 3 })
     Audio.Play("wb_click")
-    State.Toast("逛了一圈网吧开黑群，摸鱼心情+3（多提升熟练或天数解锁更多大佬）")
+    State.Toast((s.day or 1) < 2 and "第2天起可扩列结识圈内人" or "逛了一圈QQ群，心情+3")
     State.Bump(s)
     return true
 end
@@ -1015,7 +1053,8 @@ function GameEngine.RollBoostOrder(s, forceTier)
         if forceTier then
             if t.tier == forceTier then cands[#cands + 1] = t end
         else
-            if (t.minDay or 1) <= (s.day or 1) or (s.cash or 0) >= 140 then
+            local dayOk = (t.minDay or 1) <= (s.day or 1)
+            if dayOk and (t.tier ~= "gamble" or (s.cash or 0) >= 220) then
                 cands[#cands + 1] = t
             end
         end
@@ -1122,17 +1161,17 @@ local function installBoostOrder(s, ord)
     local winPct = math.floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
     if ord.tier == "gamble" then
         GameEngine.AppendPhoneLog(s, "feijie", "npc",
-            string.format("【包赔硬单】%s！押¥%d 完单赚¥%d（成单率%d%%），完不成扣押金，%d分内接！",
+            string.format("【包赔硬单】%s！押¥%d(成退败赔) 完单赚¥%d（成单率%d%%），%d分内接！",
                 ord.title, ord.deposit, ord.reward, winPct, ord.expireMin))
         State.Toast(string.format("包赔硬单 押¥%d赚¥%d", ord.deposit, ord.reward))
     elseif ord.tier == "whale" then
         GameEngine.AppendPhoneLog(s, "feijie", "npc",
-            string.format("【大老板单】%s（%s）！押¥%d 赚¥%d（成单率%d%%），%d分内抢！",
+            string.format("【大老板单】%s（%s）！押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
                 ord.title, ord.priceNote or "大老板", ord.deposit, ord.reward, winPct, ord.expireMin))
         State.Toast(string.format("大老板单 赚¥%d", ord.reward))
     else
         GameEngine.AppendPhoneLog(s, "feijie", "npc",
-            string.format("【限时急单】%s（%s）押¥%d 赚¥%d（成单率%d%%），%d分内抢！",
+            string.format("【限时急单】%s（%s）押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
                 ord.title, ord.priceNote or "平价", ord.deposit, ord.reward, winPct, ord.expireMin))
         State.Toast(string.format("急单 赚¥%d（%d分）", ord.reward, ord.expireMin))
     end
@@ -1155,7 +1194,7 @@ function GameEngine.TickBoostDispatch(s)
     if not p1.hasEverBooted then return end
     p1.boostDispatch = p1.boostDispatch or {
         active = nil,
-        nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 40,
+        nextSpawnAt = 2 * 1440 + 10 * 60,
         seq = 0,
     }
     local bd = p1.boostDispatch
@@ -1165,15 +1204,17 @@ function GameEngine.TickBoostDispatch(s)
         if absMin >= (bd.active.expiresAt or 0) then
             local lostTitle = bd.active.title or "限时急单"
             bd.active = nil
-            bd.nextSpawnAt = absMin + 90 + GameEngine.rng:Int(0, 150)
+            bd.nextSpawnAt = absMin + 150 + GameEngine.rng:Int(0, 150)
             if s.npcs and s.npcs.feijie then s.npcs.feijie.unread = false end
             GameEngine.AppendPhoneLog(s, "feijie", "sys", "派单已超时被其他打手抢走")
-            State.Toast("⏰ 手慢了！企鹅QQ的【" .. lostTitle .. "】过期失效！")
+            State.Toast("手慢了！QQ【" .. lostTitle .. "】已过期")
             State.Bump(s)
         end
         return
     end
 
+    if (s.day or 1) < 2 then return end
+    if (s.day or 1) == 2 and State.TotalAssets(s) < 220 then return end
     if Work.CountWindows(s, "boost") > 0 then return end
     if absMin >= (bd.nextSpawnAt or 0) then
         local ord = GameEngine.RollBoostOrder(s)
@@ -1317,12 +1358,27 @@ function GameEngine.Update(dt, isModalOpen)
     end
 
     if s.phase == 1 then
+        if rt.pendingOrderResult then
+            return "order_result"
+        end
+        if rt.pendingRestPrompt and not s.p1.sleeping then
+            return "must_rest"
+        end
+        if not GameEngine.IsTimeFlowing(s) then
+            return nil
+        end
         local speed = s.p1.sleeping and 60 or (2 * (s.speedMul or 1))
         clockAccum = clockAccum + cdt * speed
         while clockAccum >= 1 do
             clockAccum = clockAccum - 1
             local prevMin = s.minute
             GameEngine.AdvanceMinutes(1)
+            if rt.pendingOrderResult then
+                return "order_result"
+            end
+            if rt.pendingRestPrompt and not s.p1.sleeping then
+                return "must_rest"
+            end
             -- 23点问包夜（仅已开机且未持包夜卡时）
             if prevMin ~= 23 * 60 and s.minute == 23 * 60 and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass then
                 s.p1.askedNight = true

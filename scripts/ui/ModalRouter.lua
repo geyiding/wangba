@@ -40,6 +40,10 @@ end
 function ModalRouter.OpenWork()
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
+    if s.p1 and s.p1.mustRest and not s.p1.sleeping then
+        NarrativeModals.OpenRestPrompt()
+        return
+    end
     PcDesktopModal.Open()
 end
 

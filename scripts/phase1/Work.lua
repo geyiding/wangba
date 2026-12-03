@@ -98,6 +98,34 @@ function Work.GetBoostOrderRemainingMin(s)
     return math.max(0, (ord.expiresAt or 0) - absMin)
 end
 
+function Work.GetWindowProgress(w)
+    if not w then return 0, 60, 0 end
+    local rSlices = math.max(1, w.roundSlices or 2)
+    local totalMin = w.totalMin or (rSlices * 30)
+    local elapsedMin = w.elapsedMin
+    if elapsedMin == nil then
+        if w.key == "boost" then
+            elapsedMin = math.max(0, rSlices - (w.boostLeft or rSlices)) * 30
+        else
+            elapsedMin = (w.roundProgress or 0) * 30
+        end
+    end
+    elapsedMin = math.max(0, math.min(totalMin, math.floor(elapsedMin + 0.5)))
+    local ratio = math.max(0, math.min(1, elapsedMin / math.max(1, totalMin)))
+    return elapsedMin, totalMin, ratio
+end
+
+function Work.TickMinute(s)
+    local p1 = s and s.p1
+    if not p1 or p1.sleeping then return end
+    for _, w in ipairs(p1.windows or {}) do
+        local rSlices = math.max(1, w.roundSlices or 2)
+        local totalMin = w.totalMin or (rSlices * 30)
+        w.totalMin = totalMin
+        w.elapsedMin = math.min(totalMin, (w.elapsedMin or 0) + 1)
+    end
+end
+
 function Work.CalcBoostWinRate(s, ordOrWin, buddyMatched)
     local p1 = s and s.p1
     if not p1 then return 0.78 end
@@ -109,8 +137,9 @@ function Work.CalcBoostWinRate(s, ordOrWin, buddyMatched)
     local buddyWin = buddyMatched and 0.08 or 0
     local eff = Needs.Efficiency(s)
     local seat = Seats.Get(p1.seat)
-    local cap = (tier == "gamble") and 0.80 or 0.95
-    local raw = (base + skillBonus + gearBonus + buddyWin) * (0.78 + 0.22 * eff) * math.min(1.08, (seat.techBonus or 1.0) / 1.05)
+    local cap = (tier == "gamble") and 0.80 or 0.96
+    local seatMul = math.min(1.06, 1.0 + math.max(0, (seat.techBonus or 1.0) - 1.0) * 0.24)
+    local raw = (base + skillBonus + gearBonus + buddyWin) * (0.88 + 0.12 * eff) * seatMul
     return math.max(0.18, math.min(cap, raw))
 end
 
@@ -118,6 +147,7 @@ function Work.CanOpenWindow(s, key)
     local p1 = s and s.p1
     if not p1 then return false, "未进入游戏" end
     if p1.sleeping then return false, "先睡醒再开机开窗" end
+    if p1.mustRest then return false, "精力耗尽，请先休息回满" end
     if (p1.strongDaysLeft or 0) > 0 then return false, "正在强哥工作室打工，期满恢复自由" end
     if not p1.pcOnline then return false, "请先刷卡上机开机，再打开游戏" end
     if (p1.cardBalance or 0) <= 0 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
@@ -179,7 +209,10 @@ end
 function Work.WindowEfficiency(s)
     local p1 = s and s.p1
     local n = Work.CountWindows(s)
-    if n <= 1 then return 1.00, "60 FPS" end
+    local lag = (p1 and p1.hallLagActive == true)
+    if n <= 1 then
+        return 1.00, lag and "19 FPS·卡顿" or "60 FPS"
+    end
     local seat = Seats.Get(p1.seat)
     local mul, fps
     if n == 2 then
@@ -194,6 +227,9 @@ function Work.WindowEfficiency(s)
     end
     if p1.gear and p1.gear.dualBox then
         mul = math.min(1.00, mul + 0.06)
+    end
+    if lag then
+        fps = "19 FPS·卡顿"
     end
     return mul, fps
 end
@@ -258,6 +294,10 @@ function Work.Practice(s, key, advanceMinutesFn)
     local p1 = s.p1
     if p1.sleeping then
         State.Toast("先睡醒再练手")
+        return false
+    end
+    if p1.mustRest then
+        State.Toast("精力耗尽，先休息回满")
         return false
     end
     if p1.strongDaysLeft > 0 then
@@ -406,8 +446,11 @@ function Work.OpenWindow(s, key, extraOpts)
         mode = 1,
         label = shortLbl,
         modeName = winOrderTitle or g.featureTag or g.tag,
+        orderTitle = winOrderTitle,
         roundSlices = roundSlices,
         roundProgress = 0,
+        totalMin = roundSlices * 30,
+        elapsedMin = 0,
         boostDeposit = winBoostDep,
         boostReward = winBoostRew,
         boostLeft = winBoostLeft,
@@ -580,6 +623,9 @@ function Work.CheckDayJob(s, j)
     if not s or not s.p1 or not j then return false, "状态异常" end
     local p1 = s.p1
     local st = p1.st or {}
+    if p1.mustRest then
+        return false, "需先休息回满"
+    end
     if p1.dayJobDoneDay == s.day then
         return false, "今日已接过"
     end
@@ -678,12 +724,15 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
     local roundMul = 1
     if win and act ~= "boost" then
         local rSlices = win.roundSlices or (Games.Get(act).roundSlices or 2)
+        win.totalMin = win.totalMin or (rSlices * 30)
         win.roundProgress = (win.roundProgress or 0) + 1
         if win.roundProgress < rSlices then
+            win.elapsedMin = math.max(win.elapsedMin or 0, win.roundProgress * 30)
             logFn(string.format("本轮 %d/%d分（满轮结算）", win.roundProgress * 30, rSlices * 30))
             return
         end
         win.roundProgress = 0
+        win.elapsedMin = 0
         roundMul = rSlices
     end
 
@@ -700,6 +749,9 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         addGoldYield(g)
         p1.skill.gold = math.min(100, (p1.skill.gold or 10) + 1.1 * (1 - (p1.skill.gold or 10) / 130))
         State.Float(string.format("+%.1f万无色币", g), "amber")
+        if win and roundMul > 1 then
+            State.Toast(string.format("毒奶粉本轮满结 +%.1f万", g))
+        end
         logFn(string.format("代肝通关 +%.1f万无色金币 %s", g, buddyTag))
 
         -- 多开封号极轻风控（替客户上号更稳，仅重度多开偶遇）
@@ -767,13 +819,20 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             p1.st.mo = State.Clamp(p1.st.mo - 3)
             Audio.Play("wb_alert")
             State.Float("撤离失败", "red")
+            State.Toast("撤离失败，本轮无收益")
             logFn("撤离点遇伏成盒！熟练度+" .. string.format("%.1f", p1.skill.raid - sk))
         end
 
     elseif act == "boost" then
-        -- 特色3：农药峡谷——纯现金QQ派单，单价随老板波动；偶刷高危对赌单，赢暴赚输赔押金
+        -- 特色3：农药峡谷——纯现金QQ派单，单价随老板波动；高价包赔单赢暴赚、完不成扣押金
+        local rSlices = (win and win.roundSlices) or 4
         local left = ((win and win.boostLeft) or p1.boostLeft or 0) - 1
-        if win then win.boostLeft = left else p1.boostLeft = left end
+        if win then
+            win.boostLeft = left
+            win.elapsedMin = math.max(win.elapsedMin or 0, math.max(0, rSlices - left) * 30)
+        else
+            p1.boostLeft = left
+        end
         p1.skill.boost = math.min(100, (p1.skill.boost or 5) + 1.0 * (1 - (p1.skill.boost or 5) / 125))
         if left > 0 then
             logFn(string.format("巅峰上分连打中 剩%d分钟交单 %s", left * 30, buddyTag))
@@ -781,7 +840,16 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             local dep = (win and win.boostDeposit) or p1.boostDeposit or 40
             local rew = (win and win.boostReward) or p1.boostReward or 32
             local tier = (win and win.boostTier) or p1.boostTier or "normal"
+            local orderTitle = (win and (win.orderTitle or win.modeName)) or "农药急单"
             local winRate = Work.CalcBoostWinRate(s, win or p1, buddyMatched)
+            local winPct = math.floor(winRate * 100 + 0.5)
+            local function pushFeijieLog(msg)
+                if not p1.phoneLogs then return end
+                p1.phoneLogs.feijie = p1.phoneLogs.feijie or {}
+                local list = p1.phoneLogs.feijie
+                list[#list + 1] = { from = "sys", text = msg }
+                while #list > 10 do table.remove(list, 1) end
+            end
             if rng:Next() < winRate then
                 local rawPay = rew + math.floor((p1.skill.boost or 5) * 0.28)
                 local feijieExtra = ""
@@ -799,6 +867,19 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 addCashYield(pay)
                 p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + pay
                 State.RecordIncome(s, total, "boost")
+                State.runtime.pendingOrderResult = {
+                    kind = "boost",
+                    win = true,
+                    tier = tier,
+                    title = orderTitle,
+                    deposit = dep,
+                    reward = pay,
+                    totalReturned = total,
+                    winPct = winPct,
+                    note = "押金已全额退还，佣金已到账",
+                }
+                State.AddLog(s, string.format("《农药》%s 完单！退押¥%d 赚¥%d", orderTitle, dep, pay))
+                pushFeijieLog(string.format("结单成功【%s】：退押¥%d + 佣金¥%d = 到账¥%d", orderTitle, dep, pay, total))
                 if tier == "gamble" then
                     p1.st.mo = State.Clamp(p1.st.mo + 14)
                     Audio.Play("wb_bigdrop")
@@ -819,6 +900,19 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                     logFn(string.format("推爆水晶！赚 +¥%d%s %s", pay, feijieExtra, buddyTag))
                 end
             else
+                State.runtime.pendingOrderResult = {
+                    kind = "boost",
+                    win = false,
+                    tier = tier,
+                    title = orderTitle,
+                    deposit = dep,
+                    reward = 0,
+                    totalReturned = 0,
+                    winPct = winPct,
+                    note = "冲分未达标，所交押金已赔付不退",
+                }
+                State.AddLog(s, string.format("《农药》%s 翻车，押金¥%d 已赔付", orderTitle, dep))
+                pushFeijieLog(string.format("结单失败【%s】：未达标，押金¥%d 已赔付不退", orderTitle, dep))
                 if tier == "gamble" then
                     p1.st.mo = State.Clamp(p1.st.mo - 18)
                     Audio.Play("wb_alert")
@@ -932,6 +1026,9 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         State.RecordGoldEarned(s, "private", wan)
         addGoldYield(wan)
         State.Float(string.format("+%.1f万贪玩元宝", wan), "amber")
+        if win and roundMul > 1 then
+            State.Toast(string.format("一刀999本轮满结 +%.1f万", wan))
+        end
         logFn(string.format("挂机狂爆 +%.1f万贪玩元宝（记得勤出金防跑路）", wan))
         if (p1.privateDays or 0) >= 2 and rng:Next() < 0.055 then
             p1.privateInvest = 0
@@ -1014,8 +1111,15 @@ function Work.StepSlice(s, rng)
                 table.remove(wins, i)
             end
         end
-        if p1.seat == "hall" and #wins >= 2 and not p1.hallLagActive and rng and rng:Next() < 0.22 then
-            p1.hallLagActive = true
+        local seat = Seats.Get(p1.seat)
+        if not seat.lagProne then
+            p1.hallLagActive = false
+        elseif #wins >= 1 and not p1.hallLagActive and rng then
+            local prob = (#wins >= 2) and (seat.lagProbMulti or 0.42) or (seat.lagProbSingle or 0.24)
+            if rng:Next() < prob then
+                p1.hallLagActive = true
+                State.Toast("老机卡顿！请点清内存")
+            end
         end
         Work.SyncLegacyActivity(s)
     end

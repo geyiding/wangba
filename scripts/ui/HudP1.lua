@@ -207,7 +207,7 @@ function HudP1.Build(actions)
         backgroundColor = UITheme.C.transparent, pointerEvents = "none",
         children = {
             UITheme.NineSlice { preset = "pill", accent = "gold" },
-            UI.Label { text = "👇 点此开机", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
+            UI.Label { text = "点此开机", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
         },
     }
     refs.bootGuideBadge:SetVisible(false)
@@ -445,7 +445,16 @@ function HudP1.Refresh()
         refs.studioBtn.lbl:SetFontColor(UITheme.C.textDim)
     end
 
-    refs.timeLbl:SetText(string.format("%s · %dx", Clock.FormatTime(s.minute), math.floor(s.speedMul or 1)))
+    if p1.sleeping then
+        refs.timeLbl:SetText(string.format("%s · 休息中", Clock.FormatTime(s.minute)))
+        refs.timeLbl:SetFontColor(UITheme.C.green)
+    elseif GameEngine.IsTimeFlowing(s) then
+        refs.timeLbl:SetText(string.format("%s · %dx", Clock.FormatTime(s.minute), math.floor(s.speedMul or 1)))
+        refs.timeLbl:SetFontColor(UITheme.C.cyan)
+    else
+        refs.timeLbl:SetText(string.format("%s · 待机", Clock.FormatTime(s.minute)))
+        refs.timeLbl:SetFontColor(UITheme.C.amber)
+    end
     local seat = Seats.Get(p1.seat)
     local eff = math.floor(Needs.Efficiency(s) * 100 + 0.5)
     refs.seatLbl:SetText(seat.name .. (p1.dualOpen and "·双开" or (" ¥" .. seat.price .. "/h")))
@@ -453,41 +462,46 @@ function HudP1.Refresh()
     if (p1.buddySlicesLeft or 0) > 0 and p1.activeBuddy and Npcs.BUDDIES[p1.activeBuddy] then
         buddyTag = " · 组队" .. Npcs.BUDDIES[p1.activeBuddy].name
     end
-    refs.effLbl:SetText((p1.nightPass and "包夜" or ("效率" .. eff .. "%")) .. buddyTag)
-    refs.effLbl:SetFontColor(p1.nightPass and UITheme.C.green or (eff < 60 and UITheme.C.red or UITheme.C.green))
+    local lagTag = p1.hallLagActive and "(卡顿)" or ""
+    refs.effLbl:SetText((p1.nightPass and "包夜" or ("效率" .. eff .. "%" .. lagTag)) .. buddyTag)
+    refs.effLbl:SetFontColor(p1.hallLagActive and UITheme.C.red or (p1.nightPass and UITheme.C.green or (eff < 60 and UITheme.C.red or UITheme.C.green)))
 
     if p1.strongDaysLeft > 0 then
         refs.actLbl:SetText("强哥工作室打工 剩" .. p1.strongDaysLeft .. "天")
         refs.actLbl:SetFontColor(UITheme.C.gold)
         refs.navWork.lbl:SetText("打工中")
     elseif p1.sleeping then
-        refs.actLbl:SetText("休息中 · 快速恢复精力")
+        refs.actLbl:SetText("休息中 · 恢复满精力")
         refs.actLbl:SetFontColor(UITheme.C.textSub)
         refs.navWork.lbl:SetText("开机")
+    elseif p1.mustRest then
+        refs.actLbl:SetText("精力耗尽 · 点下方去休息回满")
+        refs.actLbl:SetFontColor(UITheme.C.red)
+        refs.navWork.lbl:SetText("去休息")
     elseif p1.activity then
         local wins = p1.windows or {}
+        local actWin = Work.GetActiveWindow(s)
+        local elM, totM = Work.GetWindowProgress(actWin)
         if #wins >= 2 then
-            refs.actLbl:SetText(string.format("多开中(%d窗) · 点「看电脑」切窗", #wins))
+            refs.actLbl:SetText(string.format("多开(%d窗) %d/%d分 · 看电脑", #wins, elM, totM))
             refs.navWork.lbl:SetText(string.format("看电脑(%d)", #wins))
         else
             local g = Games.Get(p1.activity)
-            if p1.activity == "gold" then
-                refs.actLbl:SetText(string.format("搬砖中 约¥%.1f/h", Work.GoldPerHour(s)))
-            elseif p1.activity == "boost" then
-                refs.actLbl:SetText(string.format("代练中 剩%d分", math.floor((p1.boostLeft or 0) * 30)))
+            if p1.activity == "boost" then
+                refs.actLbl:SetText(string.format("代练中 %d/%d分", elM, totM))
             else
-                refs.actLbl:SetText("运行中：" .. g.short)
+                refs.actLbl:SetText(string.format("%s %d/%d分", g.short, elM, totM))
             end
             refs.navWork.lbl:SetText("看电脑")
         end
         refs.actLbl:SetFontColor(UITheme.C.gold)
     elseif p1.pcOnline then
         local mins = math.floor(p1.pcSessionMinutes or 0)
-        refs.actLbl:SetText(string.format("已开机 %02d:%02d · 点「看电脑」选游戏", math.floor(mins / 60), mins % 60))
+        refs.actLbl:SetText(string.format("待机暂停 %02d:%02d · 点看电脑开工", math.floor(mins / 60), mins % 60))
         refs.actLbl:SetFontColor(UITheme.C.green)
         refs.navWork.lbl:SetText("看电脑")
     else
-        refs.actLbl:SetText((s.tutorialStep == 4) and "新手引导：点下方高亮「开机」！" or "未开机 · 点下方「开机」刷卡上机")
+        refs.actLbl:SetText((s.tutorialStep == 4) and "引导：点下方「开机」上机" or "待机暂停 · 点「开机」上机")
         refs.actLbl:SetFontColor((s.tutorialStep == 4) and UITheme.C.gold or UITheme.C.cyan)
         refs.navWork.lbl:SetText("开机")
     end

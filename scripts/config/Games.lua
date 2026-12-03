@@ -100,7 +100,7 @@ Games.DATA = {
         slices = 4,
         drainEn = 1.38,
         featureTag = "QQ抢现金单",
-        featureSummary = "等飞姐派单，单价浮动，高价单完不成罚款。",
+        featureSummary = "QQ抢现金单，押金成退败赔，大老板溢价高。",
         statHint = "QQ接单直结现金，大老板单溢价高，包赔单完不成赔押金",
         desc = "等飞姐派现金单，大老板单溢价高，偶有高价包赔单。",
         practice = {
@@ -233,16 +233,16 @@ Games.CURRENCY_META = {
 }
 
 Games.BOOST_ORDERS = {
-    -- 常规派单（单价波动 0.85x~1.25x，胜率 78%~84%）
-    { id = "star_promo",    tier = "normal", title = "星耀晋级加急单",     baseDeposit = 30,  baseReward = 58,  slices = 4, expireMin = 45, baseWinRate = 0.84, volMin = 0.85, volMax = 1.20, weight = 22 },
-    { id = "boss_custom",   tier = "normal", title = "排位指定英雄单",     baseDeposit = 35,  baseReward = 70,  slices = 4, expireMin = 40, baseWinRate = 0.80, volMin = 0.85, volMax = 1.22, weight = 18 },
-    { id = "king_trial",    tier = "normal", title = "王者渡劫冲星单",     baseDeposit = 45,  baseReward = 88,  slices = 5, expireMin = 35, baseWinRate = 0.78, volMin = 0.88, volMax = 1.25, weight = 14 },
-    -- 土豪大老板单（大老板大幅溢价波动 1.30x~1.90x，单价明显更高）
-    { id = "whale_vip",     tier = "whale",  title = "大老板冲荣耀包赢单", baseDeposit = 65,  baseReward = 115, slices = 5, expireMin = 30, baseWinRate = 0.75, volMin = 1.30, volMax = 1.85, weight = 14 },
-    { id = "whale_peak",    tier = "whale",  title = "富哥巅峰1800连胜单", baseDeposit = 80,  baseReward = 135, slices = 6, expireMin = 28, baseWinRate = 0.72, volMin = 1.35, volMax = 1.90, weight = 10 },
-    -- 高价包赔硬单（超高回报 + 更低成单率：打上去赚大钱，完不成赔押金）
-    { id = "gamble_streak", tier = "gamble", title = "包赔·15连胜硬单",  baseDeposit = 110, baseReward = 240, slices = 5, expireMin = 25, baseWinRate = 0.48, volMin = 0.92, volMax = 1.35, weight = 12 },
-    { id = "gamble_nation", tier = "gamble", title = "包赔·国服百强冲标单", baseDeposit = 180, baseReward = 410, slices = 6, expireMin = 22, baseWinRate = 0.40, volMin = 0.95, volMax = 1.45, weight = 10, minDay = 2 },
+    -- 常规派单（第2天起推送，前期高成单率稳赚，单价随老板波动）
+    { id = "star_promo",    tier = "normal", title = "星耀晋级加急单",     baseDeposit = 30,  baseReward = 62,  slices = 4, expireMin = 45, baseWinRate = 0.90, volMin = 0.88, volMax = 1.20, weight = 24, minDay = 2 },
+    { id = "boss_custom",   tier = "normal", title = "排位指定英雄单",     baseDeposit = 35,  baseReward = 74,  slices = 4, expireMin = 40, baseWinRate = 0.87, volMin = 0.88, volMax = 1.22, weight = 18, minDay = 2 },
+    { id = "king_trial",    tier = "normal", title = "王者渡劫冲星单",     baseDeposit = 45,  baseReward = 92,  slices = 5, expireMin = 35, baseWinRate = 0.84, volMin = 0.90, volMax = 1.25, weight = 14, minDay = 3 },
+    -- 土豪大老板单（第3天起，大老板溢价 1.30x~1.90x）
+    { id = "whale_vip",     tier = "whale",  title = "大老板冲荣耀包赢单", baseDeposit = 65,  baseReward = 120, slices = 5, expireMin = 30, baseWinRate = 0.82, volMin = 1.30, volMax = 1.85, weight = 14, minDay = 3 },
+    { id = "whale_peak",    tier = "whale",  title = "富哥巅峰1800连胜单", baseDeposit = 80,  baseReward = 140, slices = 6, expireMin = 28, baseWinRate = 0.78, volMin = 1.35, volMax = 1.90, weight = 10, minDay = 4 },
+    -- 高价包赔硬单（第4天起且有一定存款，赢暴赚，完不成罚没押金）
+    { id = "gamble_streak", tier = "gamble", title = "包赔·15连胜硬单",    baseDeposit = 110, baseReward = 245, slices = 5, expireMin = 25, baseWinRate = 0.50, volMin = 0.92, volMax = 1.35, weight = 12, minDay = 4 },
+    { id = "gamble_nation", tier = "gamble", title = "包赔·国服百强冲标单", baseDeposit = 180, baseReward = 420, slices = 6, expireMin = 22, baseWinRate = 0.42, volMin = 0.95, volMax = 1.45, weight = 10, minDay = 5 },
 }
 
 Games.DAY_JOBS = {
