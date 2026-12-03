@@ -14,6 +14,8 @@ local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Market = require("phase1/Market")
 local Browser = require("phase1/Browser")
+local PrivateBoss = require("phase1/PrivateBoss")
+local Crew = require("phase1/Crew")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 
@@ -956,8 +958,9 @@ local refs = {
     railQqDot = nil,
     railBrowserBtn = nil,
     railBrowserDot = nil,
-    railBgmBtn = nil,
-    railBgmLbl = nil,
+    railTiebaBtn = nil,
+    railTiebaLbl = nil,
+    railTiebaDot = nil,
     cleanTrashBtn = nil,
     explorerWin = nil,
     qqWin = nil,
@@ -1419,7 +1422,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         borderRadius = 7, backgroundColor = { 34, 110, 148, 65 }, overflow = "visible",
         children = {
             UITheme.HDImage { src = "Textures/ui_hd/icons/market.png", width = 18, height = 18 },
-            UI.Label { text = "闲鱼贴吧", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" },
+            UI.Label { text = "闲鱼", fontSize = 9, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" },
             refs.railBrowserDot,
         },
         onClick = function()
@@ -1427,15 +1430,21 @@ function PcDesktopModal.Build(getStateFn, actions)
             if actionsRef.onOpenBrowser then actionsRef.onOpenBrowser("xianyu") end
         end,
     }
-    refs.railBgmLbl = UI.Label { text = "听歌", fontSize = 9, color = UITheme.C.white, whiteSpace = "nowrap" }
-    refs.railBgmBtn = UI.Panel {
+    refs.railTiebaDot = UITheme.RedDot { right = 4, top = 2, size = 10 }
+    refs.railTiebaDot:SetVisible(false)
+    refs.railTiebaLbl = UI.Label { text = "贴吧", fontSize = 9, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
+    refs.railTiebaBtn = UI.Panel {
         width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
-        borderRadius = 7,
+        borderRadius = 7, backgroundColor = { 68, 54, 24, 65 }, overflow = "visible",
         children = {
-            PcMiniIcon { kind = "bgm", width = 20, height = 18 },
-            refs.railBgmLbl,
+            UITheme.HDImage { src = "Textures/ui_hd/icons/notice.png", width = 18, height = 18 },
+            refs.railTiebaLbl,
+            refs.railTiebaDot,
         },
-        onClick = function() if actionsRef.onToggleBgm then actionsRef.onToggleBgm() end; PcDesktopModal.Refresh() end,
+        onClick = function()
+            Audio.Play("wb_click")
+            if actionsRef.onOpenBrowser then actionsRef.onOpenBrowser("tieba") end
+        end,
     }
     refs.cleanTrashBtn = UITheme.Button {
         text = "清桌面", variant = "green", width = 50, height = 38, fontSize = 9, paddingHorizontal = 2,
@@ -1444,7 +1453,7 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     local desktopRail = UI.Column {
         width = 52, height = 252, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
-        children = { refs.railGameBtn, refs.railQqBtn, refs.railBrowserBtn, refs.railBgmBtn, refs.cleanTrashBtn },
+        children = { refs.railGameBtn, refs.railQqBtn, refs.railBrowserBtn, refs.railTiebaBtn, refs.cleanTrashBtn },
     }
 
     -- 3×2 全景带封面标题大图标网格（直接呈现带字全背景封面，无需额外拆 .exe 文案）
@@ -1605,8 +1614,32 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = { refs.startBtnBg, refs.startBtnIcon, refs.startBtnLbl },
         onClick = function()
             local sNow = stateRef and stateRef()
+            if selectedKey_ == "boost" and sNow and sNow.p1 then
+                local crNow = sNow.p1.crew
+                for _, ao in ipairs((crNow and crNow.acceptedOrders) or {}) do
+                    if ao.gameKey == "boost" and ao.status == "waiting" then
+                        if Crew.StartSelfOrder(sNow, ao.uid) then
+                            viewMode_ = "live"
+                            if actionsRef.onAction then actionsRef.onAction() end
+                            PcDesktopModal.Refresh()
+                            return
+                        end
+                    end
+                end
+            end
             local canOpenNow = sNow and Work.CanOpenWindow(sNow, selectedKey_)
-            if (not canOpenNow) and selectedKey_ == "boost" and sNow and sNow.p1 and sNow.p1.boostDispatch and sNow.p1.boostDispatch.active then
+            local hasBoostOffer = false
+            if sNow and sNow.p1 and sNow.p1.boostDispatch then
+                local bdNow = sNow.p1.boostDispatch
+                if bdNow.active and (bdNow.active.gameKey or "boost") == "boost" then
+                    hasBoostOffer = true
+                else
+                    for _, o in ipairs(bdNow.offers or {}) do
+                        if (o.gameKey or "boost") == "boost" then hasBoostOffer = true; break end
+                    end
+                end
+            end
+            if (not canOpenNow) and selectedKey_ == "boost" and hasBoostOffer then
                 if actionsRef.onAcceptBoostOrder and actionsRef.onAcceptBoostOrder(true) then
                     viewMode_ = "live"
                     PcDesktopModal.Refresh()
@@ -2018,9 +2051,12 @@ function PcDesktopModal.Refresh()
         refs.addWinBox:SetTone("slate", not isLive and subView_ == "explorer")
     end
     refs.folderTabBox:SetTone("slate", not isLive)
-    local hasBrUnread = Browser.HasUnread(s)
+    local br = p1.browser
+    local pbAlert = PrivateBoss.HasAlert(s)
+    local hasBrUnread = Browser.HasUnread(s) or pbAlert
     if refs.browserTabDot then refs.browserTabDot:SetVisible(hasBrUnread) end
-    if refs.railBrowserDot then refs.railBrowserDot:SetVisible(hasBrUnread) end
+    if refs.railBrowserDot then refs.railBrowserDot:SetVisible(br ~= nil and br.unreadOffers == true) end
+    if refs.railTiebaDot then refs.railTiebaDot:SetVisible((br ~= nil and br.unreadIntel == true) or pbAlert) end
 
     if not isLive then
         local showQq = false
@@ -2031,10 +2067,10 @@ function PcDesktopModal.Refresh()
         local hasQqAlert = (actionsRef.hasQqAlert and actionsRef.hasQqAlert()) or false
         if refs.railQqDot then refs.railQqDot:SetVisible(hasQqAlert) end
 
-        local bgmOn = p1.bgmPlaying == true
-        refs.railBgmBtn:SetStyle({ backgroundColor = bgmOn and { 36, 148, 92, 72 } or UITheme.C.transparent })
-        refs.railBgmLbl:SetText(bgmOn and "听歌中" or "听歌")
-        refs.railBgmLbl:SetFontColor(bgmOn and UITheme.C.green or UITheme.C.white)
+        local postLive = PrivateBoss.HasActivePost(s)
+        refs.railTiebaBtn:SetStyle({ backgroundColor = postLive and { 28, 132, 168, 92 } or { 68, 54, 24, 65 } })
+        refs.railTiebaLbl:SetText(postLive and "贴吧·招" or "贴吧")
+        refs.railTiebaLbl:SetFontColor(postLive and UITheme.C.cyan or UITheme.C.gold)
 
         local trash = p1.deskTrash or 0
         refs.cleanTrashBtn:SetVisible(true)
@@ -2059,7 +2095,14 @@ function PcDesktopModal.Refresh()
                     or (heat.tone == "red" and UITheme.C.red)
                     or UITheme.C.cyan
                 if cell.key == "boost" then
-                    local ord = p1.boostDispatch and p1.boostDispatch.active
+                    local bd = p1.boostDispatch
+                    local ord = nil
+                    if bd then
+                        for _, o in ipairs(bd.offers or {}) do
+                            if (o.gameKey or "boost") == "boost" then ord = o; break end
+                        end
+                        if not ord and bd.active and (bd.active.gameKey or "boost") == "boost" then ord = bd.active end
+                    end
                     if ord and ord.tier == "gamble" then
                         if cell.tagIcon then cell.tagIcon:SetKind("shield"); cell.tagIcon:SetVisible(true) end
                         cell.tagL:SetText("包赔")
@@ -2075,7 +2118,7 @@ function PcDesktopModal.Refresh()
                     else
                         if cell.tagIcon then cell.tagIcon:SetVisible(heat.tone == "gold") end
                         if cell.tagIcon and heat.tone == "gold" then cell.tagIcon:SetKind("flame") end
-                        cell.tagL:SetText(heat.tag ~= "平稳" and heat.tag or "等单中")
+                        cell.tagL:SetText(heat.tag ~= "平稳" and heat.tag or "断单中")
                         cell.tagL:SetFontColor(heat.tag ~= "平稳" and toneCol or UITheme.C.textDim)
                     end
                 else
@@ -2100,7 +2143,15 @@ function PcDesktopModal.Refresh()
         local g = Games.Get(selectedKey_)
         local skVal = floor(p1.skill[selectedKey_] or 5)
         refs.deckGameTitle:SetText(g.name)
-        local boostOrd = (selectedKey_ == "boost") and p1.boostDispatch and p1.boostDispatch.active or nil
+        local boostOrd = nil
+        if selectedKey_ == "boost" and p1.boostDispatch then
+            for _, o in ipairs(p1.boostDispatch.offers or {}) do
+                if (o.gameKey or "boost") == "boost" then boostOrd = o; break end
+            end
+            if not boostOrd and p1.boostDispatch.active and (p1.boostDispatch.active.gameKey or "boost") == "boost" then
+                boostOrd = p1.boostDispatch.active
+            end
+        end
         local selHeat = Market.GetGameHeatSummary(s, selectedKey_)
         if g.currencyKey then
             refs.deckRateTag:SetText(string.format("%s¥%.2f · 单价%.2fx", g.currencyShort, Market.GetPrice(s, g.currencyKey), selHeat.boomMul or 1.0))
@@ -2187,8 +2238,15 @@ function PcDesktopModal.Refresh()
         end
 
         local canOpen, blockReason = Work.CanOpenWindow(s, selectedKey_)
+        local hasWaitingCrewBoost = false
+        if selectedKey_ == "boost" and p1.pcOnline and p1.crew then
+            for _, ao in ipairs(p1.crew.acceptedOrders or {}) do
+                if ao.gameKey == "boost" and ao.status == "waiting" then hasWaitingCrewBoost = true; break end
+            end
+        end
+        if hasWaitingCrewBoost then canOpen = true end
         local canForceBoost = (not canOpen) and selectedKey_ == "boost" and p1.pcOnline
-            and (p1.boostDispatch and p1.boostDispatch.active ~= nil)
+            and (boostOrd ~= nil)
             and (Work.CountSingleModeWindows(s) > 0 or Work.CountWindows(s, "raid") > 0 or #wins >= (Games.MAX_WINDOWS or 4))
             and (p1.st.en >= 10 and p1.st.fu > 5 and p1.st.he >= 20)
         refs.startBtnBg:SetDisabled((not canOpen) and (not canForceBoost))

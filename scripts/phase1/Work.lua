@@ -15,6 +15,23 @@ local Audio = require("core/AudioService")
 
 local Work = {}
 
+local function checkSkillFameMilestone(s, key)
+    local p1 = s and s.p1
+    if not p1 or not p1.skill or not key then return end
+    local sk = p1.skill[key] or 0
+    local tier = math.floor(sk / 20)
+    p1.skillFameTier = p1.skillFameTier or {}
+    local prev = p1.skillFameTier[key] or 0
+    if tier > prev then
+        p1.skillFameTier[key] = tier
+        local g = Games.Get(key)
+        local gained = (tier - prev) * 3
+        State.AddFame(s, gained)
+        State.Float(string.format("%s破%d熟 · 名气+%d", g.short or key, tier * 20, gained), "amber")
+        State.Toast(string.format("【%s】熟练突破 %d 档，名气 +%d！", g.name or key, tier * 20, gained))
+    end
+end
+
 local function pushWindowLog(s, win, msg)
     if not win then return end
     win.sessionLogs = win.sessionLogs or {}
@@ -95,7 +112,8 @@ end
 
 function Work.GetBoostOrderRemainingMin(s)
     local p1 = s and s.p1
-    local ord = p1 and p1.boostDispatch and p1.boostDispatch.active
+    local bd = p1 and p1.boostDispatch
+    local ord = bd and ((bd.offers and bd.offers[1]) or bd.active)
     if not ord then return nil end
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
     return math.max(0, (ord.expiresAt or 0) - absMin)
@@ -129,14 +147,19 @@ function Work.TickMinute(s)
     end
 end
 
-function Work.CalcBoostWinRate(s, ordOrWin, buddyMatched)
+function Work.CalcOrderWinRate(s, ordOrWin, buddyMatched)
     local p1 = s and s.p1
     if not p1 then return 0.78 end
+    local gk = (ordOrWin and ordOrWin.gameKey) or "boost"
     local base = (ordOrWin and (ordOrWin.baseWinRate or ordOrWin.boostBaseWinRate)) or 0.78
     local tier = (ordOrWin and (ordOrWin.tier or ordOrWin.boostTier)) or "normal"
-    local sk = (p1.skill and p1.skill.boost) or 5
-    local skillBonus = (tier == "gamble") and (sk * 0.0026) or (sk * 0.0014)
-    local gearBonus = (p1.gear and p1.gear.mouse) and 0.05 or 0
+    local sk = (p1.skill and p1.skill[gk]) or 5
+    local skillBonus = (tier == "gamble") and (sk * 0.0026) or (sk * 0.0016)
+    local gearBonus = 0
+    if p1.gear then
+        if (gk == "boost" or gk == "raid") and p1.gear.mouse then gearBonus = 0.05
+        elseif gk == "companion" and p1.gear.headset then gearBonus = 0.05 end
+    end
     local buddyWin = buddyMatched and 0.08 or 0
     local eff = Needs.Efficiency(s)
     local seat = Seats.Get(p1.seat)
@@ -146,6 +169,7 @@ function Work.CalcBoostWinRate(s, ordOrWin, buddyMatched)
     local raw = (base + skillBonus + gearBonus + (pb.boostWinBonus or 0) + buddyWin) * (0.88 + 0.12 * eff) * seatMul + Skills.BoostWinBonus(s)
     return math.max(0.18, math.min(cap, raw))
 end
+Work.CalcBoostWinRate = Work.CalcOrderWinRate
 
 function Work.CanOpenWindow(s, key, extraOpts)
     local p1 = s and s.p1
@@ -171,9 +195,19 @@ function Work.CanOpenWindow(s, key, extraOpts)
 
     local g = Games.Get(key)
     if key == "boost" and not (extraOpts and extraOpts.bypassBoostCheck) then
-        local ord = p1.boostDispatch and p1.boostDispatch.active
-        if not ord then
-            return false, "暂无QQ派单！请等飞姐派限时急单"
+        local bd = p1.boostDispatch
+        local hasBoostOrd = false
+        if bd then
+            if bd.active and (bd.active.gameKey or "boost") == "boost" then
+                hasBoostOrd = true
+            else
+                for _, o in ipairs(bd.offers or {}) do
+                    if (o.gameKey or "boost") == "boost" then hasBoostOrd = true; break end
+                end
+            end
+        end
+        if not hasBoostOrd then
+            return false, "QQ暂无《农药》派单（或处于断单期），先去QQ或订单中心查看"
         end
     end
 
@@ -342,6 +376,7 @@ function Work.Practice(s, key, advanceMinutesFn)
     local prevSk = p1.skill[key] or 5
     local nextSk = math.min(100, prevSk + (pr.skillGain or 4))
     p1.skill[key] = nextSk
+    checkSkillFameMilestone(s, key)
     pushSessionLog(s, string.format("【练习】%s 熟练度+%.0f→%.0f", pr.name, nextSk - prevSk, nextSk))
     if advanceMinutesFn then advanceMinutesFn(30) end
     Audio.Play("wb_bigdrop")
@@ -367,16 +402,26 @@ function Work.OpenWindow(s, key, extraOpts)
 
     if key == "boost" then
         if extraOpts and extraOpts.bypassBoostCheck then
-            winBoostDep, winBoostRew = 0, extraOpts.bossPay or 48
+            winBoostDep = extraOpts.deposit or 0
+            winBoostRew = extraOpts.bossPay or 48
             winBoostLeft = math.max(1, math.floor(((extraOpts.duration or 60) + 29) / 30))
-            winBoostTier = "normal"
-            winOrderTitle = extraOpts.orderTitle or "大厅接单"
-            winOrderWinPct = 88
+            winBoostTier = extraOpts.tier or "normal"
+            winBoostBaseWinRate = extraOpts.baseWinRate or 0.84
+            winOrderTitle = extraOpts.orderTitle or "QQ派单"
+            winOrderWinPct = math.floor(Work.CalcOrderWinRate(s, { gameKey = "boost", tier = winBoostTier, baseWinRate = winBoostBaseWinRate }, false) * 100 + 0.5)
         else
             local bd = p1.boostDispatch
-            local ord = bd and bd.active
+            local ord, ordIdx = nil, nil
+            if bd and bd.offers then
+                for oi, o in ipairs(bd.offers) do
+                    if (o.gameKey or "boost") == "boost" then ord = o; ordIdx = oi; break end
+                end
+            end
+            if not ord and bd and bd.active and (bd.active.gameKey or "boost") == "boost" then
+                ord = bd.active
+            end
             if not ord then
-                State.Toast("当前暂无《农药峡谷》QQ派单，请留意飞姐急单推送")
+                State.Toast("当前暂无《农药峡谷》QQ派单，请留意企鹅QQ消息")
                 return false
             end
             local dep, rew, slc = ord.deposit or g.deposit or 35, ord.reward or g.reward or 68, ord.slices or g.slices or 4
@@ -391,7 +436,7 @@ function Work.OpenWindow(s, key, extraOpts)
             winBoostTierTag = ord.tierTag
             winBoostPriceNote = ord.priceNote
             winBoostBaseWinRate = ord.baseWinRate or 0.78
-            winOrderWinPct = math.floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
+            winOrderWinPct = math.floor(Work.CalcOrderWinRate(s, ord, false) * 100 + 0.5)
             winOrderTitle = ord.title
             p1.boostDeposit = dep
             p1.boostReward = rew
@@ -399,8 +444,12 @@ function Work.OpenWindow(s, key, extraOpts)
             p1.boostTier = winBoostTier
             p1.boostBaseWinRate = winBoostBaseWinRate
             local absMin = (s.day or 1) * 1440 + (s.minute or 0)
-            bd.active = nil
-            bd.nextSpawnAt = absMin + 120 + (math.floor((s.minute or 0) * 1.7 + (s.day or 1) * 23) % 120)
+            if bd.offers and ordIdx then table.remove(bd.offers, ordIdx) end
+            bd.active = bd.offers and bd.offers[1] or nil
+            if (bd.nextSpawnAt or 0) < absMin then
+                bd.nextSpawnAt = absMin + 150 + (math.floor((s.minute or 0) * 1.7 + (s.day or 1) * 23) % 140)
+            end
+            if ord.senderId and s.npcs and s.npcs[ord.senderId] then s.npcs[ord.senderId].unread = false end
             if s.npcs and s.npcs.feijie then s.npcs.feijie.unread = false end
         end
     elseif key == "companion" then
@@ -464,6 +513,7 @@ function Work.OpenWindow(s, key, extraOpts)
         roundProgress = 0,
         totalMin = roundSlices * 30,
         elapsedMin = 0,
+        managedByCrewOrder = extraOpts and extraOpts.managedByCrewOrder or nil,
         boostDeposit = winBoostDep,
         boostReward = winBoostRew,
         boostLeft = winBoostLeft,
@@ -501,9 +551,18 @@ end
 function Work.ForceAcceptBoostOrder(s)
     local p1 = s and s.p1
     if not p1 then return false end
-    local ord = p1.boostDispatch and p1.boostDispatch.active
+    local bd = p1.boostDispatch
+    local ord = nil
+    if bd and bd.offers then
+        for _, o in ipairs(bd.offers) do
+            if (o.gameKey or "boost") == "boost" then ord = o; break end
+        end
+    end
+    if not ord and bd and bd.active and (bd.active.gameKey or "boost") == "boost" then
+        ord = bd.active
+    end
     if not ord then
-        State.Toast("当前暂无可用QQ急单")
+        State.Toast("当前暂无可用《农药》QQ派单")
         return false
     end
     local ok = Work.CanOpenWindow(s, "boost")
@@ -764,6 +823,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         State.RecordGoldEarned(s, "gold", g)
         addGoldYield(g)
         p1.skill.gold = math.min(100, (p1.skill.gold or 10) + 1.1 * (1 - (p1.skill.gold or 10) / 130) * Skills.ProfGainMul(s))
+        checkSkillFameMilestone(s, "gold")
         if roundMul > 1 then Skills.AddStat(s, "roundsDone", 1) end
         State.Float(string.format("+%.1f万无色币", g), "amber")
         if win and roundMul > 1 then
@@ -799,6 +859,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local kshenBuff = (p1.phoneBuffs and (p1.phoneBuffs.kshenSlices or 0) > 0)
         local winRate = math.min(0.92, (0.54 + sk * 0.0033 + gearBonus + (kshenBuff and 0.06 or 0)) * (0.85 + 0.15 * eff) * math.min(1.10, seat.techBonus))
         p1.skill.raid = math.min(100, sk + 1.25 * (1 - sk / 120) * Skills.ProfGainMul(s))
+        checkSkillFameMilestone(s, "raid")
 
         if rng:Next() < winRate then
             local baseWan = (2.4 + rng:Next() * 1.8) * roundMul * skillMul * buddyMul * boomMul * Skills.WorkYieldMul(s)
@@ -854,7 +915,15 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             p1.boostLeft = left
         end
         p1.skill.boost = math.min(100, (p1.skill.boost or 5) + 1.0 * (1 - (p1.skill.boost or 5) / 125) * Skills.ProfGainMul(s))
-        if left > 0 then
+        checkSkillFameMilestone(s, "boost")
+        if win and win.managedByCrewOrder then
+            if left > 0 then
+                logFn(string.format("QQ代练连打中 剩%d分钟交单 %s", left * 30, buddyTag))
+            else
+                logFn("本单局内打满，交由订单中心结算")
+                stopThis()
+            end
+        elseif left > 0 then
             logFn(string.format("巅峰上分连打中 剩%d分钟交单 %s", left * 30, buddyTag))
         else
             local dep = (win and win.boostDeposit) or p1.boostDeposit or 40
@@ -877,6 +946,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                     rawPay = math.floor(rawPay * Skills.BossOrderMul(s) + 0.5)
                 end
                 Skills.AddStat(s, "roundsDone", 1)
+                Skills.AddStat(s, "ordersSelfDone", 1)
+                State.AddFame(s, tier == "gamble" and 5 or (tier == "whale" and 4 or 3))
                 local feijieExtra = ""
                 if p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder then
                     rawPay = math.floor(rawPay * 1.30 + 0.5)
@@ -938,6 +1009,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 }
                 State.AddLog(s, string.format("《农药》%s 翻车，押金¥%d 已赔付", orderTitle, dep))
                 pushFeijieLog(string.format("结单失败【%s】：未达标，押金¥%d 已赔付不退", orderTitle, dep))
+                State.AddFame(s, tier == "gamble" and -5 or -3)
                 if tier == "gamble" then
                     p1.st.mo = State.Clamp(p1.st.mo - 18)
                     Audio.Play("wb_alert")
@@ -964,6 +1036,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             return
         end
         p1.skill.companion = math.min(100, (p1.skill.companion or 5) + 0.85 * Skills.ProfGainMul(s))
+        checkSkillFameMilestone(s, "companion")
         local fans = p1.companionFans or 0
         local moodFactor = math.max(0, ((p1.st.mo or 50) - 40) / 60.0)
         local bossBuff = (p1.phoneBuffs and (p1.phoneBuffs.bossladySlices or 0) > 0)
@@ -981,6 +1054,12 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local fanGain = math.max(3, math.floor((4 + rng:Next() * 3 + (p1.skill.companion or 5) * 0.04) * fanMul * roundMul + 0.5))
         p1.companionFans = fans + fanGain
         local newFans = p1.companionFans
+        local fanTier = math.floor(newFans / 200)
+        if fanTier > (p1.fansFameTier or 0) then
+            p1.fansFameTier = fanTier
+            State.AddFame(s, 2)
+            State.Float("连麦涨粉 · 名气+2", "amber")
+        end
 
         -- 分阶梯打赏收益（前期0~99粉几乎赚不到钱，100+微利，500+可观，2000+迎来爆红打赏）
         local basePay, tip = 0, 0
@@ -1056,6 +1135,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local skBonus = 1 + (p1.skill.private or 0) * 0.003
         local wan = (11 + rng:Next() * 8) * roundMul * skBonus * eff * buddyMul * boomMul * (winEffMul or 1.0) * subMul
         p1.skill.private = math.min(100, (p1.skill.private or 0) + 0.8)
+        checkSkillFameMilestone(s, "private")
         Market.AddCurrency(s, "private", wan)
         State.RecordGoldEarned(s, "private", wan)
         addGoldYield(wan)
@@ -1088,6 +1168,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local basePay = (18 + sk * 0.12) * roundMul * seat.eff * eff * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20)
         local cashPay = math.floor(basePay + 0.5)
         p1.skill.account = math.min(100, sk + 0.9 * (1 - sk / 125))
+        checkSkillFameMilestone(s, "account")
 
         local luckyDrop = rng:Next() < (0.038 * math.min(2.0, roundMul))
         local rareBonus = 0

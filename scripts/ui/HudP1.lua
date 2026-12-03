@@ -145,13 +145,14 @@ function HudP1.Build(actions)
     refs.cardLbl    = UI.Label { text = "¥0", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.goldLbl    = UI.Label { text = "0.0万", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
 
-    -- 左侧 5 状态卡
+    -- 左侧 6 状态卡（精力/饱腹/心情/健康/卫生/名气）
     local statDefs = {
         { key = "en", name = "精力", col = { 255, 206, 86 } },
         { key = "fu", name = "饱腹", col = { 242, 152, 74 } },
         { key = "mo", name = "心情", col = { 108, 224, 126 } },
         { key = "he", name = "健康", col = { 244, 98, 156 } },
         { key = "hy", name = "卫生", col = { 84, 218, 212 } },
+        { key = "fm", name = "名气", col = { 214, 148, 255 } },
     }
     local statRows = {}
     for i, sd in ipairs(statDefs) do
@@ -311,7 +312,7 @@ function HudP1.Build(actions)
                                                     UI.Label { text = "点击看说明?", fontSize = 9, color = UITheme.C.textDim, whiteSpace = "nowrap" },
                                                 },
                                             },
-                                            statRows[1], statRows[2], statRows[3], statRows[4], statRows[5],
+                                            statRows[1], statRows[2], statRows[3], statRows[4], statRows[5], statRows[6],
                                         },
                                     },
                                     (function()
@@ -408,12 +409,19 @@ function HudP1.Refresh()
     refs.cardLbl:SetFontColor((p1.cardBalance or 0) < 4 and UITheme.C.red or UITheme.C.cyan)
     refs.goldLbl:SetText(string.format("%.1f万", p1.gold or 0))
 
-    for _, sd in ipairs({ "en", "fu", "mo", "he", "hy" }) do
-        local v = math.floor((p1.st[sd] or 0) + 0.5)
+    for _, sd in ipairs({ "en", "fu", "mo", "he", "hy", "fm" }) do
+        local raw = (sd == "fm") and State.GetFame(s) or (p1.st[sd] or 0)
+        local v = math.floor(raw + 0.5)
         local sb = statBars[sd]
-        sb.bar:SetProgress(v / 100, (v < 25) and UITheme.C.red or sb.col)
-        sb.num:SetText(tostring(v))
-        sb.num:SetFontColor((v < 25) and UITheme.C.red or UITheme.C.text)
+        if sd == "fm" then
+            sb.bar:SetProgress(v / 100, (v >= 60) and UITheme.C.gold or sb.col)
+            sb.num:SetText(tostring(v))
+            sb.num:SetFontColor((v >= 60) and UITheme.C.gold or UITheme.C.text)
+        else
+            sb.bar:SetProgress(v / 100, (v < 25) and UITheme.C.red or sb.col)
+            sb.num:SetText(tostring(v))
+            sb.num:SetFontColor((v < 25) and UITheme.C.red or UITheme.C.text)
+        end
     end
 
     local assets = State.TotalAssets(s)
@@ -435,7 +443,8 @@ function HudP1.Refresh()
     end
 
     -- 企鹅QQ未读红点 & 派单急单提醒
-    local hasUnreadNpc = (s.p1 and s.p1.boostDispatch and s.p1.boostDispatch.active ~= nil)
+    local bd = s.p1 and s.p1.boostDispatch
+    local hasUnreadNpc = (bd ~= nil) and (#(bd.offers or {}) > 0 or bd.active ~= nil)
     if not hasUnreadNpc then
         for _, n in pairs(s.npcs or {}) do
             if n.unread or n.requestPending then hasUnreadNpc = true; break end

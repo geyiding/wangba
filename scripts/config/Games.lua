@@ -233,16 +233,23 @@ Games.CURRENCY_META = {
 }
 
 Games.BOOST_ORDERS = {
-    -- 常规派单（第2天起推送，前期高成单率稳赚，单价随老板波动）
-    { id = "star_promo",    tier = "normal", title = "星耀晋级加急单",     baseDeposit = 30,  baseReward = 62,  slices = 4, expireMin = 45, baseWinRate = 0.90, volMin = 0.88, volMax = 1.20, weight = 24, minDay = 2 },
-    { id = "boss_custom",   tier = "normal", title = "排位指定英雄单",     baseDeposit = 35,  baseReward = 74,  slices = 4, expireMin = 40, baseWinRate = 0.87, volMin = 0.88, volMax = 1.22, weight = 18, minDay = 2 },
-    { id = "king_trial",    tier = "normal", title = "王者渡劫冲星单",     baseDeposit = 45,  baseReward = 92,  slices = 5, expireMin = 35, baseWinRate = 0.84, volMin = 0.90, volMax = 1.25, weight = 14, minDay = 3 },
-    -- 土豪大老板单（第3天起，大老板溢价 1.30x~1.90x）
-    { id = "whale_vip",     tier = "whale",  title = "大老板冲荣耀包赢单", baseDeposit = 65,  baseReward = 120, slices = 5, expireMin = 30, baseWinRate = 0.82, volMin = 1.30, volMax = 1.85, weight = 14, minDay = 3 },
-    { id = "whale_peak",    tier = "whale",  title = "富哥巅峰1800连胜单", baseDeposit = 80,  baseReward = 140, slices = 6, expireMin = 28, baseWinRate = 0.78, volMin = 1.35, volMax = 1.90, weight = 10, minDay = 4 },
-    -- 高价包赔硬单（第4天起且有一定存款，赢暴赚，完不成罚没押金）
-    { id = "gamble_streak", tier = "gamble", title = "包赔·15连胜硬单",    baseDeposit = 110, baseReward = 245, slices = 5, expireMin = 25, baseWinRate = 0.50, volMin = 0.92, volMax = 1.35, weight = 12, minDay = 4 },
-    { id = "gamble_nation", tier = "gamble", title = "包赔·国服百强冲标单", baseDeposit = 180, baseReward = 420, slices = 6, expireMin = 22, baseWinRate = 0.42, volMin = 0.95, volMax = 1.45, weight = 10, minDay = 5 },
+    -- 全品类 QQ 限时高价派单（均需押金 + 成退败赔 + 会断单；名气与对应游戏熟练度决定解锁与胜率）
+    { id = "gold_abyss_qq",   gameKey = "gold",      senderPref = "feijie",   tier = "normal", title = "深渊全图代肝包天",     baseDeposit = 22,  baseReward = 58,  duration = 60,  slices = 2, expireMin = 45, baseWinRate = 0.88, volMin = 0.88, volMax = 1.24, weight = 22, minDay = 2, minFame = 0,  minSkill = 8 },
+    { id = "star_promo",      gameKey = "boost",     senderPref = "feijie",   tier = "normal", title = "星耀晋级加急单",       baseDeposit = 30,  baseReward = 68,  duration = 60,  slices = 2, expireMin = 45, baseWinRate = 0.88, volMin = 0.88, volMax = 1.22, weight = 24, minDay = 2, minFame = 0,  minSkill = 5 },
+    { id = "raid_escort_qq",  gameKey = "raid",      senderPref = "kshen",    tier = "normal", title = "八宝粥绝密护航单",     baseDeposit = 36,  baseReward = 82,  duration = 60,  slices = 2, expireMin = 40, baseWinRate = 0.84, volMin = 0.90, volMax = 1.25, weight = 18, minDay = 2, minFame = 12, minSkill = 12 },
+    { id = "boss_custom",     gameKey = "boost",     senderPref = "feijie",   tier = "normal", title = "排位指定英雄单",       baseDeposit = 38,  baseReward = 84,  duration = 60,  slices = 2, expireMin = 40, baseWinRate = 0.85, volMin = 0.88, volMax = 1.24, weight = 18, minDay = 2, minFame = 14, minSkill = 14 },
+    { id = "comp_vip_qq",     gameKey = "companion", senderPref = "bosslady", tier = "normal", title = "比心包厢开麦专陪",     baseDeposit = 32,  baseReward = 78,  duration = 60,  slices = 2, expireMin = 38, baseWinRate = 0.86, volMin = 0.90, volMax = 1.26, weight = 16, minDay = 3, minFame = 18, minSkill = 15 },
+    { id = "king_trial",      gameKey = "boost",     senderPref = "feijie",   tier = "normal", title = "王者渡劫冲星单",       baseDeposit = 48,  baseReward = 102, duration = 90,  slices = 3, expireMin = 35, baseWinRate = 0.82, volMin = 0.90, volMax = 1.28, weight = 15, minDay = 3, minFame = 22, minSkill = 20 },
+    -- 大老板单（随名气与人脉提升权重与单价）
+    { id = "gold_carry_vip",  gameKey = "gold",      senderPref = "feijie",   tier = "whale",  title = "团本带老板清票肥单",   baseDeposit = 60,  baseReward = 126, duration = 90,  slices = 3, expireMin = 34, baseWinRate = 0.80, volMin = 1.20, volMax = 1.65, weight = 14, minDay = 3, minFame = 26, minSkill = 24 },
+    { id = "whale_vip",       gameKey = "boost",     senderPref = "feijie",   tier = "whale",  title = "大老板冲荣耀包赢单",   baseDeposit = 68,  baseReward = 138, duration = 90,  slices = 3, expireMin = 30, baseWinRate = 0.80, volMin = 1.28, volMax = 1.82, weight = 14, minDay = 3, minFame = 30, minSkill = 26 },
+    { id = "priv_rush_vip",   gameKey = "private",   senderPref = "haoge",    tier = "whale",  title = "传世沙城抢首杀肥单",   baseDeposit = 85,  baseReward = 168, duration = 90,  slices = 3, expireMin = 30, baseWinRate = 0.78, volMin = 1.25, volMax = 1.75, weight = 12, minDay = 4, minFame = 36, minSkill = 18 },
+    { id = "whale_peak",      gameKey = "boost",     senderPref = "feijie",   tier = "whale",  title = "富哥巅峰1800连胜单",   baseDeposit = 88,  baseReward = 172, duration = 90,  slices = 3, expireMin = 28, baseWinRate = 0.76, volMin = 1.32, volMax = 1.88, weight = 12, minDay = 4, minFame = 40, minSkill = 34 },
+    -- 高价包赔硬单 / 梦幻五开帮战代管（高押高赚、失利罚押）
+    { id = "gamble_streak",   gameKey = "boost",     senderPref = "feijie",   tier = "gamble", title = "包赔·15连胜硬单",      baseDeposit = 115, baseReward = 265, duration = 90,  slices = 3, expireMin = 26, baseWinRate = 0.54, volMin = 0.92, volMax = 1.38, weight = 12, minDay = 4, minFame = 34, minSkill = 30 },
+    { id = "raid_boss_gamble",gameKey = "raid",      senderPref = "kshen",    tier = "gamble", title = "包出大红绝密专车单",   baseDeposit = 140, baseReward = 320, duration = 120, slices = 4, expireMin = 25, baseWinRate = 0.50, volMin = 0.95, volMax = 1.42, weight = 10, minDay = 5, minFame = 45, minSkill = 42 },
+    { id = "acc_guild_vip",   gameKey = "account",   senderPref = "haoge",    tier = "whale",  title = "梦幻五开帮战代管单",   baseDeposit = 120, baseReward = 248, duration = 120, slices = 4, expireMin = 28, baseWinRate = 0.80, volMin = 1.20, volMax = 1.65, weight = 10, minDay = 5, minFame = 48, minSkill = 32 },
+    { id = "gamble_nation",   gameKey = "boost",     senderPref = "feijie",   tier = "gamble", title = "包赔·国服百强冲标单",   baseDeposit = 185, baseReward = 435, duration = 120, slices = 4, expireMin = 22, baseWinRate = 0.45, volMin = 0.95, volMax = 1.48, weight = 10, minDay = 5, minFame = 52, minSkill = 48 },
 }
 
 Games.DAY_JOBS = {

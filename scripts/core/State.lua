@@ -29,7 +29,7 @@ function State.New(originCfg, ngPlusMeta)
         id = "street",
         name = "精神小伙",
         cash = 68,
-        st = { en = 68, fu = 45, mo = 58, he = 80, hy = 50 },
+        st = { en = 68, fu = 45, mo = 58, he = 80, hy = 50, fm = 8 },
         skills = { gold = 10, raid = 5, boost = 5, companion = 5, private = 0, account = 5 },
         trustBonus = {},
         chronic = { cervical = 0, stomach = 0, insomnia = 0 },
@@ -73,8 +73,11 @@ function State.New(originCfg, ngPlusMeta)
             pcSessionCost = 0,      -- 本次上机累计扣卡网费
             hasEverBooted = false,  -- 是否已完成过第一次上机开机
             companionFans = 0,      -- 《比心连麦》粉丝数量（0起号，养高后解锁高额打赏）
-            boostDispatch = {       -- 《农药峡谷》QQ急单派单队列（第2天10点后起步，前期不骚扰）
+            fansFameTier = 0,       -- 每200粉丝触发一次名气里程碑
+            boostDispatch = {       -- 全品类QQ高价派单队列（第2天10点后起步，前期不骚扰，不稳定会断单）
                 active = nil,
+                offers = {},
+                drySpell = false,
                 nextSpawnAt = 2 * 1440 + 10 * 60,
                 seq = 0,
             },
@@ -102,8 +105,8 @@ function State.New(originCfg, ngPlusMeta)
             memLoad = 0,            -- 大厅老机内存压力 0..100
             cycleIndex = 1,         -- 当前第几个精力周期
             lastCycleSummary = nil, -- 上一精力周期结算快照
-            crew = {                -- 网吧在场人物与订单中心（常驻/流动访客/已接订单/发薪博弈）
-                rep = 10,
+            crew = {                -- 网吧在场人物与订单中心（QQ接单交付 / 常驻小弟 / 发薪博弈）
+                rep = st0.fm or 8,
                 members = {},
                 orderPool = {},
                 acceptedOrders = {},
@@ -145,6 +148,13 @@ function State.New(originCfg, ngPlusMeta)
                 },
             },
             peripherals = {},       -- 桌边外设槽位(仅限外设替换网吧配置，最多5槽: keyboard/mouse/headset/mic/cooler)
+            privateBoss = {         -- 贴吧发帖引流 + 私人老板加QQ多轮谈单系统
+                seq = 0,
+                activePost = nil,
+                postHistoryCount = 0,
+                lastPostAt = 0,
+                bosses = {},
+            },
             browser = {             -- 电脑内置【闲鱼淘货 + 贴吧情报】浏览器状态
                 offers = {},
                 inventory = {},
@@ -178,12 +188,14 @@ function State.New(originCfg, ngPlusMeta)
                 private = sk0.private or 0,
                 account = sk0.account or 5,
             },
+            skillFameTier = {},
             st = {
                 en = st0.en or 68,
                 fu = st0.fu or 45,
                 mo = st0.mo or 58,
                 he = st0.he or 80,
                 hy = st0.hy or 50,
+                fm = st0.fm or 8,
             },
             chronic = {
                 cervical = ch0.cervical or 0,
@@ -482,11 +494,20 @@ function State.Migrate(raw)
         base.p1.pcSessionMinutes = base.p1.pcSessionMinutes or 0
         base.p1.pcSessionCost = base.p1.pcSessionCost or 0
         base.p1.companionFans = base.p1.companionFans or 0
+        base.p1.fansFameTier = base.p1.fansFameTier or math.floor((base.p1.companionFans or 0) / 200)
+        base.p1.skillFameTier = base.p1.skillFameTier or {}
         base.p1.boostDispatch = base.p1.boostDispatch or {
             active = nil,
+            offers = {},
+            drySpell = false,
             nextSpawnAt = 2 * 1440 + 10 * 60,
             seq = 0,
         }
+        base.p1.boostDispatch.offers = base.p1.boostDispatch.offers or {}
+        if base.p1.boostDispatch.active and #base.p1.boostDispatch.offers == 0 then
+            base.p1.boostDispatch.offers[1] = base.p1.boostDispatch.active
+        end
+        base.p1.boostDispatch.active = base.p1.boostDispatch.offers[1]
         base.p1.mustRest = (base.p1.mustRest == true)
         base.p1.loan = base.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
         base.p1.phoneLogs = base.p1.phoneLogs or {}
@@ -500,10 +521,14 @@ function State.Migrate(raw)
         base.p1.phoneBuffs.kshenSlices = base.p1.phoneBuffs.kshenSlices or 0
         base.p1.memLoad = base.p1.memLoad or 0
         base.p1.cycleIndex = base.p1.cycleIndex or 1
-        base.p1.crew = base.p1.crew or { rep = 10, members = {}, orderPool = {}, acceptedOrders = {}, pendingPayouts = {}, visitors = {}, lastDailyVisitDay = 0, lastPostCycle = 0, lastNpcOrderCycle = 0, orderSeq = 0, treatBonus = {} }
+        base.p1.crew = base.p1.crew or { rep = 8, members = {}, orderPool = {}, acceptedOrders = {}, pendingPayouts = {}, visitors = {}, lastDailyVisitDay = 0, lastPostCycle = 0, lastNpcOrderCycle = 0, orderSeq = 0, treatBonus = {} }
+        base.p1.crew.orderPool = {}
         base.p1.crew.acceptedOrders = base.p1.crew.acceptedOrders or {}
         base.p1.crew.visitors = base.p1.crew.visitors or {}
         base.p1.crew.lastDailyVisitDay = base.p1.crew.lastDailyVisitDay or 0
+        base.p1.st = base.p1.st or { en = 68, fu = 45, mo = 58, he = 80, hy = 50, fm = 8 }
+        base.p1.st.fm = base.p1.st.fm or base.p1.crew.rep or 8
+        base.p1.crew.rep = base.p1.st.fm
         base.p1.flips = base.p1.flips or { offers = {}, inventory = {}, lastCycle = 0, seq = 0, profitTotal = 0 }
         base.p1.tournament = base.p1.tournament or { active = nil, lastCycle = 0, titlesWon = 0 }
         base.p1.talents = base.p1.talents or { pts = 0, levels = {}, claimedMilestones = {}, stats = {} }
@@ -515,6 +540,10 @@ function State.Migrate(raw)
             base.p1.talents.stats[sk] = base.p1.talents.stats[sk] or 0
         end
         base.p1.peripherals = base.p1.peripherals or {}
+        base.p1.privateBoss = base.p1.privateBoss or {
+            seq = 0, activePost = nil, postHistoryCount = 0, lastPostAt = 0, bosses = {},
+        }
+        base.p1.privateBoss.bosses = base.p1.privateBoss.bosses or {}
         base.p1.browser = base.p1.browser or {
             offers = {}, inventory = {}, intel = {},
             lastRefreshCycle = 0, lastIntelDay = 0, seq = 0,
@@ -801,6 +830,23 @@ function State.AddLog(s, text)
         table.insert(s.historyLog, 1, string.format("D%d %s", s.day or 1, tostring(text)))
         if #s.historyLog > 25 then table.remove(s.historyLog) end
     end
+end
+
+function State.GetFame(s)
+    local raw = (s and s.p1 and s.p1.st and s.p1.st.fm)
+        or (s and s.p1 and s.p1.crew and s.p1.crew.rep)
+        or 8
+    return clamp(math.floor(raw + 0.5), 0, 100)
+end
+
+function State.AddFame(s, delta)
+    if not s or not s.p1 then return 8 end
+    s.p1.st = s.p1.st or { en = 68, fu = 45, mo = 58, he = 80, hy = 50, fm = 8 }
+    local cur = (s.p1.st.fm ~= nil) and s.p1.st.fm or ((s.p1.crew and s.p1.crew.rep) or 8)
+    local nextVal = clamp(math.floor(cur + (delta or 0) + 0.5), 0, 100)
+    s.p1.st.fm = nextVal
+    if s.p1.crew then s.p1.crew.rep = nextVal end
+    return nextVal
 end
 
 return State

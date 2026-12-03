@@ -539,10 +539,8 @@ function LiveEvents.CashOutTournament(s)
     if act.status == "champion" then
         tr.titlesWon = (tr.titlesWon or 0) + 1
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 12)
-        if s.p1.crew then
-            s.p1.crew.rep = math.min(100, (s.p1.crew.rep or 10) + 8)
-        end
-        State.AddLog(s, string.format("夺得极速杯【%s】冠军，领奖 ¥%d（口碑+8）", act.trackName, prize))
+        State.AddFame(s, 4)
+        State.AddLog(s, string.format("夺得极速杯【%s】冠军，领奖 ¥%d（名气+4）", act.trackName, prize))
     elseif prize > 0 then
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 4)
         State.AddLog(s, string.format("极速杯水友赛落袋 ¥%d", prize))

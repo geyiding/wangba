@@ -19,6 +19,7 @@ local Crew = W.Crew or require("phase1/Crew")
 local LiveEvents = W.LiveEvents or require("phase1/LiveEvents")
 local Skills = W.Skills or require("phase1/Skills")
 local Browser = W.Browser or require("phase1/Browser")
+local PrivateBoss = W.PrivateBoss or require("phase1/PrivateBoss")
 local CafeSim = W.CafeSim or require("phase2/CafeSim")
 local Expansion = require("phase2/Expansion")
 local UpdateNotes = require("data/UpdateNotes")
@@ -40,7 +41,7 @@ local TutorialGuide = W.TutorialGuide or require("ui/TutorialGuide")
 local ConsumeModal = W.ConsumeModal or require("ui/ConsumeModal")
 local DialogChatModal = W.DialogChatModal or require("ui/DialogChatModal")
 local ModalRouter = W.ModalRouter or require("ui/ModalRouter")
-local Npcs = require("config/Npcs")
+local Npcs = W.Npcs or require("config/Npcs")
 local UI = require("urhox-libs/UI")
 
 local origPrefsJson = cjson.encode(SaveService.prefs)
@@ -95,24 +96,50 @@ do
     s.p1.cardBalance = 200
     s.day = 2
     s.chapter = 2
-    s.p1.boostDispatch = { active = nil, nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 10, seq = 0 }
+    s.p1.boostDispatch = { active = nil, offers = {}, drySpell = false, nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 10, seq = 0 }
     V.assert(Games.CURRENCY_META.boost == nil, "《农药峡谷》不应再存在游戏币/出金配置!")
     V.assert(Work.CanOpenWindow(s, "boost") == false, "无QQ派单时竟然允许强开《农药峡谷》!")
 
-    -- 验证：常规现金单 vs 大老板溢价单 vs 高危对赌单（浮价/胜率/赔押金/赢爆赚）
+    -- 验证：常规现金单 vs 大老板溢价单 vs 高危对赌单（浮价/胜率/赔押金/赢爆赚 + 全品类/名气联动）
     do
-        local nOrd = GameEngine.RollBoostOrder(s, "normal")
+        local nOrd = GameEngine.RollBoostOrder(s, "normal", "boost")
         local wOrd = GameEngine.RollBoostOrder(s, "whale")
-        local gOrd = GameEngine.RollBoostOrder(s, "gamble")
-        V.assert(nOrd and wOrd and gOrd, "三档《农药峡谷》派单生成失败")
-        V.assert(wOrd.priceMul >= 1.30, "大老板单未体现溢价波动: " .. tostring(wOrd.priceMul))
+        local gOrd = GameEngine.RollBoostOrder(s, "gamble", "boost")
+        local goldOrd = GameEngine.RollBoostOrder(s, nil, "gold")
+        V.assert(nOrd and wOrd and gOrd and goldOrd, "全品类QQ派单生成失败")
+        V.assert(wOrd.priceMul >= 1.20, "大老板单未体现溢价波动: " .. tostring(wOrd.priceMul))
         V.assert(gOrd.deposit >= 100 and gOrd.reward >= 200, "高危对赌单高押金/高回报配置异常")
         local nWr = Work.CalcBoostWinRate(s, nOrd, false)
         local gWr = Work.CalcBoostWinRate(s, gOrd, false)
         V.assert(gWr < nWr and gWr <= 0.80, "高危对赌单胜率应显著低于常规单")
 
+        -- 验证：名气与「大老板客源网」技能联动缩短QQ断单CD并解锁多渠道并发
+        local profBase = GameEngine.GetOrderDispatchProfile(s)
+        local prevFame = State.GetFame(s)
+        State.AddFame(s, 52)
+        s.p1.talents.levels.boss_network = 3
+        local prevFeijieAdded = s.npcs.feijie.added
+        local prevKshenAdded = s.npcs.kshen.added
+        s.npcs.feijie.added = true
+        s.npcs.kshen.added = true
+        local profHigh = GameEngine.GetOrderDispatchProfile(s)
+        V.assert(profHigh.cdMul < profBase.cdMul and profHigh.cdMul >= 0.38, "名气/客源技能未缩短QQ派单间隔或跌破下限")
+        V.assert(profHigh.maxOffers >= 2 and profHigh.whaleMul > profBase.whaleMul, "高名气与客源技能未抬升并发/肥单权重")
+        s.p1.talents.levels.boss_network = 0
+        s.npcs.feijie.added = prevFeijieAdded
+        s.npcs.kshen.added = prevKshenAdded
+        State.AddFame(s, prevFame - State.GetFame(s))
+
+        -- 验证：游戏熟练度跨20档自动提升名气
+        local famePreSk = State.GetFame(s)
+        s.p1.skill.gold = 19.5
+        s.p1.skillFameTier.gold = 0
+        Work.Practice(s, "gold")
+        V.assert(State.GetFame(s) >= famePreSk + 3, "游戏熟练度突破20档未提升名气")
+
         -- 强制模拟对赌赢与对赌输
         local winCash0 = s.cash
+        s.p1.boostDispatch.offers = { gOrd }
         s.p1.boostDispatch.active = gOrd
         V.assert(GameEngine.AcceptBoostOrder(true), "接高危对赌单失败")
         local gWin = s.p1.windows[#s.p1.windows]
@@ -125,7 +152,8 @@ do
         State.runtime.pendingOrderResult = nil
 
         local lossCash0 = s.cash
-        local gOrdLoss = GameEngine.RollBoostOrder(s, "gamble")
+        local gOrdLoss = GameEngine.RollBoostOrder(s, "gamble", "boost")
+        s.p1.boostDispatch.offers = { gOrdLoss }
         s.p1.boostDispatch.active = gOrdLoss
         V.assert(GameEngine.AcceptBoostOrder(true), "接第二次对赌单失败")
         local gWinLoss = s.p1.windows[#s.p1.windows]
@@ -137,7 +165,7 @@ do
         V.assert(State.runtime.pendingOrderResult and State.runtime.pendingOrderResult.win == false and State.runtime.pendingOrderResult.deposit == gOrdLoss.deposit, "败单未生成结单结果弹窗数据")
         State.runtime.pendingOrderResult = nil
         GameEngine.StopAllWork()
-        s.p1.boostDispatch = { active = nil, nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 10, seq = 0 }
+        s.p1.boostDispatch = { active = nil, offers = {}, drySpell = false, nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 10, seq = 0 }
     end
 
     -- 测试：先开陪玩(single, 60m/轮)跑30m(半轮未结算)，期间QQ急单到来，强切抢单应作废陪玩半轮收益！
@@ -147,8 +175,12 @@ do
     V.assert(GameEngine.StartWork("companion"), "《比心连麦》开工失败")
     GameEngine.AdvanceMinutes(30)
     V.assert(s.cash == cashBeforeSemi, "《比心连麦》未打完一轮(30/60分)竟然提前发了收益!")
-    V.assert(s.p1.boostDispatch.active ~= nil, "到点未自动刷新飞姐QQ急单!")
+    V.assert(s.p1.boostDispatch.active ~= nil, "到点未自动刷新QQ急单!")
     V.assert(PhoneModal.HasAlert(s) == true, "有急单时企鹅QQ提醒状态应为true")
+    -- 用《农药》QQ单测强切打断（同时测试全品类单进ClaimQQOrder）
+    local boostCut = GameEngine.RollBoostOrder(s, "normal", "boost")
+    s.p1.boostDispatch.offers = { boostCut }
+    s.p1.boostDispatch.active = boostCut
     V.assert(GameEngine.AcceptBoostOrder(true), "强切抢QQ急单失败!")
     V.assert(Work.CountWindows(s, "companion") == 0 and s.cash <= cashBeforeSemi, "强切抢单未清理或误结算未完轮!")
     GameEngine.AdvanceMinutes(180)
@@ -449,33 +481,40 @@ do
     V.assert(s.p1.phoneBuffs.haogeRocketGiven == true and s.p1.phoneBuffs.haogeSlices == 0, "豪哥2小时连麦保底大火箭未触发!")
     GameEngine.StopAllWork()
 
-    -- 订单去重 + 亲自打单交付 -> 满足20h长线4门槛后招收阿杰 -> 老板先打款 -> 黑心克扣
+    -- 唯一QQ高价单流：已取消接单大厅，抢QQ单扣押金进「我的订单」-> 亲自打完退押+全款+涨名气 -> 招小弟 -> 小弟完单先打款 -> 黑心克扣
+    s.cash = 10
+    local qqDeny = GameEngine.SpawnBoostOrder("normal", "gold")
+    V.assert(qqDeny ~= nil and not Crew.ClaimQQOrder(s, qqDeny.uid), "现金不够押金时不应允许白嫖抢单!")
     s.cash = 300
-    Crew.RefreshOrders(s, GameEngine.rng, 3)
-    local seenOrd = {}
-    for _, o in ipairs(s.p1.crew.orderPool or {}) do
-        V.assert(not seenOrd[o.title], "接单大厅出现重复订单: " .. tostring(o.title))
-        seenOrd[o.title] = true
-    end
-    local selfOrd = s.p1.crew.orderPool[1]
-    V.assert(selfOrd ~= nil and Crew.AcceptOrder(s, selfOrd.uid), "接单进「我的订单」失败")
+    Crew.RefreshOrders(s)
+    V.assert(#(s.p1.crew.orderPool or {}) == 0 and not Crew.PostAdForOrders(s), "接单大厅免费刷单应彻底禁用")
+    local okClaimSelf, selfOrd = Crew.ClaimQQOrder(s, qqDeny.uid)
+    V.assert(okClaimSelf and selfOrd ~= nil, "从QQ扣押抢单进入「我的订单」失败")
+    V.assert(s.cash == 300 - (selfOrd.deposit or 0), "抢QQ单未按单扣除押金")
     GameEngine.BootPc("hall")
     local cashPreSelf = s.cash
-    V.assert(Crew.StartSelfOrder(s, selfOrd.uid), "亲自去打订单启动失败")
+    local famePreSelf = State.GetFame(s)
+    local prevNextSelf = GameEngine.rng.Next
+    GameEngine.rng.Next = function() return 0.05 end -- 必胜交付
+    V.assert(Crew.StartSelfOrder(s, selfOrd.uid), "亲自去打QQ订单启动失败")
     for _ = 1, (selfOrd.duration or 60) + 2 do
         Crew.TickMinute(s, GameEngine.rng)
     end
-    V.assert(s.cash >= cashPreSelf + selfOrd.bossPay, "亲自打单交付未到账全款!")
+    GameEngine.rng.Next = prevNextSelf
+    V.assert(s.cash >= cashPreSelf + (selfOrd.deposit or 0) + selfOrd.bossPay, "亲自打单交付未退押并到账全款!")
+    V.assert(State.GetFame(s) > famePreSelf, "亲自完单后名气未增长")
     V.assert((s.p1.talents.stats.ordersSelfDone or 0) >= 1, "亲自打单统计未增长")
 
-    -- 验证20h长线门槛：第1天即便好感满也拒签；满足第4天/亲打6单/口碑22/好感65后可签约
+    -- 验证20h长线门槛：第1天即便好感满也拒签；满足第4天/亲打6单/名气22/好感65后可签约
     s.p1.buddies.ajie.trust = 80
     Crew.AddCandidateTrust(s, "ajie", 80)
+    local origDay = s.day
+    s.day = 1
     local okEarly, _ = Crew.CanNegotiate(s, "ajie", "fair")
     V.assert(okEarly == false, "第1天不应提前解锁招募小弟!")
-    s.day = 5
+    s.day = math.max(origDay, 5)
     s.p1.talents.stats.ordersSelfDone = 8
-    s.p1.crew.rep = 25
+    State.AddFame(s, 25 - State.GetFame(s))
     local okRec, mAjie = Crew.Recruit(s, "ajie", "fair", GameEngine.rng)
     V.assert(okRec and mAjie and mAjie.contractId == "fair", "达标后招募阿杰签五五分成失败")
 
@@ -486,10 +525,10 @@ do
     Crew.OnNewDay(s, GameEngine.rng)
     V.assert(Crew.IsPresent(s, "akai") == false and Crew.IsPresent(s, "ajie") == true, "流动过客离场或已签约常驻校验失败")
 
-    -- 派单给小弟：接单 -> 转派小弟 -> 老板先打全款 -> 黑心克扣
-    Crew.PostAdForOrders(s, GameEngine.rng, false)
-    local ord = s.p1.crew.orderPool[1]
-    V.assert(ord ~= nil and Crew.AssignOrder(s, "ajie", ord.uid), "小队派单给阿杰失败")
+    -- 派单给小弟：QQ抢单(扣押) -> 转派小弟 -> 老板先退押并打全款 -> 黑心克扣
+    local qqCrew = GameEngine.SpawnBoostOrder("normal", "gold")
+    local okClaimCrew, ord = Crew.ClaimQQOrder(s, qqCrew.uid)
+    V.assert(okClaimCrew and ord ~= nil and Crew.AssignOrder(s, "ajie", ord.uid), "小队派QQ单给阿杰失败")
     local cashBeforeBossPay = s.cash
     local prevNext = GameEngine.rng.Next
     GameEngine.rng.Next = function() return 0.05 end -- 必胜完单
@@ -501,8 +540,9 @@ do
     GameEngine.rng.Next = prevNext
     V.assert(#s.p1.crew.pendingPayouts == 1, "小弟完单未进入待发薪列表")
     local po = s.p1.crew.pendingPayouts[1]
-    V.assert(math.abs((s.cash - cashBeforeBossPay) - po.bossPay) <= 1, "老板未先把全款打进玩家现金!")
-    -- 测试黑心克扣一半：口袋多留钱但忠诚下降
+    local expectedReturn = (ord.deposit or 0) + po.bossPay
+    V.assert(math.abs((s.cash - cashBeforeBossPay) - expectedReturn) <= 1, "老板未先把退押+全款打进玩家现金!")
+    -- 测试黑心克扣一半：口袋多留钱但忠诚与名气下降
     local loyBefore = mAjie.loyalty
     local cashBeforeSkim = s.cash
     V.assert(Crew.ResolvePayout(s, po.uid, "skim"), "执行黑心克扣发薪失败")
@@ -909,6 +949,91 @@ do
     print(string.format("[PASS] v17 闲鱼外设/贴吧风向/双波动/桌面抢修通过 (N=60 精明倒卖平均ROI=+%.1f%%)", avgRoi * 100))
 end
 
+-- 3.6) v20 贴吧发帖周期引流私人老板 + 名气判定差距 + QQ多步报价谈单 + 网吧24人大扩张回归测试
+do
+    local sLow = State.New()
+    sLow.p1.st.fm = 8
+    sLow.p1.skill.gold = 10
+    local cLow = PrivateBoss.CalcRollChance(sLow, "gold", "free", 0)
+
+    local sHigh = State.New()
+    sHigh.p1.st.fm = 85
+    sHigh.p1.skill.gold = 30
+    local cHigh = PrivateBoss.CalcRollChance(sHigh, "gold", "pinned", 0)
+    V.assert(cHigh > cLow * 2.0, string.format("高名气+置顶引客率应远超低名气白帖: high=%.3f vs low=%.3f", cHigh, cLow))
+
+    local s = State.New()
+    local rng = Rng.New(20261204)
+    s.cash = 500
+    s.day = 3
+    s.minute = 12 * 60
+    s.p1.st.en = 100
+    State.AddFame(s, 70) -- 名气=78
+
+    -- 1. 贴吧发帖：创建瞬间绝不立刻出老板（必须靠后续时间周期触发）
+    local okP, post = PrivateBoss.CreatePost(s, "gold", "pinned", rng)
+    V.assert(okP and post and post.rollCount == 0, "贴吧发帖瞬间不应立即完成判定!")
+    V.assert(#PrivateBoss.GetPendingRequests(s) == 0, "贴吧发帖瞬间不应直接触发好友申请!")
+
+    -- 2. 周期推进时间（每 45 分钟判 1 次），直至引来至少 1 位私人老板加QQ
+    local prevS = GameEngine.state
+    local prevRng = GameEngine.rng
+    GameEngine.state = s
+    GameEngine.rng = rng
+    local gotReq = false
+    for step = 1, 16 do
+        for _ = 1, 45 do
+            s.minute = s.minute + 1
+            if s.minute >= 1440 then s.minute = 0; s.day = s.day + 1 end
+            PrivateBoss.TickMinute(s, rng)
+        end
+        if #PrivateBoss.GetPendingRequests(s) > 0 then
+            gotReq = true
+            break
+        end
+    end
+    V.assert(post.rollCount >= 1 and gotReq, "推进周期后高名气贴吧招单应周期触发私人老板QQ申请")
+
+    -- 3. 通过QQ申请 -> 接单确认 -> 高报价触发砍价或直接成交 -> 进统一OrderModal交付完单涨信任
+    local reqBoss = PrivateBoss.GetPendingRequests(s)[1]
+    V.assert(PrivateBoss.AcceptFriend(s, reqBoss.id), "通过私人老板QQ好友失败")
+    V.assert(reqBoss.added == true and reqBoss.inquiry.stage == "ask_take", "通过后未进入问单阶段")
+    V.assert(PrivateBoss.AnswerTake(s, reqBoss.id, true), "确认接单进入报价阶段失败")
+    V.assert(reqBoss.inquiry.stage == "ask_price", "确认接单后未展开三档报价")
+
+    local okQ, qRes = PrivateBoss.SubmitQuote(s, reqBoss.id, "mid", rng)
+    V.assert(okQ, "公道报价提交失败")
+    if qRes == "haggle" and reqBoss.inquiry.stage == "haggle" then
+        local okH = PrivateBoss.ResolveHaggle(s, reqBoss.id, true, rng)
+        V.assert(okH, "接受老板还价成交失败")
+    end
+    V.assert(reqBoss.inquiry.stage == "agreed", "谈单完成后阶段未进入 agreed")
+    local cr = Crew.Ensure(s)
+    local lastOrd = cr.acceptedOrders[#cr.acceptedOrders]
+    V.assert(lastOrd and lastOrd.isPrivateBoss == true and lastOrd.privateBossId == reqBoss.id, "私单未进入统一订单池")
+
+    local tBefore = reqBoss.trust or 12
+    local fBefore = State.GetFame(s)
+    PrivateBoss.OnOrderResolved(s, lastOrd, true, rng)
+    V.assert(reqBoss.trust > tBefore and State.GetFame(s) >= fBefore + 1, "私单完单后老板信任或名气未增长")
+
+    GameEngine.state = prevS
+    GameEngine.rng = prevRng
+
+    -- 4. 网吧人群大幅扩张校验：24 位顾客 + 初始≥16人在场 + 24人均入 Npcs.BUDDIES
+    V.assert(#Crew.ROSTER == 24, "网吧顾客池应扩展至 24 人，实际=" .. tostring(#Crew.ROSTER))
+    local cs = State.New()
+    Crew.InitRoster(cs, rng)
+    local pCnt = 0
+    for _, rp in ipairs(Crew.ROSTER) do
+        V.assert(Npcs.BUDDIES[rp.id] ~= nil, "顾客未同步至 Npcs.BUDDIES: " .. tostring(rp.id))
+        if Crew.IsPresent(cs, rp.id) then pCnt = pCnt + 1 end
+    end
+    V.assert(pCnt >= 16 and pCnt <= 24, "网吧初始在场人数应大扩充(>=16)，实际=" .. tostring(pCnt))
+    print(string.format("[PASS] v20 贴吧周期引私客(high=%.0f%%>low=%.0f%%)/QQ谈价/网吧%d人在场(共%d席)全部通过",
+        cHigh * 100, cLow * 100, pCnt, #Crew.ROSTER))
+end
+
 -- 4) B7 自动化 UI 树几何裁剪巡检（切遍标题页/一阶段/二阶段/主要弹窗）
 local function assertNoClippedLabels(root)
     local issues = {}
@@ -1158,15 +1283,24 @@ V.atFrame(138, function()
     local iRest = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iRest == 0, "精力耗尽周期结算休息弹窗存在裁字: " .. table.concat(iRest, "; "))
     NarrativeModals.Close()
-    Crew.RefreshOrders(GameEngine.state, GameEngine.rng, 3)
-    Crew.AcceptOrder(GameEngine.state, GameEngine.state.p1.crew.orderPool[1].uid)
-    OrderModal.Open("my")
+    GameEngine.state.cash = 500
+    GameEngine.SpawnBoostOrder("normal", "gold")
+    Crew.ClaimQQOrder(GameEngine.state)
+    GameEngine.SpawnBoostOrder("whale", "boost")
+    OrderModal.Open()
 end)
 
 V.atFrame(142, function()
     local iOrdTab = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iOrdTab == 0, "订单中心弹窗存在裁字: " .. table.concat(iOrdTab, "; "))
     OrderModal.Close()
+    NarrativeModals.OpenStatGuide()
+end)
+
+V.atFrame(144, function()
+    local iStat = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iStat == 0, "状态与名气指南弹窗存在裁字: " .. table.concat(iStat, "; "))
+    NarrativeModals.Close()
     CrewModal.Open("map")
 end)
 
@@ -1282,6 +1416,38 @@ end)
 V.atFrame(190, function()
     local iDesk = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iDesk == 0, "桌边外设页存在裁字: " .. table.concat(iDesk, "; "))
+    -- v20 贴吧发帖招单与私人老板 QQ 报价面板 B7 巡检
+    local s = GameEngine.state
+    State.AddFame(s, 60)
+    PrivateBoss.CreatePost(s, "gold", "pinned", GameEngine.rng)
+    BrowserModal.Open("tieba")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(193, function()
+    local iTbPost = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iTbPost == 0, "贴吧发帖招单页存在裁字: " .. table.concat(iTbPost, "; "))
+    local s = GameEngine.state
+    for _ = 1, 180 do
+        s.minute = s.minute + 1
+        if s.minute >= 1440 then s.minute = 0; s.day = s.day + 1 end
+        PrivateBoss.TickMinute(s, GameEngine.rng)
+    end
+    local pend = PrivateBoss.GetPendingRequests(s)
+    if #pend > 0 then
+        PrivateBoss.AcceptFriend(s, pend[1].id)
+        PrivateBoss.AnswerTake(s, pend[1].id, true)
+        PhoneModal.Open(pend[1].id)
+    else
+        PhoneModal.Open(nil, "requests")
+    end
+    BrowserModal.Close()
+end)
+
+V.atFrame(196, function()
+    local iPbChat = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iPbChat == 0, "私人老板QQ报价谈单页存在裁字: " .. table.concat(iPbChat, "; "))
+    PhoneModal.Close()
     BrowserModal.OpenDeskAlert({
         kind = "taskmgr",
         title = "任务管理器 · 后台卡顿预警",
@@ -1295,7 +1461,7 @@ V.atFrame(190, function()
     })
 end)
 
-V.atFrame(194, function()
+V.atFrame(200, function()
     local iAlert = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iAlert == 0, "任务管理器弹窗存在裁字: " .. table.concat(iAlert, "; "))
     BrowserModal.CloseAlert()
@@ -1306,7 +1472,7 @@ V.atFrame(194, function()
     TitleScreen.OpenIntroStory(1)
 end)
 
-V.atFrame(198, function()
+V.atFrame(204, function()
     local iIntro1 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iIntro1 == 0, "开局故事序幕第1幕存在裁字: " .. table.concat(iIntro1, "; "))
     TitleScreen.CloseIntroStory()

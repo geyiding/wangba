@@ -7,8 +7,10 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local Games = require("config/Games")
+local State = require("core/State")
 local Work = require("phase1/Work")
 local Browser = require("phase1/Browser")
+local PrivateBoss = require("phase1/PrivateBoss")
 local Audio = require("core/AudioService")
 
 local BrowserModal = {}
@@ -22,6 +24,9 @@ local isAlertOpen_ = false
 
 local activeTab_ = "xianyu"      -- "xianyu" | "inv" | "tieba" | "desk"
 local filterMode_ = "all"        -- "all" | "periph" | "hw" (or tieba: "all" | "market" | "tip")
+local tiebaSubMode_ = "post"     -- "post" (发帖招私人老板) | "intel" (每日情报)
+local postGameKey_ = "gold"
+local postStyleId_ = "free"
 local curPage_ = 1
 local selectedKey_ = nil         -- uid / slot / postId
 local bidModeUid_ = nil          -- 我的货架展开买家出价的 uid
@@ -38,6 +43,12 @@ local refs = {
     subRightLbl = nil,
     gridStage = nil,
     tiebaStage = nil,
+    tiebaPostStage = nil,
+    tbPostStatusLbl = nil,
+    tbPostMetricsLbl = nil,
+    tbPostTimerLbl = nil,
+    tbGameBtns = {},
+    tbStyleCards = {},
     cells = {},
     pagePrevBtn = nil,
     pageLbl = nil,
@@ -69,6 +80,9 @@ local refs = {
     btnVerify = nil,
     btnAdopt = nil,
     tiebaHintLbl = nil,
+    btnTiebaPost = nil,
+    btnTiebaQQ = nil,
+    tiebaPostHintLbl = nil,
     -- 桌边外设按钮
     btnUnequip = nil,
     btnGoBuy = nil,
@@ -267,11 +281,11 @@ function BrowserModal.Build(getStateFn, callbacks)
         children = { titleIcon, titleLbl, livePill, refs.cashLbl, refs.enLbl, closeBtn },
     }
 
-    -- 4 个平级主标签：闲鱼淘货 / 我的货架 / 贴吧情报 / 桌边外设
+    -- 4 个平级主标签：闲鱼淘货 / 我的货架 / 贴吧 / 桌边外设
     local tabSpecs = {
         { id = "xianyu", label = "闲鱼淘货", hasDot = true },
         { id = "inv",    label = "我的货架", hasDot = false },
-        { id = "tieba",  label = "贴吧情报", hasDot = true },
+        { id = "tieba",  label = "贴吧",     hasDot = true },
         { id = "desk",   label = "桌边外设", hasDot = false },
     }
     local tabNodes = {}
@@ -310,11 +324,20 @@ function BrowserModal.Build(getStateFn, callbacks)
     for fi = 1, 3 do
         local fb = UITheme.Button {
             text = "全部", variant = (fi == 1) and "gold" or "slate",
-            width = 56, height = 24, fontSize = 10.5, paddingHorizontal = 4, flexShrink = 0,
+            width = 60, height = 24, fontSize = 10, paddingHorizontal = 2, flexShrink = 0,
             onClick = function()
                 Audio.Play("wb_click")
                 if activeTab_ == "tieba" then
-                    filterMode_ = (fi == 1) and "all" or ((fi == 2) and "market" or "tip")
+                    if fi == 1 then
+                        tiebaSubMode_ = "post"
+                        filterMode_ = "all"
+                    elseif fi == 2 then
+                        tiebaSubMode_ = "intel"
+                        filterMode_ = "all"
+                    else
+                        tiebaSubMode_ = "intel"
+                        filterMode_ = "market"
+                    end
                 else
                     filterMode_ = (fi == 1) and "all" or ((fi == 2) and "periph" or "hw")
                 end
@@ -498,6 +521,90 @@ function BrowserModal.Build(getStateFn, callbacks)
     refs.tiebaStage = UI.Column {
         width = "100%", height = 270, flexShrink = 0, gap = 6,
         children = tbNodes,
+    }
+
+    -- 贴吧·发帖招单工作台 (height = 270 FIXED: 76 状态卡 + 98 选游戏 + 84 选帖子档位 + 12 gap)
+    refs.tbPostStatusLbl = UI.Label {
+        text = "贴吧发帖招单 · 周期按名气引流私人老板", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.tbPostMetricsLbl = UI.Label {
+        text = "发帖后不立即出单，每45游戏分根据名气判定一次，老板加你QQ问单报价。",
+        fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 28, whiteSpace = "normal", lineHeight = 1.28, overflow = "hidden",
+    }
+    refs.tbPostTimerLbl = UI.Label {
+        text = "先在下方选择游戏与贴子档位后发帖", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan,
+        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    local postStatusCard = UI.Panel {
+        width = "100%", height = 76, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6, gap = 2,
+        flexDirection = "column", justifyContent = "space-between", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
+        children = { UITheme.NineSlice { preset = "cell_sel" }, refs.tbPostStatusLbl, refs.tbPostMetricsLbl, refs.tbPostTimerLbl },
+    }
+
+    local gameKeys = Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }
+    local tbGameRows = {}
+    for gr = 1, 2 do
+        local rowBtns = {}
+        for gc = 1, 3 do
+            local idx = (gr - 1) * 3 + gc
+            local gk = gameKeys[idx] or "gold"
+            local gCfg = Games.Get(gk)
+            local gb = UITheme.Button {
+                text = (gCfg and gCfg.short) or gk, variant = (gk == postGameKey_) and "cyan" or "slate",
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 38, fontSize = 10, paddingHorizontal = 2,
+                onClick = function()
+                    Audio.Play("wb_click")
+                    postGameKey_ = gk
+                    BrowserModal.Refresh()
+                end,
+            }
+            refs.tbGameBtns[idx] = { key = gk, btn = gb }
+            rowBtns[gc] = gb
+        end
+        tbGameRows[gr] = UI.Row { width = "100%", height = 38, gap = 5, children = rowBtns }
+    end
+    local tbGameSec = UI.Column {
+        width = "100%", height = 98, flexShrink = 0, gap = 4,
+        children = {
+            UI.Label { text = "1. 选接单游戏（熟练越高引客越快）", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, height = 14, whiteSpace = "nowrap" },
+            tbGameRows[1],
+            tbGameRows[2],
+        },
+    }
+
+    local tbStyleNodes = {}
+    for si, st in ipairs(PrivateBoss.POST_STYLES) do
+        local stId = st.id
+        local bg = UITheme.NineSlice { preset = (stId == postStyleId_) and "cell_sel" or "cell" }
+        local nLbl = UI.Label { text = st.short or st.name, fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
+        local subL = UI.Label { text = string.format("%dh · %.2fx", math.floor((st.durationMin or 600) / 60), st.rollMul or 1), fontSize = 9.5, color = UITheme.C.cyan, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+        local costL = UI.Label { text = string.format("%s · %d精", (st.cost or 0) > 0 and ("¥" .. st.cost) or "免费", st.en or 3), fontSize = 9, color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+        local cardP = UI.Panel {
+            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 66, padding = 4, gap = 2,
+            flexDirection = "column", justifyContent = "center", alignItems = "center",
+            borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
+            children = { bg, nLbl, subL, costL },
+            onClick = function()
+                Audio.Play("wb_click")
+                postStyleId_ = stId
+                BrowserModal.Refresh()
+            end,
+        }
+        refs.tbStyleCards[si] = { id = stId, panel = cardP, bg = bg, nLbl = nLbl, subL = subL, costL = costL }
+        tbStyleNodes[si] = cardP
+    end
+    local tbStyleSec = UI.Column {
+        width = "100%", height = 84, flexShrink = 0, gap = 4,
+        children = {
+            UI.Label { text = "2. 选帖子档位（定时每45分判定一次）", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold, height = 14, whiteSpace = "nowrap" },
+            UI.Row { width = "100%", height = 66, gap = 5, children = tbStyleNodes },
+        },
+    }
+
+    refs.tiebaPostStage = UI.Column {
+        width = "100%", height = 270, flexShrink = 0, gap = 6,
+        children = { postStatusCard, tbGameSec, tbStyleSec },
     }
 
     -- 底部定高左图右文详情底座 (height = 166 FIXED, 0 滚动同屏收净)
@@ -724,6 +831,42 @@ function BrowserModal.Build(getStateFn, callbacks)
         },
     }
 
+    -- 贴吧发帖招单操作行
+    refs.btnTiebaPost = UITheme.Button {
+        text = "发布招单帖", variant = "gold", flexGrow = 1.15, flexBasis = 0, height = 28, fontSize = 11, paddingHorizontal = 4,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if not s then return end
+            if PrivateBoss.HasActivePost(s) then
+                PrivateBoss.BumpPost(s, getRng())
+            else
+                PrivateBoss.CreatePost(s, postGameKey_, postStyleId_, getRng())
+            end
+            notifyDirty()
+            BrowserModal.Refresh()
+        end,
+    }
+    refs.btnTiebaQQ = UITheme.Button {
+        text = "去QQ看私客", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
+        onClick = function()
+            Audio.Play("wb_click")
+            BrowserModal.Close()
+            if callbacksRef.onOpenQQRequests then
+                callbacksRef.onOpenQQRequests()
+            end
+        end,
+    }
+    refs.tiebaPostHintLbl = UI.Label {
+        text = "", fontSize = 10, color = UITheme.C.textDim, width = "100%", height = 22, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.actRows.tieba_post = UI.Column {
+        width = "100%", height = 64, gap = 3, justifyContent = "space-between",
+        children = {
+            UI.Row { width = "100%", height = 28, gap = 6, children = { refs.btnTiebaPost, refs.btnTiebaQQ } },
+            refs.tiebaPostHintLbl,
+        },
+    }
+
     -- 桌边外设操作行
     refs.btnUnequip = UITheme.Button {
         text = "卸下回货架", variant = "slate", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 11, paddingHorizontal = 4,
@@ -773,6 +916,7 @@ function BrowserModal.Build(getStateFn, callbacks)
                     refs.actRows.inv,
                     refs.actRows.bids,
                     refs.actRows.tieba,
+                    refs.actRows.tieba_post,
                     refs.actRows.desk,
                 },
             },
@@ -790,6 +934,7 @@ function BrowserModal.Build(getStateFn, callbacks)
             subRow,
             refs.gridStage,
             refs.tiebaStage,
+            refs.tiebaPostStage,
             detailDock,
         },
     }
@@ -803,9 +948,11 @@ function BrowserModal.Build(getStateFn, callbacks)
     }
     overlay_:SetVisible(false)
     setVis(refs.tiebaStage, false)
+    setVis(refs.tiebaPostStage, false)
     setVis(refs.actRows.inv, false)
     setVis(refs.actRows.bids, false)
     setVis(refs.actRows.tieba, false)
+    setVis(refs.actRows.tieba_post, false)
     setVis(refs.actRows.desk, false)
 
     buildAlertOverlay()
@@ -824,6 +971,9 @@ function BrowserModal.Open(tabId)
         Browser.RefreshIntel(s, rng, true)
     end
     activeTab_ = tabId or activeTab_ or "xianyu"
+    if activeTab_ == "tieba" then
+        tiebaSubMode_ = "post"
+    end
     filterMode_ = "all"
     curPage_ = 1
     selectedKey_ = nil
@@ -988,11 +1138,13 @@ function BrowserModal.Refresh()
         btn:SetVariant((id == activeTab_) and "cyan" or "slate")
     end
     if refs.tabDots.xianyu then refs.tabDots.xianyu:SetVisible(br.unreadOffers == true and activeTab_ ~= "xianyu") end
-    if refs.tabDots.tieba then refs.tabDots.tieba:SetVisible(br.unreadIntel == true and activeTab_ ~= "tieba") end
+    if refs.tabDots.tieba then refs.tabDots.tieba:SetVisible((br.unreadIntel == true or PrivateBoss.HasAlert(s)) and activeTab_ ~= "tieba") end
 
-    local isTieba = (activeTab_ == "tieba")
-    setVis(refs.gridStage, not isTieba)
-    setVis(refs.tiebaStage, isTieba)
+    local isTiebaPost = (activeTab_ == "tieba" and tiebaSubMode_ == "post")
+    local isTiebaIntel = (activeTab_ == "tieba" and tiebaSubMode_ ~= "post")
+    setVis(refs.gridStage, (activeTab_ ~= "tieba"))
+    setVis(refs.tiebaStage, isTiebaIntel)
+    setVis(refs.tiebaPostStage, isTiebaPost)
 
     -- SubRow 筛选条动态同步
     if activeTab_ == "desk" then
@@ -1003,18 +1155,29 @@ function BrowserModal.Refresh()
         refs.subRightLbl:SetText(string.format("仅外设可上桌 · 总效率+%.1f%%（%d/5槽）", (pb.effBonus or 0) * 100, pb.equippedCount))
         refs.subRightLbl:SetFontColor(UITheme.C.gold)
     elseif activeTab_ == "tieba" then
-        local tLabels = { "全部", "行情风向", "捡漏避坑" }
-        local tKeys = { "all", "market", "tip" }
+        local tLabels = { "发帖招单", "今日情报", "行情线索" }
+        local tSel = {
+            tiebaSubMode_ == "post",
+            tiebaSubMode_ == "intel" and filterMode_ == "all",
+            tiebaSubMode_ == "intel" and filterMode_ == "market",
+        }
         for i = 1, 3 do
             setVis(refs.filterBtns[i], true)
             refs.filterBtns[i]:SetLabel(tLabels[i])
-            refs.filterBtns[i]:SetVariant((filterMode_ == tKeys[i]) and "gold" or "slate")
+            refs.filterBtns[i]:SetVariant(tSel[i] and "gold" or "slate")
         end
         setVis(refs.subRightBtn, false)
         setVis(refs.subRightLbl, true)
-        local hasPending = s.market and s.market.pendingForecast and next(s.market.pendingForecast) ~= nil
-        refs.subRightLbl:SetText(hasPending and "已锁定明早风向" or (br.flipCoupon and "持有85折捡漏券" or "点帖查真伪赚信息差"))
-        refs.subRightLbl:SetFontColor(hasPending and UITheme.C.gold or UITheme.C.cyan)
+        if tiebaSubMode_ == "post" then
+            local fame = State.GetFame(s)
+            local live = PrivateBoss.HasActivePost(s)
+            refs.subRightLbl:SetText(string.format("名气 %d · %s", fame, live and "招单中" or "可发帖"))
+            refs.subRightLbl:SetFontColor(live and UITheme.C.green or UITheme.C.gold)
+        else
+            local hasPending = s.market and s.market.pendingForecast and next(s.market.pendingForecast) ~= nil
+            refs.subRightLbl:SetText(hasPending and "已锁定明早风向" or (br.flipCoupon and "持有85折捡漏券" or "查真伪赚差价"))
+            refs.subRightLbl:SetFontColor(hasPending and UITheme.C.gold or UITheme.C.cyan)
+        end
     else
         local gLabels = { "全部", "外设", "硬件" }
         local gKeys = { "all", "periph", "hw" }
@@ -1201,11 +1364,107 @@ function BrowserModal.Refresh()
         end
 
     -- -----------------------------------------------------------------------
-    -- Tab 3: 贴吧情报
+    -- Tab 3: 贴吧（发帖招单私客 / 贴吧情报）
     -- -----------------------------------------------------------------------
     elseif activeTab_ == "tieba" then
-        showOnlyActionRow("tieba")
-        local posts = {}
+        if tiebaSubMode_ == "post" then
+            showOnlyActionRow("tieba_post")
+            local pb = PrivateBoss.Ensure(s)
+            local absNow = (s.day or 1) * 1440 + (s.minute or 0)
+            local post = pb and pb.activePost
+            local isLive = (post ~= nil) and ((post.expiresAt or 0) > absNow)
+            if post and not isLive then post = nil end
+
+            if post then
+                local remMin = math.max(0, (post.expiresAt or 0) - absNow)
+                local remRoll = math.max(0, (post.nextRollAt or 0) - absNow)
+                refs.tbPostStatusLbl:SetText(string.format("招单在线中 · 《%s》%s", post.gameShort, post.styleName))
+                refs.tbPostStatusLbl:SetFontColor(UITheme.C.green)
+                refs.tbPostMetricsLbl:SetText(string.format("浏览 %d · 回复 %d · 已引来 %d 位私人老板加QQ好友",
+                    post.views or 0, post.replies or 0, post.bossTriggered or 0))
+                refs.tbPostTimerLbl:SetText(string.format("帖剩 %d时%d分 · 下次名气判定 %d分后",
+                    math.floor(remMin / 60), remMin % 60, remRoll))
+                refs.tbPostTimerLbl:SetFontColor(UITheme.C.gold)
+            else
+                refs.tbPostStatusLbl:SetText("当前未发贴吧招单 · 靠「名气」定期引私人老板")
+                refs.tbPostStatusLbl:SetFontColor(UITheme.C.gold)
+                refs.tbPostMetricsLbl:SetText("发帖后不会立刻出单，而是每45游戏分钟按名气判定一次，有老板加QQ问你接不接与报价！")
+                refs.tbPostTimerLbl:SetText("提示：前期先搬砖赚启动金+攒名气，发帖引客效率飙升")
+                refs.tbPostTimerLbl:SetFontColor(UITheme.C.cyan)
+            end
+
+            for _, gb in ipairs(refs.tbGameBtns) do
+                local gCfg = Games.Get(gb.key)
+                local sk = (p1.skill and p1.skill[gb.key]) or 5
+                gb.btn:SetLabel(string.format("%s 熟%d", (gCfg and gCfg.short) or gb.key, math.floor(sk)))
+                gb.btn:SetVariant((gb.key == postGameKey_) and "cyan" or "slate")
+                gb.btn:SetBtnDisabled(isLive)
+            end
+
+            for _, sc in ipairs(refs.tbStyleCards) do
+                local stId = (isLive and post.styleId) or postStyleId_
+                local isSelS = (sc.id == stId)
+                sc.bg:SetPreset(isSelS and "cell_sel" or "cell")
+                sc.nLbl:SetFontColor(isSelS and UITheme.C.gold or UITheme.C.text)
+            end
+
+            local activeG = (isLive and post.gameKey) or postGameKey_
+            local activeS = (isLive and post.styleId) or postStyleId_
+            local gCfg = Games.Get(activeG)
+            local stCfg = nil
+            for _, it in ipairs(PrivateBoss.POST_STYLES) do
+                if it.id == activeS then stCfg = it; break end
+            end
+            stCfg = stCfg or PrivateBoss.POST_STYLES[1]
+            local chance, brk = PrivateBoss.CalcRollChance(s, activeG, activeS, isLive and (post.bumpBonus or 0) or 0)
+            local pendingReqs = PrivateBoss.GetPendingRequests(s)
+            local addedBosses = PrivateBoss.GetAddedBosses(s)
+            local activeInq = nil
+            for _, b in ipairs(addedBosses) do
+                if b.inquiry and (b.inquiry.stage == "ask_take" or b.inquiry.stage == "ask_price" or b.inquiry.stage == "haggle") then
+                    activeInq = b; break
+                end
+            end
+
+            local gIcon = (gCfg and gCfg.icon) and ("Textures/" .. gCfg.icon) or "Textures/ui_hd/icons/nav_work.png"
+            refs.detImg:SetSource(gIcon, 1.0)
+            refs.detBadge:SetText("每45分判定")
+            refs.detBadge:SetFontColor(UITheme.C.cyan)
+            refs.detTitle:SetText(string.format("%s · %s", (gCfg and gCfg.short) or activeG, stCfg.name))
+            refs.detPrice:SetText(string.format("引客率 %d%%", math.floor(chance * 100 + 0.5)))
+            refs.detPrice:SetFontColor(UITheme.C.gold)
+            refs.detDesc:SetText(string.format("名气%d · %s熟练%d · 客源Lv.%d · 档位%.2fx。命中后私人老板会加你QQ好友并谈价格。",
+                math.floor(brk.fame or 8), (gCfg and gCfg.short) or activeG, math.floor(brk.skill or 5), brk.netLv or 0, brk.styleMul or 1))
+            if #pendingReqs > 0 then
+                refs.detStat:SetText(string.format("新消息！有 %d 位私人老板加你QQ，快去「新朋友」通过！", #pendingReqs))
+                refs.detStat:SetFontColor(UITheme.C.gold)
+            elseif activeInq then
+                refs.detStat:SetText(string.format("谈单中：%s 正等你QQ回话报价！", activeInq.name))
+                refs.detStat:SetFontColor(UITheme.C.green)
+            else
+                refs.detStat:SetText("谈成进「订单」可亲打/派小弟，熟客复购免押")
+                refs.detStat:SetFontColor(UITheme.C.cyan)
+            end
+
+            if isLive then
+                local canBump = absNow >= (post.nextBumpAt or 0) and (s.cash or 0) >= 5 and ((p1.st and p1.st.en) or 0) >= 1
+                refs.btnTiebaPost:SetLabel("顶帖续热 ¥5")
+                refs.btnTiebaPost:SetVariant("cyan")
+                refs.btnTiebaPost:SetBtnDisabled(not canBump)
+            else
+                local canPost = (s.cash or 0) >= (stCfg.cost or 0) and ((p1.st and p1.st.en) or 0) >= (stCfg.en or 3)
+                refs.btnTiebaPost:SetLabel((stCfg.cost or 0) > 0 and ("发招单 ¥" .. stCfg.cost) or "免费发招单")
+                refs.btnTiebaPost:SetVariant("gold")
+                refs.btnTiebaPost:SetBtnDisabled(not canPost)
+            end
+
+            local alertN = #pendingReqs + (activeInq and 1 or 0)
+            refs.btnTiebaQQ:SetLabel(alertN > 0 and string.format("QQ私客(%d) ›", alertN) or "去QQ看私客")
+            refs.btnTiebaQQ:SetVariant(alertN > 0 and "gold" or "cyan")
+            refs.tiebaPostHintLbl:SetText(string.format("已结识 %d 位私人老板 · 名气越高越容易刷出大预算金主", #addedBosses))
+        else
+            showOnlyActionRow("tieba")
+            local posts = {}
         for _, post in ipairs(br.intel or {}) do
             local m = (filterMode_ == "all")
                 or (filterMode_ == "market" and post.kind == "market")
@@ -1279,6 +1538,7 @@ function BrowserModal.Refresh()
             refs.btnVerify:SetBtnDisabled(true)
             refs.btnAdopt:SetBtnDisabled(true)
             refs.tiebaHintLbl:SetText("")
+        end
         end
 
     -- -----------------------------------------------------------------------

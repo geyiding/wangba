@@ -392,6 +392,8 @@ function SceneView:Render(nvg)
 
     -- 四大功能区域高透晶体玻璃铭牌（包厢区 / 大厅区 / 电竞区 / 前台·苏晚晴，仅在游玩时显示）
     self.plaqueRects = {}
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
     if s and GameEngine.mode == "playing" then
         local zones = {
             { key = "booth",     wx = 264, wy = 132, dot = { 255, 206, 92 },  name = "包厢区" },
@@ -475,6 +477,7 @@ function SceneView:Render(nvg)
                     local ph = (t * 0.6 + k / 3) % 1
                     nvgFontFace(nvg, UITheme.fontFace or "sans")
                     nvgFontSize(nvg, 13)
+                    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
                     nvgFillColor(nvg, nvgRGBA(180, 210, 255, floor(240 * (1 - ph))))
                     nvgText(nvg, px + 6 + ph * 10, py - 8 - ph * 18, "Z")
                 end
@@ -526,6 +529,7 @@ function SceneView:Render(nvg)
             end
         end
     end
+    nvgRestore(nvg)
 end
 
 return SceneView

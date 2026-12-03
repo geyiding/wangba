@@ -24,6 +24,7 @@ local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
+local PrivateBoss = require("phase1/PrivateBoss")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
@@ -72,7 +73,6 @@ function GameEngine.StartNewGame(originId)
     State.ClearRuntime()
     clockAccum, sliceCounter, p2HourAccum = 0, 0, 0
     Crew.InitRoster(s, GameEngine.rng)
-    Crew.RefreshOrders(s, GameEngine.rng)
     LiveEvents.RefreshFlips(s, GameEngine.rng, true)
     Browser.OnNewDay(s, GameEngine.rng)
     SaveService.ResetTimers()
@@ -808,6 +808,7 @@ function GameEngine.AdvanceMinutes(mins)
         end
         Market.ProcessDuePayouts(s)
         if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
+        PrivateBoss.TickMinute(s, GameEngine.rng)
         Crew.TickMinute(s, GameEngine.rng)
         Work.TickMinute(s)
         sliceCounter = sliceCounter + 1
@@ -1075,19 +1076,77 @@ function GameEngine.RepayLoan(amount)
     return true
 end
 
-function GameEngine.RollBoostOrder(s, forceTier)
+function GameEngine.GetOrderDispatchProfile(s)
+    s = s or GameEngine.state
+    local fame = State.GetFame(s)
+    local cr = (s and s.p1 and s.p1.crew) or {}
+    local membersCnt = #(cr.members or {})
+    local bossNetLv = Skills.GetLevel(s, "boss_network")
+    local skillCdMul = Skills.OrderCdMul(s)
+    local fameCdMul = math.max(0.48, 1.0 - (fame / 100) * 0.42)
+    local cdMul = math.max(0.38, fameCdMul * skillCdMul)
+
+    local unlockedSenders = 0
+    for _, nid in ipairs({ "feijie", "kshen", "bosslady", "haoge" }) do
+        local npc = s and s.npcs and s.npcs[nid]
+        if npc and npc.added then unlockedSenders = unlockedSenders + 1 end
+    end
+
+    local maxOffers = 1
+    if fame >= 70 and (membersCnt >= 1 or unlockedSenders >= 3) then
+        maxOffers = 3
+    elseif fame >= 35 and (membersCnt >= 1 or unlockedSenders >= 2) then
+        maxOffers = 2
+    end
+
+    return {
+        fame = fame,
+        bossNetLv = bossNetLv,
+        cdMul = cdMul,
+        maxOffers = maxOffers,
+        whaleMul = Skills.WhaleWeightMul(s),
+    }
+end
+
+local DISPATCH_SENDERS = {
+    feijie   = "飞姐·代练发单群",
+    kshen    = "K神·摸金专线",
+    bosslady = "老板娘·VIP点单",
+    haoge    = "豪哥·豪横老板单",
+}
+
+function GameEngine.RollBoostOrder(s, forceTier, forceGameKey)
     s = s or GameEngine.state
     if not s or not s.p1 then return nil end
     local p1 = s.p1
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
     local pool = Games.BOOST_ORDERS or {}
+    local fame = State.GetFame(s)
+    local profile = GameEngine.GetOrderDispatchProfile(s)
+
     local cands = {}
     for _, t in ipairs(pool) do
-        if forceTier then
-            if t.tier == forceTier then cands[#cands + 1] = t end
-        else
-            local dayOk = (t.minDay or 1) <= (s.day or 1)
-            if dayOk and (t.tier ~= "gamble" or (s.cash or 0) >= 220) then
+        local gk = t.gameKey or "boost"
+        local sk = (p1.skill and p1.skill[gk]) or 5
+        local tierOk = (not forceTier) or (t.tier == forceTier)
+        local gameOk = (not forceGameKey) or (gk == forceGameKey)
+        if tierOk and gameOk then
+            if forceTier or forceGameKey then
+                cands[#cands + 1] = t
+            else
+                local dayOk = (t.minDay or 1) <= (s.day or 1)
+                local fameOk = fame >= (t.minFame or 0)
+                local skillOk = sk >= (t.minSkill or 0)
+                local cashOk = (t.tier ~= "gamble" or (s.cash or 0) >= 200)
+                if dayOk and fameOk and skillOk and cashOk then
+                    cands[#cands + 1] = t
+                end
+            end
+        end
+    end
+    if #cands == 0 then
+        for _, t in ipairs(pool) do
+            if ((t.minDay or 1) <= 2) and (t.tier ~= "gamble") then
                 cands[#cands + 1] = t
             end
         end
@@ -1098,13 +1157,18 @@ function GameEngine.RollBoostOrder(s, forceTier)
     local weights = {}
     local totalW = 0
     for i, t in ipairs(cands) do
-        local w = t.weight or 10
+        local gk = t.gameKey or "boost"
+        local sk = (p1.skill and p1.skill[gk]) or 5
+        local w = (t.weight or 10) * (1.0 + math.min(0.85, sk / 60.0))
+        if t.tier == "whale" or t.tier == "gamble" then
+            w = w * (profile.whaleMul or 1.0)
+        end
         if not forceTier and (s.cash or 0) < 90 then
             if t.tier == "normal" then w = w * 2
-            elseif t.tier == "gamble" then w = math.max(1, math.floor(w * 0.5)) end
+            elseif t.tier == "gamble" then w = math.max(1, math.floor(w * 0.4)) end
         end
-        weights[i] = w
-        totalW = totalW + w
+        weights[i] = math.max(1, w)
+        totalW = totalW + weights[i]
     end
 
     local pickVal = GameEngine.rng:Next() * math.max(1, totalW)
@@ -1118,16 +1182,29 @@ function GameEngine.RollBoostOrder(s, forceTier)
         end
     end
 
+    local gk = tmpl.gameKey or "boost"
+    local prefSender = tmpl.senderPref or "feijie"
+    local senderId = (s.npcs and s.npcs[prefSender] and s.npcs[prefSender].added) and prefSender or "feijie"
+    local senderTrust = (s.npcs and s.npcs[senderId] and s.npcs[senderId].trust) or 10
+    local trustMul = 1.0 + math.min(0.12, math.max(0, senderTrust - 10) * 0.0015)
+
     local tier = tmpl.tier or "normal"
     local vMin = tmpl.volMin or 0.9
     local vMax = tmpl.volMax or 1.15
     local priceMul = vMin + GameEngine.rng:Next() * (vMax - vMin)
     local nightMul = Clock.IsNight(s.minute) and 1.08 or 1.0
-    local reward = math.floor((tmpl.baseReward or tmpl.reward or 68) * priceMul * nightMul + 0.5)
-    if p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder then
+    local boomVal = Market.GetGameBoom(s, gk)
+    local boomMul = 0.72 + (boomVal or 1.0) * 0.28
+    local famePayMul = 1.0 + math.min(0.25, fame * 0.0025)
+    local reward = math.floor((tmpl.baseReward or tmpl.reward or 68) * priceMul * nightMul * trustMul * boomMul * famePayMul + 0.5)
+    if tier == "whale" or tier == "gamble" then
+        reward = math.floor(reward * Skills.BossOrderMul(s) + 0.5)
+    end
+    if gk == "boost" and p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder then
         reward = math.floor(reward * 1.30 + 0.5)
         p1.phoneBuffs.feijieBoostOrder = false
     end
+
     local baseDep = tmpl.baseDeposit or tmpl.deposit or 35
     local deposit = (tier == "gamble")
         and math.floor(baseDep * (0.95 + 0.15 * priceMul) + 0.5)
@@ -1150,22 +1227,28 @@ function GameEngine.RollBoostOrder(s, forceTier)
     end
 
     local tierTag = (tier == "gamble") and "高价包赔单"
-        or (tier == "whale" and "大老板单" or "现金急单")
+        or (tier == "whale" and "大老板单" or "限时急单")
 
+    local gCfg = Games.Get(gk)
     local bd = p1.boostDispatch or {}
     local nextUid = (bd.seq or 0) + 1
     return {
         uid = nextUid,
         id = tmpl.id,
+        gameKey = gk,
+        gameShort = (gCfg and gCfg.short) or gk,
         title = tmpl.title,
         tier = tier,
         tierTag = tierTag,
+        senderId = senderId,
+        senderName = DISPATCH_SENDERS[senderId] or "飞姐·代练发单群",
         priceMul = priceMul,
         priceNote = priceNote,
         deposit = deposit,
         reward = reward,
         baseWinRate = tmpl.baseWinRate or 0.78,
-        slices = tmpl.slices or 4,
+        duration = tmpl.duration or ((tmpl.slices or 2) * 30),
+        slices = tmpl.slices or math.max(1, math.floor(((tmpl.duration or 60) + 29) / 30)),
         expireMin = tmpl.expireMin or 35,
         expiresAt = absMin + (tmpl.expireMin or 35),
     }
@@ -1176,47 +1259,61 @@ local function installBoostOrder(s, ord)
     local p1 = s.p1
     p1.boostDispatch = p1.boostDispatch or {
         active = nil,
+        offers = {},
+        drySpell = false,
         nextSpawnAt = (s.day or 1) * 1440 + (s.minute or 0) + 40,
         seq = 0,
     }
     local bd = p1.boostDispatch
+    bd.offers = bd.offers or {}
     bd.seq = math.max((bd.seq or 0) + 1, ord.uid or 1)
     ord.uid = bd.seq
-    bd.active = ord
+    ord.gameKey = ord.gameKey or "boost"
+    if not ord.gameShort then
+        local gCfg = Games.Get(ord.gameKey)
+        ord.gameShort = (gCfg and gCfg.short) or ord.gameKey
+    end
+    ord.senderId = ord.senderId or "feijie"
+    ord.senderName = ord.senderName or (DISPATCH_SENDERS[ord.senderId] or "飞姐·代练发单群")
+    bd.offers[#bd.offers + 1] = ord
+    bd.active = bd.offers[1]
+    bd.drySpell = false
 
-    if s.npcs and s.npcs.feijie then
-        s.npcs.feijie.added = true
-        s.npcs.feijie.requestPending = false
-        s.npcs.feijie.met = true
-        s.npcs.feijie.unread = true
+    local sid = ord.senderId
+    if s.npcs and s.npcs[sid] then
+        s.npcs[sid].added = true
+        s.npcs[sid].requestPending = false
+        s.npcs[sid].met = true
+        s.npcs[sid].unread = true
     end
 
-    local winPct = math.floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
+    local winPct = math.floor(Work.CalcOrderWinRate(s, ord, false) * 100 + 0.5)
+    local gameLabel = ord.gameShort or "农药"
     if ord.tier == "gamble" then
-        GameEngine.AppendPhoneLog(s, "feijie", "npc",
-            string.format("【包赔硬单】%s！押¥%d(成退败赔) 完单赚¥%d（成单率%d%%），%d分内接！",
-                ord.title, ord.deposit, ord.reward, winPct, ord.expireMin))
-        State.Toast(string.format("包赔硬单 押¥%d赚¥%d", ord.deposit, ord.reward))
+        GameEngine.AppendPhoneLog(s, sid, "npc",
+            string.format("【%s·包赔硬单】%s！押¥%d(成退败赔) 完单赚¥%d（成单率%d%%），%d分内接！",
+                gameLabel, ord.title, ord.deposit, ord.reward, winPct, ord.expireMin))
+        State.Toast(string.format("QQ【%s】包赔硬单 押¥%d赚¥%d", gameLabel, ord.deposit, ord.reward))
     elseif ord.tier == "whale" then
-        GameEngine.AppendPhoneLog(s, "feijie", "npc",
-            string.format("【大老板单】%s（%s）！押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
-                ord.title, ord.priceNote or "大老板", ord.deposit, ord.reward, winPct, ord.expireMin))
-        State.Toast(string.format("大老板单 赚¥%d", ord.reward))
+        GameEngine.AppendPhoneLog(s, sid, "npc",
+            string.format("【%s·大老板单】%s（%s）！押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
+                gameLabel, ord.title, ord.priceNote or "大老板", ord.deposit, ord.reward, winPct, ord.expireMin))
+        State.Toast(string.format("QQ【%s】大老板单 赚¥%d", gameLabel, ord.reward))
     else
-        GameEngine.AppendPhoneLog(s, "feijie", "npc",
-            string.format("【限时急单】%s（%s）押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
-                ord.title, ord.priceNote or "平价", ord.deposit, ord.reward, winPct, ord.expireMin))
-        State.Toast(string.format("急单 赚¥%d（%d分）", ord.reward, ord.expireMin))
+        GameEngine.AppendPhoneLog(s, sid, "npc",
+            string.format("【%s·限时急单】%s（%s）押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
+                gameLabel, ord.title, ord.priceNote or "平价", ord.deposit, ord.reward, winPct, ord.expireMin))
+        State.Toast(string.format("QQ【%s】急单 赚¥%d（%d分）", gameLabel, ord.reward, ord.expireMin))
     end
     Audio.Play("wb_phone")
     State.Bump(s)
     return ord
 end
 
-function GameEngine.SpawnBoostOrder(forceTier)
+function GameEngine.SpawnBoostOrder(forceTier, forceGameKey)
     local s = GameEngine.state
     if not s or not s.p1 then return nil end
-    local ord = GameEngine.RollBoostOrder(s, forceTier)
+    local ord = GameEngine.RollBoostOrder(s, forceTier, forceGameKey)
     return installBoostOrder(s, ord)
 end
 
@@ -1227,39 +1324,76 @@ function GameEngine.TickBoostDispatch(s)
     if not p1.hasEverBooted then return end
     p1.boostDispatch = p1.boostDispatch or {
         active = nil,
+        offers = {},
+        drySpell = false,
         nextSpawnAt = 2 * 1440 + 10 * 60,
         seq = 0,
     }
     local bd = p1.boostDispatch
+    bd.offers = bd.offers or {}
+    if bd.active and #bd.offers == 0 then
+        bd.offers[1] = bd.active
+    end
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
 
-    if bd.active then
-        if absMin >= (bd.active.expiresAt or 0) then
-            local lostTitle = bd.active.title or "限时急单"
-            bd.active = nil
-            bd.nextSpawnAt = absMin + 150 + GameEngine.rng:Int(0, 150)
-            if s.npcs and s.npcs.feijie then s.npcs.feijie.unread = false end
-            GameEngine.AppendPhoneLog(s, "feijie", "sys", "派单已超时被其他打手抢走")
+    -- 清理逐条过期派单（真实体现抢单时限，不囤积）
+    local removedAny = false
+    for i = #bd.offers, 1, -1 do
+        local o = bd.offers[i]
+        if absMin >= (o.expiresAt or 0) then
+            local lostTitle = o.title or "限时急单"
+            local sid = o.senderId or "feijie"
+            table.remove(bd.offers, i)
+            removedAny = true
+            GameEngine.AppendPhoneLog(s, sid, "sys", "派单【" .. lostTitle .. "】已超时被同行抢走")
             State.Toast("手慢了！QQ【" .. lostTitle .. "】已过期")
-            State.Bump(s)
         end
-        return
+    end
+    if removedAny then
+        bd.active = bd.offers[1]
+        for _, sid in ipairs({ "feijie", "kshen", "bosslady", "haoge" }) do
+            if s.npcs and s.npcs[sid] then
+                local still = false
+                for _, o in ipairs(bd.offers) do
+                    if (o.senderId or "feijie") == sid then still = true; break end
+                end
+                if not still then s.npcs[sid].unread = false end
+            end
+        end
+        if #bd.offers == 0 then
+            local prof = GameEngine.GetOrderDispatchProfile(s)
+            local baseDelay = 160 + GameEngine.rng:Int(0, 150)
+            local dry = GameEngine.rng:Next() < 0.25
+            bd.drySpell = dry
+            if dry then baseDelay = baseDelay + 120 + GameEngine.rng:Int(0, 120) end
+            bd.nextSpawnAt = absMin + math.max(90, math.floor(baseDelay * prof.cdMul + 0.5))
+        end
+        State.Bump(s)
     end
 
     if (s.day or 1) < 2 then return end
-    if (s.day or 1) == 2 and State.TotalAssets(s) < 220 then return end
-    if Work.CountWindows(s, "boost") > 0 then return end
+    if (s.day or 1) == 2 and State.TotalAssets(s) < 150 then return end
+    local prof = GameEngine.GetOrderDispatchProfile(s)
+    if #bd.offers >= (prof.maxOffers or 1) then return end
+
     if absMin >= (bd.nextSpawnAt or 0) then
         local ord = GameEngine.RollBoostOrder(s)
         installBoostOrder(s, ord)
+        local baseDelay = 180 + GameEngine.rng:Int(0, 160)
+        local dry = GameEngine.rng:Next() < 0.25
+        bd.drySpell = dry
+        if dry then baseDelay = baseDelay + 120 + GameEngine.rng:Int(0, 120) end
+        bd.nextSpawnAt = absMin + math.max(90, math.floor(baseDelay * prof.cdMul + 0.5))
     end
 end
 
-function GameEngine.AcceptBoostOrder(forceInterrupt)
+function GameEngine.AcceptBoostOrder(forceInterrupt, offerUid)
     local s = GameEngine.state
     if not s or s.phase ~= 1 or not s.p1 then return false end
     local ok = false
-    if forceInterrupt then
+    if offerUid ~= nil then
+        ok = Crew.ClaimQQOrder(s, offerUid)
+    elseif forceInterrupt then
         ok = Work.ForceAcceptBoostOrder(s)
     else
         ok = Work.OpenWindow(s, "boost")

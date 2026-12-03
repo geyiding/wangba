@@ -292,10 +292,23 @@ local function BuildRootUI()
         end,
         onOpenQQ = function()
             local s2 = GameEngine.state
-            if s2 and s2.p1 and s2.p1.boostDispatch and s2.p1.boostDispatch.active then
-                PhoneModal.Open("feijie")
+            local PrivateBoss = require("phase1/PrivateBoss")
+            local bd = s2 and s2.p1 and s2.p1.boostDispatch
+            local firstOffer = bd and ((bd.offers and bd.offers[1]) or bd.active) or nil
+            if firstOffer then
+                PhoneModal.Open(firstOffer.senderId or "feijie")
             else
-                PhoneModal.Open()
+                local pbReqs = s2 and PrivateBoss.GetPendingRequests(s2) or {}
+                if #pbReqs > 0 then
+                    PhoneModal.Open(nil, "requests")
+                else
+                    local activeB = s2 and PrivateBoss.GetActiveInquiryBoss(s2)
+                    if activeB and activeB.inquiry and (activeB.inquiry.stage == "ask_take" or activeB.inquiry.stage == "ask_price" or activeB.inquiry.stage == "haggle") then
+                        PhoneModal.Open(activeB.id)
+                    else
+                        PhoneModal.Open()
+                    end
+                end
             end
             RefreshAllHud()
         end,
@@ -413,6 +426,12 @@ local function BuildRootUI()
     local dialogChatOverlay = DialogChatModal.Build()
     local phoneOverlay = PhoneModal.Build(function() return GameEngine.state end, {
         onAction = function() RefreshAllHud() end,
+        getRng = function() return GameEngine.rng end,
+        onOpenOrders = function()
+            PhoneModal.Close()
+            OrderModal.Open()
+            RefreshAllHud()
+        end,
         onOpenMarket = function(curKey) NarrativeModals.OpenMarket(curKey) end,
         onOpenPanDian = function() NarrativeModals.OpenPanDian() end,
         onAcceptBoostOrder = function(forceInterrupt)
@@ -429,15 +448,31 @@ local function BuildRootUI()
             end
             return false
         end,
+        onClaimQQOrder = function(offerUid)
+            local s2 = GameEngine.state
+            if not s2 then return false end
+            if Crew.ClaimQQOrder(s2, offerUid) then
+                PhoneModal.Close()
+                OrderModal.Open()
+                RefreshAllHud()
+                return true
+            end
+            return false
+        end,
     })
     local crewOverlay = CrewModal.Build(function() return GameEngine.state end, {
         onAction = function() RefreshAllHud() end,
-        onOpenOrders = function(tab) ModalRouter.OpenOrders(tab) end,
+        onOpenOrders = function() ModalRouter.OpenOrders() end,
     })
     local orderOverlay = OrderModal.Build(function() return GameEngine.state end, {
         onAction = function() RefreshAllHud() end,
         onOpenPcLive = function()
             PcDesktopModal.Open("live")
+            RefreshAllHud()
+        end,
+        onOpenQQ = function(npcId)
+            OrderModal.Close()
+            PhoneModal.Open(npcId or "feijie")
             RefreshAllHud()
         end,
     })
@@ -450,6 +485,22 @@ local function BuildRootUI()
     local browserOverlays = BrowserModal.Build(function() return GameEngine.state end, {
         onAction = function() RefreshAllHud() end,
         getRng = function() return GameEngine.rng end,
+        onOpenQQRequests = function()
+            local s2 = GameEngine.state
+            local PrivateBoss = require("phase1/PrivateBoss")
+            local pend = s2 and PrivateBoss.GetPendingRequests(s2) or {}
+            if #pend > 0 then
+                PhoneModal.Open(nil, "requests")
+            else
+                local activeB = s2 and PrivateBoss.GetActiveInquiryBoss(s2)
+                if activeB then
+                    PhoneModal.Open(activeB.id)
+                else
+                    PhoneModal.Open(nil, "requests")
+                end
+            end
+            RefreshAllHud()
+        end,
     })
     local tutorialCard = TutorialGuide.Build(function() RefreshAllHud() end)
     local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)
@@ -601,6 +652,8 @@ function Start()
         DialogChatModal = DialogChatModal,
         NarrativeModals = NarrativeModals,
         SystemModals = SystemModals,
+        Npcs = Npcs,
+        PrivateBoss = require("phase1/PrivateBoss"),
         ModalRouter = ModalRouter,
         SyncScreens = SyncScreens,
         RefreshAllHud = RefreshAllHud,

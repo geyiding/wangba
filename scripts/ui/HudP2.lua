@@ -32,6 +32,9 @@ function RevMiniCard:SetData(revTxt, deltaTxt, up)
 end
 function RevMiniCard:Render(nvg)
     local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
     UITheme.DrawNineSlice(nvg, "hud_panel", l.x, l.y, l.w, l.h, nil, 1)
     nvgFontFace(nvg, UITheme.fontFace or "sans")
     nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_TOP or 8))
@@ -58,6 +61,7 @@ function RevMiniCard:Render(nvg)
     local c = self._deltaUp and { 96, 240, 160 } or { 255, 96, 110 }
     nvgFillColor(nvg, nvgRGBA(c[1], c[2], c[3], 255))
     nvgText(nvg, l.x + l.w - 12, by0, self._deltaText)
+    nvgRestore(nvg)
 end
 
 local function makeRightBtn(iconPath, labelText, hasDot, accent, onClickFn)

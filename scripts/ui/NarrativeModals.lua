@@ -106,10 +106,13 @@ function MarketChart:SetHistory(h)
 end
 function MarketChart:Render(nvg)
     local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 8 or l.h <= 8 then return end
     UITheme.DrawNineSlice(nvg, "cell", l.x, l.y, l.w, l.h, nil, 1)
     local h = self._history
     local n = #h
     if n < 2 then return end
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
     local minP, maxP = 0.5, 2.3
     local padX, padY = 16, 16
     local cw, ch = l.w - padX * 2, l.h - padY * 2
@@ -152,6 +155,7 @@ function MarketChart:Render(nvg)
             nvgText(nvg, x, y - 5, string.format("%.2f", h[i]))
         end
     end
+    nvgRestore(nvg)
 end
 
 -- ---------------------------------------------------------------------------
@@ -661,6 +665,9 @@ function NarrativeModals.BuildAll(onActionRefresh)
         { key = "hy", name = "卫生", col = UITheme.C.cyan,
           gain = "↑ 电脑「清桌」(+8) / 洗浴过夜回满（高配机免清内存）",
           low  = "↓ <25 全游戏效率降8%，大厅老机卡顿未清内存效率-22%" },
+        { key = "fm", name = "名气", col = UITheme.C.neonPink,
+          gain = "↑ 交付QQ高价单 / 熟练破20档 / 夺冠 / 连麦涨粉",
+          low  = "★ 名气越高，QQ断单越短·大老板单越多·可收小弟" },
     }
     statRefs.rows = {}
     local statGuideCards = {}
@@ -668,28 +675,28 @@ function NarrativeModals.BuildAll(onActionRefresh)
         local vLbl = UI.Label { text = "68/100", fontSize = 12, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" }
         statRefs.rows[gm.key] = vLbl
         statGuideCards[idx] = UI.Panel {
-            width = "100%", height = 68, paddingHorizontal = 9, paddingVertical = 6, gap = 2,
+            width = "100%", height = 58, paddingHorizontal = 9, paddingVertical = 4, gap = 2,
             flexDirection = "column", justifyContent = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell" },
                 UI.Row {
-                    width = "100%", height = 18, alignItems = "center", justifyContent = "space-between",
+                    width = "100%", height = 16, alignItems = "center", justifyContent = "space-between",
                     children = {
-                        UI.Label { text = gm.name, fontSize = 12.5, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" },
+                        UI.Label { text = gm.name, fontSize = 12, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" },
                         vLbl,
                     },
                 },
                 UI.Label { text = gm.gain, fontSize = 10, color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
-                UI.Label { text = gm.low,  fontSize = 10, color = UITheme.C.red,   width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+                UI.Label { text = gm.low,  fontSize = 10, color = (gm.key == "fm") and UITheme.C.amber or UITheme.C.red, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
             },
         }
     end
     local statListBody = {
-        UI.Label { text = "精力 · 饱腹 · 心情综合决定搬砖效率（过低会锁操作甚至送诊所）", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+        UI.Label { text = "五维决定效率，名气联动QQ高价派单与小弟招募门槛", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
     }
     for _, c in ipairs(statGuideCards) do statListBody[#statListBody + 1] = c end
-    built[#built + 1] = makeShell("stat_guide", "身体状态与恢复指南", "93%", 486, statListBody, {
+    built[#built + 1] = makeShell("stat_guide", "身体状态与名气指南", "93%", 508, statListBody, {
         UITheme.Button { text = "记住了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
     }, false)
 
@@ -1141,11 +1148,17 @@ function NarrativeModals.OpenStatGuide()
     activeKind = "stat_guide"
     local st = s.p1.st or {}
     for k, lbl in pairs(statRefs.rows or {}) do
-        local v = math.floor((st[k] or 0) + 0.5)
+        local raw = (k == "fm") and State.GetFame(s) or (st[k] or 0)
+        local v = math.floor(raw + 0.5)
         lbl:SetText(string.format("%d / 100", v))
-        if v < 25 then lbl:SetFontColor(UITheme.C.red)
-        elseif v < 50 then lbl:SetFontColor(UITheme.C.amber)
-        else lbl:SetFontColor(UITheme.C.green) end
+        if k == "fm" then
+            if v >= 60 then lbl:SetFontColor(UITheme.C.gold)
+            else lbl:SetFontColor(UITheme.C.cyan) end
+        else
+            if v < 25 then lbl:SetFontColor(UITheme.C.red)
+            elseif v < 50 then lbl:SetFontColor(UITheme.C.amber)
+            else lbl:SetFontColor(UITheme.C.green) end
+        end
     end
     overlays.stat_guide:SetVisible(true)
 end

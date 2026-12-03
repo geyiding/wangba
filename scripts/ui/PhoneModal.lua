@@ -15,6 +15,7 @@ local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local State = require("core/State")
 local Skills = require("phase1/Skills")
+local PrivateBoss = require("phase1/PrivateBoss")
 local Audio = require("core/AudioService")
 
 local PhoneModal = {}
@@ -39,7 +40,9 @@ local vcResponded_ = false
 local vcReplyMom_ = ""
 local vcReplyMe_ = ""
 
-local MAX_CHAT_SLOTS = 10
+local MAX_CHAT_SLOTS = 12
+local MAX_PB_SLOTS = 6
+local MAX_PB_REQ_SLOTS = 4
 
 local refs = {
     listView = nil,
@@ -53,7 +56,9 @@ local refs = {
     reqEmptyLbl = nil,
     lockedHeaderLbl = nil,
     contactRows = {},
+    pbFriendRows = {},
     reqCards = {},
+    pbReqCards = {},
     lockedCards = {},
 
     chatTitle = nil,
@@ -63,6 +68,8 @@ local refs = {
     chatScroll = nil,
     chatSlots = {},
     loanBanner = nil,
+    pbNegBox = nil,
+    pbChoiceBtns = {},
     loanBannerIcon = nil,
     loanBannerLbl = nil,
     loanPanel = nil,
@@ -123,6 +130,7 @@ function PhoneChassisBg:Render(nvg)
     if not l or l.w <= 12 or l.h <= 20 then return end
     local x, y, w, h = l.x, l.y, l.w, l.h
     local r = 28
+    nvgSave(nvg)
 
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x - 3, y - 3, w + 6, h + 6, r + 3)
@@ -187,6 +195,7 @@ function PhoneChassisBg:Render(nvg)
     nvgRoundedRect(nvg, x + (w - 104) * 0.5, y + h - 14, 104, 4, 2)
     nvgFillColor(nvg, nvgRGBA(215, 228, 250, 175))
     nvgFill(nvg)
+    nvgRestore(nvg)
 end
 
 local PhoneAvatar = UI.Widget:Extend("PhoneAvatarWidget")
@@ -403,6 +412,30 @@ function PhoneModal.FinishMomVideoCall()
     PhoneModal.Refresh()
 end
 
+local function findOfferForNpc(s, nid)
+    local bd = s and s.p1 and s.p1.boostDispatch
+    if not bd then return nil end
+    for _, o in ipairs(bd.offers or {}) do
+        if (o.senderId or "feijie") == nid then return o end
+    end
+    if bd.active and (bd.active.senderId or "feijie") == nid then
+        return bd.active
+    end
+    return nil
+end
+
+local pbPreloaded_ = false
+local BOSS_PORTRAITS = {
+    "Textures/ui_hd/portraits/boss_01.png",
+    "Textures/ui_hd/portraits/boss_02.png",
+    "Textures/ui_hd/portraits/boss_03.png",
+    "Textures/ui_hd/portraits/boss_04.png",
+    "Textures/ui_hd/portraits/boss_05.png",
+    "Textures/ui_hd/portraits/boss_06.png",
+    "Textures/ui_hd/portraits/boss_07.png",
+    "Textures/ui_hd/portraits/boss_08.png",
+}
+
 function PhoneModal.Build(getStateFn, callbacks)
     stateRef = getStateFn
     callbacksRef = callbacks or {}
@@ -440,6 +473,102 @@ function PhoneModal.Build(getStateFn, callbacks)
     local friendNodes = {}
     local reqNodes = {}
     local lockedNodes = {}
+
+    -- 私人老板动态卡槽（预分配，绝不重建）
+    for pi = 1, MAX_PB_SLOTS do
+        local avatar = PhoneAvatar { src = "Textures/ui_hd/portraits/boss_01.png", width = 44, height = 44, flexShrink = 0 }
+        local dot = UITheme.RedDot { right = -3, top = -3 }
+        local avatarWrap = UI.Panel {
+            width = 44, height = 44, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
+            children = { avatar, dot },
+        }
+        local nameLbl = UI.Label { text = "私人老板", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+        local trustLbl = UI.Label { text = "私客·信12", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
+        local roleLbl = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.amber, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local previewLbl = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local row = UI.Panel {
+            width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 4, gap = 8,
+            flexDirection = "row", alignItems = "center", flexShrink = 0,
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "cell_sel" },
+                avatarWrap,
+                UI.Column {
+                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1, justifyContent = "center",
+                    children = {
+                        UI.Row { width = "100%", alignItems = "center", justifyContent = "space-between", gap = 4, children = { nameLbl, trustLbl } },
+                        roleLbl,
+                        previewLbl,
+                    },
+                },
+            },
+            onClick = function()
+                local slotData = refs.pbFriendRows[pi]
+                if not slotData or not slotData._bossId then return end
+                Audio.Play("wb_click")
+                selectedNpcId_ = slotData._bossId
+                pickingTopic_ = false
+                loanPanelOpen_ = false
+                local s = stateRef and stateRef()
+                local b = s and PrivateBoss.GetBoss(s, selectedNpcId_)
+                if b then b.unread = false end
+                viewMode_ = "chat"
+                PhoneModal.Refresh()
+            end,
+        }
+        refs.pbFriendRows[pi] = { row = row, avatar = avatar, dot = dot, nameLbl = nameLbl, trustLbl = trustLbl, roleLbl = roleLbl, previewLbl = previewLbl, _bossId = nil }
+        friendNodes[#friendNodes + 1] = row
+    end
+
+    for ri = 1, MAX_PB_REQ_SLOTS do
+        local rAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/boss_01.png", width = 42, height = 42, flexShrink = 0 }
+        local rName = UI.Label { text = "私人老板", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+        local rFrom = UI.Label { text = "来自贴吧招单帖", fontSize = 9.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local rMsg = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
+        local accBtn = UITheme.Button {
+            text = "通过", variant = "green", width = 52, height = 26, fontSize = 10.5, paddingHorizontal = 2, flexShrink = 0,
+            onClick = function()
+                local s = stateRef and stateRef()
+                local card = refs.pbReqCards[ri]
+                if s and card and card._bossId and PrivateBoss.AcceptFriend(s, card._bossId) then
+                    selectedNpcId_ = card._bossId
+                    listTab_ = "friends"
+                    loanPanelOpen_ = false
+                    viewMode_ = "chat"
+                    if callbacksRef.onAction then callbacksRef.onAction() end
+                    PhoneModal.Refresh()
+                end
+            end,
+        }
+        local ignBtn = UITheme.Button {
+            text = "拒绝", variant = "slate", width = 52, height = 22, fontSize = 9.5, paddingHorizontal = 2, flexShrink = 0,
+            onClick = function()
+                local s = stateRef and stateRef()
+                local card = refs.pbReqCards[ri]
+                if s and card and card._bossId then
+                    PrivateBoss.IgnoreFriend(s, card._bossId)
+                    if callbacksRef.onAction then callbacksRef.onAction() end
+                    PhoneModal.Refresh()
+                end
+            end,
+        }
+        local reqCard = UI.Panel {
+            width = "100%", paddingHorizontal = 8, paddingVertical = 7, gap = 7,
+            flexDirection = "row", alignItems = "center", flexShrink = 0,
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "cell_sel" },
+                rAvatar,
+                UI.Column {
+                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
+                    children = { rName, rFrom, rMsg },
+                },
+                UI.Column { width = 52, gap = 4, flexShrink = 0, children = { accBtn, ignBtn } },
+            },
+        }
+        refs.pbReqCards[ri] = { card = reqCard, rAvatar = rAvatar, rName = rName, rFrom = rFrom, rMsg = rMsg, _bossId = nil }
+        reqNodes[#reqNodes + 1] = reqCard
+    end
 
     for _, nid in ipairs(Npcs.ORDER or {}) do
         local cfg = Npcs.Get(nid)
@@ -746,6 +875,18 @@ function PhoneModal.Build(getStateFn, callbacks)
             if st then st.unread = false end
             local rec = ensureDailyRec(s, selectedNpcId_)
 
+            if selectedNpcId_ == "feijie" or selectedNpcId_ == "kshen" or selectedNpcId_ == "bosslady" or selectedNpcId_ == "haoge" then
+                local ordNow = findOfferForNpc(s, selectedNpcId_)
+                if ordNow then
+                    if callbacksRef.onClaimQQOrder then
+                        callbacksRef.onClaimQQOrder(ordNow.uid)
+                    elseif callbacksRef.onAcceptBoostOrder then
+                        callbacksRef.onAcceptBoostOrder(true)
+                    end
+                    return
+                end
+            end
+
             if selectedNpcId_ == "mom" then
                 if s.cash >= 200 then
                     s.cash = s.cash - 200
@@ -929,6 +1070,44 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
     refs.btnRow = UI.Row { width = "100%", height = 34, gap = 6, flexShrink = 0, children = { refs.btnSecondary, refs.btnPrimary } }
 
+    -- 私人老板多步谈单报价按钮区（接不接 -> 报三档价 -> 砍价回击 -> 去订单）
+    local pbBtns = {}
+    for pbi = 1, 3 do
+        local idx = pbi
+        local b = UITheme.Button {
+            text = "选项", variant = (idx == 1) and "gold" or "cyan",
+            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 34, fontSize = 10, paddingHorizontal = 2,
+            onClick = function()
+                local s = stateRef and stateRef()
+                local boss = s and PrivateBoss.GetBoss(s, selectedNpcId_)
+                local inq = boss and boss.inquiry
+                if not s or not boss then return end
+                local rng = (callbacksRef.getRng and callbacksRef.getRng()) or ge().rng
+                local stage = inq and inq.stage
+                if stage == "ask_take" then
+                    PrivateBoss.AnswerTake(s, boss.id, idx == 1)
+                elseif stage == "ask_price" then
+                    local tKey = (idx == 1 and "low") or ((idx == 2) and "mid") or "high"
+                    PrivateBoss.SubmitQuote(s, boss.id, tKey, rng)
+                elseif stage == "haggle" then
+                    PrivateBoss.ResolveHaggle(s, boss.id, idx == 1, rng)
+                elseif stage == "agreed" then
+                    PhoneModal.Close()
+                    if callbacksRef.onOpenOrders then callbacksRef.onOpenOrders() end
+                    return
+                else
+                    Audio.Play("wb_click")
+                    viewMode_ = "list"
+                end
+                if callbacksRef.onAction then callbacksRef.onAction() end
+                PhoneModal.Refresh()
+            end,
+        }
+        refs.pbChoiceBtns[idx] = b
+        pbBtns[idx] = b
+    end
+    refs.pbNegBox = UI.Row { width = "100%", height = 34, gap = 4, flexShrink = 0, children = pbBtns }
+
     refs.chatView = UI.Panel {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, flexDirection = "column", gap = 5,
         children = {
@@ -961,6 +1140,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             refs.loanPanel,
             refs.topicBox,
             refs.btnRow,
+            refs.pbNegBox,
         },
     }
 
@@ -1075,6 +1255,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     setVis(refs.topicBox, false)
     setVis(refs.loanBanner, false)
     setVis(refs.loanPanel, false)
+    setVis(refs.pbNegBox, false)
     setVis(refs.requestsPanel, false)
     setVis(refs.vcDoneNote, false)
     return overlay_
@@ -1093,10 +1274,26 @@ end
 function PhoneModal.Open(npcId, listTab)
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
+    if not pbPreloaded_ and cache and cache.GetResource then
+        pbPreloaded_ = true
+        for _, path in ipairs(BOSS_PORTRAITS) do
+            pcall(function() cache:GetResource("Texture2D", path) end)
+        end
+    end
     ge().CheckFriendUnlocks(s)
     pickingTopic_ = false
     loanPanelOpen_ = false
-    if npcId and Npcs.DATA[npcId] then
+    local pbBoss = npcId and PrivateBoss.GetBoss(s, npcId) or nil
+    if pbBoss then
+        if pbBoss.added then
+            selectedNpcId_ = pbBoss.id
+            pbBoss.unread = false
+            viewMode_ = "chat"
+        else
+            viewMode_ = "list"
+            listTab_ = "requests"
+        end
+    elseif npcId and Npcs.DATA[npcId] then
         local st = s.npcs and s.npcs[npcId]
         if st and st.added then
             selectedNpcId_ = npcId
@@ -1131,9 +1328,15 @@ function PhoneModal.IsOpen()
     return isOpen_
 end
 
+function PhoneModal.HasOrderForNpc(s, nid)
+    return findOfferForNpc(s, nid) ~= nil
+end
+
 function PhoneModal.HasAlert(s)
     if not s then return false end
-    if s.p1 and s.p1.boostDispatch and s.p1.boostDispatch.active then return true end
+    if PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then return true end
+    local bd = s.p1 and s.p1.boostDispatch
+    if bd and (#(bd.offers or {}) > 0 or bd.active) then return true end
     for _, st in pairs(s.npcs or {}) do
         if st.unread or st.requestPending then return true end
     end
@@ -1161,6 +1364,55 @@ function PhoneModal.Refresh()
         local reqCount = 0
         local lockedCount = 0
 
+        -- 私人老板动态好友列表（贴吧引流添加的私人老板）
+        local pbAdded = PrivateBoss.GetAddedBosses(s)
+        for pi = 1, MAX_PB_SLOTS do
+            local slot = refs.pbFriendRows[pi]
+            local boss = pbAdded[pi]
+            if slot and boss then
+                slot._bossId = boss.id
+                setVis(slot.row, true)
+                friendCount = friendCount + 1
+                slot.avatar:SetSource("Textures/" .. boss.portrait)
+                local inq = boss.inquiry
+                local activeStage = inq and (inq.stage == "ask_take" or inq.stage == "ask_price" or inq.stage == "haggle")
+                slot.dot:SetVisible(boss.unread == true or activeStage == true)
+                slot.nameLbl:SetText(boss.name)
+                slot.trustLbl:SetText(string.format("私客·信%d", math.floor(boss.trust or 12)))
+                if activeStage and inq then
+                    slot.roleLbl:SetText(string.format("[谈单中] 《%s》%s", inq.gameShort, inq.title))
+                else
+                    slot.roleLbl:SetText(boss.role or "贴吧私客")
+                end
+                local logs = boss.chatLogs or {}
+                local lastLog = (#logs > 0) and logs[#logs] or nil
+                local prev = (lastLog and lastLog.text and lastLog.text:gsub("「", ""):gsub("」", "")) or "点击进入聊单"
+                slot.previewLbl:SetText(prev)
+            elseif slot then
+                slot._bossId = nil
+                setVis(slot.row, false)
+            end
+        end
+
+        -- 私人老板动态好友申请（来自贴吧定时招单命中）
+        local pbReqs = PrivateBoss.GetPendingRequests(s)
+        for ri = 1, MAX_PB_REQ_SLOTS do
+            local card = refs.pbReqCards[ri]
+            local boss = pbReqs[ri]
+            if card and boss then
+                card._bossId = boss.id
+                setVis(card.card, true)
+                reqCount = reqCount + 1
+                card.rAvatar:SetSource("Textures/" .. boss.portrait)
+                card.rName:SetText("【贴吧私客】" .. boss.name)
+                card.rFrom:SetText(boss.requestFrom or "来自贴吧招单帖")
+                card.rMsg:SetText(boss.requestMsg or "请求加你为QQ好友")
+            elseif card then
+                card._bossId = nil
+                setVis(card.card, false)
+            end
+        end
+
         for _, nid in ipairs(Npcs.ORDER or {}) do
             local st = (s.npcs and s.npcs[nid]) or { trust = 10, unread = false, added = false, requestPending = false }
             local rn = refs.contactRows[nid]
@@ -1168,7 +1420,7 @@ function PhoneModal.Refresh()
                 setVis(rn.row, st.added == true)
                 if st.added then
                     friendCount = friendCount + 1
-                    rn.dot:SetVisible(st.unread == true)
+                    rn.dot:SetVisible(st.unread == true or findOfferForNpc(s, nid) ~= nil)
                     rn.trustLbl:SetText("好感" .. tostring(math.floor(st.trust or 10)))
                     local logs = s.p1 and s.p1.phoneLogs and s.p1.phoneLogs[nid]
                     local prev = getContactPreviewAndDefaultOpener(s, nid)
@@ -1211,6 +1463,92 @@ function PhoneModal.Refresh()
         setVis(refs.reqEmptyLbl, reqCount == 0)
         setVis(refs.lockedHeaderLbl, lockedCount > 0)
     else
+        local pbBoss = PrivateBoss.GetBoss(s, selectedNpcId_)
+        if pbBoss then
+            pbBoss.unread = false
+            refs.chatTitle:SetText(pbBoss.name)
+            refs.chatTrust:SetText(string.format("信任 %d · 成%d单", math.floor(pbBoss.trust or 12), pbBoss.completedCount or 0))
+            refs.chatAvatar:SetSource("Textures/" .. pbBoss.portrait)
+            refs.chatRole:SetText((pbBoss.role or "贴吧私人老板") .. " · " .. (pbBoss.personalityTag or ""))
+
+            local logs = pbBoss.chatLogs or {}
+            for si = 1, MAX_CHAT_SLOTS do
+                local slot = refs.chatSlots[si]
+                local entry = logs[si]
+                if entry then
+                    setVis(slot.row, true)
+                    slot.lbl:SetText(entry.text)
+                    if entry.from == "me" then
+                        slot.row:SetStyle({ justifyContent = "flex-end" })
+                        slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = { 20, 96, 68, 232 }, paddingHorizontal = 9, paddingVertical = 6 })
+                        slot.lbl:SetFontColor({ 220, 255, 234, 255 })
+                        slot.lbl:SetStyle({ textAlign = "left" })
+                    elseif entry.from == "sys" then
+                        slot.row:SetStyle({ justifyContent = "center" })
+                        slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = { 30, 38, 56, 175 }, paddingHorizontal = 8, paddingVertical = 3 })
+                        slot.lbl:SetFontColor(UITheme.C.textDim)
+                        slot.lbl:SetStyle({ textAlign = "center" })
+                    else
+                        slot.row:SetStyle({ justifyContent = "flex-start" })
+                        slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = { 24, 34, 56, 238 }, paddingHorizontal = 9, paddingVertical = 6 })
+                        slot.lbl:SetFontColor(UITheme.C.text)
+                        slot.lbl:SetStyle({ textAlign = "left" })
+                    end
+                else
+                    setVis(slot.row, false)
+                end
+            end
+
+            setVis(refs.loanPanel, false)
+            setVis(refs.topicBox, false)
+            setVis(refs.btnRow, false)
+            setVis(refs.pbNegBox, true)
+
+            local inq = pbBoss.inquiry
+            local stage = inq and inq.stage
+            setVis(refs.loanBanner, inq ~= nil)
+            if inq then
+                refs.loanBannerIcon:SetKind(stage == "agreed" and "diamond" or "flame")
+                refs.loanBannerIcon:SetVisible(true)
+                local depTxt = inq.depositFree and "免押" or ("押¥" .. math.floor(inq.fairPrice * 0.15))
+                if stage == "agreed" then
+                    refs.loanBannerLbl:SetText(string.format("已成交·%s %s ¥%d", inq.gameShort, inq.title, inq.agreedPrice or inq.qMid))
+                    refs.loanBannerLbl:SetFontColor(UITheme.C.green)
+                elseif stage == "haggle" then
+                    refs.loanBannerLbl:SetText(string.format("%s·%s 还价¥%d (%s)", inq.gameShort, inq.title, inq.counterPrice or inq.qMid, depTxt))
+                    refs.loanBannerLbl:SetFontColor(UITheme.C.gold)
+                else
+                    refs.loanBannerLbl:SetText(string.format("%s·%s 约%d分 (%s)", inq.gameShort, inq.title, inq.duration or 60, depTxt))
+                    refs.loanBannerLbl:SetFontColor(UITheme.C.cyan)
+                end
+            end
+
+            local b1, b2, b3 = refs.pbChoiceBtns[1], refs.pbChoiceBtns[2], refs.pbChoiceBtns[3]
+            if stage == "ask_take" then
+                setVis(b1, true); setVis(b2, true); setVis(b3, false)
+                b1:SetLabel("接！我来报价"); b1:SetVariant("gold")
+                b2:SetLabel("暂不接此单"); b2:SetVariant("slate")
+            elseif stage == "ask_price" and inq then
+                setVis(b1, true); setVis(b2, true); setVis(b3, true)
+                b1:SetLabel("稳价 ¥" .. (inq.qLow or 50));  b1:SetVariant("green")
+                b2:SetLabel("公道 ¥" .. (inq.qMid or 65));  b2:SetVariant("cyan")
+                b3:SetLabel("高报 ¥" .. (inq.qHigh or 85)); b3:SetVariant("gold")
+            elseif stage == "haggle" and inq then
+                setVis(b1, true); setVis(b2, true); setVis(b3, false)
+                b1:SetLabel("成交 ¥" .. (inq.counterPrice or inq.qMid)); b1:SetVariant("gold")
+                b2:SetLabel("坚持 ¥" .. (inq.quotedPrice or inq.qHigh));  b2:SetVariant("danger")
+            elseif stage == "agreed" then
+                setVis(b1, true); setVis(b2, false); setVis(b3, false)
+                b1:SetLabel("去「订单」开打/派单 ›"); b1:SetVariant("gold")
+            else
+                setVis(b1, true); setVis(b2, false); setVis(b3, false)
+                b1:SetLabel("返回联系人列表"); b1:SetVariant("slate")
+            end
+            return
+        end
+
+        setVis(refs.btnRow, true)
+        setVis(refs.pbNegBox, false)
         local cfg = Npcs.Get(selectedNpcId_)
         local st = (s.npcs and s.npcs[selectedNpcId_]) or { trust = 10 }
         local rec = ensureDailyRec(s, selectedNpcId_)
@@ -1255,10 +1593,12 @@ function PhoneModal.Refresh()
             end
         end
 
-        -- 豹哥高利贷面板 & 飞姐 QQ 急单状态条
+        -- 豹哥高利贷面板 & QQ 限时派单状态条（飞姐 / K神 / 老板娘 / 豪哥）
         local isBaoge = (selectedNpcId_ == "baoge")
-        local isFeijie = (selectedNpcId_ == "feijie")
-        setVis(refs.loanBanner, isBaoge or isFeijie)
+        local isOrderContact = (selectedNpcId_ == "feijie" or selectedNpcId_ == "kshen" or selectedNpcId_ == "bosslady" or selectedNpcId_ == "haoge")
+        local activeOrd = isOrderContact and findOfferForNpc(s, selectedNpcId_) or nil
+        local showOrderBanner = (activeOrd ~= nil) or (selectedNpcId_ == "feijie")
+        setVis(refs.loanBanner, isBaoge or showOrderBanner)
         setVis(refs.loanPanel, isBaoge and loanPanelOpen_)
         if isBaoge then
             local loan = (s.p1 and s.p1.loan) or {}
@@ -1287,32 +1627,33 @@ function PhoneModal.Refresh()
             refs.loanRepayPartBtn:SetLabel(owed > 0 and string.format("还 ¥%d", math.min(300, owed)) or "还 ¥300")
             refs.loanRepayAllBtn:SetBtnDisabled(owed <= 0 or (s.cash or 0) < owed)
             refs.loanRepayAllBtn:SetLabel(owed > 0 and ("全清 ¥" .. owed) or "全额结清")
-        elseif isFeijie then
-            local ord = s.p1 and s.p1.boostDispatch and s.p1.boostDispatch.active
+        elseif showOrderBanner then
+            local ord = activeOrd
             if ord then
                 local absMin = (s.day or 1) * 1440 + (s.minute or 0)
                 local rem = math.max(0, (ord.expiresAt or 0) - absMin)
-                local winPct = math.floor(Work.CalcBoostWinRate(s, ord, false) * 100 + 0.5)
+                local winPct = math.floor(Work.CalcOrderWinRate(s, ord, false) * 100 + 0.5)
+                local gTag = ord.gameShort or "代练"
                 if ord.tier == "gamble" then
                     refs.loanBannerIcon:SetKind("shield")
                     refs.loanBannerIcon:SetVisible(true)
-                    refs.loanBannerLbl:SetText(string.format("包赔 押¥%d(成退败赔) 赚¥%d %d%% %d分", ord.deposit, ord.reward, winPct, rem))
+                    refs.loanBannerLbl:SetText(string.format("%s·包赔 押¥%d 赚¥%d %d%% %d分", gTag, ord.deposit, ord.reward, winPct, rem))
                     refs.loanBannerLbl:SetFontColor(UITheme.C.red)
                 elseif ord.tier == "whale" then
                     refs.loanBannerIcon:SetKind("diamond")
                     refs.loanBannerIcon:SetVisible(true)
-                    refs.loanBannerLbl:SetText(string.format("肥单 押¥%d(成退败赔) 赚¥%d %d%% %d分", ord.deposit, ord.reward, winPct, rem))
+                    refs.loanBannerLbl:SetText(string.format("%s·肥单 押¥%d 赚¥%d %d%% %d分", gTag, ord.deposit, ord.reward, winPct, rem))
                     refs.loanBannerLbl:SetFontColor(UITheme.C.gold)
                 else
                     refs.loanBannerIcon:SetKind("flame")
                     refs.loanBannerIcon:SetVisible(true)
-                    refs.loanBannerLbl:SetText(string.format("急单 押¥%d(成退败赔) 赚¥%d %d%% %d分", ord.deposit, ord.reward, winPct, rem))
+                    refs.loanBannerLbl:SetText(string.format("%s·急单 押¥%d 赚¥%d %d%% %d分", gTag, ord.deposit, ord.reward, winPct, rem))
                     refs.loanBannerLbl:SetFontColor(UITheme.C.gold)
                 end
             else
                 refs.loanBannerIcon:SetKind("clock")
                 refs.loanBannerIcon:SetVisible(true)
-                refs.loanBannerLbl:SetText("暂无派单 · 留意群消息")
+                refs.loanBannerLbl:SetText("QQ断单中 · 暂无新单，升名气可增频")
                 refs.loanBannerLbl:SetFontColor(UITheme.C.cyan)
             end
         end
@@ -1337,7 +1678,11 @@ function PhoneModal.Refresh()
             setVis(refs.topicBox, false)
         end
 
-        if selectedNpcId_ == "mom" then
+        if activeOrd then
+            refs.btnPrimary:SetLabel(string.format("押¥%d抢单", activeOrd.deposit or 0))
+            refs.btnPrimary:SetVariant(activeOrd.tier == "gamble" and "danger" or "gold")
+            refs.btnPrimary:SetBtnDisabled(false)
+        elseif selectedNpcId_ == "mom" then
             if s.cash >= 200 then
                 refs.btnPrimary:SetLabel("给妈转 ¥200")
                 refs.btnPrimary:SetVariant("gold")

@@ -108,8 +108,8 @@ Skills.DEFS = {
         cat = "social",
         name = "大老板客源网",
         maxLv = 5,
-        desc = "打入阔佬圈，抬高飞姐高价与熟人肥单赏金。",
-        effShort = function(lv) return string.format("高价肥单赏金+%d%%", lv * 6) end,
+        desc = "打入阔佬圈，缩短QQ断单空窗，抬高大老板肥单权重与赏金。",
+        effShort = function(lv) return string.format("断单-%d%%·肥单赏+%d%%", lv * 6, lv * 6) end,
     },
     {
         id = "abiao_shield",
@@ -491,6 +491,14 @@ end
 
 function Skills.BossOrderMul(s)
     return 1.0 + Skills.GetLevel(s, "boss_network") * 0.06
+end
+
+function Skills.OrderCdMul(s)
+    return math.max(0.70, 1.0 - Skills.GetLevel(s, "boss_network") * 0.06)
+end
+
+function Skills.WhaleWeightMul(s)
+    return 1.0 + Skills.GetLevel(s, "boss_network") * 0.18
 end
 
 function Skills.AbiaoExtraRate(s)

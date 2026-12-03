@@ -4,137 +4,196 @@
 local State = require("core/State")
 local Games = require("config/Games")
 local Skills = require("phase1/Skills")
+local Npcs = require("config/Npcs")
+local PrivateBoss = require("phase1/PrivateBoss")
 local Audio = require("core/AudioService")
 
 local Crew = {}
 
--- 全网吧 8 位熟人/常客/流动过客（带俯视图坐标 gx, gy；流动人员到天离开、被收服后永久常驻）
+Crew.MAX_MEMBERS = 6
+
+-- 全网吧 24 位顾客（包厢6 + 电竞8 + 大厅10）：10位常驻主顾 + 14位流动访客（初始18人在场、6空位轮换，收为小弟后永久常驻）
 Crew.ROSTER = {
+    -- 【大厅区 · 10座】
     {
-        id = "ajie",
-        name = "阿杰",
-        seatLabel = "大厅37号机",
-        zone = "hall",
-        gx = 0.18, gy = 0.74,
-        portrait = "ui_hd/portraits/buddy_ajie.png",
-        sourceType = "buddy",
-        permanent = true,
-        specialty = "gold",
-        specialtyName = "毒奶粉代肝",
-        baseWinRate = 0.84,
-        speedMul = 1.12,
+        id = "ajie", name = "阿杰", seatLabel = "大厅37号", zone = "hall", gx = 0.18, gy = 0.74,
+        portrait = "ui_hd/portraits/buddy_ajie.png", sourceType = "buddy", permanent = true,
+        specialty = "gold", specialtyName = "毒奶粉代肝", baseWinRate = 0.84, speedMul = 1.12,
         intro = "常驻老主顾，手速稳，接代肝单从不掉链子。",
     },
     {
-        id = "dapeng",
-        name = "大鹏",
-        seatLabel = "大厅39号机",
-        zone = "hall",
-        gx = 0.50, gy = 0.78,
-        portrait = "ui_hd/portraits/buddy_dapeng.png",
-        sourceType = "buddy",
-        permanent = true,
-        specialty = "raid",
-        specialtyName = "八宝粥护航",
-        baseWinRate = 0.82,
-        speedMul = 1.08,
+        id = "dapeng", name = "大鹏", seatLabel = "大厅39号", zone = "hall", gx = 0.50, gy = 0.78,
+        portrait = "ui_hd/portraits/buddy_dapeng.png", sourceType = "buddy", permanent = true,
+        specialty = "raid", specialtyName = "八宝粥护航", baseWinRate = 0.82, speedMul = 1.08,
         intro = "跑刀架枪一把好手，总窝在大厅边座摸金。",
     },
     {
-        id = "xiaoya",
-        name = "小雅",
-        seatLabel = "电竞B12",
-        zone = "esports",
-        gx = 0.18, gy = 0.45,
-        portrait = "ui_hd/portraits/buddy_xiaoya.png",
-        sourceType = "buddy",
-        permanent = true,
-        specialty = "boost",
-        specialtyName = "农药/连麦单",
-        baseWinRate = 0.86,
-        speedMul = 1.15,
-        intro = "电竞区高分女神，只要按时结账就能稳稳冲分。",
-    },
-    {
-        id = "laoli",
-        name = "老李",
-        seatLabel = "大厅休息区",
-        zone = "hall",
-        gx = 0.82, gy = 0.74,
-        portrait = "ui_hd/portraits/npc_xiaoliu.png",
-        sourceType = "npc",
-        permanent = true,
-        specialty = "all",
-        specialtyName = "全能老油条",
-        baseWinRate = 0.78,
-        speedMul = 1.00,
+        id = "laoli", name = "老李", seatLabel = "大厅38旁", zone = "hall", gx = 0.82, gy = 0.74,
+        portrait = "ui_hd/portraits/npc_xiaoliu.png", sourceType = "npc", permanent = true,
+        specialty = "all", specialtyName = "全能老油条", baseWinRate = 0.78, speedMul = 1.00,
         intro = "老网吧混子，哪款游戏缺人都能替一脚。",
     },
     {
-        id = "akai",
-        name = "阿凯",
-        seatLabel = "电竞B06",
-        zone = "esports",
-        gx = 0.50, gy = 0.45,
-        portrait = "ui_hd/portraits/npc_kshen.png",
-        sourceType = "visitor",
-        permanent = false,
-        stayDays = 5,
-        specialty = "boost",
-        specialtyName = "农药巅峰打手",
-        baseWinRate = 0.88,
-        speedMul = 1.16,
+        id = "panghu", name = "胖虎", seatLabel = "大厅31号", zone = "hall", gx = 0.12, gy = 0.65,
+        portrait = "ui_hd/portraits/patron_03.png", sourceType = "visitor", permanent = true,
+        specialty = "gold", specialtyName = "深渊猛男流", baseWinRate = 0.82, speedMul = 1.08,
+        intro = "天天啃烤肠连肝三个号，常年霸占大厅31号机。",
+    },
+    {
+        id = "aqiang", name = "阿强", seatLabel = "大厅32号", zone = "hall", gx = 0.28, gy = 0.65,
+        portrait = "ui_hd/portraits/patron_08.png", sourceType = "visitor", permanent = true,
+        specialty = "private", specialtyName = "传奇攻沙手", baseWinRate = 0.83, speedMul = 1.06,
+        intro = "热血行会骨干，包宿蹲BOSS从不缺席。",
+    },
+    {
+        id = "xiaowen", name = "小文", seatLabel = "大厅33号", zone = "hall", gx = 0.44, gy = 0.65,
+        portrait = "ui_hd/portraits/patron_04.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 5,
+        specialty = "boost", specialtyName = "农药补位星", baseWinRate = 0.80, speedMul = 1.05,
+        intro = "逃晚自习混网吧的大学生，考完试就会回家。",
+    },
+    {
+        id = "guangtou", name = "光头哥", seatLabel = "大厅34号", zone = "hall", gx = 0.60, gy = 0.65,
+        portrait = "ui_hd/portraits/patron_06.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 6,
+        specialty = "raid", specialtyName = "跑刀老司机", baseWinRate = 0.85, speedMul = 1.07,
+        intro = "干完日结外卖就来摸几把金，熟了干活很拼。",
+    },
+    {
+        id = "afei", name = "阿飞", seatLabel = "大厅35号", zone = "hall", gx = 0.76, gy = 0.65,
+        portrait = "ui_hd/portraits/patron_05.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 4,
+        specialty = "gold", specialtyName = "夜班肝帝", baseWinRate = 0.81, speedMul = 1.12,
+        intro = "只在夜里出没的闷声肝帝，手速快话极少。",
+    },
+    {
+        id = "dazhuang", name = "大壮", seatLabel = "大厅36号", zone = "hall", gx = 0.90, gy = 0.65,
+        portrait = "ui_hd/portraits/patron_12.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 5,
+        specialty = "all", specialtyName = "梦幻五开党", baseWinRate = 0.80, speedMul = 1.04,
+        intro = "隔壁厂调休的大壮哥，过阵子轮班就会暂别。",
+    },
+    {
+        id = "xiaoyu", name = "小雨", seatLabel = "大厅40号", zone = "hall", gx = 0.90, gy = 0.82,
+        portrait = "ui_hd/portraits/patron_07.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 6,
+        specialty = "companion", specialtyName = "元气开黑妹", baseWinRate = 0.82, speedMul = 1.08,
+        intro = "爱笑的附近职高妹子，周末常在40号机开麦。",
+    },
+
+    -- 【电竞区 · 8座】
+    {
+        id = "xiaoya", name = "小雅", seatLabel = "电竞B12", zone = "esports", gx = 0.18, gy = 0.45,
+        portrait = "ui_hd/portraits/buddy_xiaoya.png", sourceType = "buddy", permanent = true,
+        specialty = "boost", specialtyName = "农药/连麦单", baseWinRate = 0.86, speedMul = 1.15,
+        intro = "电竞区高分女神，只要按时结账就能稳稳冲分。",
+    },
+    {
+        id = "aze", name = "阿泽", seatLabel = "电竞B01", zone = "esports", gx = 0.34, gy = 0.45,
+        portrait = "ui_hd/portraits/patron_11.png", sourceType = "visitor", permanent = true,
+        specialty = "raid", specialtyName = "全图压枪神", baseWinRate = 0.88, speedMul = 1.14,
+        intro = "前FPS半职业替补，常驻电竞区B01打靶拉枪。",
+    },
+    {
+        id = "zimo", name = "子墨", seatLabel = "电竞B02", zone = "esports", gx = 0.50, gy = 0.45,
+        portrait = "ui_hd/portraits/patron_09.png", sourceType = "visitor", permanent = true,
+        specialty = "boost", specialtyName = "百星野王", baseWinRate = 0.87, speedMul = 1.16,
+        intro = "本地高校电竞社主力打野，周末不回寝室。",
+    },
+    {
+        id = "akai", name = "阿凯", seatLabel = "电竞B06", zone = "esports", gx = 0.66, gy = 0.45,
+        portrait = "ui_hd/portraits/npc_kshen.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 5,
+        specialty = "boost", specialtyName = "农药巅峰打手", baseWinRate = 0.88, speedMul = 1.16,
         intro = "路过南城讨生活的高校代练，过阵子可能搬走，收了就留下。",
     },
     {
-        id = "dayong",
-        name = "大勇",
-        seatLabel = "包厢V01",
-        zone = "booth",
-        gx = 0.24, gy = 0.17,
-        portrait = "ui_hd/portraits/npc_abiao.png",
-        sourceType = "visitor",
-        permanent = false,
-        stayDays = 6,
-        specialty = "raid",
-        specialtyName = "硬核搜打撤",
-        baseWinRate = 0.86,
-        speedMul = 1.05,
-        intro = "退伍后闲着兜风包厢，撤离意识老道但只住几天。",
-    },
-    {
-        id = "yanjing",
-        name = "眼镜哥",
-        seatLabel = "电竞B09",
-        zone = "esports",
-        gx = 0.82, gy = 0.45,
-        portrait = "ui_hd/portraits/npc_laozhao.png",
-        sourceType = "visitor",
-        permanent = false,
-        stayDays = 5,
-        specialty = "gold",
-        specialtyName = "多开脚本流",
-        baseWinRate = 0.84,
-        speedMul = 1.18,
+        id = "yanjing", name = "眼镜哥", seatLabel = "电竞B09", zone = "esports", gx = 0.82, gy = 0.45,
+        portrait = "ui_hd/portraits/npc_laozhao.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 5,
+        specialty = "gold", specialtyName = "多开脚本流", baseWinRate = 0.84, speedMul = 1.18,
         intro = "前外包程序猿，偶尔来通宵刷图赚房费。",
     },
     {
-        id = "alin",
-        name = "阿琳",
-        seatLabel = "包厢V02",
-        zone = "booth",
-        gx = 0.76, gy = 0.17,
-        portrait = "ui_hd/portraits/npc_feijie.png",
-        sourceType = "visitor",
-        permanent = false,
-        stayDays = 6,
-        specialty = "companion",
-        specialtyName = "语音气氛组",
-        baseWinRate = 0.85,
-        speedMul = 1.10,
+        id = "xiaoju", name = "小橘", seatLabel = "电竞B04", zone = "esports", gx = 0.18, gy = 0.54,
+        portrait = "ui_hd/portraits/patron_02.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 6,
+        specialty = "companion", specialtyName = "连麦气氛C位", baseWinRate = 0.84, speedMul = 1.10,
+        intro = "染着挑染短发的电竞女孩，嗓音甜操作还不菜。",
+    },
+    {
+        id = "laoma", name = "老马", seatLabel = "电竞B05", zone = "esports", gx = 0.50, gy = 0.54,
+        portrait = "ui_hd/portraits/patron_01.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 4,
+        specialty = "private", specialtyName = "外包多开王", baseWinRate = 0.85, speedMul = 1.15,
+        intro = "出差路过的测试工程师，住旁边快捷酒店天天来。",
+    },
+    {
+        id = "tiezhu", name = "铁柱", seatLabel = "电竞B07", zone = "esports", gx = 0.82, gy = 0.54,
+        portrait = "ui_hd/portraits/patron_13.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 5,
+        specialty = "gold", specialtyName = "水友主播流", baseWinRate = 0.83, speedMul = 1.12,
+        intro = "自带声卡的小主播，常借高配电竞机开播整活。",
+    },
+
+    -- 【包厢区 · 6座】
+    {
+        id = "kjie", name = "K姐", seatLabel = "包厢V03", zone = "booth", gx = 0.24, gy = 0.17,
+        portrait = "ui_hd/portraits/patron_14.png", sourceType = "visitor", permanent = true,
+        specialty = "companion", specialtyName = "包厢金主嗓", baseWinRate = 0.86, speedMul = 1.10,
+        intro = "长租V03双屏包厢的女高管下班族，话不多但人脉广。",
+    },
+    {
+        id = "qinchuan", name = "秦川", seatLabel = "包厢V06", zone = "booth", gx = 0.50, gy = 0.17,
+        portrait = "ui_hd/portraits/patron_16.png", sourceType = "visitor", permanent = true,
+        specialty = "account", specialtyName = "军师多开王", baseWinRate = 0.86, speedMul = 1.12,
+        intro = "长包V06五开搬砖的精算鬼才，极少翻车。",
+    },
+    {
+        id = "dayong", name = "大勇", seatLabel = "包厢V01", zone = "booth", gx = 0.76, gy = 0.17,
+        portrait = "ui_hd/portraits/npc_abiao.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 6,
+        specialty = "raid", specialtyName = "硬核搜打撤", baseWinRate = 0.86, speedMul = 1.05,
+        intro = "退伍后闲着兜风包厢，撤离意识老道但只住几天。",
+    },
+    {
+        id = "alin", name = "阿琳", seatLabel = "包厢V02", zone = "booth", gx = 0.24, gy = 0.28,
+        portrait = "ui_hd/portraits/npc_feijie.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 6,
+        specialty = "companion", specialtyName = "语音气氛组", baseWinRate = 0.85, speedMul = 1.10,
         intro = "声音甜的兼职主播，随时可能接外单换场子。",
     },
+    {
+        id = "chenmo", name = "陈默", seatLabel = "包厢V04", zone = "booth", gx = 0.50, gy = 0.28,
+        portrait = "ui_hd/portraits/patron_10.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 5,
+        specialty = "account", specialtyName = "原画摸鱼佬", baseWinRate = 0.84, speedMul = 1.08,
+        intro = "接外包插画累了就来包厢挂机梦幻的安静画手。",
+    },
+    {
+        id = "sutang", name = "苏糖", seatLabel = "包厢V05", zone = "booth", gx = 0.76, gy = 0.28,
+        portrait = "ui_hd/portraits/patron_15.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 5,
+        specialty = "boost", specialtyName = "国服软辅姐", baseWinRate = 0.85, speedMul = 1.10,
+        intro = "周末才包间开黑的强力辅助，胜率高但经常换场。",
+    },
 }
+
+-- 将全部 24 位网吧顾客同步进 Npcs.BUDDIES，确保任意人员都能正常「组队开黑」
+local SPEC_SHORT_MAP = {
+    gold = "《毒奶粉·搬砖记》",
+    raid = "《八宝粥行动》",
+    boost = "《农药峡谷》",
+    companion = "《比心连麦》",
+    private = "《一刀999》",
+    account = "《梦幻东游》",
+    all = "全能搭子",
+}
+for _, rp in ipairs(Crew.ROSTER) do
+    if not Npcs.BUDDIES[rp.id] then
+        local spMap = (rp.specialty == "all")
+            and { gold = true, raid = true, boost = true, companion = true, private = true, account = true }
+            or { [rp.specialty] = true }
+        local bPort = rp.portrait:gsub("^ui_hd/", "")
+        Npcs.BUDDIES[rp.id] = {
+            id = rp.id,
+            name = rp.name,
+            seatLabel = rp.seatLabel,
+            role = rp.specialtyName,
+            portrait = bPort,
+            specialtyGames = spMap,
+            specialtyShort = SPEC_SHORT_MAP[rp.specialty] or "双排搭子",
+            squadBonus = (rp.specialty == "all") and 0.16 or 0.22,
+            bigRedBonus = (rp.specialty == "raid") and 0.02 or 0,
+        }
+    end
+end
 
 Crew.CANDIDATES = Crew.ROSTER
 
@@ -174,14 +233,14 @@ end
 function Crew.Ensure(s)
     if not s or not s.p1 then return nil end
     s.p1.crew = s.p1.crew or {
-        rep = 10, members = {}, orderPool = {}, acceptedOrders = {},
+        rep = State.GetFame(s), members = {}, orderPool = {}, acceptedOrders = {},
         pendingPayouts = {}, visitors = {}, lastDailyVisitDay = 0,
         lastPostCycle = 0, lastNpcOrderCycle = 0, orderSeq = 0, treatBonus = {},
     }
     local cr = s.p1.crew
-    cr.rep = cr.rep or 10
+    cr.rep = State.GetFame(s)
     cr.members = cr.members or {}
-    cr.orderPool = cr.orderPool or {}
+    cr.orderPool = {}
     cr.acceptedOrders = cr.acceptedOrders or {}
     cr.pendingPayouts = cr.pendingPayouts or {}
     cr.visitors = cr.visitors or {}
@@ -195,7 +254,7 @@ function Crew.InitRoster(s, rng)
     if not cr then return end
     for idx, p in ipairs(Crew.ROSTER) do
         if not cr.visitors[p.id] then
-            local initPresent = p.permanent or (p.id == "akai" or p.id == "alin")
+            local initPresent = (p.permanent == true) or (p.initPresent == true)
             cr.visitors[p.id] = {
                 present = initPresent,
                 trust = (p.id == "laoli" and 18) or (p.permanent and 10) or 6,
@@ -377,7 +436,7 @@ function Crew.InteractPerson(s, personId, action)
     return false
 end
 
--- 20小时长线小弟收服硬性门槛（按在编人数阶梯抬高：天数 / 亲手单 / 口碑 / 好感）
+-- 20小时长线小弟收服硬性门槛（按在编人数阶梯抬高：天数 / 亲手单 / 名气 / 好感，最多 6 人）
 function Crew.GetRecruitGate(s)
     local cr = Crew.Ensure(s)
     local n = cr and #(cr.members or {}) or 0
@@ -387,8 +446,12 @@ function Crew.GetRecruitGate(s)
         return { slot = 2, minDay = 9,  minOrders = 18, minRep = 38, trust = 75 }
     elseif n == 2 then
         return { slot = 3, minDay = 16, minOrders = 35, minRep = 58, trust = 85 }
+    elseif n == 3 then
+        return { slot = 4, minDay = 24, minOrders = 55, minRep = 72, trust = 90 }
+    elseif n == 4 then
+        return { slot = 5, minDay = 34, minOrders = 78, minRep = 84, trust = 94 }
     else
-        return { slot = 4, minDay = 25, minOrders = 60, minRep = 78, trust = 92 }
+        return { slot = 6, minDay = 45, minOrders = 100, minRep = 92, trust = 96 }
     end
 end
 
@@ -400,139 +463,25 @@ function Crew.CalcContractWage(contractId, bossPay)
     return math.max(12, math.floor((bossPay or 50) * (ct.share or 0.50) + 0.5))
 end
 
-local function makeOrderFromTemplate(s, cr, tmpl, rng, forceWhale)
-    local rep = cr.rep or 10
-    local vol = rng and (0.90 + rng:Next() * 0.25) or 1.0
-    local repMul = 1.0 + math.min(0.35, rep * 0.004)
-    local skillPayMul = Skills.CrewPayMul(s)
-    if forceWhale or tmpl.whale then
-        skillPayMul = skillPayMul * Skills.BossOrderMul(s)
-    end
-    local pay = math.floor(tmpl.basePay * vol * repMul * skillPayMul + 0.5)
-    cr.orderSeq = (cr.orderSeq or 0) + 1
-    local g = Games.Get(tmpl.key)
-    return {
-        uid = cr.orderSeq,
-        tmplId = tmpl.id,
-        gameKey = tmpl.key,
-        gameShort = g and g.short or tmpl.key,
-        title = tmpl.title,
-        bossPay = pay,
-        duration = tmpl.duration,
-        diff = tmpl.diff or 0,
-        whale = tmpl.whale == true,
-        sourceTag = forceWhale and "人脉肥单" or (tmpl.whale and "大老板单" or "大厅急单"),
-    }
+-- 接单大厅与刷单工厂已取消：统一由企鹅QQ按名气与人脉限时派发，真实存在断单空窗
+function Crew.RefreshOrders(s)
+    local cr = Crew.Ensure(s)
+    if cr then cr.orderPool = {} end
 end
 
--- 按口碑动态扩容 + 严格按模板去重，杜绝3张一模一样的重复单
-function Crew.RefreshOrders(s, rng, targetCount)
+function Crew.OnNewCycle(s)
     local cr = Crew.Ensure(s)
-    if not cr then return end
-    local rep = cr.rep or 10
-    local dynamicCap = (rep >= 70) and 6 or ((rep >= 45) and 4 or ((rep >= 20) and 3 or 2))
-    local cap = targetCount or dynamicCap
-    while #cr.orderPool > cap do
-        table.remove(cr.orderPool, 1)
-    end
-    local usedTmpl = {}
-    for _, o in ipairs(cr.orderPool) do
-        usedTmpl[o.tmplId or o.title] = true
-    end
-    local cands = {}
-    for _, t in ipairs(Crew.ORDER_TEMPLATES) do
-        if rep >= (t.minRep or 0) and not usedTmpl[t.id] then
-            cands[#cands + 1] = t
-        end
-    end
-    if #cands == 0 then
-        for _, t in ipairs(Crew.ORDER_TEMPLATES) do
-            if not usedTmpl[t.id] then cands[#cands + 1] = t end
-        end
-    end
-    while #cr.orderPool < cap and #cands > 0 do
-        local pickIdx = rng and rng:Int(1, #cands) or 1
-        local tmpl = table.remove(cands, pickIdx)
-        usedTmpl[tmpl.id] = true
-        cr.orderPool[#cr.orderPool + 1] = makeOrderFromTemplate(s, cr, tmpl, rng, false)
-    end
+    if cr then cr.orderPool = {} end
 end
 
-function Crew.OnNewCycle(s, rng)
-    local cr = Crew.Ensure(s)
-    if not cr then return end
-    cr.orderPool = {}
-    Crew.RefreshOrders(s, rng)
+function Crew.PostAdForOrders(s)
+    State.Toast("所有高价单均由企鹅QQ不定时派发，先搬砖涨熟练与名气等单")
+    return false
 end
 
-function Crew.PostAdForOrders(s, rng, useEnergy)
-    local cr = Crew.Ensure(s)
-    if not cr then return false end
-    local cyc = (s.p1 and s.p1.cycleIndex) or 1
-    if (cr.lastPostCycle or 0) == cyc and (cr.postCountThisCycle or 0) >= 2 then
-        State.Toast("本周期已发帖两次，歇会儿再来")
-        return false
-    end
-    if useEnergy then
-        if (s.p1.st.en or 0) < 6 then
-            State.Toast("精力不足6，没精神发帖揽单")
-            return false
-        end
-        s.p1.st.en = State.Clamp((s.p1.st.en or 0) - 5)
-    else
-        if (s.cash or 0) < 10 then
-            State.Toast("置顶发帖费需要 ¥10")
-            return false
-        end
-        s.cash = s.cash - 10
-        State.RecordExpense(s, 10, "other")
-    end
-    if cr.lastPostCycle ~= cyc then
-        cr.lastPostCycle = cyc
-        cr.postCountThisCycle = 0
-    end
-    cr.postCountThisCycle = (cr.postCountThisCycle or 0) + 1
-    local used = {}
-    for _, o in ipairs(cr.orderPool) do used[o.tmplId or o.title] = true end
-    local pool = {}
-    for _, t in ipairs(Crew.ORDER_TEMPLATES) do
-        if (cr.rep or 10) >= (t.minRep or 0) and not used[t.id] then pool[#pool + 1] = t end
-    end
-    if #pool == 0 then pool = Crew.ORDER_TEMPLATES end
-    for k = 1, 2 do
-        local idx = rng and rng:Int(1, #pool) or 1
-        local tmpl = table.remove(pool, idx) or Crew.ORDER_TEMPLATES[k]
-        cr.orderPool[#cr.orderPool + 1] = makeOrderFromTemplate(s, cr, tmpl, rng, tmpl.whale == true)
-        if #pool == 0 then pool = Crew.ORDER_TEMPLATES end
-    end
-    while #cr.orderPool > 6 do table.remove(cr.orderPool, 1) end
-    Audio.Play("wb_phone")
-    State.Toast("发帖置顶成功，新进2张订单！")
-    State.Bump(s)
-    return true
-end
-
-function Crew.RequestNpcOrder(s, rng)
-    local cr = Crew.Ensure(s)
-    if not cr then return false end
-    local cyc = (s.p1 and s.p1.cycleIndex) or 1
-    if (cr.lastNpcOrderCycle or 0) == cyc then
-        State.Toast("本周期已找熟人要过高价单")
-        return false
-    end
-    cr.lastNpcOrderCycle = cyc
-    local whales = {}
-    for _, t in ipairs(Crew.ORDER_TEMPLATES) do
-        if t.whale then whales[#whales + 1] = t end
-    end
-    local idx = rng and rng:Int(1, #whales) or 1
-    local ord = makeOrderFromTemplate(s, cr, whales[idx] or Crew.ORDER_TEMPLATES[5], rng, true)
-    table.insert(cr.orderPool, 1, ord)
-    while #cr.orderPool > 6 do table.remove(cr.orderPool) end
-    Audio.Play("wb_bigdrop")
-    State.Toast("熟人私发肥单：报酬 ¥" .. ord.bossPay)
-    State.Bump(s)
-    return true
+function Crew.RequestNpcOrder(s)
+    State.Toast("大老板单由QQ熟人按名气不定时私发")
+    return false
 end
 
 function Crew.TreatBeforeTalk(s, candId)
@@ -574,7 +523,7 @@ function Crew.CanNegotiate(s, candId, contractId)
     local gate = Crew.GetRecruitGate(s)
     local day = s.day or 1
     local selfDone = (s.p1 and s.p1.talents and s.p1.talents.stats and s.p1.talents.stats.ordersSelfDone) or 0
-    local rep = cr.rep or 10
+    local rep = State.GetFame(s)
     if day < gate.minDay then
         return false, string.format("需第%d天", gate.minDay)
     end
@@ -582,7 +531,7 @@ function Crew.CanNegotiate(s, candId, contractId)
         return false, string.format("需亲%d单", gate.minOrders)
     end
     if rep < gate.minRep then
-        return false, string.format("需口碑%d", gate.minRep)
+        return false, string.format("需名气%d", gate.minRep)
     end
     local trust = Crew.GetCandidateTrust(s, cand)
     local needTrust = math.min(100, (gate.trust or 65) + (ct.reqExtra or 0))
@@ -597,15 +546,15 @@ function Crew.Recruit(s, candId, contractId, rng)
     local cand = findPerson(candId)
     local ct = findContract(contractId)
     if not cr or not cand or not ct then return false, "目标无效" end
-    if #cr.members >= 4 then
-        State.Toast("核心班底最多招募 4 位兄弟")
+    if #cr.members >= (Crew.MAX_MEMBERS or 6) then
+        State.Toast("核心班底最多招募 " .. tostring(Crew.MAX_MEMBERS or 6) .. " 位兄弟")
         return false, "小队已满"
     end
     local ok, reason = Crew.CanNegotiate(s, candId, contractId)
     if not ok then
         local gate = Crew.GetRecruitGate(s)
         local needTrust = math.min(100, (gate.trust or 65) + (ct.reqExtra or 0))
-        State.Toast(string.format("尚不能签%s：%s（门槛:第%d天/亲打%d单/口碑%d/情%d）",
+        State.Toast(string.format("尚不能签%s：%s（门槛:第%d天/亲打%d单/名气%d/情%d）",
             cand.name, reason or "条件不足", gate.minDay, gate.minOrders, gate.minRep, needTrust))
         return false, reason
     end
@@ -644,34 +593,103 @@ function Crew.Recruit(s, candId, contractId, rng)
     return true, m
 end
 
--- 接取订单进入「我的订单」池（可亲自去打，或人手富余时再派给小弟）
-function Crew.AcceptOrder(s, orderUid)
+-- 从企鹅QQ抢单（需交押金、成退败赔），抢入「我的订单」由自己亲打或转派小弟
+function Crew.ClaimQQOrder(s, offerUid)
     local cr = Crew.Ensure(s)
-    if not cr then return false, "状态异常" end
-    if #(cr.acceptedOrders or {}) >= 5 then
-        State.Toast("「我的订单」最多同时接 5 单，先交付手头的吧")
+    if not s or not s.p1 or not cr then return false, "状态异常" end
+    if #(cr.acceptedOrders or {}) >= 3 then
+        State.Toast("手头最多同时背 3 张订单，先交付再抢新单！")
         return false, "订单已满"
     end
+    local bd = s.p1.boostDispatch
+    local offers = (bd and bd.offers) or {}
+    if #offers == 0 and bd and bd.active then
+        offers = { bd.active }
+        bd.offers = offers
+    end
     local oIdx, ord = nil, nil
-    for i, item in ipairs(cr.orderPool) do
-        if item.uid == orderUid then oIdx = i; ord = item; break end
+    if offerUid ~= nil then
+        for i, item in ipairs(offers) do
+            if item.uid == offerUid then oIdx = i; ord = item; break end
+        end
+    else
+        oIdx = 1
+        ord = offers[1]
     end
     if not ord then
-        State.Toast("这张订单已被同行抢走了")
+        State.Toast("这张QQ派单已被同行抢走或已过期")
         return false, "订单已失效"
     end
-    table.remove(cr.orderPool, oIdx)
+    local dep = math.max(0, math.floor(ord.deposit or 0))
+    if (s.cash or 0) < dep then
+        State.Toast(string.format("抢【%s】需要押金 ¥%d，现金不足！", ord.title or "急单", dep))
+        return false, "押金不足"
+    end
+    if dep > 0 then
+        s.cash = s.cash - dep
+        State.RecordExpense(s, dep, "invest")
+    end
+    if bd and bd.offers and oIdx then
+        table.remove(bd.offers, oIdx)
+    end
+    if bd then
+        bd.active = bd.offers and bd.offers[1] or nil
+        local absNow = (s.day or 1) * 1440 + (s.minute or 0)
+        if (bd.nextSpawnAt or 0) <= absNow then
+            bd.nextSpawnAt = absNow + 140
+        end
+    end
+    local sid = ord.senderId or "feijie"
+    if s.npcs and s.npcs[sid] then
+        local still = false
+        for _, rem in ipairs((bd and bd.offers) or {}) do
+            if (rem.senderId or "feijie") == sid then still = true; break end
+        end
+        if not still then s.npcs[sid].unread = false end
+    end
+    if s.p1.phoneLogs then
+        s.p1.phoneLogs[sid] = s.p1.phoneLogs[sid] or {}
+        local list = s.p1.phoneLogs[sid]
+        list[#list + 1] = { from = "me", text = string.format("已付押金¥%d抢下【%s】，马上去打！", dep, ord.title) }
+        while #list > 10 do table.remove(list, 1) end
+    end
+
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
-    ord.status = "waiting"
-    ord.runner = nil
-    ord.elapsed = 0
-    ord.acceptedAt = absMin
-    ord.deadlineMin = absMin + math.max(180, (ord.duration or 60) * 4)
-    cr.acceptedOrders[#cr.acceptedOrders + 1] = ord
+    local gk = ord.gameKey or "boost"
+    local gCfg = Games.Get(gk)
+    cr.orderSeq = (cr.orderSeq or 0) + 1
+    local dur = ord.duration or ((ord.slices or 2) * 30)
+    local acceptedOrd = {
+        uid = cr.orderSeq,
+        qqOfferUid = ord.uid,
+        gameKey = gk,
+        gameShort = ord.gameShort or (gCfg and gCfg.short) or gk,
+        title = ord.title,
+        tier = ord.tier or "normal",
+        tierTag = ord.tierTag or "QQ急单",
+        senderId = sid,
+        senderName = ord.senderName or "飞姐·代练发单群",
+        sourceTag = string.format("QQ·%s", ord.gameShort or (gCfg and gCfg.short) or gk),
+        deposit = dep,
+        bossPay = ord.reward or ord.bossPay or 68,
+        duration = dur,
+        baseWinRate = ord.baseWinRate or 0.82,
+        diff = (ord.tier == "gamble") and 0.08 or ((ord.tier == "whale") and 0.04 or 0),
+        status = "waiting",
+        runner = nil,
+        elapsed = 0,
+        acceptedAt = absMin,
+        deadlineMin = absMin + math.max(180, dur * 3),
+    }
+    cr.acceptedOrders[#cr.acceptedOrders + 1] = acceptedOrd
     Audio.Play("wb_click")
-    State.Toast("已接单【" .. ord.title .. "】，可在「我的订单」开打或转派")
+    State.Toast(string.format("已交押¥%d抢下【%s】！可在「订单」亲打或派小弟", dep, acceptedOrd.title))
     State.Bump(s)
-    return true, ord
+    return true, acceptedOrd
+end
+
+function Crew.AcceptOrder(s, orderUid)
+    return Crew.ClaimQQOrder(s, orderUid)
 end
 
 function Crew.StartSelfOrder(s, orderUid)
@@ -686,9 +704,8 @@ function Crew.StartSelfOrder(s, orderUid)
         if o.uid == orderUid then ord = o; break end
     end
     if not ord then
-        local ok, acc = Crew.AcceptOrder(s, orderUid)
-        if not ok then return false, acc end
-        ord = acc
+        State.Toast("订单不存在或已超时取消，请先去企鹅QQ抢单")
+        return false, "订单无效"
     end
     if ord.status == "running" then
         State.Toast("这张订单已在执行中")
@@ -701,12 +718,23 @@ function Crew.StartSelfOrder(s, orderUid)
         end
     end
     local Work = require("phase1/Work")
-    local hasOpen = (Work.CountWindows(s, ord.gameKey) > 0)
+    local hasOpen = false
+    if ord.gameKey == "boost" then
+        for _, w in ipairs(s.p1.windows or {}) do
+            if w.managedByCrewOrder == ord.uid then hasOpen = true; break end
+        end
+    else
+        hasOpen = (Work.CountWindows(s, ord.gameKey) > 0)
+    end
     if not hasOpen then
         local okOpen, reason = Work.OpenWindow(s, ord.gameKey, {
             bypassBoostCheck = true,
+            managedByCrewOrder = ord.uid,
             orderTitle = ord.title,
+            deposit = ord.deposit or 0,
             bossPay = ord.bossPay,
+            tier = ord.tier,
+            baseWinRate = ord.baseWinRate,
             duration = ord.duration,
         })
         if not okOpen then return false, reason end
@@ -715,7 +743,7 @@ function Crew.StartSelfOrder(s, orderUid)
     ord.runner = "self"
     ord.elapsed = 0
     Audio.Play("wb_click")
-    State.Toast(string.format("亲自开打【%s】：完成后全款 +¥%d 入袋！", ord.title, ord.bossPay))
+    State.Toast(string.format("亲自开打【%s】：成单退押+¥%d！", ord.title, ord.bossPay))
     State.Bump(s)
     return true, ord
 end
@@ -752,9 +780,14 @@ function Crew.AssignAcceptedOrder(s, memberId, orderUid)
         uid = ord.uid,
         gameKey = ord.gameKey,
         title = ord.title,
+        tier = ord.tier or "normal",
+        isPrivateBoss = ord.isPrivateBoss == true,
+        privateBossId = ord.privateBossId,
+        deposit = ord.deposit or 0,
         bossPay = ord.bossPay,
         contractWage = wage,
         duration = ord.duration or 60,
+        baseWinRate = ord.baseWinRate or 0.80,
         elapsed = 0,
         diff = ord.diff or 0,
         careBonus = 0,
@@ -768,15 +801,6 @@ function Crew.AssignAcceptedOrder(s, memberId, orderUid)
 end
 
 function Crew.AssignOrder(s, memberId, orderUid)
-    local cr = Crew.Ensure(s)
-    if not cr then return false end
-    for _, item in ipairs(cr.orderPool) do
-        if item.uid == orderUid then
-            local ok = Crew.AcceptOrder(s, orderUid)
-            if not ok then return false end
-            break
-        end
-    end
     return Crew.AssignAcceptedOrder(s, memberId, orderUid)
 end
 
@@ -813,6 +837,7 @@ function Crew.TickMinute(s, rng)
     local cr = Crew.Ensure(s)
     if not cr then return end
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+    local Work = require("phase1/Work")
 
     -- 1) 推进「亲自接打」的订单（必须玩家电脑开着对应游戏窗口且非睡眠状态）
     if s.p1 and not s.p1.sleeping then
@@ -822,29 +847,90 @@ function Crew.TickMinute(s, rng)
             if ao.status == "running" and ao.runner == "self" then
                 local hasGame = false
                 for _, w in ipairs(wins) do
-                    if w.key == ao.gameKey then hasGame = true; break end
+                    if ao.gameKey == "boost" then
+                        if w.managedByCrewOrder == ao.uid then hasGame = true; break end
+                    elseif w.key == ao.gameKey then
+                        hasGame = true; break
+                    end
                 end
                 if hasGame then
                     ao.elapsed = (ao.elapsed or 0) + 1
                     if ao.elapsed >= (ao.duration or 60) then
                         table.remove(cr.acceptedOrders, i)
-                        s.cash = (s.cash or 0) + (ao.bossPay or 50)
-                        s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + (ao.bossPay or 50)
-                        State.RecordIncome(s, ao.bossPay or 50, "boost")
-                        cr.rep = math.min(100, (cr.rep or 10) + 3)
-                        Skills.AddStat(s, "ordersSelfDone", 1)
-                        Audio.Play("wb_bigdrop")
-                        State.Float("亲打交付 +¥" .. (ao.bossPay or 50), "gold")
-                        State.Toast(string.format("亲自交付【%s】全款 +¥%d · 口碑+3！", ao.title, ao.bossPay or 50))
-                        State.AddLog(s, string.format("亲自完成订单【%s】净收 ¥%d", ao.title, ao.bossPay or 50))
+                        if ao.gameKey == "boost" then
+                            for wi = #(s.p1.windows or {}), 1, -1 do
+                                if s.p1.windows[wi].managedByCrewOrder == ao.uid then
+                                    table.remove(s.p1.windows, wi)
+                                end
+                            end
+                            Work.SyncLegacyActivity(s)
+                        end
+                        local buddyMatched = (s.p1.buddySlicesLeft or 0) > 0
+                        local winRate = Work.CalcOrderWinRate(s, ao, buddyMatched)
+                        local winPct = math.floor(winRate * 100 + 0.5)
+                        local won = (not rng) or (rng:Next() < winRate)
+                        local dep = math.max(0, ao.deposit or 0)
+                        if won then
+                            local pay = math.floor((ao.bossPay or 50) * Skills.BoostPayMul(s) + 0.5)
+                            local total = dep + pay
+                            s.cash = (s.cash or 0) + total
+                            s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + pay
+                            State.RecordIncome(s, total, "boost")
+                            local fGain = (ao.tier == "gamble") and 5 or ((ao.tier == "whale") and 4 or 3)
+                            State.AddFame(s, fGain)
+                            Skills.AddStat(s, "ordersSelfDone", 1)
+                            if ao.isPrivateBoss and PrivateBoss.OnOrderResolved then
+                                PrivateBoss.OnOrderResolved(s, ao, true, rng)
+                            end
+                            State.runtime.pendingOrderResult = {
+                                kind = "boost",
+                                win = true,
+                                tier = ao.tier or "normal",
+                                title = ao.title,
+                                deposit = dep,
+                                reward = pay,
+                                totalReturned = total,
+                                winPct = winPct,
+                                note = dep > 0 and "押金已全额退还，全款佣金已到账" or "全款佣金已到账",
+                            }
+                            Audio.Play("wb_bigdrop")
+                            State.Float(string.format("+¥%d 名气+%d", total, fGain), "gold")
+                            State.Toast(string.format("亲自交付【%s】退押¥%d+佣¥%d · 名气+%d！", ao.title, dep, pay, fGain))
+                            State.AddLog(s, string.format("亲自完成QQ单【%s】退押¥%d 赚¥%d", ao.title, dep, pay))
+                        else
+                            local fDrop = (ao.tier == "gamble") and -5 or -3
+                            State.AddFame(s, fDrop)
+                            if ao.isPrivateBoss and PrivateBoss.OnOrderResolved then
+                                PrivateBoss.OnOrderResolved(s, ao, false, rng)
+                            end
+                            State.runtime.pendingOrderResult = {
+                                kind = "boost",
+                                win = false,
+                                tier = ao.tier or "normal",
+                                title = ao.title,
+                                deposit = dep,
+                                reward = 0,
+                                totalReturned = 0,
+                                winPct = winPct,
+                                note = dep > 0 and "冲单未达标，所交押金已赔付不退" or "冲单未达标，老板撤单并扣减名气",
+                            }
+                            Audio.Play("wb_alert")
+                            State.Float("赔押 -¥" .. dep, "red")
+                            State.Toast(string.format("【%s】冲单翻车，押金¥%d 已赔付！", ao.title, dep))
+                            State.AddLog(s, string.format("QQ单【%s】冲单失败，损失押金¥%d", ao.title, dep))
+                        end
                         State.Bump(s)
                     end
                 end
             elseif ao.status == "waiting" and ao.deadlineMin and absMin > ao.deadlineMin then
                 table.remove(cr.acceptedOrders, i)
-                cr.rep = math.max(0, (cr.rep or 10) - 3)
+                State.AddFame(s, -4)
+                if ao.isPrivateBoss and PrivateBoss.OnOrderResolved then
+                    PrivateBoss.OnOrderResolved(s, ao, false, rng)
+                end
+                local dep = math.max(0, ao.deposit or 0)
                 Audio.Play("wb_alert")
-                State.Toast("订单【" .. ao.title .. "】超时未打，老板撤单（口碑-3）")
+                State.Toast(string.format("订单【%s】超时未打，老板撤单并没收押金¥%d（名气-4）", ao.title, dep))
                 State.Bump(s)
             end
         end
@@ -863,19 +949,26 @@ function Crew.TickMinute(s, rng)
                 local specMatch = (m.specialty == "all" or m.specialty == ao.gameKey)
                 local specBonus = specMatch and 0.08 or -0.04
                 local morBonus = (((m.morale or 70) - 65) * 0.002)
-                local winChance = math.max(0.45, math.min(0.97,
-                    (m.baseWinRate or 0.80) + specBonus + morBonus + (ao.careBonus or 0) + (ao.bonusWin or 0) + Skills.CrewWinBonus(s) - (ao.diff or 0)))
+                local baseRate = ao.baseWinRate or m.baseWinRate or 0.80
+                local winChance = math.max(0.40, math.min(0.97,
+                    (m.baseWinRate * 0.5 + baseRate * 0.5) + specBonus + morBonus + (ao.careBonus or 0) + (ao.bonusWin or 0) + Skills.CrewWinBonus(s) - (ao.diff or 0)))
                 local won = (not rng) or (rng:Next() < winChance)
                 removeAcceptedByUid(cr, ao.uid)
                 m.activeOrder = nil
                 m.morale = math.max(25, (m.morale or 70) - 8)
                 cr.orderSeq = (cr.orderSeq or 0) + 1
+                local dep = math.max(0, ao.deposit or 0)
                 if won then
-                    s.cash = (s.cash or 0) + ao.bossPay
-                    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + ao.bossPay
-                    State.RecordIncome(s, ao.bossPay, "boost")
+                    local total = dep + (ao.bossPay or 50)
+                    s.cash = (s.cash or 0) + total
+                    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + (ao.bossPay or 50)
+                    State.RecordIncome(s, total, "boost")
+                    State.AddFame(s, 2)
                     m.doneCount = (m.doneCount or 0) + 1
                     Skills.AddStat(s, "ordersCrewDone", 1)
+                    if ao.isPrivateBoss and PrivateBoss.OnOrderResolved then
+                        PrivateBoss.OnOrderResolved(s, ao, true, rng)
+                    end
                     cr.pendingPayouts[#cr.pendingPayouts + 1] = {
                         uid = cr.orderSeq,
                         win = true,
@@ -883,15 +976,20 @@ function Crew.TickMinute(s, rng)
                         memberName = m.name,
                         portrait = m.portrait,
                         orderTitle = ao.title,
+                        deposit = dep,
                         bossPay = ao.bossPay,
                         contractWage = ao.contractWage,
                         contractName = m.contractName,
                     }
                     Audio.Play("wb_cash")
-                    State.Toast(string.format("老板先打¥%d！请给%s结薪", ao.bossPay, m.name))
-                    State.AddLog(s, string.format("小弟%s完成【%s】，老板打全款 ¥%d（待发薪）", m.name, ao.title, ao.bossPay))
+                    State.Toast(string.format("老板退押¥%d+打款¥%d！请给%s结薪", dep, ao.bossPay, m.name))
+                    State.AddLog(s, string.format("小弟%s完成【%s】，退押¥%d+全款¥%d（待发薪）", m.name, ao.title, dep, ao.bossPay))
                 else
-                    local lossAmt = math.max(15, math.floor(ao.bossPay * 0.35 + 0.5))
+                    local lossAmt = math.max(15, math.floor((ao.bossPay or 50) * 0.35 + 0.5))
+                    State.AddFame(s, -2)
+                    if ao.isPrivateBoss and PrivateBoss.OnOrderResolved then
+                        PrivateBoss.OnOrderResolved(s, ao, false, rng)
+                    end
                     cr.pendingPayouts[#cr.pendingPayouts + 1] = {
                         uid = cr.orderSeq,
                         win = false,
@@ -899,13 +997,14 @@ function Crew.TickMinute(s, rng)
                         memberName = m.name,
                         portrait = m.portrait,
                         orderTitle = ao.title,
+                        deposit = dep,
                         bossPay = ao.bossPay,
                         lossAmt = lossAmt,
                         contractWage = ao.contractWage,
                     }
                     Audio.Play("wb_alert")
-                    State.Toast(string.format("%s冲单翻车，待复盘处理", m.name))
-                    State.AddLog(s, string.format("小弟%s【%s】冲单翻车，需处理赔付", m.name, ao.title))
+                    State.Toast(string.format("%s冲单翻车（押金¥%d没收），待复盘处理", m.name, dep))
+                    State.AddLog(s, string.format("小弟%s【%s】冲单翻车，押金¥%d没收待处理", m.name, ao.title, dep))
                 end
                 State.Bump(s)
             end
@@ -939,7 +1038,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
                 m.morale = math.min(100, (m.morale or 70) + 10)
                 m.totalPaid = (m.totalPaid or 0) + wage
             end
-            cr.rep = math.min(100, (cr.rep or 10) + 2)
+            State.AddFame(s, 2)
             Crew.AddCandidateTrust(s, cand, 4)
             Audio.Play("wb_cash")
             State.Toast(string.format("实发¥%d，%s干劲十足！", wage, po.memberName))
@@ -957,7 +1056,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
                 m.bonusWin = 0.12
                 m.totalPaid = (m.totalPaid or 0) + pay
             end
-            cr.rep = math.min(100, (cr.rep or 10) + 4)
+            State.AddFame(s, 4)
             Crew.AddCandidateTrust(s, cand, 8)
             Audio.Play("wb_bigdrop")
             State.Toast(string.format("多发¥10红包！%s下把胜率+12%%", po.memberName))
@@ -970,7 +1069,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
             s.cash = s.cash - pay
             State.RecordExpense(s, pay, "other")
             local kept = wage - pay
-            cr.rep = math.max(0, (cr.rep or 10) - 4)
+            State.AddFame(s, -4)
             Crew.AddCandidateTrust(s, cand, -14)
             Audio.Play("wb_alert")
             if m then
@@ -986,7 +1085,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
                 end
             end
         elseif choiceId == "owe" then
-            cr.rep = math.max(0, (cr.rep or 10) - 2)
+            State.AddFame(s, -2)
             Audio.Play("wb_alert")
             if m then
                 m.owedWage = (m.owedWage or 0) + wage
@@ -1007,15 +1106,15 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
             local pay = math.min(s.cash or 0, loss)
             s.cash = (s.cash or 0) - pay
             State.RecordExpense(s, pay, "other")
-            cr.rep = math.min(100, (cr.rep or 10) + 3)
+            State.AddFame(s, 3)
             if m then
                 m.loyalty = math.min(100, (m.loyalty or 65) + 12)
                 m.morale = math.min(100, (m.morale or 70) + 14)
             end
             Audio.Play("wb_click")
-            State.Toast(string.format("自己兜底赔老板¥%d，保住口碑与兄弟心", pay))
+            State.Toast(string.format("自己兜底赔老板¥%d，保住名气与兄弟心", pay))
         elseif choiceId == "deduct" then
-            cr.rep = math.max(0, (cr.rep or 10) - 2)
+            State.AddFame(s, -2)
             local half = math.min(s.cash or 0, math.floor(loss * 0.4))
             s.cash = (s.cash or 0) - half
             State.RecordExpense(s, half, "other")
@@ -1026,7 +1125,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
             Audio.Play("wb_alert")
             State.Toast(string.format("扣小弟赔偿共担，个人掏¥%d", half))
         elseif choiceId == "fire" then
-            cr.rep = math.max(0, (cr.rep or 10) - 5)
+            State.AddFame(s, -5)
             if mIdx then table.remove(cr.members, mIdx) end
             Audio.Play("wb_alert")
             State.Toast(po.memberName .. "已被辞退清理出队")
@@ -1062,7 +1161,11 @@ function Crew.PayOwedWage(s, memberId)
 end
 
 function Crew.HasOrderAlert(s)
+    if PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then return true end
     local cr = s and s.p1 and s.p1.crew
+    local bd = s and s.p1 and s.p1.boostDispatch
+    local hasOffers = (bd ~= nil) and (#(bd.offers or {}) > 0 or bd.active ~= nil)
+    if hasOffers then return true end
     if not cr then return false end
     return #(cr.pendingPayouts or {}) > 0 or #(cr.acceptedOrders or {}) > 0
 end

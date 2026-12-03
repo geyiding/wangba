@@ -1,10 +1,14 @@
 -- ============================================================================
--- OrderModal: 统一订单中心（接单大厅 -> 我的订单 -> 亲自去打 / 派给小弟）
---   * zIndex = 61，前期自己亲手接单为主，后期扩编小弟后可勾选转派分担
+-- OrderModal: 统一订单交付中心（企鹅QQ不定时限时派单 -> 我的订单 -> 亲自去打 / 派给小弟）
+--   * zIndex = 61，已取消虚构的「接单大厅 / 一键刷单」，全部高价单唯一源自企鹅QQ派单
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
+local State = require("core/State")
 local Crew = require("phase1/Crew")
+local Skills = require("phase1/Skills")
+local Work = require("phase1/Work")
+local PrivateBoss = require("phase1/PrivateBoss")
 local Audio = require("core/AudioService")
 
 local OrderModal = {}
@@ -13,21 +17,20 @@ local stateRef = nil
 local callbacksRef = {}
 local overlay_ = nil
 local isOpen_ = false
-local activeTab_ = "my" -- "my" | "pool"
 local assignOrderUid_ = nil
+local qqTargetNpcId_ = "feijie"
 
 local refs = {
-    repLbl = nil,
-    tabMy = nil,
-    tabPool = nil,
-    myDot = nil,
-    myView = nil,
-    poolView = nil,
+    fameLbl = nil,
+    mainView = nil,
     assignView = nil,
+    qqHeadLbl = nil,
+    qqLinkLbl = nil,
+    qqOfferLbl = nil,
+    qqGoBtn = nil,
+    mySecLbl = nil,
     myCards = {},
-    myEmptyLbl = nil,
-    poolCards = {},
-    poolEmptyLbl = nil,
+    myEmptyCard = nil,
     assignTitle = nil,
     assignPayLbl = nil,
     assignRows = {},
@@ -44,16 +47,23 @@ local function notifyDirty()
     if callbacksRef.onAction then callbacksRef.onAction() end
 end
 
+local function calcOrderWinPct(s, ord)
+    if Work and Work.CalcOrderWinRate then
+        return math.floor(Work.CalcOrderWinRate(s, ord, false) * 100 + 0.5)
+    end
+    return math.floor(((ord and ord.baseWinRate) or 0.80) * 100 + 0.5)
+end
+
 function OrderModal.Build(getStateFn, callbacks)
     stateRef = getStateFn
     callbacksRef = callbacks or {}
 
     local titleLbl = UI.Label {
-        text = "订单中心 · 接单交付", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold,
+        text = "订单中心 · QQ派单交付", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
-    refs.repLbl = UI.Label {
-        text = "口碑 10", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan,
+    refs.fameLbl = UI.Label {
+        text = "名气 8", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan,
         whiteSpace = "nowrap", flexShrink = 0,
     }
     local closeBtn = UITheme.Button {
@@ -61,32 +71,62 @@ function OrderModal.Build(getStateFn, callbacks)
         onClick = function() Audio.Play("wb_click"); OrderModal.Close() end,
     }
 
-    refs.myDot = UITheme.RedDot { right = 3, top = 2 }
-    refs.tabMy = UITheme.Button {
-        text = "我的订单(0)", variant = "gold", width = "100%", height = 30, fontSize = 11.5, paddingHorizontal = 3,
-        onClick = function() Audio.Play("wb_click"); assignOrderUid_ = nil; activeTab_ = "my"; OrderModal.Refresh() end,
+    -- -----------------------------------------------------------------------
+    -- 1. 企鹅QQ实时派单状态卡（唯一订单来源：名气 & 客源技能缩短断单）
+    -- -----------------------------------------------------------------------
+    refs.qqHeadLbl = UI.Label {
+        text = "QQ断单中 · 暂无新单", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
-    local myWrap = UI.Panel {
-        flexGrow = 1, flexBasis = 0, height = 30, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
-        children = { refs.tabMy, refs.myDot },
+    refs.qqLinkLbl = UI.Label {
+        text = "名气8 · 客源Lv.0", fontSize = 10, color = UITheme.C.cyan,
+        whiteSpace = "nowrap", flexShrink = 0,
     }
-    refs.tabPool = UITheme.Button {
-        text = "接单大厅(0)", variant = "slate", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 3,
-        onClick = function() Audio.Play("wb_click"); assignOrderUid_ = nil; activeTab_ = "pool"; OrderModal.Refresh() end,
+    refs.qqOfferLbl = UI.Label {
+        text = "", fontSize = 10, color = UITheme.C.textSub,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "normal", lineHeight = 1.25,
     }
-    local tabBar = UI.Row {
-        width = "100%", height = 30, gap = 6, paddingHorizontal = 2, flexShrink = 0,
-        children = { myWrap, refs.tabPool },
+    refs.qqGoBtn = UITheme.Button {
+        text = "打开QQ", variant = "cyan", width = 76, height = 28, fontSize = 10.5, paddingHorizontal = 2, flexShrink = 0,
+        onClick = function()
+            Audio.Play("wb_click")
+            if callbacksRef.onOpenQQ then
+                callbacksRef.onOpenQQ(qqTargetNpcId_)
+            end
+        end,
+    }
+    local qqStatusCard = UI.Panel {
+        width = "100%", height = 66, paddingHorizontal = 9, paddingVertical = 6, gap = 3,
+        flexDirection = "column", justifyContent = "space-between", flexShrink = 0, overflow = "hidden",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "cell_sel" },
+            UI.Row { width = "100%", height = 18, paddingHorizontal = 2, gap = 6, alignItems = "center", children = { refs.qqHeadLbl, refs.qqLinkLbl } },
+            UI.Row { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, paddingHorizontal = 2, gap = 6, alignItems = "center", children = { refs.qqOfferLbl, refs.qqGoBtn } },
+        },
+    }
+
+    refs.mySecLbl = UI.Label {
+        text = "我的已接订单 (0/3)", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    local secRow = UI.Row {
+        width = "100%", height = 18, paddingHorizontal = 2, alignItems = "center", gap = 6, flexShrink = 0,
+        children = {
+            refs.mySecLbl,
+            UI.Label { text = "押金成退败赔 · 亲打/派小弟", fontSize = 9.5, color = UITheme.C.textDim, whiteSpace = "nowrap", flexShrink = 0 },
+        },
     }
 
     -- -----------------------------------------------------------------------
-    -- 1. 我的订单（可「亲自去打」或「派给小弟」）
+    -- 2. 已接订单列表（最多同时背 3 单，无大厅免费刷单）
     -- -----------------------------------------------------------------------
     local myNodes = {}
-    for mi = 1, 5 do
+    for mi = 1, 3 do
         local mTitle = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
         local mState = UI.Label { text = "", fontSize = 10, color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
-        local mMeta = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local mSpec = UI.Label { text = "", fontSize = 10, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local mMeta = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
         local bSelf = UITheme.Button {
             text = "亲自去打", variant = "gold", width = 68, height = 27, fontSize = 10.5, paddingHorizontal = 2, flexShrink = 0,
             onClick = function()
@@ -112,6 +152,7 @@ function OrderModal.Build(getStateFn, callbacks)
                 local ord = cr and cr.acceptedOrders and cr.acceptedOrders[mi]
                 if not ord then return end
                 if #(cr.members or {}) == 0 then
+                    State.Toast("尚未签约小弟，前期先自己上机打单攒名气！")
                     return
                 end
                 Audio.Play("wb_click")
@@ -120,114 +161,42 @@ function OrderModal.Build(getStateFn, callbacks)
             end,
         }
         local card = UI.Panel {
-            width = "100%", height = 74, paddingHorizontal = 8, paddingVertical = 6, gap = 4,
-            flexDirection = "column", justifyContent = "space-between", flexShrink = 0,
+            width = "100%", height = 84, paddingHorizontal = 8, paddingVertical = 6, gap = 3,
+            flexDirection = "column", justifyContent = "space-between", flexShrink = 0, overflow = "hidden",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell_sel" },
-                UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { mTitle, mState } },
-                UI.Row { width = "100%", paddingHorizontal = 2, gap = 5, alignItems = "center", children = {
-                    UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, children = { mMeta } },
-                    bSelf, bCrew,
-                } },
+                UITheme.NineSlice { preset = "cell" },
+                UI.Row { width = "100%", height = 18, paddingHorizontal = 2, gap = 4, alignItems = "center", children = { mTitle, mState } },
+                mSpec,
+                UI.Row { width = "100%", height = 28, paddingHorizontal = 2, gap = 5, alignItems = "center", children = { mMeta, bSelf, bCrew } },
             },
         }
-        refs.myCards[mi] = { card = card, mTitle = mTitle, mState = mState, mMeta = mMeta, bSelf = bSelf, bCrew = bCrew }
+        refs.myCards[mi] = { card = card, mTitle = mTitle, mState = mState, mSpec = mSpec, mMeta = mMeta, bSelf = bSelf, bCrew = bCrew }
         myNodes[mi] = card
     end
-    refs.myEmptyLbl = UI.Label {
-        text = "手头暂无已接订单。去「接单大厅」抢 1 张单，自己上机打或转派小弟赚外快！",
-        fontSize = 11.5, color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "normal", lineHeight = 1.4,
+
+    refs.myEmptyCard = UI.Panel {
+        width = "100%", padding = 14, gap = 6, flexDirection = "column", alignItems = "center", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "cell" },
+            UI.Label { text = "手头暂无已接 QQ 订单", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" },
+            UI.Label {
+                text = "高价代练/护航单仅通过【企鹅QQ】不定时派发（需交押金、成退败赔，且会断单）。\n断单期先开普通游戏涨熟练与名气，或在【闲鱼贴吧】淘外设赚外快！",
+                fontSize = 10.5, color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "normal", lineHeight = 1.4,
+            },
+        },
     }
-    myNodes[#myNodes + 1] = refs.myEmptyLbl
-    refs.myView = UI.ScrollView {
+    myNodes[#myNodes + 1] = refs.myEmptyCard
+
+    local myScroll = UI.ScrollView {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
         children = { UI.Column { width = "100%", gap = 6, children = myNodes } },
     }
 
-    -- -----------------------------------------------------------------------
-    -- 2. 接单大厅（去重订单池 + 发帖/刷单/找熟人）
-    -- -----------------------------------------------------------------------
-    local ordActionRow = UI.Row {
-        width = "100%", height = 30, gap = 5, paddingHorizontal = 2, flexShrink = 0,
-        children = {
-            UITheme.Button {
-                text = "¥10发帖揽单", variant = "gold", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 10.5, paddingHorizontal = 2,
-                onClick = function()
-                    local s = stateRef and stateRef()
-                    if s then Crew.PostAdForOrders(s, nil, false) end
-                    notifyDirty(); OrderModal.Refresh()
-                end,
-            },
-            UITheme.Button {
-                text = "耗5精刷单", variant = "cyan", flexGrow = 0.85, flexBasis = 0, height = 30, fontSize = 10.5, paddingHorizontal = 2,
-                onClick = function()
-                    local s = stateRef and stateRef()
-                    if s then Crew.PostAdForOrders(s, nil, true) end
-                    notifyDirty(); OrderModal.Refresh()
-                end,
-            },
-            UITheme.Button {
-                text = "熟人要肥单", variant = "magenta", flexGrow = 0.95, flexBasis = 0, height = 30, fontSize = 10.5, paddingHorizontal = 2,
-                onClick = function()
-                    local s = stateRef and stateRef()
-                    if s then Crew.RequestNpcOrder(s) end
-                    notifyDirty(); OrderModal.Refresh()
-                end,
-            },
-        },
-    }
-    local poolNodes = {}
-    for pi = 1, 6 do
-        local oTitle = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local oSrc = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
-        local oMeta = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local oBtn = UITheme.Button {
-            text = "接下此单", variant = "gold", width = 68, height = 28, fontSize = 10.5, paddingHorizontal = 2, flexShrink = 0,
-            onClick = function()
-                local s = stateRef and stateRef()
-                local cr = Crew.Ensure(s)
-                local ord = cr and cr.orderPool[pi]
-                if ord and Crew.AcceptOrder(s, ord.uid) then
-                    activeTab_ = "my"
-                    notifyDirty()
-                    OrderModal.Refresh()
-                end
-            end,
-        }
-        local oc = UI.Panel {
-            width = "100%", height = 58, paddingHorizontal = 8, paddingVertical = 5, gap = 6,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell" },
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
-                    children = {
-                        UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { oTitle, oSrc } },
-                        oMeta,
-                    },
-                },
-                oBtn,
-            },
-        }
-        refs.poolCards[pi] = { card = oc, oTitle = oTitle, oSrc = oSrc, oMeta = oMeta, oBtn = oBtn }
-        poolNodes[pi] = oc
-    end
-    refs.poolEmptyLbl = UI.Label {
-        text = "当前大厅订单已接光，可花¥10发帖或耗精力刷新。",
-        fontSize = 11, color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "normal",
-    }
-    poolNodes[#poolNodes + 1] = refs.poolEmptyLbl
-    refs.poolView = UI.Column {
-        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
-        children = {
-            ordActionRow,
-            UI.ScrollView {
-                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-                children = { UI.Column { width = "100%", gap = 5, children = poolNodes } },
-            },
-        },
+    refs.mainView = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 7,
+        children = { qqStatusCard, secRow, myScroll },
     }
 
     -- -----------------------------------------------------------------------
@@ -236,7 +205,7 @@ function OrderModal.Build(getStateFn, callbacks)
     refs.assignTitle = UI.Label { text = "", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.assignPayLbl = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     local assignNodes = {}
-    for ai = 1, 4 do
+    for ai = 1, 6 do
         local aName = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
         local aCut = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap", flexShrink = 0 }
         local aSub = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
@@ -248,7 +217,6 @@ function OrderModal.Build(getStateFn, callbacks)
                 local m = cr and cr.members[ai]
                 if m and assignOrderUid_ and Crew.AssignAcceptedOrder(s, m.id, assignOrderUid_) then
                     assignOrderUid_ = nil
-                    activeTab_ = "my"
                     notifyDirty()
                     OrderModal.Refresh()
                 end
@@ -286,23 +254,21 @@ function OrderModal.Build(getStateFn, callbacks)
                 children = { UI.Column { width = "100%", gap = 5, children = assignNodes } },
             },
             UITheme.Button {
-                text = "‹ 返回我的订单", variant = "slate", width = "100%", height = 32, fontSize = 11.5, flexShrink = 0,
+                text = "‹ 返回订单列表", variant = "slate", width = "100%", height = 32, fontSize = 11.5, flexShrink = 0,
                 onClick = function() Audio.Play("wb_click"); assignOrderUid_ = nil; OrderModal.Refresh() end,
             },
         },
     }
 
     local card = UI.Panel {
-        width = "92%", maxWidth = 358, height = 508, padding = 10, gap = 8,
+        width = "92%", maxWidth = 358, height = 432, padding = 10, gap = 8,
         flexDirection = "column", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
-            UI.Row { width = "100%", height = 30, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { titleLbl, refs.repLbl, closeBtn } },
-            tabBar,
-            refs.myView,
-            refs.poolView,
+            UI.Row { width = "100%", height = 30, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { titleLbl, refs.fameLbl, closeBtn } },
+            refs.mainView,
             refs.assignView,
         },
     }
@@ -318,19 +284,11 @@ function OrderModal.Build(getStateFn, callbacks)
     return overlay_
 end
 
-function OrderModal.Open(tab)
+function OrderModal.Open()
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
-    local cr = Crew.Ensure(s)
-    Crew.RefreshOrders(s)
+    Crew.Ensure(s)
     assignOrderUid_ = nil
-    if tab == "my" or tab == "pool" then
-        activeTab_ = tab
-    elseif cr and #(cr.acceptedOrders or {}) > 0 then
-        activeTab_ = "my"
-    else
-        activeTab_ = "pool"
-    end
     isOpen_ = true
     if overlay_ then overlay_:SetVisible(true) end
     OrderModal.Refresh()
@@ -352,21 +310,14 @@ function OrderModal.Refresh()
     if not s or s.phase ~= 1 then return end
     local cr = Crew.Ensure(s)
     local accepted = cr.acceptedOrders or {}
-    local pool = cr.orderPool or {}
     local members = cr.members or {}
+    local fame = State.GetFame(s)
 
-    refs.repLbl:SetText("口碑 " .. tostring(math.floor(cr.rep or 10)))
-    refs.tabMy:SetLabel(string.format("我的订单(%d)", #accepted))
-    refs.tabPool:SetLabel(string.format("接单大厅(%d)", #pool))
-    refs.myDot:SetVisible(#accepted > 0)
+    refs.fameLbl:SetText("名气 " .. tostring(fame))
 
     local inAssign = (assignOrderUid_ ~= nil)
-    refs.tabMy:SetVariant((not inAssign and activeTab_ == "my") and "gold" or "slate")
-    refs.tabPool:SetVariant((not inAssign and activeTab_ == "pool") and "gold" or "slate")
-
     setVis(refs.assignView, inAssign)
-    setVis(refs.myView, (not inAssign) and activeTab_ == "my")
-    setVis(refs.poolView, (not inAssign) and activeTab_ == "pool")
+    setVis(refs.mainView, not inAssign)
 
     if inAssign then
         local ord = nil
@@ -375,12 +326,12 @@ function OrderModal.Refresh()
         end
         if ord then
             refs.assignTitle:SetText(string.format("转派：%s（%d分）", ord.title, ord.duration))
-            refs.assignPayLbl:SetText(string.format("老板全款 ¥%d · 选空闲小弟接单：", ord.bossPay))
+            refs.assignPayLbl:SetText(string.format("老板全款 ¥%d · 押¥%d成退 · 选空闲小弟：", ord.bossPay, ord.deposit or 0))
         else
             refs.assignTitle:SetText("订单已结束")
             refs.assignPayLbl:SetText("")
         end
-        for ai = 1, 4 do
+        for ai = 1, 6 do
             local row = refs.assignRows[ai]
             local m = members[ai]
             if m and ord then
@@ -398,22 +349,82 @@ function OrderModal.Refresh()
                 setVis(row.card, false)
             end
         end
-    elseif activeTab_ == "my" then
-        setVis(refs.myEmptyLbl, #accepted == 0)
+    else
         local absMin = (s.day or 1) * 1440 + (s.minute or 0)
-        for mi = 1, 5 do
+        local bd = s.p1 and s.p1.boostDispatch or {}
+        local offers = bd.offers or {}
+        if #offers == 0 and bd.active then offers = { bd.active } end
+        local netLv = Skills.GetLevel(s, "boss_network")
+        local cdSavePct = math.floor((1.0 - math.max(0.38, math.max(0.48, 1.0 - (fame / 100) * 0.42) * Skills.OrderCdMul(s))) * 100 + 0.5)
+        refs.qqLinkLbl:SetText(string.format("客源Lv.%d · 等单-%d%%", netLv, cdSavePct))
+
+        local firstOffer = offers[1]
+        local pbReqs = PrivateBoss.GetPendingRequests(s)
+        local pbAdded = PrivateBoss.GetAddedBosses(s)
+        local pbActive = nil
+        for _, b in ipairs(pbAdded) do
+            if b.inquiry and (b.inquiry.stage == "ask_take" or b.inquiry.stage == "ask_price" or b.inquiry.stage == "haggle") then
+                pbActive = b; break
+            end
+        end
+
+        if firstOffer then
+            qqTargetNpcId_ = firstOffer.senderId or "feijie"
+            local rem = math.max(1, (firstOffer.expiresAt or absMin) - absMin)
+            refs.qqHeadLbl:SetText(string.format("QQ限时来单(%d) · %s", #offers, firstOffer.gameShort or "农药"))
+            refs.qqHeadLbl:SetFontColor(UITheme.C.gold)
+            refs.qqOfferLbl:SetText(string.format("【%s】押¥%d 赚¥%d · 剩%d分",
+                firstOffer.title or "急单", firstOffer.deposit or 0, firstOffer.reward or 0, rem))
+            refs.qqOfferLbl:SetFontColor(UITheme.C.text)
+            refs.qqGoBtn:SetLabel("去QQ抢单")
+            refs.qqGoBtn:SetVariant("gold")
+        elseif #pbReqs > 0 or pbActive then
+            qqTargetNpcId_ = (pbActive and pbActive.id) or (pbReqs[1] and pbReqs[1].id) or "feijie"
+            local totalPb = #pbReqs + (pbActive and 1 or 0)
+            refs.qqHeadLbl:SetText(string.format("贴吧私客来单(%d) · QQ谈价", totalPb))
+            refs.qqHeadLbl:SetFontColor(UITheme.C.gold)
+            if pbActive and pbActive.inquiry then
+                refs.qqOfferLbl:SetText(string.format("【%s】问《%s》%s，去QQ报价！",
+                    pbActive.name, pbActive.inquiry.gameShort, pbActive.inquiry.title))
+            else
+                refs.qqOfferLbl:SetText(string.format("私人老板【%s】加你QQ了，快通过并报价！", pbReqs[1].name))
+            end
+            refs.qqOfferLbl:SetFontColor(UITheme.C.text)
+            refs.qqGoBtn:SetLabel("去QQ谈价")
+            refs.qqGoBtn:SetVariant("gold")
+        else
+            qqTargetNpcId_ = "feijie"
+            refs.qqHeadLbl:SetText(bd.drySpell and "QQ断单冷淡期 · 暂无单" or "QQ断单中 · 暂无新派单")
+            refs.qqHeadLbl:SetFontColor(UITheme.C.cyan)
+            if (s.day or 1) < 2 then
+                refs.qqOfferLbl:SetText("第2天起QQ群发急单；也可去桌面「贴吧」发帖招私人老板！")
+            else
+                refs.qqOfferLbl:SetText("中介单有空窗期，可去「贴吧」发招单帖按名气定期引私人老板！")
+            end
+            refs.qqOfferLbl:SetFontColor(UITheme.C.textSub)
+            refs.qqGoBtn:SetLabel("打开QQ")
+            refs.qqGoBtn:SetVariant("cyan")
+        end
+
+        refs.mySecLbl:SetText(string.format("我的已接订单 (%d/3)", #accepted))
+        setVis(refs.myEmptyCard, #accepted == 0)
+        for mi = 1, 3 do
             local mc = refs.myCards[mi]
             local ord = accepted[mi]
             if ord then
                 setVis(mc.card, true)
-                mc.mTitle:SetText(ord.title)
+                local gs = ord.gameShort or ord.gameKey or "代练"
+                mc.mTitle:SetText("[" .. gs .. "] " .. (ord.title or "订单"))
+                local winPct = calcOrderWinPct(s, ord)
+                mc.mSpec:SetText(string.format("发单：%s · 预计%d分 · 押¥%d(成退)",
+                    ord.senderName or "飞姐发单群", math.floor(ord.duration or 60), math.floor(ord.deposit or 0)))
                 if ord.status == "running" then
                     local el = math.floor(ord.elapsed or 0)
                     local tot = math.floor(ord.duration or 60)
-                    local who = (ord.runner == "self") and "亲打中" or "小弟代打中"
+                    local who = (ord.runner == "self") and "亲打中" or "小弟代打"
                     mc.mState:SetText(string.format("%s %d/%d分", who, el, tot))
                     mc.mState:SetFontColor(UITheme.C.green)
-                    mc.mMeta:SetText(string.format("%s · 全款¥%d", ord.gameShort, ord.bossPay))
+                    mc.mMeta:SetText(string.format("全款¥%d · 成单%d%%", ord.bossPay, winPct))
                     mc.bSelf:SetLabel(ord.runner == "self" and "继续打" or "已运行")
                     mc.bSelf:SetBtnDisabled(ord.runner ~= "self")
                     mc.bCrew:SetLabel("进行中")
@@ -422,7 +433,7 @@ function OrderModal.Refresh()
                     local remH = math.max(1, math.floor(((ord.deadlineMin or absMin) - absMin) / 60 + 0.5))
                     mc.mState:SetText("待开打 · 剩" .. remH .. "h")
                     mc.mState:SetFontColor(UITheme.C.amber)
-                    mc.mMeta:SetText(string.format("%s · 全款¥%d · %d分", ord.gameShort, ord.bossPay, ord.duration))
+                    mc.mMeta:SetText(string.format("全款¥%d · 成单%d%%", ord.bossPay, winPct))
                     mc.bSelf:SetLabel("亲自去打")
                     mc.bSelf:SetBtnDisabled(false)
                     mc.bCrew:SetLabel(#members > 0 and "派给小弟" or "无小弟")
@@ -430,21 +441,6 @@ function OrderModal.Refresh()
                 end
             else
                 setVis(mc.card, false)
-            end
-        end
-    else
-        setVis(refs.poolEmptyLbl, #pool == 0)
-        for pi = 1, 6 do
-            local pc = refs.poolCards[pi]
-            local ord = pool[pi]
-            if ord then
-                setVis(pc.card, true)
-                pc.oTitle:SetText(ord.title)
-                pc.oSrc:SetText(ord.sourceTag or "急单")
-                pc.oMeta:SetText(string.format("%s · 全款¥%d · %d分钟", ord.gameShort, ord.bossPay, ord.duration))
-                pc.oBtn:SetBtnDisabled(#accepted >= 5)
-            else
-                setVis(pc.card, false)
             end
         end
     end
