@@ -1,9 +1,8 @@
 -- ============================================================================
--- TitleScreen: 标题页（出身选择网格 + 启动云同步防覆盖弹窗 + 快捷音画开关 + 设置入口）
+-- TitleScreen: 标题页（去身份选择 · 透底霓虹网吧舞台 + 新档开局三幕故事序幕 + 云同步防覆盖）
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
-local Origins = require("config/Origins")
 local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
 local UpdateNotes = require("data/UpdateNotes")
@@ -13,56 +12,128 @@ local TitleScreen = {}
 
 local rootPanel
 local refs = {}
-local selectedOrigin = "street"
-local originCards = {}
 local cloudGuardModal
+local introModal
+local callbacksRef = {}
+local introPage_ = 1
+local ngPendingStart_ = false
 
--- 出身卡全幅无缝肖像背景（立绘占比 >72%，底部柔化承接身份名与标签）
-local OriginPortraitBg = UI.Widget:Extend("OriginPortraitBg")
-function OriginPortraitBg:Init(props)
+local INTRO_PAGES = {
+    {
+        stepTag = "序幕 1/3 · 尾款落空",
+        placeTag = "傍晚 18:00 · 南城街头",
+        title = "口袋里，只剩最后六十八块",
+        body = "干了俩月的小作坊老板连夜卷款跑路，合租房东转头就把行李丢出了门道。\n交完拼车费、买了瓶冰水后摸遍口袋——只剩皱巴巴的 68 块钱，和一部电快见底的旧手机。",
+    },
+    {
+        stepTag = "序幕 2/3 · 唯有网吧",
+        placeTag = "巷口霓虹 · 极速网吧",
+        title = "日租房住不起，只有这能通宵翻身",
+        body = "城中村最便宜的日租房一晚也要 80，连门槛都进不去。抬头正撞见巷口招牌——「极速网吧 · 大厅4元/时 · 包夜20」。\n这里有空调、有椅子，更重要的是，有能连上全网赚钱的电脑。",
+    },
+    {
+        stepTag = "序幕 3/3 · 推门起家",
+        placeTag = "68元起点 · 今晚开工",
+        title = "以前打游戏消遣，今晚它是活路",
+        body = "刷图出金、跑刀摸大红、接单代练、拉小弟组队……只要手稳脑活，这 68 块就是翻身本钱。\n你把身份证攥进掌心，深吸一口气，推开了极速网吧的玻璃门——",
+    },
+}
+
+local function setVis(w, v)
+    if not w then return end
+    local show = not not v
+    w:SetVisible(show)
+    w:SetStyle({ display = show and "flex" or "none" })
+end
+
+-- 开局序幕主角立绘舞台（全出血 cover + 底部柔化 + 右下随身现金胶囊）
+local IntroHeroStage = UI.Widget:Extend("TitleIntroHeroStage")
+function IntroHeroStage:Init(props)
     props = props or {}
-    local src = props.src or ""
-    props.src = nil
-    props.position = "absolute"
-    props.left = 2
-    props.right = 2
-    props.top = 2
-    props.height = 98
     props.pointerEvents = "none"
     UI.Widget.Init(self, props)
-    self._src = UITheme.ResolvePath(src)
-    self._alpha = 1.0
-    self._locked = false
+    self._src = UITheme.ResolvePath("Textures/ui_hd/portraits/avatar_street.png")
 end
-function OriginPortraitBg:SetSource(src, alpha, locked)
-    self._src = UITheme.ResolvePath(src or "")
-    self._alpha = alpha or 1.0
-    self._locked = not not locked
-end
-function OriginPortraitBg:Render(nvg)
+function IntroHeroStage:Render(nvg)
     local l = self:GetAbsoluteLayout()
-    if not l or l.w <= 4 or l.h <= 4 then return end
+    if not l or l.w <= 8 or l.h <= 8 then return end
+    local x, y, w, h = l.x, l.y, l.w, l.h
+    local c = math.min(10, h * 0.10)
+
     nvgSave(nvg)
-    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
-    UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, self._alpha, "cover")
-    if self._locked then
-        nvgBeginPath(nvg)
-        nvgRect(nvg, l.x, l.y, l.w, l.h)
-        nvgFillColor(nvg, nvgRGBA(8, 10, 22, 72))
-        nvgFill(nvg)
-    end
     nvgBeginPath(nvg)
-    nvgRect(nvg, l.x, l.y + l.h - 32, l.w, 32)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y + l.h - 32, l.x, l.y + l.h,
-        nvgRGBA(12, 16, 30, 0), nvgRGBA(12, 16, 30, 238)))
+    UITheme.TechPath(nvg, x + 1, y + 1, w - 2, h - 2, c)
+    nvgFillColor(nvg, nvgRGBA(12, 18, 34, 240))
+    nvgFill(nvg)
+
+    nvgIntersectScissor(nvg, x + 2, y + 2, w - 4, h - 4)
+    UITheme.DrawImageFit(nvg, self._src, x + 2, y + 2, w - 4, h - 4, 1.0, "cover")
+
+    -- 底部渐隐融合文字卡片
+    nvgBeginPath(nvg)
+    nvgRect(nvg, x, y + h * 0.48, w, h * 0.52)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h * 0.48, x, y + h,
+        nvgRGBA(10, 14, 28, 0), nvgRGBA(10, 14, 28, 228)))
     nvgFill(nvg)
     nvgRestore(nvg)
+
+    nvgBeginPath(nvg)
+    UITheme.TechPath(nvg, x + 0.5, y + 0.5, w - 1, h - 1, c)
+    nvgStrokeColor(nvg, nvgRGBA(110, 210, 255, 165))
+    nvgStrokeWidth(nvg, 1.2)
+    nvgStroke(nvg)
+end
+
+local function finishNewGame()
+    TitleScreen.CloseIntroStory()
+    if callbacksRef.onNewGame then
+        callbacksRef.onNewGame("street")
+    end
+end
+
+local function refreshIntroModal()
+    if not introModal then return end
+    local p = INTRO_PAGES[introPage_] or INTRO_PAGES[1]
+    if refs.introStepLbl then refs.introStepLbl:SetText(p.stepTag) end
+    if refs.introPlaceLbl then refs.introPlaceLbl:SetText(p.placeTag) end
+    if refs.introTitleLbl then refs.introTitleLbl:SetText(p.title) end
+    if refs.introBodyLbl then refs.introBodyLbl:SetText(p.body) end
+    if refs.introDotsLbl then
+        refs.introDotsLbl:SetText(string.format("第 %d / %d 幕", introPage_, #INTRO_PAGES))
+    end
+    setVis(refs.introPrevBtn, introPage_ > 1)
+    if refs.introNextBtn then
+        if introPage_ >= #INTRO_PAGES then
+            refs.introNextBtn:SetLabel("推门进网吧（¥68）")
+            refs.introNextBtn:SetVariant("gold")
+        else
+            refs.introNextBtn:SetLabel("继续 ›")
+            refs.introNextBtn:SetVariant("cyan")
+        end
+    end
+end
+
+function TitleScreen.OpenIntroStory(pageIdx)
+    introPage_ = math.max(1, math.min(#INTRO_PAGES, tonumber(pageIdx) or 1))
+    if introModal then
+        introModal:SetVisible(true)
+        refreshIntroModal()
+    end
+end
+
+function TitleScreen.CloseIntroStory()
+    if introModal then
+        introModal:SetVisible(false)
+    end
 end
 
 function TitleScreen.Build(callbacks)
-    callbacks = callbacks or {}
+    callbacksRef = callbacks or {}
+    if cache and cache.GetResource then
+        pcall(function() cache:GetResource("Texture2D", "Textures/ui_hd/portraits/avatar_street.png") end)
+    end
 
-    -- 快捷音乐/音效/设置顶栏（右下偏移避开右上角平台胶囊）
+    -- 快捷音乐/音效/设置顶栏（右侧留空避让平台胶囊）
     refs.bgmBtn = UITheme.Button {
         text = "音乐:开", variant = "slate", accent = "cyan", width = 88, height = 32, fontSize = 12, paddingHorizontal = 14,
         onClick = function()
@@ -94,57 +165,8 @@ function TitleScreen.Build(callbacks)
         },
         onClick = function()
             Audio.Play("wb_click")
-            if callbacks.onOpenSettings then callbacks.onOpenSettings() end
+            if callbacksRef.onOpenSettings then callbacksRef.onOpenSettings() end
         end,
-    }
-
-    -- 2×2 出身选择卡片（全出血最大化立绘 >72% 卡面，仅底部叠印名牌与解锁标签）
-    local gridChildren = {}
-    for i, ori in ipairs(Origins.LIST) do
-        local bg = UITheme.NineSlice { preset = (i == 1) and "cell_sel" or "cell" }
-        local img = OriginPortraitBg { src = "Textures/" .. ori.portrait }
-        local nameLbl = UI.Label {
-            text = ori.name, fontSize = 13, fontWeight = "bold", color = UITheme.C.text,
-            width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
-        }
-        local tagLbl = UI.Label {
-            text = ori.tag, fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
-            width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
-        }
-        local card = UI.Panel {
-            flexGrow = 1, flexBasis = 0, height = 126, paddingHorizontal = 6, paddingBottom = 5, paddingTop = 2,
-            flexDirection = "column", alignItems = "center", justifyContent = "flex-end", gap = 1,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
-            children = {
-                bg,
-                img,
-                UI.Column {
-                    width = "100%", gap = 0, alignItems = "center", pointerEvents = "none",
-                    children = { nameLbl, tagLbl },
-                },
-            },
-            onClick = function()
-                Audio.Play("wb_click")
-                local unlocked = (not ori.ngOnly) or SaveService.prefs.ngPlusUnlocked
-                if not unlocked then
-                    refs.oriDetail:SetText("【二周目解锁】" .. ori.desc .. " (" .. ori.bonusText .. ")")
-                else
-                    selectedOrigin = ori.id
-                    TitleScreen.Refresh()
-                end
-            end,
-        }
-        originCards[i] = { ori = ori, bg = bg, img = img, nameLbl = nameLbl, tagLbl = tagLbl, card = card }
-        gridChildren[i] = card
-    end
-
-    refs.oriTitle = UI.Label {
-        text = "开局身份：精神小伙", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold,
-        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
-    }
-    refs.oriDetail = UI.Label {
-        text = "", fontSize = 12, color = UITheme.C.textSub, lineHeight = 1.25,
-        width = "100%", whiteSpace = "normal",
     }
 
     refs.syncLbl = UI.Label {
@@ -153,17 +175,17 @@ function TitleScreen.Build(callbacks)
     }
 
     refs.continueBtn = UITheme.Button {
-        text = "继续游戏", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 40, fontSize = 15,
+        text = "继续游戏", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 42, fontSize = 15,
         onClick = function()
             Audio.Play("wb_click")
-            if callbacks.onContinue then callbacks.onContinue() end
+            if callbacksRef.onContinue then callbacksRef.onContinue() end
         end,
     }
     refs.newGameBtn = UITheme.Button {
-        text = "开始闯荡", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 40, fontSize = 15,
+        text = "开始闯荡", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 42, fontSize = 15,
         onClick = function()
             Audio.Play("wb_click")
-            if callbacks.onNewGame then callbacks.onNewGame(selectedOrigin) end
+            TitleScreen.OpenIntroStory(1)
         end,
     }
 
@@ -194,14 +216,14 @@ function TitleScreen.Build(callbacks)
                                     SaveService.ConfirmForceNewGame()
                                     cloudGuardModal:SetVisible(false)
                                     TitleScreen.Refresh()
-                                    if callbacks.onNewGame then callbacks.onNewGame(selectedOrigin) end
+                                    TitleScreen.OpenIntroStory(1)
                                 end,
                             },
                             UITheme.Button {
                                 text = "重试读取", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 38,
                                 onClick = function()
                                     cloudGuardModal:SetVisible(false)
-                                    if callbacks.onRetryCloud then callbacks.onRetryCloud() end
+                                    if callbacksRef.onRetryCloud then callbacksRef.onRetryCloud() end
                                 end,
                             },
                         },
@@ -211,6 +233,114 @@ function TitleScreen.Build(callbacks)
         },
     }
     cloudGuardModal:SetVisible(false)
+
+    -- 新档三幕开局故事序幕弹窗（交代为何只剩68元、为何走进极速网吧）
+    refs.introStepLbl = UI.Label {
+        text = "序幕 1/3 · 尾款落空", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    local skipBtn = UITheme.Button {
+        text = "跳过", variant = "slate", width = 60, height = 28, fontSize = 11.5, paddingHorizontal = 4, flexShrink = 0,
+        onClick = function()
+            Audio.Play("wb_click")
+            finishNewGame()
+        end,
+    }
+    refs.introPlaceLbl = UI.Label {
+        text = "傍晚 18:00 · 南城街头", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    local cashBadge = UI.Panel {
+        paddingHorizontal = 8, height = 22, justifyContent = "center", alignItems = "center", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "pill", accent = "gold" },
+            UI.Label { text = "随身现金 ¥68", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
+        },
+    }
+    local heroStage = UI.Panel {
+        width = "100%", height = 124, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            IntroHeroStage { position = "absolute", left = 0, top = 0, width = "100%", height = "100%" },
+            UI.Row {
+                position = "absolute", left = 8, right = 8, bottom = 6, alignItems = "center", gap = 6,
+                pointerEvents = "none",
+                children = { refs.introPlaceLbl, cashBadge },
+            },
+        },
+    }
+    refs.introTitleLbl = UI.Label {
+        text = "", fontSize = 14.5, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.introBodyLbl = UI.Label {
+        text = "", fontSize = 12, color = UITheme.C.text, lineHeight = 1.48,
+        width = "100%", whiteSpace = "normal",
+    }
+    refs.introDotsLbl = UI.Label {
+        text = "第 1 / 3 幕", fontSize = 11, color = UITheme.C.textSub,
+        width = "100%", textAlign = "center", whiteSpace = "nowrap",
+    }
+    refs.introPrevBtn = UITheme.Button {
+        text = "‹ 上一幕", variant = "slate", flexGrow = 0.72, flexBasis = 0, height = 40, fontSize = 13, paddingHorizontal = 4,
+        onClick = function()
+            Audio.Play("wb_click")
+            if introPage_ > 1 then
+                introPage_ = introPage_ - 1
+                refreshIntroModal()
+            end
+        end,
+    }
+    refs.introNextBtn = UITheme.Button {
+        text = "继续 ›", variant = "cyan", flexGrow = 1.28, flexBasis = 0, height = 40, fontSize = 14, paddingHorizontal = 6,
+        onClick = function()
+            Audio.Play("wb_click")
+            if introPage_ < #INTRO_PAGES then
+                introPage_ = introPage_ + 1
+                refreshIntroModal()
+            else
+                finishNewGame()
+            end
+        end,
+    }
+
+    introModal = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
+        zIndex = 65,
+        onClick = function() end,
+        children = {
+            UI.Panel {
+                width = "90%", maxWidth = 352, padding = 12, gap = 8,
+                flexDirection = "column", flexShrink = 0,
+                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                onClick = function() end,
+                children = {
+                    UITheme.NineSlice { preset = "panel" },
+                    UI.Row {
+                        width = "100%", height = 30, paddingHorizontal = 2, gap = 6, alignItems = "center",
+                        children = { refs.introStepLbl, skipBtn },
+                    },
+                    heroStage,
+                    UI.Panel {
+                        width = "100%", padding = 11, gap = 6, flexDirection = "column",
+                        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                        children = {
+                            UITheme.NineSlice { preset = "cell" },
+                            refs.introTitleLbl,
+                            refs.introBodyLbl,
+                        },
+                    },
+                    refs.introDotsLbl,
+                    UI.Row {
+                        width = "100%", height = 40, gap = 8, paddingHorizontal = 2,
+                        children = { refs.introPrevBtn, refs.introNextBtn },
+                    },
+                },
+            },
+        },
+    }
+    introModal:SetVisible(false)
 
     rootPanel = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
@@ -231,51 +361,26 @@ function TitleScreen.Build(callbacks)
                             refs.settingsBtn,
                         },
                     },
-                    -- 标题铭牌
+                    -- 标题铭牌（通透展示，下方让出像素风深夜网吧主景）
                     UI.Panel {
-                        width = "100%", paddingVertical = 9, paddingHorizontal = 14, gap = 3,
+                        width = "100%", paddingVertical = 11, paddingHorizontal = 14, gap = 4,
                         flexDirection = "column", alignItems = "center",
                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = {
                             UITheme.NineSlice { preset = "hud_panel" },
                             UI.Label {
-                                text = "网吧搬砖模拟器", fontSize = 24, fontWeight = "bold", color = UITheme.C.gold,
+                                text = "网吧搬砖模拟器", fontSize = 26, fontWeight = "bold", color = UITheme.C.gold,
                                 width = "100%", textAlign = "center",
                                 textStroke = { width = 2, color = "#101428" },
                             },
                             UI.Label {
-                                text = "兜里68块起家 · 从挂壁搬砖哥到网吧传奇老板", fontSize = 11.5, color = UITheme.C.cyan,
+                                text = "深夜南城 · 兜里68块起家的网吧逆袭路", fontSize = 12, color = UITheme.C.cyan,
                                 width = "100%", textAlign = "center",
                             },
                         },
                     },
-                    -- 出身选择面板
-                    UI.Panel {
-                        width = "100%", padding = 10, gap = 6, flexDirection = "column",
-                        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                        children = {
-                            UITheme.NineSlice { preset = "hud_panel" },
-                            refs.oriTitle,
-                            UI.Column {
-                                width = "100%", gap = 6,
-                                children = {
-                                    UI.Row { width = "100%", gap = 6, children = { gridChildren[1], gridChildren[2] } },
-                                    UI.Row { width = "100%", gap = 6, children = { gridChildren[3], gridChildren[4] } },
-                                },
-                            },
-                            UI.Panel {
-                                width = "100%", height = 78, padding = 7, flexDirection = "column",
-                                borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                                children = {
-                                    UITheme.NineSlice { preset = "cell" },
-                                    UI.ScrollView {
-                                        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-                                        children = { refs.oriDetail },
-                                    },
-                                },
-                            },
-                        },
-                    },
+                    -- 中间留白透出网吧大厅实景动画
+                    UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                     -- 底部操作区
                     UI.Panel {
                         width = "100%", padding = 12, gap = 8, flexDirection = "column",
@@ -292,6 +397,7 @@ function TitleScreen.Build(callbacks)
                 },
             },
             cloudGuardModal,
+            introModal,
         },
     }
 
@@ -307,20 +413,6 @@ function TitleScreen.Refresh()
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(GameEngine.state, prefs))
 
     local ng = prefs.ngPlusUnlocked
-    for _, c in ipairs(originCards) do
-        local unlocked = (not c.ori.ngOnly) or ng
-        local isSel = (c.ori.id == selectedOrigin)
-        c.bg:SetPreset(isSel and "cell_sel" or "cell", nil, unlocked and 1.0 or 0.78)
-        c.img:SetSource("Textures/" .. c.ori.portrait, unlocked and 1.0 or 0.80, not unlocked)
-        c.nameLbl:SetFontColor(unlocked and UITheme.C.text or UITheme.C.textDim)
-        c.tagLbl:SetText(unlocked and c.ori.tag or "二周目解锁")
-        c.tagLbl:SetFontColor(isSel and UITheme.C.gold or (unlocked and UITheme.C.cyan or UITheme.C.textDim))
-        if isSel then
-            refs.oriTitle:SetText("开局身份：" .. c.ori.name .. "（¥" .. c.ori.cash .. "）")
-            refs.oriDetail:SetText(c.ori.desc .. "\n" .. c.ori.bonusText)
-        end
-    end
-
     local st = SaveService.status
     local canPlay = not st.syncingStartup and not st.needCloudDecision
     refs.continueBtn:SetVisible(st.hasLocalSave)
@@ -356,6 +448,7 @@ end
 
 function TitleScreen.SetVisible(vis)
     if rootPanel then rootPanel:SetVisible(vis) end
+    if not vis then TitleScreen.CloseIntroStory() end
     if vis then TitleScreen.Refresh() end
 end
 
