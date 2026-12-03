@@ -26,6 +26,7 @@ function Needs.Efficiency(s)
     if st.hy < 25 then e = e * 0.92 end
     if st.en < 15 then e = e * 0.60 end
     if (p1.chronic.cervical or 0) >= 60 then e = e * 0.92 end
+    if p1.phoneBuffs and (p1.phoneBuffs.liuBoostSlices or 0) > 0 then e = e * 1.08 end
     return math.max(0.20, math.min(1.10, e))
 end
 
@@ -95,7 +96,49 @@ function Needs.GetBarPrice(s, item)
     return item.price
 end
 
-function Needs.BuyItem(s, item, isStore, advanceMinutesFn)
+function Needs.GetGearPrice(s, gear)
+    if not gear then return 0 end
+    local p = gear.price or 0
+    local pb = s and s.p1 and s.p1.phoneBuffs
+    if pb and pb.gearDiscount then
+        return math.max(1, math.floor(p * 0.85 + 0.5))
+    end
+    return p
+end
+
+function Needs.FinishConsume(s, payload)
+    if not s or not s.p1 or not payload then return false end
+    local item = payload.item
+    local fxCopy = payload.fxCopy or {}
+    Needs.ApplyFx(s, fxCopy)
+    if item and item.eat then
+        s.p1.ateAt = s.day * 1440 + s.minute
+        if item.id and item.id:find("noodle") then
+            s.p1.chronic.stomach = clamp(s.p1.chronic.stomach + 1.2)
+        end
+    end
+    if item then
+        s.p1.deskItems = s.p1.deskItems or {}
+        s.p1.deskItems[#s.p1.deskItems + 1] = {
+            id = item.id,
+            name = item.name,
+            icon = item.icon,
+            hot = item.eat and true or false,
+        }
+        while #s.p1.deskItems > 3 do table.remove(s.p1.deskItems, 1) end
+        s.p1.deskTrash = math.min(4, (s.p1.deskTrash or 0) + 1)
+    end
+    if payload.isStore and payload.advanceMinutesFn then
+        payload.advanceMinutesFn(20)
+    end
+    Audio.Play("wb_eat")
+    State.Float(Needs.FormatFx(fxCopy), "green")
+    State.Toast((item and ("享用了" .. item.name .. "：" .. Needs.FormatFx(fxCopy)) or "补给完成"))
+    State.Bump(s)
+    return true
+end
+
+function Needs.BuyItem(s, item, isStore, advanceMinutesFn, deferApply)
     if not item then return false, "无效商品" end
     if item.morningOnly and not Clock.IsMorningWindow(s.minute) then
         State.Toast("包子豆浆仅 06:00-10:00 出摊")
@@ -112,36 +155,13 @@ function Needs.BuyItem(s, item, isStore, advanceMinutesFn)
     if item.lateMo and Clock.IsNight(s.minute) then
         fxCopy.mo = (fxCopy.mo or 0) + item.lateMo
     end
-    Needs.ApplyFx(s, fxCopy)
-    if item.eat then
-        s.p1.ateAt = s.day * 1440 + s.minute
-        if item.id:find("noodle") then
-            s.p1.chronic.stomach = clamp(s.p1.chronic.stomach + 1.2)
-        end
+    local payload = { item = item, fxCopy = fxCopy, isStore = isStore, advanceMinutesFn = advanceMinutesFn }
+    if deferApply then
+        State.Bump(s)
+        return true, payload
     end
-    if item.giveSmoke then
-        s.p1.hasSmokePack = (s.p1.hasSmokePack or 0) + item.giveSmoke
-    end
-
-    -- 桌边摆件同步 + 垃圾积累（营造真实吃喝熬夜桌面氛围）
-    s.p1.deskItems = s.p1.deskItems or {}
-    s.p1.deskItems[#s.p1.deskItems + 1] = {
-        id = item.id,
-        name = item.name,
-        icon = item.icon,
-        hot = item.eat and true or false,
-    }
-    while #s.p1.deskItems > 3 do table.remove(s.p1.deskItems, 1) end
-    s.p1.deskTrash = math.min(4, (s.p1.deskTrash or 0) + 1)
-
-    if isStore and advanceMinutesFn then
-        advanceMinutesFn(20)
-    end
-    Audio.Play("wb_eat")
-    State.Float(Needs.FormatFx(fxCopy), "green")
-    State.Toast("买了" .. item.name .. (isStore and "（离座20分）" or ""))
-    State.Bump(s)
-    return true
+    Needs.FinishConsume(s, payload)
+    return true, payload
 end
 
 function Needs.BuyGear(s, gear)
@@ -150,16 +170,20 @@ function Needs.BuyGear(s, gear)
         State.Toast("已拥有该外设")
         return false
     end
-    if s.cash < gear.price then
-        State.Toast("余额不足 ¥" .. gear.price)
+    local price = Needs.GetGearPrice(s, gear)
+    if s.cash < price then
+        State.Toast("现金不足 ¥" .. price)
         return false
     end
-    s.cash = s.cash - gear.price
-    State.RecordExpense(s, gear.price, "gear")
+    s.cash = s.cash - price
+    State.RecordExpense(s, price, "gear")
+    if s.p1.phoneBuffs and s.p1.phoneBuffs.gearDiscount then
+        s.p1.phoneBuffs.gearDiscount = false
+    end
     s.p1.gear[gear.id] = true
     Audio.Play("wb_upgrade")
     State.Float("装备：" .. gear.name, "amber")
-    State.Toast("闲鱼淘到：" .. gear.name)
+    State.Toast("闲鱼淘到：" .. gear.name .. "（花费 ¥" .. price .. "）")
     State.AddLog(s, "购入闲鱼外设：" .. gear.name)
     State.Bump(s)
     return true
@@ -205,6 +229,11 @@ function Needs.Sleep(s, optId, rng)
         State.RecordExpense(s, opt.cost, "sleep")
     end
     clearAllWork(s.p1)
+    if s.p1.pcOnline and (opt.id ~= "seat" or not s.p1.nightPass) then
+        s.p1.pcOnline = false
+        s.p1.pcSessionMinutes = 0
+        s.p1.pcSessionCost = 0
+    end
     s.p1.sleeping = true
     s.p1.sleepKind = opt.id
     s.p1.sleepLeft = math.max(8, (opt.hours or 6) * 2)
@@ -251,23 +280,28 @@ function Needs.StepSlice(s, rng)
     local seat = Seats.Get(p1.seat)
     local night = Clock.IsNight(s.minute)
 
-    -- 1) 网费扣费（洗浴/青旅/出租屋睡觉或包夜时段免扣）
+    -- 1) 上网卡按半小时计费（仅当刷卡上机中且非离店睡眠、非包夜时段时扣卡；绝不扣现金）
     local offSiteSleep = p1.sleeping and (p1.sleepKind ~= "seat")
-    if not offSiteSleep and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
+    if p1.pcOnline and not offSiteSleep and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
         local fee = (seat.price * (p1.regularBonus and 0.85 or 1.0)) * 0.5
-        if s.cash >= fee then
-            s.cash = s.cash - fee
-            State.RecordExpense(s, fee, "seat")
+        if (p1.cardBalance or 0) >= fee then
+            p1.cardBalance = math.max(0, (p1.cardBalance or 0) - fee)
+            p1.pcSessionCost = (p1.pcSessionCost or 0) + fee
+            State.RecordCardSpent(s, fee)
         else
-            if p1.activity or #(p1.windows or {}) > 0 then
-                clearAllWork(p1)
-                State.Toast("余额不足以支付下时段网费，电脑自动下机")
-            end
-            -- 如果连座位费都付不起，自动转免费休息或强制下机
-            if p1.seat ~= "hall" then
-                p1.seat = "hall"
-            end
+            p1.cardBalance = 0
+            clearAllWork(p1)
+            p1.pcOnline = false
+            p1.pcSessionMinutes = 0
+            p1.pcSessionCost = 0
+            p1.nightPass = false
+            Audio.Play("wb_alert")
+            State.Toast("上网卡余额不足，已自动结账下机，请前往前台充值！")
         end
+    end
+
+    if p1.phoneBuffs and (p1.phoneBuffs.liuBoostSlices or 0) > 0 then
+        p1.phoneBuffs.liuBoostSlices = p1.phoneBuffs.liuBoostSlices - 1
     end
 
     -- 2) 状态衰减或恢复
@@ -321,9 +355,9 @@ function Needs.StepSlice(s, rng)
             st.mo = clamp(st.mo + seat.moodPerHour * 0.5)
         end
 
-        if s.cash < 12 and (p1.activity ~= nil or #(p1.windows or {}) > 0) and (p1.lowBalWarnedDay or 0) < s.day then
+        if (p1.cardBalance or 0) < 6 and p1.pcOnline and (p1.lowBalWarnedDay or 0) < s.day then
             p1.lowBalWarnedDay = s.day
-            State.Toast(string.format("网吧语音：尊敬的%d号机会员，余额不足 ¥12，请及时充值！", p1.seatNo or 38))
+            State.Toast(string.format("网吧语音：尊敬的%d号机用户，上网卡余额不足 ¥6，请及时去前台充值！", p1.seatNo or 38))
         elseif (s.minute or 0) >= 7 * 60 and (s.minute or 0) <= 7 * 60 + 35 and (p1.dawnNotifiedDay or 0) < s.day then
             p1.dawnNotifiedDay = s.day
             State.Toast("清晨 07:00 · 通宵完拉开门帘，早上的太阳有点刺眼…")

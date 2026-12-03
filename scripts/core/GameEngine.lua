@@ -69,7 +69,7 @@ function GameEngine.StartNewGame(originId)
     clockAccum, sliceCounter, p2HourAccum = 0, 0, 0
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
-    State.Toast("落地南城！兜里还剩 ¥" .. tostring(s.cash) .. "，先找台机子坐下吧")
+    State.Toast("欢迎来到极速网吧！先在前台找苏晚晴验证身份证开卡吧")
     State.AddLog(s, "以「" .. origin.name .. "」开局，落地南城极速网吧")
     if onPhaseChangedCb then onPhaseChangedCb(s) end
     return s
@@ -245,27 +245,142 @@ function GameEngine.ResolveEventChoice(choiceIdx)
 end
 
 -- ---------------------------------------------------------------------------
--- 玩家快捷转发动作
+-- 玩家快捷转发动作与刷卡上机状态机
 -- ---------------------------------------------------------------------------
+function GameEngine.VerifyIdCard()
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    s.p1.idVerified = true
+    if (s.tutorialStep or 1) == 1 then
+        s.tutorialStep = 2
+    end
+    Audio.Play("wb_click")
+    State.Toast("身份核验通过（已成年）！选一档上网卡充值活动吧")
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.RechargeCard(tierId)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    local tier = nil
+    for _, t in ipairs(Games.RECHARGE_TIERS or {}) do
+        if t.id == tierId then tier = t; break end
+    end
+    if not tier then return false end
+    if (s.cash or 0) < tier.cost then
+        State.Toast("现金不足 ¥" .. tostring(tier.cost) .. "（无法充卡）")
+        return false
+    end
+    s.cash = s.cash - tier.cost
+    State.RecordExpense(s, tier.cost, "card")
+    s.p1.cardBalance = (s.p1.cardBalance or 0) + tier.total
+    if (s.tutorialStep or 0) == 2 then
+        s.tutorialStep = 3
+    end
+    Audio.Play("wb_cash")
+    State.Float(string.format("上网卡 +¥%.0f", tier.total), "cyan")
+    State.Toast(string.format("充值成功！实付 ¥%d 得卡费 ¥%d（含赠送 ¥%d）", tier.cost, tier.total, tier.bonus))
+    State.AddLog(s, string.format("前台充上网卡 ¥%d 得 ¥%d", tier.cost, tier.total))
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.FinishOnboardingTalk()
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    s.p1.idVerified = true
+    s.tutorialStep = 4
+    Audio.Play("wb_click")
+    State.Toast("请点击下方闪烁高亮的「开机」按键，选择机位刷卡上机！")
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.BootPc(seatKey)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false, "invalid" end
+    local p1 = s.p1
+    if p1.sleeping then
+        State.Toast("正在休息中，睡醒再刷卡开机")
+        return false, "sleeping"
+    end
+    if (p1.strongDaysLeft or 0) > 0 then
+        State.Toast("正在强哥工作室打工，期满恢复自由")
+        return false, "working"
+    end
+    if seatKey and Seats.DATA[seatKey] and p1.seat ~= seatKey then
+        p1.seat = seatKey
+        p1.nightPass = false
+        if not Seats.Get(seatKey).dualAllowed then p1.dualOpen = false end
+    end
+    local seat = Seats.Get(p1.seat)
+    if (p1.cardBalance or 0) < 1 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
+        State.Toast("上网卡余额不足，请先点击顶部卡余额或前往「前台」充值！")
+        return false, "no_card"
+    end
+    if not p1.pcOnline then
+        p1.pcOnline = true
+        p1.pcSessionMinutes = 0
+        p1.pcSessionCost = 0
+        p1.hasEverBooted = true
+        Audio.Play("wb_upgrade")
+        State.Float("开机成功!", "cyan")
+        State.Toast(string.format("刷卡开机：%s · %d号机（¥%d/h，卡内余额 ¥%.1f）",
+            seat.name, p1.seatNo or 38, seat.price, p1.cardBalance or 0))
+    end
+    if (s.tutorialStep or 0) > 0 then
+        s.tutorialStep = 0
+    end
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.CheckoutPc(reason)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    local p1 = s.p1
+    if not p1.pcOnline then return false end
+    Work.Stop(s)
+    local mins = math.floor(p1.pcSessionMinutes or 0)
+    local cost = p1.pcSessionCost or 0
+    local h = math.floor(mins / 60)
+    local m = mins % 60
+    p1.pcOnline = false
+    p1.pcSessionMinutes = 0
+    p1.pcSessionCost = 0
+    p1.nightPass = false
+    Audio.Play("wb_click")
+    State.Toast(string.format("%s：本次上机 %02d:%02d，累计扣卡 ¥%.1f，卡余 ¥%.1f",
+        reason or "已结账下机", h, m, cost, p1.cardBalance or 0))
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.SwitchSeatDirect(targetKey)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not s.p1 then return false end
+    if not Seats.DATA[targetKey] then return false end
+    local p1 = s.p1
+    if p1.seat == targetKey then return true end
+    local dstSeat = Seats.Get(targetKey)
+    if p1.pcOnline then
+        GameEngine.CheckoutPc("切换区域自动下机")
+    end
+    p1.seat = targetKey
+    p1.nightPass = false
+    if not dstSeat.dualAllowed then p1.dualOpen = false end
+    Audio.Play("wb_click")
+    State.Toast(string.format("已切换至【%s】（¥%d/h），可点击「刷卡上机」开机", dstSeat.name, dstSeat.price))
+    State.Bump(s)
+    return true
+end
+
 function GameEngine.SetSeat(key)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
     if s.p1.seat == key then return false end
-    local curSeat = Seats.Get(s.p1.seat)
-    local dstSeat = Seats.Get(key)
-    if (dstSeat.price or 4) > (curSeat.price or 4) and (s.cash or 0) < (dstSeat.price or 4) then
-        State.Toast(string.format("%s需 ¥%d/h，当前现金不足 ¥%d，先在大厅搬砖攒本钱",
-            dstSeat.name or key, dstSeat.price or 12, dstSeat.price or 12))
-        return false
-    end
-    s.p1.seat = key
-    s.p1.nightPass = false
-    if not dstSeat.dualAllowed then s.p1.dualOpen = false end
-    if s.tutorialStep == 1 then s.tutorialStep = 2 end
-    Audio.Play("wb_click")
-    State.Toast("换到" .. dstSeat.name .. "（¥" .. dstSeat.price .. "/h）")
-    State.Bump(s)
-    return true
+    return GameEngine.SwitchSeatDirect(key)
 end
 
 function GameEngine.SetWorkMode(key, modeId)
@@ -397,7 +512,7 @@ function GameEngine.ReplyQqMessage(msgId, choiceIdx)
     return true
 end
 
-function GameEngine.InteractSuWanqing(action)
+function GameEngine.InteractSuWanqing(action, customDelta, customFx)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
     local p1 = s.p1
@@ -409,12 +524,14 @@ function GameEngine.InteractSuWanqing(action)
             State.Toast("晚晴忙着对账呢：刚才不是聊过了？有事喊我拿泡面")
             return false
         end
+        local delta = customDelta or 6
+        local fx = customFx or { mo = 5 }
         sq.chattedDay = s.day
-        sq.trust = State.Clamp((sq.trust or 18) + 6, 0, 100)
-        Needs.ApplyFx(s, { mo = 5 })
+        sq.trust = State.Clamp((sq.trust or 18) + delta, 0, 100)
+        Needs.ApplyFx(s, fx)
         Audio.Play("wb_click")
-        State.Float("晚晴好感+6", "cyan")
-        State.Toast("和苏晚晴吧台闲聊斗嘴几句，她顺手帮你加了点热水（好感+6 心情+5）")
+        State.Float("晚晴好感+" .. tostring(delta), "cyan")
+        State.Toast(string.format("与苏晚晴吧台热聊了一阵（好感+%d）", delta))
         State.Bump(s)
         return true
     elseif action == "gift" then
@@ -457,14 +574,14 @@ function GameEngine.InteractSuWanqing(action)
     return false
 end
 
-function GameEngine.InteractBuddy(buddyId, action)
+function GameEngine.InteractBuddy(buddyId, action, customDelta, customFx)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
     local cfg = Npcs.BUDDIES and Npcs.BUDDIES[buddyId]
     if not cfg then return false end
     local p1 = s.p1
     p1.buddies = p1.buddies or {}
-    p1.buddies[buddyId] = p1.buddies[buddyId] or { trust = 15, chattedDay = 0, treatedDay = 0, debt = 0 }
+    p1.buddies[buddyId] = p1.buddies[buddyId] or { trust = 8, chattedDay = 0, treatedDay = 0, debt = 0 }
     local bd = p1.buddies[buddyId]
 
     if action == "chat" then
@@ -472,14 +589,14 @@ function GameEngine.InteractBuddy(buddyId, action)
             State.Toast(cfg.name .. "正在紧盯屏幕打本呢，先别老打扰他啦")
             return false
         end
+        local delta = customDelta or 4
+        local fx = customFx or { mo = 4 }
         bd.chattedDay = s.day
-        bd.trust = State.Clamp((bd.trust or 5) + 4, 0, 100)
-        Needs.ApplyFx(s, { mo = 4 })
-        local lines = cfg.chatLines or {}
-        local line = lines[((s.day + #lines) % math.max(1, #lines)) + 1] or "相互递了个眼神心照不宣"
+        bd.trust = State.Clamp((bd.trust or 5) + delta, 0, 100)
+        Needs.ApplyFx(s, fx)
         Audio.Play("wb_click")
-        State.Float(cfg.name .. "好感+4", "cyan")
-        State.Toast(cfg.name .. "：" .. line)
+        State.Float(cfg.name .. "好感+" .. tostring(delta), "cyan")
+        State.Toast(string.format("与%s交流了一波游戏心得（好感+%d）", cfg.name, delta))
         State.Bump(s)
         return true
     elseif action == "treat" then
@@ -488,23 +605,18 @@ function GameEngine.InteractBuddy(buddyId, action)
             return false
         end
         local cost = cfg.treatCost or 10
-        local usedSmoke = (buddyId == "ajie" and (p1.hasSmokePack or 0) > 0)
-        if usedSmoke then
-            p1.hasSmokePack = p1.hasSmokePack - 1
-        else
-            if s.cash < cost then
-                State.Toast(cfg.treatName .. "需要 ¥" .. cost .. "，现金不足")
-                return false
-            end
-            s.cash = s.cash - cost
-            State.RecordExpense(s, cost, "social")
+        if s.cash < cost then
+            State.Toast(cfg.treatName .. "需要 ¥" .. cost .. "，现金不足")
+            return false
         end
+        s.cash = s.cash - cost
+        State.RecordExpense(s, cost, "social")
         bd.treatedDay = s.day
         bd.trust = State.Clamp((bd.trust or 5) + 8, 0, 100)
         Needs.ApplyFx(s, cfg.treatBonusFx or { mo = 4 })
         Audio.Play("wb_eat")
         State.Float(cfg.name .. "好感+8", "amber")
-        State.Toast(usedSmoke and ("给阿杰散了根烟聊几句，关系拉近（好感+8）") or (cfg.treatName .. "，交情更铁了（好感+8）"))
+        State.Toast(cfg.treatName .. "，交情更铁了（好感+8）")
         State.Bump(s)
         return true
     elseif action == "squad" then
@@ -578,6 +690,9 @@ function GameEngine.AdvanceMinutes(mins)
     if not s or s.phase ~= 1 then return end
     for _ = 1, mins do
         s.minute = s.minute + 1
+        if s.p1.pcOnline and not (s.p1.sleeping and s.p1.sleepKind ~= "seat") then
+            s.p1.pcSessionMinutes = (s.p1.pcSessionMinutes or 0) + 1
+        end
         if s.minute >= 1440 then
             s.minute = 0
             s.day = s.day + 1
@@ -646,14 +761,15 @@ function GameEngine.AnswerNight(yes)
     local seat = Seats.Get(s.p1.seat)
     if yes then
         local cost = math.floor(seat.night * (s.p1.regularBonus and 0.85 or 1.0))
-        if s.cash < cost then
-            State.Toast("包夜费用不够 ¥" .. cost)
+        if (s.p1.cardBalance or 0) < cost then
+            State.Toast("上网卡余额不够包夜 ¥" .. cost .. "，先去前台充值")
         else
-            s.cash = s.cash - cost
-            State.RecordExpense(s, cost, "seat")
+            s.p1.cardBalance = s.p1.cardBalance - cost
+            State.RecordCardSpent(s, cost)
+            s.p1.pcSessionCost = (s.p1.pcSessionCost or 0) + cost
             s.p1.nightPass = true
             Audio.Play("wb_click")
-            State.Toast("包夜 ¥" .. cost .. "（23:00-08:00 免小时费）")
+            State.Toast("刷上网卡包夜 ¥" .. cost .. "（23:00-08:00 免小时费）")
         end
     end
     s.p1.askedNight = false
@@ -735,8 +851,8 @@ function GameEngine.Update(dt, isModalOpen)
             clockAccum = clockAccum - 1
             local prevMin = s.minute
             GameEngine.AdvanceMinutes(1)
-            -- 23点问包夜
-            if prevMin ~= 23 * 60 and s.minute == 23 * 60 and not s.p1.sleeping and not s.p1.nightPass then
+            -- 23点问包夜（仅已开机且未持包夜卡时）
+            if prevMin ~= 23 * 60 and s.minute == 23 * 60 and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass then
                 s.p1.askedNight = true
                 return "ask_night"
             end
@@ -745,8 +861,8 @@ function GameEngine.Update(dt, isModalOpen)
                 s.p1.pendingDailySummary = false
                 return "p1_daily_summary"
             end
-            -- 每 3 小时有几率抽随机事件
-            if s.minute % 180 == 30 and not s.p1.sleeping then
+            -- 前期开局完成苏晚晴引导+首次开机且满第2天后再抽随机事件，绝不在刚进游戏弹莫名其妙事件
+            if s.day >= 2 and (s.tutorialStep or 0) == 0 and s.p1.hasEverBooted and s.minute % 180 == 30 and not s.p1.sleeping then
                 if GameEngine.rng:Next() < 0.24 then
                     if tryTriggerRandomEvent() then break end
                 end

@@ -475,52 +475,91 @@ function DesktopIconBg:Init(props)
     UI.Widget.Init(self, props)
     self._selected = false
     self._running = false
-    self._locked = false
+    self._src = ""
 end
-function DesktopIconBg:SetStateFlags(sel, run, locked)
+function DesktopIconBg:SetStateFlags(sel, run, locked, src)
     self._selected = not not sel
     self._running = not not run
-    self._locked = not not locked
+    if src then self._src = UITheme.ResolvePath(src) end
 end
 function DesktopIconBg:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
     local x, y, w, h = l.x, l.y, l.w, l.h
+    local pad = 2
+    local rx, ry, rw, rh = x + pad, y + pad, w - pad * 2, h - pad * 2
+    local r = 9
 
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, rx, ry, rw, rh, r)
+    nvgIntersectScissor(nvg, rx, ry, rw, rh)
+    if self._src ~= "" then
+        UITheme.DrawImageFit(nvg, self._src, rx, ry, rw, rh, 1.0, "cover")
+    else
+        nvgFillColor(nvg, nvgRGBA(20, 28, 48, 240))
+        nvgFill(nvg)
+    end
+    nvgRestore(nvg)
+
+    -- 圆角选中/运行态金属边框
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, rx + 0.6, ry + 0.6, rw - 1.2, rh - 1.2, r)
     if self._selected then
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x + 2, y + 1, w - 4, h - 2, 7)
-        nvgFillColor(nvg, nvgRGBA(58, 155, 245, 72))
-        nvgFill(nvg)
-        nvgStrokeWidth(nvg, 1.3)
-        nvgStrokeColor(nvg, nvgRGBA(255, 210, 92, 220))
-        nvgStroke(nvg)
+        nvgStrokeWidth(nvg, 2.2)
+        nvgStrokeColor(nvg, nvgRGBA(255, 214, 96, 250))
     elseif self._running then
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x + 2, y + 1, w - 4, h - 2, 7)
-        nvgFillColor(nvg, nvgRGBA(40, 180, 125, 42))
-        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 1.8)
+        nvgStrokeColor(nvg, nvgRGBA(88, 244, 172, 240))
+    else
         nvgStrokeWidth(nvg, 1.0)
-        nvgStrokeColor(nvg, nvgRGBA(88, 240, 165, 145))
-        nvgStroke(nvg)
+        nvgStrokeColor(nvg, nvgRGBA(120, 175, 245, 130))
     end
+    nvgStroke(nvg)
+end
 
-    if not self._locked then
-        local bx, by = x + w * 0.5 - 25, y + 40
+-- 黑屏待机刷卡开机画面底板（微弱CRT扫描线+右上电源呼吸灯+居中蓝金光晕）
+local BootBlackMonitorBg = UI.Widget:Extend("BootBlackMonitorBg")
+function BootBlackMonitorBg:Init(props)
+    props = props or {}
+    props.position = "absolute"
+    props.left = 0
+    props.top = 0
+    props.width = "100%"
+    props.height = "100%"
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+end
+function BootBlackMonitorBg:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 12 or l.h <= 12 then return end
+    local x, y, w, h = l.x, l.y, l.w, l.h
+    local r = 10
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+        nvgRGBA(6, 9, 16, 252), nvgRGBA(3, 5, 10, 255)))
+    nvgFill(nvg)
+    nvgIntersectScissor(nvg, x, y, w, h)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, x + w * 0.5, y + h * 0.44, w * 0.52)
+    nvgFillPaint(nvg, nvgRadialGradient(nvg, x + w * 0.5, y + h * 0.44, 10, w * 0.52,
+        nvgRGBA(38, 92, 168, 38), nvgRGBA(6, 10, 20, 0)))
+    nvgFill(nvg)
+    nvgStrokeWidth(nvg, 0.7)
+    nvgStrokeColor(nvg, nvgRGBA(85, 145, 225, 16))
+    for ly = y + 8, y + h - 8, 12 do
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, bx, by, 10, 10, 2)
-        nvgFillColor(nvg, nvgRGBA(242, 246, 255, 232))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, bx + 2.5, by + 7.5)
-        nvgLineTo(nvg, bx + 7.5, by + 2.5)
-        nvgLineTo(nvg, bx + 4, by + 2.5)
-        nvgMoveTo(nvg, bx + 7.5, by + 2.5)
-        nvgLineTo(nvg, bx + 7.5, by + 6)
-        nvgStrokeWidth(nvg, 1.2)
-        nvgStrokeColor(nvg, nvgRGBA(24, 92, 195, 245))
+        nvgMoveTo(nvg, x + 6, ly)
+        nvgLineTo(nvg, x + w - 6, ly)
         nvgStroke(nvg)
     end
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, x + w - 16, y + 16, 3.6)
+    nvgFillColor(nvg, nvgRGBA(255, 142, 64, 225))
+    nvgFill(nvg)
+    nvgRestore(nvg)
 end
 
 -- ============================================================================
@@ -822,19 +861,32 @@ local stateRef = nil
 local actionsRef = {}
 local overlay_ = nil
 local isOpen_ = false
-local viewMode_ = "desktop"   -- "desktop" | "live"
+local viewMode_ = "boot"   -- "boot" | "desktop" | "live"
 local subView_ = "explorer"   -- "explorer" | "qq"
 local selectedKey_ = "gold"
 local selectedQqId_ = "teacher"
 
+local bootView_ = nil
+local topStrip_ = nil
+local bottomRow_ = nil
 local liveView_ = nil
 local desktopView_ = nil
 local liveCanvas_ = nil
 
 local refs = {
     topSeatLbl = nil,
+    topCardLbl = nil,
     topCashLbl = nil,
     topEnLbl = nil,
+    bootZoneCards = {},
+    bootZoneTitleLbl = nil,
+    bootPriceBigLbl = nil,
+    bootZoneDescLbl = nil,
+    bootCardBalLbl = nil,
+    bootActionBtn = nil,
+    bootActionBg = nil,
+    bootActionLbl = nil,
+    bootGoRechargeBtn = nil,
 
     winTabs = {},
     addWinBtn = nil,
@@ -907,6 +959,12 @@ local function prewarmPcTextures()
     if not cache or not cache.GetResource then return end
     local paths = { DESK_BG_TEX, COIN_TEX, SQ_BUST_TEX }
     for _, p in pairs(SCENE_TEX) do paths[#paths + 1] = p end
+    for _, gk in ipairs(Games.ORDER or {}) do
+        local g = Games.Get(gk)
+        if g and g.icon then
+            paths[#paths + 1] = UITheme.ResolvePath("Textures/" .. g.icon)
+        end
+    end
     for _, p in ipairs(paths) do
         pcall(function() cache:GetResource("Texture2D", p) end)
     end
@@ -917,41 +975,47 @@ function PcDesktopModal.Build(getStateFn, actions)
     actionsRef = actions or {}
     prewarmPcTextures()
 
-    -- Layer 1: 机位沉浸顶部状态条 (width = "95%", height = 34 FIXED)
+    -- Layer 1: 机位沉浸顶部状态条 (左上显示 区域·38号机 · 本次时长 · 卡余额)
     refs.topSeatLbl = UI.Label {
-        text = "极速网吧 · 38号机", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text,
-        height = 16, whiteSpace = "nowrap", overflow = "hidden",
+        text = "大厅·38号机 00:00", fontSize = 10, fontWeight = "bold", color = UITheme.C.text,
+        height = 15, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.topCardLbl = UI.Label {
+        text = "卡¥0", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan,
+        height = 15, whiteSpace = "nowrap",
     }
     local seatPill = UI.Panel {
-        height = 28, paddingHorizontal = 10, gap = 6, flexDirection = "row", alignItems = "center",
+        height = 28, paddingHorizontal = 8, gap = 5, flexDirection = "row", alignItems = "center",
+        flexShrink = 1, minWidth = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "pill" },
-            UI.Panel { width = 7, height = 7, borderRadius = 4, backgroundColor = UITheme.C.green, flexShrink = 0 },
+            UI.Panel { width = 6, height = 6, borderRadius = 3, backgroundColor = UITheme.C.green, flexShrink = 0 },
             refs.topSeatLbl,
+            refs.topCardLbl,
         },
     }
 
     refs.topCashLbl = UI.Label {
-        text = "¥68", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
-        height = 16, whiteSpace = "nowrap",
+        text = "¥68", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold,
+        height = 15, whiteSpace = "nowrap",
     }
     local cashPill = UI.Panel {
-        height = 28, paddingHorizontal = 10, gap = 4, flexDirection = "row", alignItems = "center",
+        height = 28, paddingHorizontal = 7, gap = 3, flexDirection = "row", alignItems = "center", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "pill" },
-            UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 14, height = 14 },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 12, height = 12 },
             refs.topCashLbl,
         },
     }
 
     refs.topEnLbl = UI.Label {
-        text = "⚡68/100", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.cyan,
-        height = 16, whiteSpace = "nowrap",
+        text = "⚡68", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan,
+        height = 15, whiteSpace = "nowrap",
     }
     local enPill = UI.Panel {
-        height = 28, paddingHorizontal = 10, flexDirection = "row", alignItems = "center",
+        height = 28, paddingHorizontal = 7, flexDirection = "row", alignItems = "center", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { SoftGlassBox { tone = "pill" }, refs.topEnLbl },
     }
@@ -967,10 +1031,10 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local topStatusBar = UI.Row {
-        width = "95%", height = 34, flexShrink = 0, alignItems = "center", justifyContent = "space-between",
+        width = "95%", height = 34, flexShrink = 0, gap = 4, alignItems = "center", justifyContent = "space-between",
         children = {
             seatPill,
-            UI.Row { height = 28, gap = 6, alignItems = "center", children = { cashPill, enPill, closeCircleBtn } },
+            UI.Row { height = 28, gap = 4, flexShrink = 0, alignItems = "center", children = { cashPill, enPill, closeCircleBtn } },
         },
     }
 
@@ -1241,7 +1305,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = { refs.railGameBtn, refs.railQqBtn, refs.railBgmBtn, refs.cleanTrashBtn },
     }
 
-    -- 3×2 游戏 .exe 大图标网格
+    -- 3×2 全景带封面标题大图标网格（直接呈现带字全背景封面，无需额外拆 .exe 文案）
     local exeRows = {}
     for rowIdx = 1, 2 do
         local rowKids = {}
@@ -1250,23 +1314,35 @@ function PcDesktopModal.Build(getStateFn, actions)
             local gKey = Games.ORDER[idx]
             local g = Games.Get(gKey)
             local iconBg = DesktopIconBg {}
-            local icon = UITheme.HDImage { src = "Textures/" .. g.icon, width = 52, height = 52 }
-            local nameLbl = UI.Label {
-                text = g.short .. ".exe", fontSize = 10, fontWeight = "bold",
-                color = UITheme.C.white, width = "100%", height = 15, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+            local tagL = UI.Label {
+                text = "", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.white,
+                whiteSpace = "nowrap",
             }
+            local tagBadge = UI.Panel {
+                position = "absolute", left = 5, top = 5, height = 16, paddingHorizontal = 5,
+                justifyContent = "center", alignItems = "center", borderRadius = 4,
+                backgroundColor = { 8, 12, 24, 215 },
+                children = { tagL },
+            }
+            local runDot = UI.Panel {
+                position = "absolute", right = 6, top = 6, height = 16, paddingHorizontal = 5,
+                justifyContent = "center", alignItems = "center", borderRadius = 4,
+                backgroundColor = { 16, 130, 82, 235 },
+                children = { UI.Label { id = "run_lbl_" .. idx, text = "运行", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" } },
+            }
+            local runLbl = runDot:FindById("run_lbl_" .. idx)
+            runDot:SetVisible(false)
+
             local cell = UI.Panel {
                 flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 96,
-                paddingHorizontal = 2, paddingVertical = 2, gap = 3,
-                flexDirection = "column", alignItems = "center", justifyContent = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                children = { iconBg, icon, nameLbl },
+                children = { iconBg, tagBadge, runDot },
                 onClick = function() Audio.Play("wb_click"); selectedKey_ = gKey; PcDesktopModal.Refresh() end,
             }
-            refs.gameCells[idx] = { key = gKey, panel = cell, bg = iconBg, icon = icon, name = nameLbl }
+            refs.gameCells[idx] = { key = gKey, panel = cell, bg = iconBg, tagL = tagL, runDot = runDot, runLbl = runLbl }
             rowKids[#rowKids + 1] = cell
         end
-        exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 96, gap = 4, children = rowKids }
+        exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 96, gap = 5, children = rowKids }
     end
 
     refs.explorerWin = UI.Panel {
@@ -1461,7 +1537,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     refs.stopActionLbl = UI.Label {
-        text = "收工下机 ›", fontSize = 11.5, fontWeight = "bold", color = { 255, 224, 224, 255 },
+        text = "结账下机 ›", fontSize = 11.5, fontWeight = "bold", color = { 255, 224, 224, 255 },
         whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.stopActionBtn = UI.Panel {
@@ -1469,10 +1545,9 @@ function PcDesktopModal.Build(getStateFn, actions)
         flexDirection = "row", justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { SoftGlassBox { tone = "btn_red" }, PcMiniIcon { kind = "power", width = 13, height = 13 }, refs.stopActionLbl },
         onClick = function()
-            if actionsRef.onCloseWindow then actionsRef.onCloseWindow()
+            if actionsRef.onCheckoutPc then actionsRef.onCheckoutPc()
             elseif actionsRef.onStopWork then actionsRef.onStopWork() end
-            local s2 = stateRef and stateRef()
-            if not s2 or #(s2.p1.windows or {}) == 0 then viewMode_ = "desktop" end
+            viewMode_ = "boot"
             PcDesktopModal.Refresh()
         end,
     }
@@ -1480,6 +1555,116 @@ function PcDesktopModal.Build(getStateFn, actions)
     local bottomRow = UI.Row {
         width = "100%", height = 46, flexShrink = 0, gap = 7, alignItems = "center", overflow = "visible",
         children = { btnBar, btnHide, refs.stopActionBtn },
+    }
+    topStrip_ = topStrip
+    bottomRow_ = bottomRow
+
+    -- E. 未上机黑屏待机登录界面 (height = 556 FIXED，正中显眼区域单价 + 区域选择 + 刷卡上机)
+    local zoneBtns = {}
+    for idx, zKey in ipairs(Seats.ORDER or { "hall", "esports", "booth" }) do
+        local stCfg = Seats.Get(zKey)
+        local bg = UITheme.NineSlice { preset = "cell" }
+        local zNameL = UI.Label { text = stCfg.name, fontSize = 12, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" }
+        local zPriceL = UI.Label { text = "¥" .. stCfg.price .. "/h", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
+        local zHintL = UI.Label { text = stCfg.dualAllowed and "可双开" or "单机稳", fontSize = 9.5, color = UITheme.C.cyan, whiteSpace = "nowrap" }
+        local cardP = UI.Panel {
+            flexGrow = 1, flexBasis = 0, height = 78, padding = 6, gap = 2,
+            flexDirection = "column", alignItems = "center", justifyContent = "center",
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            onClick = function()
+                Audio.Play("wb_click")
+                if actionsRef.onSwitchSeat then actionsRef.onSwitchSeat(zKey) end
+                PcDesktopModal.Refresh()
+            end,
+            children = { bg, zNameL, zPriceL, zHintL },
+        }
+        refs.bootZoneCards[idx] = { key = zKey, bg = bg, nameL = zNameL }
+        zoneBtns[#zoneBtns + 1] = cardP
+    end
+
+    refs.bootZoneTitleLbl = UI.Label { text = "极速网吧 · 大厅区", fontSize = 14, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
+    refs.bootPriceBigLbl = UI.Label { text = "¥4 / 小时", fontSize = 30, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
+    refs.bootZoneDescLbl = UI.Label { text = "", fontSize = 11, color = UITheme.C.textSub, lineHeight = 1.38, width = "100%", textAlign = "center", whiteSpace = "normal" }
+    refs.bootCardBalLbl = UI.Label { text = "上网卡余额：¥0.0", fontSize = 13, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap" }
+
+    refs.bootActionBg = GoldGlowBtnBg {}
+    refs.bootActionLbl = UI.Label { text = "⚡ 刷卡上机 · 开机", fontSize = 15, fontWeight = "bold", color = { 46, 22, 4, 255 }, whiteSpace = "nowrap" }
+    refs.bootActionBtn = UI.Panel {
+        width = "100%", height = 46, justifyContent = "center", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { refs.bootActionBg, refs.bootActionLbl },
+        onClick = function()
+            if actionsRef.onBootPc then
+                local ok, reason = actionsRef.onBootPc()
+                if ok then
+                    viewMode_ = "desktop"
+                    PcDesktopModal.Refresh()
+                elseif reason == "no_card" then
+                    PcDesktopModal.Close()
+                    if actionsRef.onOpenReception then actionsRef.onOpenReception(2) end
+                end
+            end
+        end,
+    }
+    refs.bootGoRechargeBtn = UITheme.Button {
+        text = "卡费不足？去前台充值 ›", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12,
+        onClick = function()
+            Audio.Play("wb_click")
+            PcDesktopModal.Close()
+            if actionsRef.onOpenReception then actionsRef.onOpenReception(2) end
+        end,
+    }
+
+    bootView_ = UI.Panel {
+        width = "100%", height = 556, flexShrink = 0, padding = 14, gap = 12,
+        flexDirection = "column", justifyContent = "space-between", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            BootBlackMonitorBg {},
+            UI.Row {
+                width = "100%", height = 24, alignItems = "center", justifyContent = "space-between",
+                children = {
+                    UI.Label { text = "WIN-CAFE · 待机未上机", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.textSub, whiteSpace = "nowrap" },
+                    UI.Label { text = "刷卡计时 · 下机结算", fontSize = 11, color = UITheme.C.cyan, whiteSpace = "nowrap" },
+                },
+            },
+            UI.Column {
+                width = "100%", alignItems = "center", gap = 6,
+                children = {
+                    refs.bootZoneTitleLbl,
+                    refs.bootPriceBigLbl,
+                    refs.bootZoneDescLbl,
+                },
+            },
+            UI.Column {
+                width = "100%", gap = 6,
+                children = {
+                    UI.Label { text = "选择区域直接切换上机：", fontSize = 11, fontWeight = "bold", color = UITheme.C.textSub, whiteSpace = "nowrap" },
+                    UI.Row { width = "100%", height = 78, gap = 8, children = zoneBtns },
+                },
+            },
+            UI.Panel {
+                width = "100%", height = 38, paddingHorizontal = 12, justifyContent = "center", alignItems = "center",
+                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                children = { UITheme.NineSlice { preset = "pill", accent = "cyan" }, refs.bootCardBalLbl },
+            },
+            UI.Column {
+                width = "100%", gap = 8,
+                children = {
+                    refs.bootActionBtn,
+                    UI.Row {
+                        width = "100%", height = 36, gap = 8,
+                        children = {
+                            refs.bootGoRechargeBtn,
+                            UITheme.Button {
+                                text = "暂不上机", variant = "slate", flexGrow = 0.85, flexBasis = 0, height = 36, fontSize = 12,
+                                onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
+                            },
+                        },
+                    },
+                },
+            },
+        },
     }
 
     local glassMonitor = UI.Panel {
@@ -1489,6 +1674,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         onClick = function() end,
         children = {
             UnifiedGlassFrame {},
+            bootView_,
             topStrip,
             liveView_,
             desktopView_,
@@ -1518,15 +1704,19 @@ end
 function PcDesktopModal.Open(forceView)
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
-    local actWin = Work.GetActiveWindow(s)
-    if actWin then
-        selectedKey_ = actWin.key
-        viewMode_ = forceView or "live"
-    elseif s.p1.activity then
-        selectedKey_ = s.p1.activity
-        viewMode_ = forceView or "live"
+    if not s.p1.pcOnline then
+        viewMode_ = "boot"
     else
-        viewMode_ = forceView or "desktop"
+        local actWin = Work.GetActiveWindow(s)
+        if actWin then
+            selectedKey_ = actWin.key
+            viewMode_ = forceView or "live"
+        elseif s.p1.activity then
+            selectedKey_ = s.p1.activity
+            viewMode_ = forceView or "live"
+        else
+            viewMode_ = forceView or "desktop"
+        end
     end
     subView_ = "explorer"
     isOpen_ = true
@@ -1580,27 +1770,58 @@ function PcDesktopModal.Refresh()
     local actWin, actIdx = Work.GetActiveWindow(s)
     local hasAnyWork = (#wins > 0) or (p1.activity ~= nil)
 
-    -- 顶部机位与现金/精力动态同步
+    -- 顶部机位、本次上机时长与卡余额动态同步
     local seatCfg = Seats.Get(p1.seat or "hall")
-    local seatName = (seatCfg and seatCfg.name) or "网吧大厅"
+    local seatName = (seatCfg and seatCfg.name) or "大厅"
     local seatNo = p1.seatNo or 38
-    refs.topSeatLbl:SetText(string.format("%s · %d号机", seatName, seatNo))
+    local sessMins = math.floor(p1.pcSessionMinutes or 0)
+    local cardBal = p1.cardBalance or 0
+    if p1.pcOnline then
+        refs.topSeatLbl:SetText(string.format("%s·%d号 ⏱%02d:%02d", seatName, seatNo, math.floor(sessMins / 60), sessMins % 60))
+    else
+        refs.topSeatLbl:SetText(string.format("%s·%d号 未开机", seatName, seatNo))
+    end
+    refs.topCardLbl:SetText(string.format("卡¥%.0f", cardBal))
+    refs.topCardLbl:SetFontColor(cardBal < 4 and UITheme.C.red or UITheme.C.cyan)
     refs.topCashLbl:SetText(string.format("¥%.0f", s.cash or 0))
     local enVal = floor((p1.st and p1.st.en) or 0)
-    refs.topEnLbl:SetText(string.format("⚡%d/100", enVal))
+    refs.topEnLbl:SetText(string.format("⚡%d", enVal))
     refs.topEnLbl:SetFontColor(enVal < 25 and UITheme.C.red or UITheme.C.cyan)
 
-    if viewMode_ == "live" and not hasAnyWork then
+    if not p1.pcOnline then
+        viewMode_ = "boot"
+    elseif viewMode_ == "boot" then
+        viewMode_ = hasAnyWork and "live" or "desktop"
+    elseif viewMode_ == "live" and not hasAnyWork then
         viewMode_ = "desktop"
     end
 
+    local isBoot = (viewMode_ == "boot")
     local isLive = (viewMode_ == "live")
-    setVis(liveView_, isLive)
-    setVis(desktopView_, not isLive)
-    setVis(refs.stopActionBtn, hasAnyWork)
-    if hasAnyWork then
-        refs.stopActionLbl:SetText((#wins > 1) and "关闭此窗 ›" or "收工下机 ›")
+    setVis(bootView_, isBoot)
+    setVis(topStrip_, not isBoot)
+    setVis(bottomRow_, not isBoot)
+    setVis(liveView_, (not isBoot) and isLive)
+    setVis(desktopView_, (not isBoot) and (not isLive))
+
+    if isBoot then
+        for _, zc in ipairs(refs.bootZoneCards) do
+            local isSelZ = (zc.key == (p1.seat or "hall"))
+            zc.bg:SetPreset(isSelZ and "cell_sel" or "cell")
+            zc.nameL:SetFontColor(isSelZ and UITheme.C.gold or UITheme.C.white)
+        end
+        refs.bootZoneTitleLbl:SetText(string.format("极速网吧 · %s %d号机", seatName, seatNo))
+        refs.bootPriceBigLbl:SetText(string.format("¥%d / 小时", seatCfg and seatCfg.price or 4))
+        refs.bootZoneDescLbl:SetText((seatCfg and seatCfg.desc) or "")
+        refs.bootCardBalLbl:SetText(string.format("当前上网卡余额：¥%.1f（扣卡费 · 现金 ¥%.0f 留吃喝）", cardBal, s.cash or 0))
+        refs.bootCardBalLbl:SetFontColor(cardBal >= 1 and UITheme.C.green or UITheme.C.red)
+        refs.bootActionBg:SetDisabled(cardBal < 1 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)))
+        refs.bootActionLbl:SetText(cardBal >= 1 and string.format("⚡ 刷卡上机 · %s开机", seatName) or "上网卡余额不足，点下方充卡 ›")
+        return
     end
+
+    setVis(refs.stopActionBtn, true)
+    refs.stopActionLbl:SetText("结账下机 ›")
 
     -- 顶部缩略图多开窗签同步（实时显示每个窗口各自的累积收益，消除多开怀疑）
     for i = 1, 4 do
@@ -1686,14 +1907,13 @@ function PcDesktopModal.Refresh()
                 local g = Games.Get(cell.key)
                 local isSel = (cell.key == selectedKey_)
                 local runCnt = Work.CountWindows(s, cell.key)
-                cell.bg:SetStateFlags(isSel, (runCnt > 0) or (p1.activity == cell.key), false)
-                cell.icon:SetSource("Textures/" .. g.icon, 1.0)
-                if runCnt > 0 then
-                    cell.name:SetText((runCnt > 1) and ("●" .. g.short .. "×" .. runCnt) or ("●" .. g.short))
-                    cell.name:SetFontColor(UITheme.C.green)
-                else
-                    cell.name:SetText(g.short .. ".exe")
-                    cell.name:SetFontColor(isSel and UITheme.C.gold or UITheme.C.white)
+                local isRun = (runCnt > 0) or (p1.activity == cell.key)
+                cell.bg:SetStateFlags(isSel, isRun, false, "Textures/" .. g.icon)
+                cell.tagL:SetText(g.exclusive and "独占" or (g.multiMode == "multi" and ("≤" .. (g.maxSame or 2) .. "窗") or "单开"))
+                cell.tagL:SetFontColor(g.exclusive and UITheme.C.red or UITheme.C.cyan)
+                cell.runDot:SetVisible(isRun)
+                if isRun and cell.runLbl then
+                    cell.runLbl:SetText((runCnt > 1) and ("●×" .. runCnt) or "●运行")
                 end
             end
         end
@@ -1754,7 +1974,7 @@ function PcDesktopModal.Refresh()
             refs.startBtnLbl:SetText(string.format("▶ 新建第 %d 个窗口 · %s", #wins + 1, g.short))
             refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
         else
-            refs.startBtnLbl:SetText("▶ 启动 " .. g.short .. ".exe")
+            refs.startBtnLbl:SetText("▶ 启动 " .. g.name)
             refs.startBtnLbl:SetFontColor({ 46, 22, 4, 255 })
         end
         refs.hideActionLbl:SetText(hasAnyWork and "后台挂机 ›" or "离开电脑 ›")

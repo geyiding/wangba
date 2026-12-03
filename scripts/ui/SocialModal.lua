@@ -167,10 +167,14 @@ function SocialModal.Build(getStateFn, actions)
     }
 
     refs.btnChat = UITheme.Button {
-        text = "搭话+6", variant = "cyan", flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0,
+        text = "搭话+4", variant = "cyan", flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0,
         height = 30, fontSize = 10, paddingHorizontal = 2,
         onClick = function()
-            if actionsRef.onInteractBuddy then actionsRef.onInteractBuddy(selectedId_, "chat") end
+            if actionsRef.onOpenBuddyChat then
+                actionsRef.onOpenBuddyChat(selectedId_)
+            elseif actionsRef.onInteractBuddy then
+                actionsRef.onInteractBuddy(selectedId_, "chat")
+            end
             SocialModal.Refresh()
         end,
     }
@@ -331,10 +335,9 @@ function SocialModal.Refresh()
     refs.btnChat:SetBtnDisabled(chatDone)
 
     local treatDone = (bd.treatedDay == s.day)
-    local smokeFree = (cfg.id == "ajie" and (p1.hasSmokePack or 0) > 0)
-    refs.btnTreat:SetLabel(treatDone and "已请客" or (smokeFree and "递烟+8" or ("请¥" .. cfg.treatCost .. "(+8)")))
+    refs.btnTreat:SetLabel(treatDone and "已请客" or ("请¥" .. cfg.treatCost .. "(+8)"))
     refs.btnTreat:SetVariant(treatDone and "slate" or "gold")
-    refs.btnTreat:SetBtnDisabled(treatDone or (not smokeFree and s.cash < cfg.treatCost))
+    refs.btnTreat:SetBtnDisabled(treatDone or s.cash < cfg.treatCost)
 
     local canSquad = trust >= (cfg.squadMinTrust or 45)
     refs.btnSquad:SetLabel(isSquad and "组队中" or (canSquad and ("组队+" .. bonusPct .. "%") or ("组队需情" .. cfg.squadMinTrust)))

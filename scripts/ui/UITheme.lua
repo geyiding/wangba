@@ -334,6 +334,7 @@ end
 -- ---------------------------------------------------------------------------
 local hdImages = {}
 local hdFailed = {}
+local hdRetries = {}
 
 function UITheme.ResolvePath(path)
     if type(path) ~= "string" or path == "" then return "" end
@@ -364,7 +365,13 @@ function UITheme.LoadHDImage(nvg, path)
     if hdFailed[path] then return nil end
     local handle = nvgCreateImage(nvg, path, 0)
     if not handle or handle <= 0 then
-        hdFailed[path] = true
+        local prev = hdRetries[path] or 0
+        if prev == 0 and cache and cache.GetResource then
+            pcall(function() cache:GetResource("Texture2D", path) end)
+        end
+        local tries = prev + 1
+        hdRetries[path] = tries
+        if tries >= 240 then hdFailed[path] = true end
         return nil
     end
     local iw, ih = 16, 16

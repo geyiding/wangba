@@ -134,10 +134,11 @@ end
 function HudP1.Build(actions)
     actions = actions or {}
 
-    -- 顶栏：左侧头像 + 现金胶囊 + 金币胶囊（右侧预留 ~106px 给平台胶囊）
+    -- 顶栏：左侧头像 + 现金胶囊 + 上网卡胶囊（右侧预留 ~106px 给平台胶囊）
     refs.avatarName = UI.Label { text = "精神小伙", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.avatarDay  = UI.Label { text = "第1天 · 搬砖篇", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.cashLbl    = UI.Label { text = "¥68", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.cashLbl    = UI.Label { text = "¥68", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.cardLbl    = UI.Label { text = "¥0", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.goldLbl    = UI.Label { text = "0.0万", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
 
     -- 左侧 5 状态卡
@@ -194,12 +195,23 @@ function HudP1.Build(actions)
     refs.effLbl  = UI.Label { text = "效率80%", fontSize = 11, color = UITheme.C.green, whiteSpace = "nowrap" }
     refs.actLbl  = UI.Label { text = "空闲 · 点下方开工赚钱", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
-    -- 底部 4 格精简核心导航（彻底去除重复功能键）
-    local navWork = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "开工", true, "gold", actions.onWork)
+    -- 底部 4 格精简核心导航（开机 / 前台 / 行情出金 / 出门）
+    local navWork = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "开机", true, "gold", actions.onWork)
     local navBar  = makeNavBtn("Textures/ui_hd/icons/nav_bar.png", "前台", false, "cyan", actions.onBar)
     local navSell = makeNavBtn("Textures/ui_hd/icons/nav_sell.png", "行情出金", false, "green", actions.onSell)
     local navOut  = makeNavBtn("Textures/ui_hd/icons/nav_out.png", "出门", false, "magenta", actions.onOut)
     refs.navWork = navWork
+    refs.bootGuideBadge = UI.Panel {
+        position = "absolute", right = -2, top = -10, width = 76, height = 20,
+        justifyContent = "center", alignItems = "center", borderWidth = 0,
+        backgroundColor = UITheme.C.transparent, pointerEvents = "none",
+        children = {
+            UITheme.NineSlice { preset = "pill", accent = "gold" },
+            UI.Label { text = "👇 点此开机", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
+        },
+    }
+    refs.bootGuideBadge:SetVisible(false)
+    navWork.btn:AddChild(refs.bootGuideBadge)
 
     rootPanel = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
@@ -232,13 +244,26 @@ function HudP1.Build(actions)
                                 },
                             },
                             UI.Panel {
-                                flexGrow = 1, flexBasis = 0, height = 32, paddingHorizontal = 8, gap = 4,
+                                flexGrow = 1, flexBasis = 0, height = 32, paddingHorizontal = 6, gap = 3,
                                 flexDirection = "row", alignItems = "center",
                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                 children = {
                                     UITheme.NineSlice { preset = "pill" },
-                                    UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 18, height = 18 },
+                                    UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 14, height = 14 },
                                     refs.cashLbl,
+                                },
+                            },
+                            UI.Panel {
+                                flexGrow = 0.95, flexBasis = 0, height = 32, paddingHorizontal = 6, gap = 3,
+                                flexDirection = "row", alignItems = "center",
+                                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                                onClick = function()
+                                    if actions.onRecharge then actions.onRecharge() end
+                                end,
+                                children = {
+                                    UITheme.NineSlice { preset = "pill", accent = "cyan" },
+                                    UI.Label { text = "卡", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" },
+                                    refs.cardLbl,
                                 },
                             },
                         },
@@ -366,6 +391,8 @@ function HudP1.Refresh()
     refs.avatarName:SetText(s.playerName or "精神小伙")
     refs.avatarDay:SetText(string.format("第%d天 · 搬砖篇", math.floor(s.day or 1)))
     refs.cashLbl:SetText(UITheme.FormatCash(s.cash))
+    refs.cardLbl:SetText(string.format("¥%.0f", p1.cardBalance or 0))
+    refs.cardLbl:SetFontColor((p1.cardBalance or 0) < 4 and UITheme.C.red or UITheme.C.cyan)
     refs.goldLbl:SetText(string.format("%.1f万", p1.gold or 0))
 
     for _, sd in ipairs({ "en", "fu", "mo", "he", "hy" }) do
@@ -428,9 +455,11 @@ function HudP1.Refresh()
     if p1.strongDaysLeft > 0 then
         refs.actLbl:SetText("强哥工作室打工 剩" .. p1.strongDaysLeft .. "天")
         refs.actLbl:SetFontColor(UITheme.C.gold)
+        refs.navWork.lbl:SetText("打工中")
     elseif p1.sleeping then
         refs.actLbl:SetText("休息中 · 快速恢复精力")
         refs.actLbl:SetFontColor(UITheme.C.textSub)
+        refs.navWork.lbl:SetText("开机")
     elseif p1.activity then
         local wins = p1.windows or {}
         if #wins >= 2 then
@@ -448,10 +477,37 @@ function HudP1.Refresh()
             refs.navWork.lbl:SetText("看电脑")
         end
         refs.actLbl:SetFontColor(UITheme.C.gold)
+    elseif p1.pcOnline then
+        local mins = math.floor(p1.pcSessionMinutes or 0)
+        refs.actLbl:SetText(string.format("已开机 %02d:%02d · 点「看电脑」选游戏", math.floor(mins / 60), mins % 60))
+        refs.actLbl:SetFontColor(UITheme.C.green)
+        refs.navWork.lbl:SetText("看电脑")
     else
-        refs.actLbl:SetText("空闲 · 点下方「开工」赚钱")
-        refs.actLbl:SetFontColor(UITheme.C.cyan)
-        refs.navWork.lbl:SetText("开工")
+        refs.actLbl:SetText((s.tutorialStep == 4) and "新手引导：点下方高亮「开机」！" or "未开机 · 点下方「开机」刷卡上机")
+        refs.actLbl:SetFontColor((s.tutorialStep == 4) and UITheme.C.gold or UITheme.C.cyan)
+        refs.navWork.lbl:SetText("开机")
+    end
+
+    if refs.bootGuideBadge then
+        refs.bootGuideBadge:SetVisible(s.tutorialStep == 4)
+    end
+end
+
+local pulseT = 0
+function HudP1.Update(dt)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 or not refs.navWork or not refs.navWork.btn then return end
+    if s.tutorialStep == 4 then
+        pulseT = pulseT + math.min(math.max(dt or 0, 0), 0.05) * 5.2
+        local sc = 1.0 + 0.06 * math.sin(pulseT)
+        refs.navWork.btn:SetStyle({ scale = sc })
+        if refs.bootGuideBadge then refs.bootGuideBadge:SetVisible(true) end
+    else
+        if pulseT ~= 0 then
+            pulseT = 0
+            refs.navWork.btn:SetStyle({ scale = 1.0 })
+        end
+        if refs.bootGuideBadge then refs.bootGuideBadge:SetVisible(false) end
     end
 end
 

@@ -62,7 +62,7 @@ end
 
 function Market.GetMeta(curKey)
     local map = Games.CURRENCY_META or {}
-    return map[curKey] or map.gold or { key = "gold", name = "阿拉德金币", short = "阿拉德币", baseRate = 1.25 }
+    return map[curKey] or map.gold or { key = "gold", name = "无色金币", short = "无色币", baseRate = 1.25 }
 end
 
 function Market.GetCurrencyName(curKey)

@@ -65,12 +65,14 @@ function ModalRouter.OpenGear()
             local out = {}
             for _, g in ipairs(Items.GEAR) do
                 local owned = s.p1.gear[g.id]
+                local price = Needs.GetGearPrice(s, g)
+                local hasDisc = (not owned) and (s.p1.phoneBuffs and s.p1.phoneBuffs.gearDiscount)
                 out[#out + 1] = {
                     kind = "gear", cfg = g, icon = g.icon, name = g.name,
-                    num = owned and "已拥有" or ("¥" .. g.price),
-                    fx = owned and "永久生效" or "永久增益",
-                    desc = g.desc, action = owned and "已装备" or ("买 ¥" .. g.price),
-                    disabled = owned or s.cash < g.price,
+                    num = owned and "已拥有" or (hasDisc and ("85折¥" .. price) or ("¥" .. price)),
+                    fx = owned and "永久生效" or (hasDisc and "老李内部85折" or "永久增益"),
+                    desc = g.desc, action = owned and "已装备" or ("买 ¥" .. price),
+                    disabled = owned or s.cash < price,
                 }
             end
             return out

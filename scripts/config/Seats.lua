@@ -18,7 +18,7 @@ Seats.DATA = {
         theftProb = 0.10,
         moodPerHour = -1.0,
         icon = "icons/nav_seat.png",
-        desc = "¥4/h 便宜但吵闹、烟味重；带不动双开，趴睡有10%丢钱或丢手机风险。",
+        desc = "¥4/h 便宜但人多吵闹；带不动双开，趴睡有10%丢钱或丢手机风险。",
     },
     esports = {
         key = "esports",

@@ -24,6 +24,9 @@ local ReceptionModal = require("ui/ReceptionModal")
 local SocialModal = require("ui/SocialModal")
 local PhoneModal = require("ui/PhoneModal")
 local TutorialGuide = require("ui/TutorialGuide")
+local ConsumeModal = require("ui/ConsumeModal")
+local DialogChatModal = require("ui/DialogChatModal")
+local Npcs = require("config/Npcs")
 local ModalRouter = require("ui/ModalRouter")
 
 local CONFIG = {
@@ -53,6 +56,8 @@ local function SyncScreens()
         ReceptionModal.Close()
         SocialModal.Close()
         PhoneModal.Close()
+        ConsumeModal.CancelSilent()
+        DialogChatModal.Close()
         TitleScreen.SetVisible(true)
         HudP1.SetVisible(false)
         HudP2.SetVisible(false)
@@ -66,6 +71,8 @@ local function SyncScreens()
             ReceptionModal.Close()
             SocialModal.Close()
             PhoneModal.Close()
+            ConsumeModal.CancelSilent()
+            DialogChatModal.Close()
         end
         HudP1.SetVisible(not p2)
         HudP2.SetVisible(p2)
@@ -74,7 +81,9 @@ end
 
 local function IsAnyModalOpen()
     return ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen() or PhoneModal.IsOpen()
+        or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
+        or PhoneModal.IsOpen() or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
+        or TutorialGuide.IsBlockingModalOpen()
 end
 
 local function RefreshAllHud()
@@ -88,7 +97,11 @@ local function RefreshAllHud()
     if SocialModal.IsOpen() then SocialModal.Refresh() end
     if PhoneModal.IsOpen() then PhoneModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
-    TutorialGuide.Refresh(IsAnyModalOpen())
+    TutorialGuide.Refresh(
+        ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
+        or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
+        or PhoneModal.IsOpen() or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
+    )
 end
 
 local function RunStartupCloudSync()
@@ -103,6 +116,11 @@ local function BuildRootUI()
         onOpenReception = function(tabIdx) ModalRouter.OpenReception(tabIdx) end,
         onOpenSocial = function() ModalRouter.OpenSocial() end,
         onOpenWork = function() ModalRouter.OpenWork() end,
+        onSelectZone = function(zoneKey)
+            GameEngine.SwitchSeatDirect(zoneKey)
+            ModalRouter.OpenWork()
+            RefreshAllHud()
+        end,
     }
 
     local titleRoot = TitleScreen.Build({
@@ -126,6 +144,7 @@ local function BuildRootUI()
     local hudP1Root = HudP1.Build({
         onWork = ModalRouter.OpenWork,
         onBar = function() ModalRouter.OpenBar(1) end,
+        onRecharge = function() ModalRouter.OpenReception(2) end,
         onSell = NarrativeModals.OpenMarket,
         onSeat = ModalRouter.OpenSeat,
         onSleep = ModalRouter.OpenSleep,
@@ -173,6 +192,21 @@ local function BuildRootUI()
 
     local gridModalOverlay = ModalGrid.Build()
     local pcDesktopOverlay = PcDesktopModal.Build(function() return GameEngine.state end, {
+        onBootPc = function(seatKey)
+            local ok, reason = GameEngine.BootPc(seatKey)
+            RefreshAllHud()
+            return ok, reason
+        end,
+        onCheckoutPc = function()
+            local ok = GameEngine.CheckoutPc()
+            RefreshAllHud()
+            return ok
+        end,
+        onSwitchSeat = function(seatKey)
+            local ok = GameEngine.SwitchSeatDirect(seatKey)
+            RefreshAllHud()
+            return ok
+        end,
         onSetMode = function(key, modeId)
             GameEngine.SetWorkMode(key, modeId)
             RefreshAllHud()
@@ -203,8 +237,7 @@ local function BuildRootUI()
             return ok
         end,
         onStopWork = function()
-            GameEngine.StopAllWork()
-            State.Toast("已收工休息")
+            GameEngine.CheckoutPc()
             RefreshAllHud()
         end,
         onOpenBar = function() ModalRouter.OpenBar(1) end,
@@ -229,7 +262,16 @@ local function BuildRootUI()
     })
     local receptionOverlay = ReceptionModal.Build(function() return GameEngine.state end, {
         onBuyBar = function(cfg)
-            GameEngine.BuyItem(cfg, false)
+            local s = GameEngine.state
+            if not s then return end
+            local ok, payload = Needs.BuyItem(s, cfg, false, nil, true)
+            if ok and payload then
+                ConsumeModal.Start(payload)
+                RefreshAllHud()
+            end
+        end,
+        onRecharge = function(tierId)
+            GameEngine.RechargeCard(tierId)
             RefreshAllHud()
         end,
         onSetSeat = function(key)
@@ -247,17 +289,79 @@ local function BuildRootUI()
                 RefreshAllHud()
             end
         end,
+        onOpenSqChat = function()
+            local s = GameEngine.state
+            if not s or not s.p1 then return end
+            local sq = s.p1.suwanqing or { trust = 18 }
+            if sq.chattedDay == s.day then
+                State.Toast("晚晴忙着对账呢：刚才不是聊过了？明天再聊")
+                return
+            end
+            ReceptionModal.Close()
+            local pool = Npcs.SUWANQING_CHATS or {}
+            local sc = pool[((s.day - 1) % math.max(1, #pool)) + 1]
+            if sc then
+                DialogChatModal.Open({
+                    name = "苏晚晴",
+                    role = "极速网吧前台 · 吧台对话",
+                    portrait = "portraits/npc_suwanqing.png",
+                    npcLine = sc.npcLine,
+                    choices = sc.choices,
+                    onChoose = function(ch)
+                        GameEngine.InteractSuWanqing("chat", ch.trustDelta, ch.fx)
+                        RefreshAllHud()
+                        return string.format("好感+%d · 心情+%d", ch.trustDelta or 6, (ch.fx and ch.fx.mo) or 5)
+                    end,
+                })
+            end
+        end,
         onInteractSq = function(action)
             GameEngine.InteractSuWanqing(action)
             RefreshAllHud()
         end,
     })
     local socialOverlay = SocialModal.Build(function() return GameEngine.state end, {
+        onOpenBuddyChat = function(buddyId)
+            local s = GameEngine.state
+            if not s or not s.p1 then return end
+            local cfg = Npcs.BUDDIES and Npcs.BUDDIES[buddyId]
+            if not cfg then return end
+            local bd = s.p1.buddies and s.p1.buddies[buddyId]
+            if bd and bd.chattedDay == s.day then
+                State.Toast(cfg.name .. "正在紧盯屏幕打本呢，今天已经聊过了")
+                return
+            end
+            local pool = Npcs.BUDDY_CHATS and Npcs.BUDDY_CHATS[buddyId]
+            local sc = pool and pool[1]
+            if sc then
+                DialogChatModal.Open({
+                    name = cfg.name,
+                    role = cfg.seatLabel .. " · " .. cfg.role,
+                    portrait = cfg.portrait,
+                    npcLine = sc.npcLine,
+                    choices = sc.choices,
+                    onChoose = function(ch)
+                        GameEngine.InteractBuddy(buddyId, "chat", ch.trustDelta, ch.fx)
+                        SocialModal.Refresh()
+                        RefreshAllHud()
+                        return string.format("%s好感+%d · 心情+%d", cfg.name, ch.trustDelta or 4, (ch.fx and ch.fx.mo) or 4)
+                    end,
+                })
+            else
+                GameEngine.InteractBuddy(buddyId, "chat")
+                SocialModal.Refresh()
+                RefreshAllHud()
+            end
+        end,
         onInteractBuddy = function(buddyId, action)
             GameEngine.InteractBuddy(buddyId, action)
             RefreshAllHud()
         end,
     })
+    local consumeOverlay = ConsumeModal.Build(function() return GameEngine.state end, function()
+        RefreshAllHud()
+    end)
+    local dialogChatOverlay = DialogChatModal.Build()
     local phoneOverlay = PhoneModal.Build(function() return GameEngine.state end, {
         onAction = function() RefreshAllHud() end,
         onOpenMarket = function(curKey) NarrativeModals.OpenMarket(curKey) end,
@@ -271,6 +375,8 @@ local function BuildRootUI()
             ReceptionModal.Close()
             SocialModal.Close()
             PhoneModal.Close()
+            ConsumeModal.CancelSilent()
+            DialogChatModal.Close()
             SystemModals.CloseAll()
             SyncScreens()
         else
@@ -285,6 +391,8 @@ local function BuildRootUI()
             ReceptionModal.Close()
             SocialModal.Close()
             PhoneModal.Close()
+            ConsumeModal.CancelSilent()
+            DialogChatModal.Close()
             NarrativeModals.Close()
             SyncScreens()
         else
@@ -318,6 +426,8 @@ local function BuildRootUI()
 
     local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, receptionOverlay, socialOverlay, phoneOverlay }
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
+    rootChildren[#rootChildren + 1] = dialogChatOverlay
+    rootChildren[#rootChildren + 1] = consumeOverlay
     for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = toastPanel_
 
@@ -378,6 +488,8 @@ function Start()
         SocialModal = SocialModal,
         PhoneModal = PhoneModal,
         TutorialGuide = TutorialGuide,
+        ConsumeModal = ConsumeModal,
+        DialogChatModal = DialogChatModal,
         NarrativeModals = NarrativeModals,
         SystemModals = SystemModals,
         ModalRouter = ModalRouter,
@@ -417,6 +529,7 @@ function HandleUpdate(eventType, eventData)
     local pcOpen = PcDesktopModal.IsOpen()
     local pcLive = PcDesktopModal.IsLiveRunning()
     local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or PhoneModal.IsOpen()
+        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen() or (pcOpen and not pcLive) or secOpen
     local modalBlocksPopup = pauseSim
@@ -424,6 +537,9 @@ function HandleUpdate(eventType, eventData)
 
     if scene_ then scene_:Tick(dt) end
     PcDesktopModal.Tick(dt)
+    ConsumeModal.Update(dt)
+    PhoneModal.Update(dt)
+    HudP1.Update(dt)
 
     if signal == "ask_night" and not modalBlocksPopup then
         ModalRouter.OpenNightAsk()

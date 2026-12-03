@@ -200,9 +200,9 @@ function NarrativeModals.BuildAll(onActionRefresh)
     -- B. 分币种 7日汇价走势与出金弹窗
     mktRefs.tabs = {}
     local tabMeta = {
-        { key = "gold",    label = "阿拉德金币" },
-        { key = "raid",    label = "哈夫摸金币" },
-        { key = "private", label = "传世元宝" },
+        { key = "gold",    label = "无色金币" },
+        { key = "raid",    label = "八宝摸金币" },
+        { key = "private", label = "贪玩元宝" },
     }
     local tabBtns = {}
     for idx, tm in ipairs(tabMeta) do
@@ -937,23 +937,54 @@ function NarrativeModals.RefreshP1DailySummary()
 
     local incMap = (snap and snap.inc) or {}
     local expMap = (snap and snap.exp) or {}
-    sumRefs.incDetail:SetText(string.format(
-        "出金变现：+¥%.0f\n梦幻五开：+¥%.0f\n王者代打：+¥%.0f\n语音陪玩：+¥%.0f\n日结零工：+¥%.0f\n工作室/其他：+¥%.0f",
-        incMap.sell or 0, incMap.account or 0, incMap.boost or 0,
-        incMap.companion or 0, incMap.job or 0, (incMap.studio or 0) + (incMap.other or 0)
-    ))
-    sumRefs.expDetail:SetText(string.format(
-        "机位/包夜：-¥%.0f\n吧台吃喝：-¥%.0f\n过夜休息：-¥%.0f\n买号/押金/租房：-¥%.0f\n淘外设：-¥%.0f\n请客/诊所等：-¥%.0f",
-        expMap.seat or 0, expMap.food or 0, expMap.sleep or 0,
-        expMap.invest or 0, expMap.gear or 0, (expMap.social or 0) + (expMap.studio or 0) + (expMap.other or 0)
-    ))
+    local incRows = {
+        { label = "出金变现",   val = math.floor((incMap.sell or 0) + 0.5) },
+        { label = "梦幻东游",   val = math.floor((incMap.account or 0) + 0.5) },
+        { label = "农药峡谷",   val = math.floor((incMap.boost or 0) + 0.5) },
+        { label = "比心连麦",   val = math.floor((incMap.companion or 0) + 0.5) },
+        { label = "日结零工",   val = math.floor((incMap.job or 0) + 0.5) },
+        { label = "工作室/其他", val = math.floor(((incMap.studio or 0) + (incMap.other or 0)) + 0.5) },
+    }
+    local incLines = {}
+    for _, r in ipairs(incRows) do
+        if r.val > 0 then
+            incLines[#incLines + 1] = string.format("%s：+¥%d", r.label, r.val)
+        end
+    end
+    sumRefs.incDetail:SetText(#incLines > 0 and table.concat(incLines, "\n") or "今日暂无现金收入")
+
+    local expRows = {
+        { label = "充上网卡",     val = math.floor((expMap.card or 0) + 0.5) },
+        { label = "水吧吃喝",     val = math.floor((expMap.food or 0) + 0.5) },
+        { label = "过夜休息",     val = math.floor((expMap.sleep or 0) + 0.5) },
+        { label = "买号/押金/房租", val = math.floor((expMap.invest or 0) + 0.5) },
+        { label = "淘外设",       val = math.floor((expMap.gear or 0) + 0.5) },
+        { label = "机位网费",     val = math.floor((expMap.seat or 0) + 0.5) },
+        { label = "请客/诊所等",  val = math.floor(((expMap.social or 0) + (expMap.studio or 0) + (expMap.other or 0)) + 0.5) },
+    }
+    local expLines = {}
+    for _, r in ipairs(expRows) do
+        if r.val > 0 then
+            expLines[#expLines + 1] = string.format("%s：-¥%d", r.label, r.val)
+        end
+    end
+    sumRefs.expDetail:SetText(#expLines > 0 and table.concat(expLines, "\n") or "今日暂无现金支出")
 
     local gMap = (snap and snap.gold) or {}
     local bigReds = (snap and snap.bigReds) or 0
+    local coinParts = {}
+    if (gMap.gold or 0) >= 0.05 then coinParts[#coinParts + 1] = string.format("无色币%.1f万", gMap.gold) end
+    if (gMap.raid or 0) >= 0.05 then coinParts[#coinParts + 1] = string.format("摸金币%.1f万", gMap.raid) end
+    if (gMap.private or 0) >= 0.05 then coinParts[#coinParts + 1] = string.format("元宝%.1f万", gMap.private) end
+    if bigReds > 0 then coinParts[#coinParts + 1] = string.format("大红%d次", bigReds) end
+    local cardSpent = (snap and snap.cardSpent) or 0
+    if cardSpent >= 0.5 then coinParts[#coinParts + 1] = string.format("扣卡¥%.1f", cardSpent) end
+    local line1 = (#coinParts > 0) and ("当日产出: " .. table.concat(coinParts, " · ")) or "当日暂无打币或扣卡记录"
+    local cashShow = isToday and (s.cash or 0) or (snap.cashEnd or s.cash or 0)
+    local cardShow = isToday and (s.p1.cardBalance or 0) or (snap.cardEnd or s.p1.cardBalance or 0)
     sumRefs.footNote:SetText(string.format(
-        "打币: 阿拉德%.1f万 · 摸金%.1f万 · 元宝%.1f万 · 大红%d次\n当前余额 ¥%.0f · 总资产估值 %s",
-        gMap.gold or 0, gMap.raid or 0, gMap.private or 0, bigReds,
-        s.cash or 0, UITheme.FormatCash(State.TotalAssets(s))
+        "%s\n现金 ¥%.0f · 上网卡 ¥%.0f · 总资产 %s",
+        line1, cashShow, cardShow, UITheme.FormatCash(State.TotalAssets(s))
     ))
 end
 

@@ -27,35 +27,69 @@ local SocialModal = W.SocialModal or require("ui/SocialModal")
 local PhoneModal = W.PhoneModal or require("ui/PhoneModal")
 local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
 local TutorialGuide = W.TutorialGuide or require("ui/TutorialGuide")
+local ConsumeModal = W.ConsumeModal or require("ui/ConsumeModal")
+local DialogChatModal = W.DialogChatModal or require("ui/DialogChatModal")
 local ModalRouter = W.ModalRouter or require("ui/ModalRouter")
+local Npcs = require("config/Npcs")
 local UI = require("urhox-libs/UI")
 
 local origPrefsJson = cjson.encode(SaveService.prefs)
 local memFs = {}
 SaveService.SetMocks({ read = function(k) return memFs[k] end, write = function(k, v) memFs[k] = v; return true end }, nil)
 
--- 1) 全路径回归测试 (Ch0 -> Ch8 + 4结局 + 二周目)
+-- 1) 全路径回归测试（含身份证开卡、充值卡扣费、上下机计时、禁烟水吧、视频通话、Ch0->Ch8 + 4结局）
 do
-    local s = GameEngine.StartNewGame("street")
-    V.assert(s and s.cash == 68 and s.phase == 1 and s.chapter == 0, "开局初始化失败")
-
-    -- 一阶段选座、各玩法与吃喝
-    V.assert(GameEngine.SetSeat("esports"), "切换电竞区失败")
-    V.assert(Work.ToggleDualOpen(s), "电竞区开启双开失败")
-    for _, gk in ipairs({ "gold", "raid" }) do
-        V.assert(GameEngine.StartWork(gk), "开工失败: " .. gk)
-        GameEngine.AdvanceMinutes(120)
+    -- 验证无烟网吧已清理所有香烟商品
+    for _, it in ipairs(Items.BAR) do
+        V.assert(it.id ~= "bar_smoke" and not tostring(it.name):find("烟"), "禁烟网吧竟然仍存在香烟商品!")
     end
-    V.assert(s.p1.gold > 0, "打金/跑刀未产出金币")
-    V.assert(GameEngine.BuyItem(Items.BAR[1], false), "吧台买泡面失败")
+
+    local s = GameEngine.StartNewGame("street")
+    V.assert(s and s.cash == 68 and s.phase == 1 and s.chapter == 0 and s.tutorialStep == 1, "开局初始化失败")
+    V.assert(s.p1.cardBalance == 0 and s.p1.pcOnline == false and s.p1.idVerified == false, "开局应未验卡且未上机")
+    V.assert(GameEngine.BootPc() == false, "未充卡时竟然允许开机上机!")
+
+    -- 苏晚晴前台三步教学：验身份证 -> 首充¥50送10得60 -> 介绍价目后高亮开机
+    V.assert(GameEngine.VerifyIdCard() and s.p1.idVerified == true and s.tutorialStep == 2, "验身份证步骤失败")
+    V.assert(GameEngine.RechargeCard("r50") and s.cash == 18 and s.p1.cardBalance == 60 and s.tutorialStep == 3, "充¥50送¥10失败")
+    V.assert(GameEngine.FinishOnboardingTalk() and s.tutorialStep == 4, "教学完未激活底部开机高亮状态(step 4)")
+    V.assert(GameEngine.BootPc() and s.p1.pcOnline == true and s.tutorialStep == 0, "刷卡开机失败或未清除引导")
+
+    -- 一阶段计时与上网卡纯扣卡、直切区域自动下机、买泡面进食计时结算
+    V.assert(Work.OpenWindow(s, "gold"), "开机后打开《毒奶粉》失败")
+    GameEngine.AdvanceMinutes(60)
+    V.assert((s.p1.pcSessionMinutes or 0) == 60, "上机时长未累计为60分钟: " .. tostring(s.p1.pcSessionMinutes))
+    V.assert(math.abs((s.p1.cardBalance or 0) - 56) < 0.01, "大厅1小时网费应只从卡内扣¥4，现余:" .. tostring(s.p1.cardBalance))
+    V.assert(s.cash == 18, "上网费竟然误扣了现金!")
+
+    -- 切换电竞区：应自动结账下机，再次刷卡开机后支持双开
+    V.assert(GameEngine.SwitchSeatDirect("esports"), "直切电竞区失败")
+    V.assert(s.p1.pcOnline == false and s.p1.seat == "esports", "直切区域未自动下机")
+    s.cash = 400
+    V.assert(GameEngine.BootPc() and GameEngine.StartWork("raid"), "电竞区重新开机跑摸金失败")
+    GameEngine.AdvanceMinutes(60)
+    V.assert(s.p1.gold > 0, "打金/摸金未产出金币")
+
+    -- 水吧购入延迟进食结算校验
+    local okBuy, payItem = Needs.BuyItem(s, Items.BAR[1], false, nil, true)
+    V.assert(okBuy and payItem ~= nil, "延迟进食扣款失败")
+    V.assert(Needs.FinishConsume(s, payItem), "进食完毕结算失败")
+
+    -- 验证老家妈妈视频报平安（每日限1次，非无限点赞）
+    V.assert(PhoneModal.StartMomVideoCall() == true, "发起妈妈视频通话失败")
+    PhoneModal.FinishMomVideoCall()
+    V.assert(PhoneModal.StartMomVideoCall() == false, "同一天竟然允许重复视频刷好感!")
+
+    -- 补齐各游戏窗口测试
     s.cash = 1500
+    s.p1.cardBalance = 200
     s.chapter = 2
-    V.assert(GameEngine.StartWork("boost"), "代练开工失败")
+    V.assert(GameEngine.StartWork("boost"), "《农药峡谷》开工失败")
     GameEngine.AdvanceMinutes(120)
     s.p1.st.en = 90; s.p1.st.mo = 90; s.p1.st.fu = 80; s.p1.sleeping = false
-    V.assert(GameEngine.StartWork("companion"), "陪玩开工失败")
+    V.assert(GameEngine.StartWork("companion"), "《比心连麦》开工失败")
     GameEngine.AdvanceMinutes(60)
-    V.assert(GameEngine.StartWork("account"), "五开买号开工失败")
+    V.assert(GameEngine.StartWork("account"), "《梦幻东游》买号开工失败")
     V.assert((s.p1.accountTeams or 0) >= 1, "未记录永久五开账号组")
     GameEngine.AdvanceMinutes(120)
 
@@ -91,9 +125,15 @@ do
     s.p1.st.en = 0; s.p1.st.fu = 0
     V.assert(Work.DoDayJob(s, "flyer") == false, "0精力0饱腹时竟然允许接日结!")
     s.p1.st.en = 85; s.p1.st.fu = 75
-    s.cash = 5; s.p1.seat = "hall"
-    V.assert(GameEngine.SetSeat("booth") == false, "余额¥5时竟然允许换¥12包厢区!")
     s.cash = 800
+    s.p1.cardBalance = 120
+    GameEngine.BootPc("hall")
+    V.assert(Work.DoDayJob(s, "flyer"), "测试打工自动下机前先接单")
+    V.assert(s.p1.pcOnline == false, "出门打工后电脑竟然未自动结账下机!")
+    s.day = s.day + 1
+    s.cash = 800
+    s.p1.cardBalance = 120
+    GameEngine.BootPc("hall")
 
     -- 验证分游戏独立货币产出与独立出金
     s.p1.gold = 0
@@ -232,16 +272,34 @@ do
         local rng = Rng.New(seed)
         local s = State.New(Origins.Get("street"))
         s.chapter = 2
+        s.tutorialStep = 0
+        s.p1.idVerified = true
+        s.p1.hasEverBooted = true
+        s.p1.cardBalance = 60
+        s.p1.pcOnline = true
         if mode == "esports_dual" then
             s.p1.seat = "esports"
             s.p1.dualOpen = true
         end
         for day = 1, 10 do
             s.day = day
+            s.p1.pcOnline = true
             Market.RollDailyPrice(s, rng)
             for slice = 1, 24 do -- 每天12小时白+夜活跃搬砖
                 s.minute = (10 * 60 + slice * 30) % 1440
                 Market.ProcessDuePayouts(s)
+                if (s.p1.cardBalance or 0) < 8 and s.cash >= 50 then
+                    s.cash = s.cash - 50
+                    State.RecordExpense(s, 50, "card")
+                    s.p1.cardBalance = (s.p1.cardBalance or 0) + 60
+                elseif (s.p1.cardBalance or 0) < 6 and s.cash >= 20 then
+                    s.cash = s.cash - 20
+                    State.RecordExpense(s, 20, "card")
+                    s.p1.cardBalance = (s.p1.cardBalance or 0) + 22
+                end
+                if not s.p1.pcOnline and (s.p1.cardBalance or 0) >= 2 then
+                    s.p1.pcOnline = true
+                end
                 if s.p1.st.fu < 35 and s.cash >= 6 then
                     Needs.BuyItem(s, Items.BAR[1], false)
                 end
@@ -253,6 +311,8 @@ do
                 end
                 if s.p1.sleeping then
                     -- wait for sleep end
+                elseif not s.p1.pcOnline then
+                    -- waiting for card recharge
                 elseif mode == "gold_plat" then
                     s.p1.activity = "gold"
                 elseif mode == "raid_offline" then
@@ -298,23 +358,34 @@ do
 
     local strats = { "gold_plat", "raid_offline", "esports_dual", "companion_acc" }
     local medians = {}
+    local buckets = {}
     for idx, stName in ipairs(strats) do
-        V.atFrame(idx + 1, function()
-            local vals = {}
-            local clinics = 0
-            for run = 1, 15 do
+        buckets[stName] = { vals = {}, clinics = 0 }
+        local baseFrame = (idx - 1) * 2 + 2
+        V.atFrame(baseFrame, function()
+            local b = buckets[stName]
+            for run = 1, 8 do
                 local v, c = simStrategy(stName, 1000 + run * 37)
                 V.assert(v == v and v >= 0, "模拟产生NaN或负资产")
-                vals[#vals + 1] = v
-                clinics = clinics + c
+                b.vals[#b.vals + 1] = v
+                b.clinics = b.clinics + c
             end
-            table.sort(vals)
-            medians[stName] = vals[8]
+        end)
+        V.atFrame(baseFrame + 1, function()
+            local b = buckets[stName]
+            for run = 9, 15 do
+                local v, c = simStrategy(stName, 1000 + run * 37)
+                V.assert(v == v and v >= 0, "模拟产生NaN或负资产")
+                b.vals[#b.vals + 1] = v
+                b.clinics = b.clinics + c
+            end
+            table.sort(b.vals)
+            medians[stName] = b.vals[8]
             print(string.format("[MonteCarlo %s] N=15 中位总资产=¥%.0f, P95=¥%.0f, 诊所=%.2f次",
-                stName, vals[8], vals[15], clinics / 15))
+                stName, b.vals[8], b.vals[15], b.clinics / 15))
         end)
     end
-    V.atFrame(6, function()
+    V.atFrame(10, function()
         local minM, maxM = 1e9, 0
         for _, v in pairs(medians) do
             if v < minM then minM = v end
@@ -355,7 +426,7 @@ local function assertNoClippedLabels(root)
     return issues
 end
 
-V.atFrame(8, function()
+V.atFrame(12, function()
     local root = UI.GetRoot()
     V.assert(root ~= nil, "UI.GetRoot() 为空")
     local i0 = assertNoClippedLabels(root)
@@ -366,9 +437,13 @@ V.atFrame(8, function()
     if W.RefreshAllHud then W.RefreshAllHud() end
 end)
 
-V.atFrame(14, function()
+V.atFrame(16, function()
     local i1 = assertNoClippedLabels(UI.GetRoot())
-    V.assert(#i1 == 0, "一阶段HUD存在裁字: " .. table.concat(i1, "; "))
+    V.assert(#i1 == 0, "前台教学Step1或一阶段HUD存在裁字: " .. table.concat(i1, "; "))
+    GameEngine.VerifyIdCard()
+    GameEngine.RechargeCard("r50")
+    GameEngine.FinishOnboardingTalk()
+    if W.RefreshAllHud then W.RefreshAllHud() end
     ModalRouter.OpenBar(1)
 end)
 
@@ -465,14 +540,54 @@ V.atFrame(86, function()
     local i13 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i13 == 0, "邻桌交友弹窗存在裁字: " .. table.concat(i13, "; "))
     SocialModal.Close()
-    PcDesktopModal.Open("desktop")
+    GameEngine.state.p1.pcOnline = false
+    PcDesktopModal.Open()
     if W.RefreshAllHud then W.RefreshAllHud() end
 end)
 
 V.atFrame(92, function()
     local i14 = assertNoClippedLabels(UI.GetRoot())
-    V.assert(#i14 == 0, "电脑桌面特色窗存在裁字: " .. table.concat(i14, "; "))
+    V.assert(#i14 == 0, "电脑黑屏待机上机页存在裁字: " .. table.concat(i14, "; "))
+    GameEngine.state.p1.cardBalance = 60
+    GameEngine.BootPc()
+    PcDesktopModal.Open("desktop")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(98, function()
+    local i15 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i15 == 0, "电脑桌面封面页存在裁字: " .. table.concat(i15, "; "))
     PcDesktopModal.Close()
+    PhoneModal.Open("mom")
+    PhoneModal.StartMomVideoCall()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(104, function()
+    local i16 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i16 == 0, "视频报平安通话页存在裁字: " .. table.concat(i16, "; "))
+    PhoneModal.Close()
+    ConsumeModal.Start({ item = Items.BAR[1], fxCopy = Items.BAR[1].fx })
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(110, function()
+    local i17 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i17 == 0, "进食进度条弹窗存在裁字: " .. table.concat(i17, "; "))
+    ConsumeModal.CancelSilent()
+    DialogChatModal.Open({
+        name = "苏晚晴",
+        role = "极速网吧前台",
+        portrait = "portraits/npc_suwanqing.png",
+        npcLine = Npcs.SUWANQING_CHATS[1].npcLine,
+        choices = Npcs.SUWANQING_CHATS[1].choices,
+    })
+end)
+
+V.atFrame(116, function()
+    local i18 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#i18 == 0, "面对面聊天对话弹窗存在裁字: " .. table.concat(i18, "; "))
+    DialogChatModal.Close()
     SaveService.SetMocks(nil, nil)
     print("[PASS] B7 全界面几何防裁剪断言通过")
 end)

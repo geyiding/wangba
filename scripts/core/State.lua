@@ -66,6 +66,18 @@ function State.New(originCfg, ngPlusMeta)
         uiVer = 1,
 
         p1 = {
+            cardBalance = 0,        -- 网吧上网卡余额（仅用于刷卡上机/换区/包夜扣费）
+            idVerified = false,     -- 前台苏晚晴实名身份证核验完成标志
+            pcOnline = false,       -- 当前是否正在刷卡上机中
+            pcSessionMinutes = 0,   -- 本次上机已持续分钟数
+            pcSessionCost = 0,      -- 本次上机累计扣卡网费
+            hasEverBooted = false,  -- 是否已完成过第一次上机开机
+            phoneBuffs = {          -- 手机人脉实质短效增益
+                liuBoostSlices = 0,
+                bossladySlices = 0,
+                gearDiscount = false,
+            },
+            npcDaily = {},          -- 每日微信联系人聊过/动作冷却标记
             gold = 0,
             wallets = {
                 gold = 0,
@@ -170,6 +182,7 @@ function State.New(originCfg, ngPlusMeta)
                 day = 1,
                 income = 0,
                 expense = 0,
+                cardSpent = 0,
                 inc = {},
                 exp = {},
                 gold = { gold = 0, raid = 0, private = 0 },
@@ -361,9 +374,20 @@ function State.Migrate(raw)
         end
         base.p1.accountTeams = math.max(base.p1.accountTeams or 0, #(base.p1.accounts or {}))
         base.p1.buddyBonusEarned = base.p1.buddyBonusEarned or 0
+        base.p1.cardBalance = base.p1.cardBalance or 0
+        base.p1.pcSessionMinutes = base.p1.pcSessionMinutes or 0
+        base.p1.pcSessionCost = base.p1.pcSessionCost or 0
+        base.p1.phoneBuffs = base.p1.phoneBuffs or { liuBoostSlices = 0, bossladySlices = 0, gearDiscount = false }
+        base.p1.npcDaily = base.p1.npcDaily or {}
+        if (base.day or 1) > 1 or (base.chapter or 0) > 0 then
+            if raw.p1 and raw.p1.idVerified == nil then base.p1.idVerified = true end
+            if raw.p1 and raw.p1.hasEverBooted == nil then base.p1.hasEverBooted = true end
+            if raw.p1 and raw.p1.cardBalance == nil then base.p1.cardBalance = 20 end
+            if raw.tutorialStep == nil then base.tutorialStep = 0 end
+        end
         if not base.p1.dailyLedger then
             base.p1.dailyLedger = {
-                day = base.day or 1, income = 0, expense = 0,
+                day = base.day or 1, income = 0, expense = 0, cardSpent = 0,
                 inc = {}, exp = {}, gold = { gold = 0, raid = 0, private = 0 }, bigReds = 0,
             }
         end
@@ -419,7 +443,8 @@ function State.TotalAssets(s)
             goldVal = (s.p1.gold or 0) * gp
         end
     end
-    return (s.cash or 0) + pendingSum + goldVal
+    local cardBal = (s.p1 and s.p1.cardBalance) or 0
+    return (s.cash or 0) + cardBal + pendingSum + goldVal
 end
 
 function State.EnsureDailyLedger(s)
@@ -430,6 +455,7 @@ function State.EnsureDailyLedger(s)
             day = s.day or 1,
             income = 0,
             expense = 0,
+            cardSpent = 0,
             inc = {},
             exp = {},
             gold = { gold = 0, raid = 0, private = 0 },
@@ -441,6 +467,13 @@ function State.EnsureDailyLedger(s)
     l.exp = l.exp or {}
     l.gold = l.gold or { gold = 0, raid = 0, private = 0 }
     return l
+end
+
+function State.RecordCardSpent(s, amt)
+    local v = tonumber(amt) or 0
+    if v <= 0 then return end
+    local l = State.EnsureDailyLedger(s)
+    if l then l.cardSpent = (l.cardSpent or 0) + v end
 end
 
 function State.RecordIncome(s, amt, cat)
@@ -485,12 +518,14 @@ function State.RolloverDailyLedger(s)
         day = finishedDay,
         income = l.income or 0,
         expense = l.expense or 0,
+        cardSpent = l.cardSpent or 0,
         net = (l.income or 0) - (l.expense or 0),
         inc = deepCopy(l.inc or {}),
         exp = deepCopy(l.exp or {}),
         gold = deepCopy(l.gold or { gold = 0, raid = 0, private = 0 }),
         bigReds = l.bigReds or 0,
         cashEnd = s.cash or 0,
+        cardEnd = (s.p1 and s.p1.cardBalance) or 0,
         assetsEnd = State.TotalAssets(s),
     }
     s.p1.lastDailySummary = snap
@@ -498,6 +533,7 @@ function State.RolloverDailyLedger(s)
         day = s.day or (finishedDay + 1),
         income = 0,
         expense = 0,
+        cardSpent = 0,
         inc = {},
         exp = {},
         gold = { gold = 0, raid = 0, private = 0 },

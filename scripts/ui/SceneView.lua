@@ -66,15 +66,18 @@ function SceneView:Init(props)
     local onOpenRec = props.onOpenReception
     local onOpenSoc = props.onOpenSocial
     local onOpenWork = props.onOpenWork
+    local onSelectZone = props.onSelectZone
     props.onOpenReception = nil
     props.onOpenSocial = nil
     props.onOpenWork = nil
+    props.onSelectZone = nil
     props.onClick = function(widget, event) widget:HandleTap(event.x, event.y) end
     props.onPanMove = function(event, widget) widget:Pan(event.deltaY or 0) end
     UI.Widget.Init(self, props)
     self.onOpenReception = onOpenRec
     self.onOpenSocial = onOpenSoc
     self.onOpenWork = onOpenWork
+    self.onSelectZone = onSelectZone
     self.plaqueRects = {}
 
     self.t = 0
@@ -142,7 +145,7 @@ function SceneView:HandleTap(x, y)
         return
     end
 
-    -- 1. 优先响应高透玻璃铭牌点击（前台 / 包厢区 / 大厅区 / 电竞区）
+    -- 1. 优先响应高透玻璃铭牌点击（前台 / 包厢区 / 大厅区 / 电竞区 -> 直接切换区域上机）
     for _, pr in ipairs(self.plaqueRects or {}) do
         if x >= pr.x - 10 and x <= pr.x + pr.w + 10 and y >= pr.y - 10 and y <= pr.y + pr.h + 10 then
             if pr.key == "frontdesk" then
@@ -152,13 +155,10 @@ function SceneView:HandleTap(x, y)
                 if self.onOpenWork then self.onOpenWork() end
                 return
             else
-                local dst = Seats.Get(pr.key)
-                if (s.cash or 0) < (dst.price or 4) then
-                    State.Toast(string.format("【%s】需 ¥%d/h（配置更好可多开），当前余额 ¥%.0f 不足，先在大厅搬砖攒本钱",
-                        dst.name or pr.key, dst.price or 12, s.cash or 0))
-                else
-                    State.Toast(string.format("%s ¥%d/h 已达门槛，点下方即可换座过去", dst.name or pr.key, dst.price or 4))
-                    if self.onOpenReception then self.onOpenReception(2) end
+                if self.onSelectZone then
+                    self.onSelectZone(pr.key)
+                elseif self.onOpenWork then
+                    self.onOpenWork()
                 end
                 return
             end
@@ -179,19 +179,16 @@ function SceneView:HandleTap(x, y)
         end
     end
 
-    -- 3. 点击其他分区机位坐标范围给出明确换座/门槛反馈
+    -- 3. 点击其他分区机位坐标范围 -> 直接自动下机切换区域并弹出开机屏
     for zKey, zSlot in pairs(Art.slots or {}) do
         if zKey ~= s.p1.seat then
             local zx = self.ox + zSlot.char.x * self.sc
             local zy = self.oy + zSlot.char.y * self.sc
             if math.abs(x - zx) < 52 and math.abs(y - zy) < 44 then
-                local dst = Seats.Get(zKey)
-                if (s.cash or 0) < (dst.price or 4) then
-                    State.Toast(string.format("【%s】需 ¥%d/h，当前现金不足 ¥%d，暂时换不过去",
-                        dst.name or zKey, dst.price or 12, dst.price or 12))
-                else
-                    State.Toast(string.format("%s ¥%d/h，已为你打开前台换座面板", dst.name or zKey, dst.price or 4))
-                    if self.onOpenReception then self.onOpenReception(2) end
+                if self.onSelectZone then
+                    self.onSelectZone(zKey)
+                elseif self.onOpenWork then
+                    self.onOpenWork()
                 end
                 return
             end

@@ -7,6 +7,7 @@
 local UI = require("urhox-libs/UI")
 local Seats = require("config/Seats")
 local Items = require("config/Items")
+local Games = require("config/Games")
 local SleepCfg = require("config/Sleep")
 local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
@@ -167,19 +168,17 @@ local function buildTabItems(s)
         return out
     elseif curTab_ == 2 then
         local out = {}
-        for _, key in ipairs(Seats.ORDER) do
-            local st = Seats.Get(key)
-            local here = (p1.seat == key)
+        for _, t in ipairs(Games.RECHARGE_TIERS or {}) do
             out[#out + 1] = {
-                kind = "seat",
-                key = key,
-                icon = st.icon,
-                name = st.name,
-                num = "¥" .. st.price .. "/h",
-                fx = string.format("效率×%.2f · 包夜¥%d", st.eff, st.night),
-                desc = st.desc,
-                action = here and "正坐着" or ("换座 ¥" .. st.price .. "/h"),
-                disabled = here,
+                kind = "recharge",
+                tierId = t.id,
+                icon = "icons/cash.png",
+                name = string.format("充%d送%d", t.cost, t.bonus),
+                num = "得¥" .. t.total,
+                fx = string.format("当前卡余 ¥%.1f · %s", p1.cardBalance or 0, t.tag),
+                desc = string.format("付现金 ¥%d 为上网卡充值 ¥%d（含赠送 ¥%d）。%s", t.cost, t.total, t.bonus, t.desc),
+                action = "现金充值 ¥" .. t.cost,
+                disabled = s.cash < t.cost,
             }
         end
         local curSeat = Seats.Get(p1.seat)
@@ -187,12 +186,12 @@ local function buildTabItems(s)
         out[#out + 1] = {
             kind = "night",
             icon = "icons/nav_sleep.png",
-            name = p1.nightPass and "包夜中" or "开包夜",
-            num = p1.nightPass and "生效" or ("¥" .. nCost),
+            name = p1.nightPass and "包夜中" or "刷卡包夜",
+            num = p1.nightPass and "生效" or ("卡¥" .. nCost),
             fx = curSeat.name .. " · 23:00-08:00 免时费",
-            desc = "找晚晴开一张通宵包夜卡，23点至明早8点期间不再按小时扣网费。",
-            action = p1.nightPass and "已办包夜" or ("开包夜 ¥" .. nCost),
-            disabled = p1.nightPass or s.cash < nCost,
+            desc = "刷上网卡办一张通宵包夜（23点至明早8点不扣卡费，优先用卡余额）。",
+            action = p1.nightPass and "已办包夜" or ("刷卡包夜 ¥" .. nCost),
+            disabled = p1.nightPass or (p1.cardBalance or 0) < nCost,
         }
         return out
     elseif curTab_ == 3 then
@@ -314,7 +313,7 @@ function ReceptionModal.Build(getStateFn, actions)
         },
     }
 
-    local tabNames = { "吧台点单", "换座包夜", "过夜休息", "找晚晴聊" }
+    local tabNames = { "水吧点餐", "充卡/包夜", "过夜休息", "聊晚晴" }
     local tabKids = {}
     for i = 1, 4 do
         local btn = UITheme.Button {
@@ -406,7 +405,11 @@ function ReceptionModal.Build(getStateFn, actions)
             local sel = items[curSel_]
             if not sel or sel.disabled then return end
             if sel.kind == "bar" and actionsRef.onBuyBar then
+                ReceptionModal.Close()
                 actionsRef.onBuyBar(sel.cfg)
+                return
+            elseif sel.kind == "recharge" and actionsRef.onRecharge then
+                actionsRef.onRecharge(sel.tierId)
             elseif sel.kind == "seat" and actionsRef.onSetSeat then
                 actionsRef.onSetSeat(sel.key)
             elseif sel.kind == "night" and actionsRef.onBuyNight then
@@ -414,6 +417,9 @@ function ReceptionModal.Build(getStateFn, actions)
             elseif sel.kind == "sleep" and actionsRef.onSleep then
                 actionsRef.onSleep(sel.key)
                 ReceptionModal.Close()
+                return
+            elseif sel.kind == "sq_chat" and actionsRef.onOpenSqChat then
+                actionsRef.onOpenSqChat()
                 return
             elseif sel.kind == "sq_chat" and actionsRef.onInteractSq then
                 actionsRef.onInteractSq("chat")

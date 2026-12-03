@@ -95,6 +95,10 @@ function Work.CanOpenWindow(s, key)
     if not p1 then return false, "未进入游戏" end
     if p1.sleeping then return false, "先睡醒再开机开窗" end
     if (p1.strongDaysLeft or 0) > 0 then return false, "正在强哥工作室打工，期满恢复自由" end
+    if not p1.pcOnline then return false, "请先刷卡上机开机，再打开游戏" end
+    if (p1.cardBalance or 0) <= 0 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
+        return false, "上网卡余额不足，请先到前台充值"
+    end
 
     local st = p1.st or {}
     if (st.en or 0) < 10 then
@@ -113,12 +117,12 @@ function Work.CanOpenWindow(s, key)
         return false, string.format("电脑最多同时开 %d 个游戏窗口", Games.MAX_WINDOWS or 4)
     end
 
-    -- 独占专注校验：《三角行动：摸金》一旦运行不可再开别的游戏，已开其他窗也不可开摸金
+    -- 独占专注校验：《八宝粥行动》一旦运行不可再开别的游戏，已开其他窗也不可开摸金
     if g.exclusive and total >= 1 then
-        return false, "摸金需全神贯注操作，请先关闭其他游戏窗口再单开"
+        return false, "《八宝粥行动》需全神贯注操作，请先关闭其他游戏窗口再单开"
     end
     if Work.CountWindows(s, "raid") >= 1 then
-        return false, "《摸金》正在运行需专注撤离，无法同时多开其他游戏"
+        return false, "《八宝粥行动》正在运行需专注撤离，无法同时多开其他游戏"
     end
 
     if g.key == "companion" and (st.mo or 0) < (g.minMood or 45) then
@@ -264,7 +268,7 @@ function Work.OpenWindow(s, key, extraOpts)
     if key == "boost" then
         local dep, rew, slc = g.deposit or 30, g.reward or 105, g.slices or 4
         if s.cash < dep then
-            State.Toast("接《王者代打》单需要押金 ¥" .. dep .. "，现金不足")
+            State.Toast("接《农药峡谷》单需要押金 ¥" .. dep .. "，现金不足")
             return false
         end
         s.cash = s.cash - dep
@@ -453,6 +457,12 @@ function Work.DoDayJob(s, jobId, advanceHoursFn)
             p1.windows = {}
             p1.activeWinIdx = 0
             p1.activity = nil
+            if p1.pcOnline then
+                p1.pcOnline = false
+                p1.pcSessionMinutes = 0
+                p1.pcSessionCost = 0
+                p1.nightPass = false
+            end
             p1.dayJobDoneDay = s.day
             s.cash = s.cash + j.pay
             p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + j.pay
@@ -521,8 +531,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         State.RecordGoldEarned(s, "gold", g)
         addGoldYield(g)
         p1.skill.gold = math.min(100, (p1.skill.gold or 10) + 1.1 * (1 - (p1.skill.gold or 10) / 130))
-        State.Float(string.format("+%.1f万阿拉德币", g), "amber")
-        logFn(string.format("代肝通关 +%.1f万阿拉德金币 %s", g, buddyTag))
+        State.Float(string.format("+%.1f万无色币", g), "amber")
+        logFn(string.format("代肝通关 +%.1f万无色金币 %s", g, buddyTag))
 
         -- 多开封号极轻风控（替客户上号更稳，仅重度多开偶遇）
         local baseBan = (p1.dualOpen and seat.dualAllowed) and 0.008 or 0.001
@@ -538,9 +548,9 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             p1.st.mo = State.Clamp(p1.st.mo - 10)
             Audio.Play("wb_alert")
             State.Float("客户号被制裁!", "red")
-            State.Toast(string.format("不好！有个客户号触发检测，扣减 %.1f万阿拉德金币", lost))
+            State.Toast(string.format("不好！有个客户号触发检测，扣减 %.1f万无色金币", lost))
             State.AddLog(s, "代肝途中一单遭检测损失部分金币")
-            logFn(string.format("警报！触发检测机制，扣减 %.1f万阿拉德金币", lost))
+            logFn(string.format("警报！触发检测机制，扣减 %.1f万无色金币", lost))
         end
 
     elseif act == "raid" then
@@ -563,18 +573,18 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 State.RecordBigRed(s)
                 Audio.Play("wb_bigdrop")
                 State.Float("★摸出大红!", "amber")
-                State.Toast(string.format("★ 运气爆棚！摸出【%s】成功撤离 +%.1f万哈夫摸金币！", itemName, baseWan))
-                State.AddLog(s, string.format("摸金开出大红【%s】 +%.1f万哈夫摸金币", itemName, baseWan))
+                State.Toast(string.format("★ 运气爆棚！摸出【%s】成功撤离 +%.1f万八宝摸金币！", itemName, baseWan))
+                State.AddLog(s, string.format("摸金开出大红【%s】 +%.1f万八宝摸金币", itemName, baseWan))
                 State.runtime.chapterBanner = {
                     title = "★ 禁区摸出大红暴富！",
-                    subtitle = string.format("开箱摸出【%s】成功撤离，带出 +%.1f万哈夫摸金币！", itemName, baseWan),
+                    subtitle = string.format("开箱摸出【%s】成功撤离，带出 +%.1f万八宝摸金币！", itemName, baseWan),
                     t = 4.2,
                 }
                 logFn(string.format("★ 开出大红【%s】惊险撤离 +%.1f万！%s", itemName, baseWan, buddyTag))
             else
                 Audio.Play("wb_cash")
                 State.Float(string.format("+%.1f万摸金币", baseWan), "amber")
-                logFn(string.format("搜刮撤离 +%.1f万哈夫摸金币(熟%.0f) %s", baseWan, p1.skill.raid, buddyTag))
+                logFn(string.format("搜刮撤离 +%.1f万八宝摸金币(熟%.0f) %s", baseWan, p1.skill.raid, buddyTag))
             end
             if buddyMatched then
                 local baseG = baseWan / buddyMul
@@ -641,7 +651,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         p1.skill.companion = math.min(100, (p1.skill.companion or 5) + 0.8)
         local basePay = math.floor(14 * (1 + (p1.skill.companion or 5) * 0.004) * (0.85 + 0.15 * eff) * buddyMul * (winEffMul or 1.0))
         local moodFactor = math.max(0, ((p1.st.mo or 50) - 40) / 60.0)
-        local tipChance = 0.14 + moodFactor * 0.24 + (p1.gear.headset and 0.12 or 0) + (buddyMatched and 0.10 or 0)
+        local phoneBossBonus = (p1.phoneBuffs and (p1.phoneBuffs.bossladySlices or 0) > 0) and 0.15 or 0
+        local tipChance = 0.14 + moodFactor * 0.24 + (p1.gear.headset and 0.12 or 0) + (buddyMatched and 0.10 or 0) + phoneBossBonus
         local tip = (rng:Next() < tipChance) and math.floor((18 + rng:Next() * (22 + 30 * moodFactor)) * (winEffMul or 1.0)) or 0
         local totalGain = basePay + tip
         if buddyMatched then
@@ -671,8 +682,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         Market.AddCurrency(s, "private", wan)
         State.RecordGoldEarned(s, "private", wan)
         addGoldYield(wan)
-        State.Float(string.format("+%.1f万传世元宝", wan), "amber")
-        logFn(string.format("挂机狂爆 +%.1f万传世元宝（记得勤出金防跑路）", wan))
+        State.Float(string.format("+%.1f万贪玩元宝", wan), "amber")
+        logFn(string.format("挂机狂爆 +%.1f万贪玩元宝（记得勤出金防跑路）", wan))
         if (p1.privateDays or 0) >= 2 and rng:Next() < 0.065 then
             p1.privateInvest = 0
             p1.privateDays = 0
@@ -686,8 +697,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             Market.AddCurrency(s, "private", -lostPriv)
             p1.st.mo = State.Clamp(p1.st.mo - 25)
             Audio.Play("wb_alert")
-            State.Toast("坏了！《一刀999·复古传世》私服连夜关服跑路！未出元宝打水漂！")
-            State.AddLog(s, "《一刀999·复古传世》私服突然关服跑路，被上了一课")
+            State.Toast("坏了！《一刀999·贪玩》私服连夜关服跑路！未出元宝打水漂！")
+            State.AddLog(s, "《一刀999·贪玩》私服突然关服跑路，被上了一课")
             logFn("服务器断开连接！黑心GM连夜卷款跑路！")
         end
 
@@ -710,8 +721,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 t = 4.2,
             }
             Audio.Play("wb_bigdrop")
-            State.Toast(string.format("★ 梦幻大爆！出【%s】直赚 +¥%d！", rareName, rareBonus))
-            State.AddLog(s, string.format("梦幻五开掉落【%s】售出 ¥%d", rareName, rareBonus))
+            State.Toast(string.format("★ 《梦幻东游》大爆！出【%s】直赚 +¥%d！", rareName, rareBonus))
+            State.AddLog(s, string.format("《梦幻东游》掉落【%s】售出 ¥%d", rareName, rareBonus))
             logFn(string.format("★ 喜提【%s】暴赚 +¥%d！（常规 +¥%d）", rareName, rareBonus, cashPay))
         else
             Audio.Play("wb_cash")
@@ -773,6 +784,9 @@ function Work.StepSlice(s, rng)
                     bCfg.name, bCfg.specialtyShort or "搬砖", extra))
             end
         end
+    end
+    if p1.phoneBuffs and (p1.phoneBuffs.bossladySlices or 0) > 0 then
+        p1.phoneBuffs.bossladySlices = p1.phoneBuffs.bossladySlices - 1
     end
 end
 
