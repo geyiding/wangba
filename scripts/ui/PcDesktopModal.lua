@@ -1048,7 +1048,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         height = 15, whiteSpace = "nowrap",
     }
     local seatPill = UI.Panel {
-        height = 28, paddingHorizontal = 8, gap = 5, flexDirection = "row", alignItems = "center",
+        height = 26, paddingHorizontal = 8, gap = 5, flexDirection = "row", alignItems = "center",
         flexShrink = 1, minWidth = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
@@ -1064,7 +1064,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         height = 15, whiteSpace = "nowrap",
     }
     local cashPill = UI.Panel {
-        height = 28, paddingHorizontal = 7, gap = 3, flexDirection = "row", alignItems = "center", flexShrink = 0,
+        height = 26, paddingHorizontal = 7, gap = 3, flexDirection = "row", alignItems = "center", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "pill" },
@@ -1078,7 +1078,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         height = 15, whiteSpace = "nowrap",
     }
     local enPill = UI.Panel {
-        height = 28, paddingHorizontal = 7, gap = 3, flexDirection = "row", alignItems = "center", flexShrink = 0,
+        height = 26, paddingHorizontal = 7, gap = 3, flexDirection = "row", alignItems = "center", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "pill" },
@@ -1088,7 +1088,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local closeCircleBtn = UI.Panel {
-        width = 28, height = 28, flexShrink = 0, justifyContent = "center", alignItems = "center",
+        width = 26, height = 26, flexShrink = 0, justifyContent = "center", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "pill" },
@@ -1098,10 +1098,10 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local topStatusBar = UI.Row {
-        width = "95%", height = 34, flexShrink = 0, gap = 4, alignItems = "center", justifyContent = "space-between",
+        width = "95%", height = 30, flexShrink = 0, gap = 4, alignItems = "center", justifyContent = "space-between",
         children = {
             seatPill,
-            UI.Row { height = 28, gap = 4, flexShrink = 0, alignItems = "center", children = { cashPill, enPill, closeCircleBtn } },
+            UI.Row { height = 26, gap = 4, flexShrink = 0, alignItems = "center", children = { cashPill, enPill, closeCircleBtn } },
         },
     }
 
@@ -1130,7 +1130,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             end,
         }
         local tabCard = UI.Panel {
-            flexGrow = 1.25, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 54,
+            flexGrow = 1.25, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 50,
             paddingHorizontal = 3, paddingBottom = 3, gap = 0, flexDirection = "column", justifyContent = "flex-end",
             borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
             children = { thumbBg, tLbl, yLbl, closeTiny },
@@ -1150,7 +1150,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         width = "100%", textAlign = "center", whiteSpace = "nowrap",
     }
     refs.addWinBtn = UI.Panel {
-        flexGrow = 0.85, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 54,
+        flexGrow = 0.85, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 50,
         justifyContent = "center", alignItems = "center", paddingHorizontal = 2,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { refs.addWinBox, refs.addWinLbl },
@@ -1165,7 +1165,7 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     refs.folderTabBox = SoftGlassBox { tone = "slate" }
     refs.folderTabBtn = UI.Panel {
-        width = 44, height = 54, flexShrink = 0, paddingVertical = 5, paddingHorizontal = 2, gap = 2,
+        width = 44, height = 50, flexShrink = 0, paddingVertical = 4, paddingHorizontal = 2, gap = 2,
         flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
@@ -1185,7 +1185,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     refs.browserTabDot = UITheme.RedDot { right = 2, top = 2, size = 10 }
     refs.browserTabDot:SetVisible(false)
     refs.browserTabBtn = UI.Panel {
-        width = 50, height = 54, flexShrink = 0, paddingVertical = 5, paddingHorizontal = 2, gap = 2,
+        width = 50, height = 50, flexShrink = 0, paddingVertical = 4, paddingHorizontal = 2, gap = 2,
         flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         children = {
@@ -1204,7 +1204,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     topBarKids[#topBarKids + 1] = refs.browserTabBtn
 
     local topStrip = UI.Row {
-        width = "100%", height = 56, flexShrink = 0, gap = 4, alignItems = "center",
+        width = "100%", height = 52, flexShrink = 0, gap = 4, alignItems = "center",
         children = topBarKids,
     }
 
@@ -1240,9 +1240,9 @@ function PcDesktopModal.Build(getStateFn, actions)
         },
     }
 
-    liveCanvas_ = PcGameCanvas { width = "100%", height = 168, getState = stateRef }
+    liveCanvas_ = PcGameCanvas { width = "100%", height = 154, getState = stateRef }
     local gameScreenBox = UI.Panel {
-        width = "100%", height = 168, flexShrink = 0, borderRadius = 8, overflow = "hidden",
+        width = "100%", height = 154, flexShrink = 0, borderRadius = 8, overflow = "hidden",
         children = { liveCanvas_ },
     }
 
@@ -1306,7 +1306,6 @@ function PcDesktopModal.Build(getStateFn, actions)
             local actKey = (aw and aw.key) or (s2 and s2.p1 and s2.p1.activity) or selectedKey_
             local curKey = (actKey == "gold" or actKey == "raid" or actKey == "private") and actKey or nil
             if curKey then
-                PcDesktopModal.Close()
                 if actionsRef.onOpenMarket then actionsRef.onOpenMarket(curKey) end
             else
                 viewMode_ = "desktop"
@@ -1316,7 +1315,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         end,
     }
     local currencyHeroCard = UI.Panel {
-        width = "100%", height = 92, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 5, gap = 8,
+        width = "100%", height = 90, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 4, gap = 8,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "hero" },
@@ -1382,26 +1381,26 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     liveView_ = UI.Column {
-        width = "100%", height = 442, flexShrink = 0, gap = 5,
+        width = "100%", height = 426, flexShrink = 0, gap = 5,
         children = { liveTopBar, gameScreenBox, liveCycleCard, currencyHeroCard, liveLogCard },
     }
 
-    -- C. 游戏文件夹 / 企鹅 QQ / 闲鱼贴吧 桌面视图 (height = 442 FIXED，严锁与 liveView 等高)
+    -- C. 游戏文件夹 / 企鹅 QQ / 闲鱼贴吧 桌面视图 (height = 426 FIXED，严锁与 liveView 等高)
     refs.railGameBtn = UI.Panel {
-        width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        width = 50, height = 42, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderRadius = 7, backgroundColor = { 58, 155, 245, 58 },
         children = {
-            PcMiniIcon { kind = "folder", width = 20, height = 18 },
+            PcMiniIcon { kind = "folder", width = 18, height = 16 },
             UI.Label { text = "游戏", fontSize = 9, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" },
         },
         onClick = function() Audio.Play("wb_click"); subView_ = "explorer"; PcDesktopModal.Refresh() end,
     }
     refs.railQqDot = UITheme.RedDot { right = 4, top = 2, size = 10 }
     refs.railQqBtn = UI.Panel {
-        width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        width = 50, height = 42, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderRadius = 7, overflow = "visible",
         children = {
-            PcMiniIcon { kind = "qq", width = 20, height = 18 },
+            PcMiniIcon { kind = "qq", width = 18, height = 16 },
             UI.Label { text = "企鹅QQ", fontSize = 9, color = UITheme.C.white, whiteSpace = "nowrap" },
             refs.railQqDot,
         },
@@ -1418,10 +1417,10 @@ function PcDesktopModal.Build(getStateFn, actions)
     refs.railBrowserDot = UITheme.RedDot { right = 4, top = 2, size = 10 }
     refs.railBrowserDot:SetVisible(false)
     refs.railBrowserBtn = UI.Panel {
-        width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        width = 50, height = 42, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderRadius = 7, backgroundColor = { 34, 110, 148, 65 }, overflow = "visible",
         children = {
-            UITheme.HDImage { src = "Textures/ui_hd/icons/market.png", width = 18, height = 18 },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/market.png", width = 17, height = 17 },
             UI.Label { text = "闲鱼", fontSize = 9, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" },
             refs.railBrowserDot,
         },
@@ -1434,10 +1433,10 @@ function PcDesktopModal.Build(getStateFn, actions)
     refs.railTiebaDot:SetVisible(false)
     refs.railTiebaLbl = UI.Label { text = "贴吧", fontSize = 9, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
     refs.railTiebaBtn = UI.Panel {
-        width = 50, height = 45, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
+        width = 50, height = 42, gap = 2, flexDirection = "column", alignItems = "center", justifyContent = "center",
         borderRadius = 7, backgroundColor = { 68, 54, 24, 65 }, overflow = "visible",
         children = {
-            UITheme.HDImage { src = "Textures/ui_hd/icons/notice.png", width = 18, height = 18 },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/notice.png", width = 17, height = 17 },
             refs.railTiebaLbl,
             refs.railTiebaDot,
         },
@@ -1447,12 +1446,12 @@ function PcDesktopModal.Build(getStateFn, actions)
         end,
     }
     refs.cleanTrashBtn = UITheme.Button {
-        text = "清桌面", variant = "green", width = 50, height = 38, fontSize = 9, paddingHorizontal = 2,
+        text = "清桌面", variant = "green", width = 50, height = 36, fontSize = 9, paddingHorizontal = 2,
         onClick = function() if actionsRef.onCleanTrash then actionsRef.onCleanTrash() end; PcDesktopModal.Refresh() end,
     }
 
     local desktopRail = UI.Column {
-        width = 52, height = 252, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
+        width = 52, height = 238, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
         children = { refs.railGameBtn, refs.railQqBtn, refs.railBrowserBtn, refs.railTiebaBtn, refs.cleanTrashBtn },
     }
 
@@ -1487,7 +1486,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             runDot:SetVisible(false)
 
             local cell = UI.Panel {
-                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 96,
+                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 90,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = { iconBg, tagBadge, runDot },
                 onClick = function() Audio.Play("wb_click"); selectedKey_ = gKey; PcDesktopModal.Refresh() end,
@@ -1495,11 +1494,11 @@ function PcDesktopModal.Build(getStateFn, actions)
             refs.gameCells[idx] = { key = gKey, panel = cell, bg = iconBg, tagIcon = tagIcon, tagL = tagL, runDot = runDot, runLbl = runLbl }
             rowKids[#rowKids + 1] = cell
         end
-        exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 96, gap = 5, children = rowKids }
+        exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 90, gap = 5, children = rowKids }
     end
 
     refs.explorerWin = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 252, padding = 8, gap = 6,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 238, padding = 7, gap = 5,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
@@ -1549,7 +1548,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         }
     end
     refs.qqWin = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 252, padding = 8, gap = 6,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 238, padding = 7, gap = 5,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
@@ -1655,13 +1654,13 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local strategyCard = UI.Panel {
-        width = "100%", height = 184, flexShrink = 0, paddingHorizontal = 9, paddingVertical = 6, gap = 4,
+        width = "100%", height = 182, flexShrink = 0, paddingHorizontal = 9, paddingVertical = 5, gap = 4,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             SoftGlassBox { tone = "slate" },
             UI.Row { id = "pc_deck_title_row", width = "100%", height = 18, paddingHorizontal = 2, flexShrink = 0, gap = 4, alignItems = "center", children = { refs.deckGameTitle, refs.deckRateTag, refs.deckMultiTag } },
             UI.Panel {
-                width = "100%", height = 48, flexShrink = 0, paddingHorizontal = 8, paddingVertical = 5, gap = 3,
+                width = "100%", height = 47, flexShrink = 0, paddingHorizontal = 8, paddingVertical = 4, gap = 3,
                 flexDirection = "column", justifyContent = "flex-start", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
                     SoftGlassBox { tone = "hero" },
@@ -1671,7 +1670,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             },
             UI.Row { id = "pc_deck_skill_row", width = "100%", height = 18, paddingHorizontal = 2, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.skillBar, refs.skillScalingLbl } },
             UI.Row {
-                width = "100%", height = 28, flexShrink = 0, paddingHorizontal = 7, gap = 6, alignItems = "center",
+                width = "100%", height = 27, flexShrink = 0, paddingHorizontal = 7, gap = 6, alignItems = "center",
                 borderRadius = 6, backgroundColor = { 16, 26, 48, 195 },
                 children = { refs.practiceName, refs.practiceBtn },
             },
@@ -1680,21 +1679,21 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     desktopView_ = UI.Column {
-        width = "100%", height = 442, flexShrink = 0, gap = 6,
+        width = "100%", height = 426, flexShrink = 0, gap = 6,
         children = {
-            UI.Row { width = "100%", height = 252, flexShrink = 0, gap = 6, alignItems = "center", children = { desktopRail, refs.explorerWin, refs.qqWin } },
+            UI.Row { width = "100%", height = 238, flexShrink = 0, gap = 6, alignItems = "center", children = { desktopRail, refs.explorerWin, refs.qqWin } },
             strategyCard,
         },
     }
 
-    -- D. 底部三键动作区 (height = 46, 全 flexGrow 自适应绝不挤压文字)
+    -- D. 底部三键动作区 (height = 44, 全 flexGrow 自适应绝不挤压文字)
     local btnBar = UI.Panel {
-        flexGrow = 1.15, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingLeft = 50, paddingRight = 6,
+        flexGrow = 1.15, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 42, paddingLeft = 50, paddingRight = 6,
         justifyContent = "center", alignItems = "flex-start", flexDirection = "column",
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         children = {
             SoftGlassBox { tone = "btn_blue" },
-            PropArtWidget { src = SQ_BUST_TEX, bottomFade = true, position = "absolute", left = 1, bottom = 0, width = 50, height = 54 },
+            PropArtWidget { src = SQ_BUST_TEX, bottomFade = true, position = "absolute", left = 1, bottom = 0, width = 50, height = 52 },
             UI.Row {
                 width = "100%", alignItems = "center", justifyContent = "space-between",
                 children = {
@@ -1717,7 +1716,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         whiteSpace = "nowrap", overflow = "hidden",
     }
     local btnHide = UI.Panel {
-        flexGrow = 1.10, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingHorizontal = 6, gap = 5,
+        flexGrow = 1.10, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 42, paddingHorizontal = 6, gap = 5,
         flexDirection = "row", justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { SoftGlassBox { tone = "btn_teal" }, PcMiniIcon { kind = "monitor", width = 14, height = 14 }, refs.hideActionLbl },
         onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
@@ -1728,7 +1727,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.stopActionBtn = UI.Panel {
-        flexGrow = 0.92, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingHorizontal = 6, gap = 4,
+        flexGrow = 0.92, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 42, paddingHorizontal = 6, gap = 4,
         flexDirection = "row", justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { SoftGlassBox { tone = "btn_red" }, PcMiniIcon { kind = "power", width = 13, height = 13 }, refs.stopActionLbl },
         onClick = function()
@@ -1740,7 +1739,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local bottomRow = UI.Row {
-        width = "100%", height = 46, flexShrink = 0, gap = 7, alignItems = "center", overflow = "visible",
+        width = "100%", height = 44, flexShrink = 0, gap = 7, alignItems = "center", overflow = "visible",
         children = { btnBar, btnHide, refs.stopActionBtn },
     }
     topStrip_ = topStrip
@@ -1803,7 +1802,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     bootView_ = UI.Panel {
-        width = "100%", height = 556, flexShrink = 0, padding = 14, gap = 12,
+        width = "100%", height = 536, flexShrink = 0, padding = 12, gap = 9,
         flexDirection = "column", justifyContent = "space-between", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
@@ -1855,8 +1854,8 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local glassMonitor = UI.Panel {
-        id = "pc_physical_rig", width = "95%", height = 576, flexShrink = 0,
-        padding = 10, gap = 6, flexDirection = "column",
+        id = "pc_physical_rig", width = "95%", height = 552, flexShrink = 0,
+        padding = 8, gap = 5, flexDirection = "column",
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         onClick = function() end,
         children = {
@@ -1870,10 +1869,10 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     overlay_ = UI.Panel {
-        position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
+        position = "absolute", top = 0, left = 0, right = 0, bottom = 74,
         zIndex = 55, backgroundColor = UITheme.C.transparent,
         flexDirection = "column", justifyContent = "flex-start", alignItems = "center",
-        paddingTop = 10, gap = 6,
+        paddingTop = 6, gap = 4,
         onClick = function() end,
         children = {
             PcDeskBackdrop {},

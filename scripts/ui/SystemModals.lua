@@ -254,7 +254,7 @@ function SystemModals.BuildAll(onChanged)
     settingsOverlay = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
-        zIndex = 58,
+        zIndex = 66,
         onClick = function() settingsOverlay:SetVisible(false) end,
         children = {
             UI.Panel {

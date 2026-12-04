@@ -208,7 +208,7 @@ function OrderModal.Build(getStateFn, callbacks)
     for ai = 1, 6 do
         local aName = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
         local aCut = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap", flexShrink = 0 }
-        local aSub = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local aSub = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local aBtn = UITheme.Button {
             text = "派他打", variant = "gold", width = 62, height = 28, fontSize = 10.5, paddingHorizontal = 2, flexShrink = 0,
             onClick = function()
@@ -288,6 +288,8 @@ function OrderModal.Open()
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
     Crew.Ensure(s)
+    Crew.MarkOrdersRead(s)
+    notifyDirty()
     assignOrderUid_ = nil
     isOpen_ = true
     if overlay_ then overlay_:SetVisible(true) end
@@ -339,9 +341,10 @@ function OrderModal.Refresh()
                 local wage = Crew.CalcContractWage(m.contractId, ord.bossPay)
                 local net = ord.bossPay - wage
                 local specMatch = (m.specialty == "all" or m.specialty == ord.gameKey)
+                local st = Crew.GetPersonStats(m)
                 row.aName:SetText(string.format("%s（%s）", m.name, m.contractName))
                 row.aCut:SetText("你留¥" .. net)
-                row.aSub:SetText(string.format("小弟拿¥%d · %s · 忠诚%d", wage, specMatch and "专精+8%" or "跨界-4%", math.floor(m.loyalty or 65)))
+                row.aSub:SetText(string.format("拿¥%d %s · 专%d 技%d 素%d 体%d", wage, specMatch and "专精+" or "跨界", st.specScore, st.tech, st.quality, st.stamina))
                 local busy = (m.activeOrder ~= nil) or (m.strike == true)
                 row.aBtn:SetLabel(m.strike and "罢工中" or (m.activeOrder and "打单中" or "派他打"))
                 row.aBtn:SetBtnDisabled(busy)

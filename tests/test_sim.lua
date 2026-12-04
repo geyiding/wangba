@@ -1034,6 +1034,126 @@ do
         cHigh * 100, cLow * 100, pCnt, #Crew.ROSTER))
 end
 
+-- 3.7) v21 实况去重与现金到账特效 + 小弟四维数值与体力循环 + 订单/网吧/QQ红点隔离校验
+do
+    local rng = Rng.New(20261205)
+
+    -- 1. 实况事件池扩容 + 冷却与去重 + 现金到账队列
+    local totalPool = 0
+    for _, list in pairs(LiveEvents.POOL) do
+        totalPool = totalPool + #list
+    end
+    V.assert(totalPool >= 26 and #(LiveEvents.POOL.gold or {}) >= 4, "实况突发事件池未按预期扩容: total=" .. tostring(totalPool))
+
+    local s = State.New()
+    s.phase = 1
+    s.cash = 100
+    s.p1.st.en = 80
+    State.runtime.cashFxQueue = {}
+    s.p1._liveEventCdSlices = 0
+    local gotIds = {}
+    for round = 1, 3 do
+        s.p1._liveEventCdSlices = 0
+        local ev = nil
+        for _ = 1, 80 do
+            s.p1._liveEventCdSlices = 0
+            ev = LiveEvents.TryTrigger(s, "gold", rng)
+            if ev then break end
+        end
+        V.assert(ev ~= nil, "第" .. round .. "次实况事件未能触发")
+        V.assert(s.p1._liveEventCdSlices == 5, "实况事件冷却应为 5 个时间片，实际=" .. tostring(s.p1._liveEventCdSlices))
+        V.assert(not gotIds[ev.id], "近3次实况事件出现重复触发: " .. tostring(ev.id))
+        gotIds[ev.id] = true
+    end
+
+    -- 验证现金选择触发飞币到账特效队列
+    State.runtime.cashFxQueue = {}
+    local evGold = LiveEvents.POOL.gold[2] -- gold_epic: 接¥20玄学包
+    local resEv = LiveEvents.ResolveChoice(s, evGold, 1)
+    V.assert(resEv ~= nil and #(State.runtime.cashFxQueue or {}) >= 1, "实况现金收益未入队 CashFx 到账特效")
+
+    -- 2. 小弟四维（专精/技术/素质/体力）与空闲恢复、泡面回体、成单扣体与口碑加成
+    local cs = State.New()
+    cs.phase = 1
+    cs.cash = 800
+    cs.day = 5
+    cs.p1.talents.stats.ordersSelfDone = 8
+    State.AddFame(cs, 40)
+    local cr = Crew.Ensure(cs)
+    Crew.InitRoster(cs, rng)
+    Crew.AddCandidateTrust(cs, "ajie", 80)
+    local okRec, mAjie = Crew.Recruit(cs, "ajie", "split_55")
+    V.assert(okRec and mAjie ~= nil, "招募阿杰失败")
+    local st = Crew.GetPersonStats(mAjie)
+    V.assert(st.specScore >= 80 and st.tech >= 80 and st.quality >= 82 and st.stamina == 100,
+        "小弟入队四维属性异常")
+
+    -- 模拟打完 1 单（用极高胜率订单并固定步数推进至完成）
+    local ord = {
+        uid = 9001,
+        gameKey = "gold",
+        title = "全图疲劳代肝",
+        tier = "normal",
+        deposit = 10,
+        bossPay = 60,
+        duration = 60,
+        baseWinRate = 0.99,
+        diff = 0,
+        status = "waiting",
+        elapsed = 0,
+    }
+    cr.acceptedOrders[#cr.acceptedOrders + 1] = ord
+    local okAssign = Crew.AssignAcceptedOrder(cs, mAjie.id, ord.uid)
+    V.assert(okAssign, "转派订单给阿杰失败")
+
+    local fameBefore = State.GetFame(cs)
+    local winRng = { Next = function() return 0.01 end }
+    for _ = 1, 90 do
+        Crew.TickMinute(cs, winRng)
+        if not mAjie.activeOrder then break end
+    end
+    V.assert(mAjie.activeOrder == nil, "阿杰订单未在预期分钟内完成")
+    V.assert(mAjie.stamina == 84, "完单后阿杰体力应从100扣16至84，实际=" .. tostring(mAjie.stamina))
+    V.assert(State.GetFame(cs) == fameBefore + 3, "高素质(>=82)小弟完单应额外+1名气(共+3)")
+
+    -- 空闲10分钟恢复体力 (+0.10/min => +1.0)
+    local stAfterDone = mAjie.stamina
+    for _ = 1, 10 do
+        Crew.TickMinute(cs, winRng)
+    end
+    V.assert(mAjie.stamina > stAfterDone, "空闲分钟推进未恢复小弟体力")
+
+    -- 空闲送泡面回体 (+35，封顶100)
+    local okCare = Crew.CareMember(cs, mAjie.id)
+    V.assert(okCare and mAjie.stamina == 100, "空闲送热泡面回体未恢复到100，实际=" .. tostring(mAjie.stamina))
+
+    -- 3. 红点严格隔离断言：pendingPayouts 不再污染「订单」红点；打开订单中心即清空未读角标
+    V.assert(#(cr.pendingPayouts or {}) == 1, "应存在1条待发薪账单")
+    V.assert(CrewModal.HasAlert(cs) == true, "待发薪应点亮「网吧」红点")
+    V.assert(Crew.HasOrderAlert(cs) == false, "待发薪绝不能误点亮「订单」红点")
+
+    local sRed = State.New()
+    sRed.phase = 1
+    sRed.cash = 300
+    local prevEngS = GameEngine.state
+    GameEngine.state = sRed
+    Crew.Ensure(sRed)
+    sRed.p1.boostDispatch = sRed.p1.boostDispatch or {}
+    sRed.p1.boostDispatch.offers = {
+        { uid = 777, gameKey = "gold", title = "红点测试单", tier = "normal", deposit = 10, reward = 48, slices = 2, baseWinRate = 0.85 },
+    }
+    V.assert(Crew.HasOrderAlert(sRed) == false, "未接的QQ派单不能污染「订单」红点")
+    local okClaim = Crew.ClaimQQOrder(sRed, 777)
+    V.assert(okClaim and Crew.HasOrderAlert(sRed) == true, "抢下新订单后「订单」红点应点亮")
+    OrderModal.Open()
+    V.assert(Crew.HasOrderAlert(sRed) == false, "打开「订单中心」后「订单」红点必须立即消掉，即使我的订单里仍有待打订单")
+    V.assert(#(sRed.p1.crew.acceptedOrders or {}) == 1, "消掉红点不应误删我的订单")
+    OrderModal.Close()
+    GameEngine.state = prevEngS
+
+    print("[PASS] v21 实况飞币特效 + 小弟四维体力 + 订单/网吧/QQ红点隔离校验通过")
+end
+
 -- 4) B7 自动化 UI 树几何裁剪巡检（切遍标题页/一阶段/二阶段/主要弹窗）
 local function assertNoClippedLabels(root)
     local issues = {}
@@ -1307,6 +1427,21 @@ end)
 V.atFrame(146, function()
     local iMap = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iMap == 0, "网吧俯视图人员弹窗存在裁字: " .. table.concat(iMap, "; "))
+    local s = GameEngine.state
+    s.day = 10
+    s.cash = 600
+    s.p1.talents.stats.ordersSelfDone = 20
+    State.AddFame(s, 50)
+    Crew.AddCandidateTrust(s, "ajie", 85)
+    Crew.Recruit(s, "ajie", "split_55")
+    Crew.AddCandidateTrust(s, "xiaoya", 85)
+    Crew.Recruit(s, "xiaoya", "split_55")
+    CrewModal.Open("payout")
+end)
+
+V.atFrame(148, function()
+    local iRoster = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iRoster == 0, "打手·发薪四维面板存在裁字: " .. table.concat(iRoster, "; "))
     CrewModal.Open("map", "negotiate")
 end)
 
@@ -1448,6 +1583,127 @@ V.atFrame(196, function()
     local iPbChat = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iPbChat == 0, "私人老板QQ报价谈单页存在裁字: " .. table.concat(iPbChat, "; "))
     PhoneModal.Close()
+
+    -- v22 专项测试：电脑界面底部导航常驻 + 智能手机五App切换 + QQ打手小弟分组与直接派单
+    local dock = W.HudP1 and W.HudP1.GetDockOverlay and W.HudP1.GetDockOverlay()
+    V.assert(dock ~= nil and PcDesktopModal.IsOpen(), "PC桌面与底栏悬浮层应同时可见")
+    PhoneModal.OpenHome()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(200, function()
+    local iHome = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iHome == 0, "手机主屏5-App页面存在裁字: " .. table.concat(iHome, "; "))
+    V.assert(PhoneModal.GetActiveApp() == "home", "PhoneModal 应处于 home 主屏")
+    PhoneModal.OpenApp("market", "gold")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(203, function()
+    local iMkt = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iMkt == 0, "手机内置行情出金App存在裁字: " .. table.concat(iMkt, "; "))
+    V.assert(PhoneModal.GetActiveApp() == "market", "PhoneModal 应处于 market App")
+    PhoneModal.OpenApp("ledger", true)
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(206, function()
+    local iLed = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iLed == 0, "手机内置收支账本App存在裁字: " .. table.concat(iLed, "; "))
+    V.assert(PhoneModal.GetActiveApp() == "ledger", "PhoneModal 应处于 ledger App")
+    local s = GameEngine.state
+    s.cash = math.max(s.cash or 0, 800)
+    local Crew = require("phase1/Crew")
+    local cr = Crew.Ensure(s)
+    if #(cr.members or {}) == 0 then
+        s.day = math.max(s.day or 1, 5)
+        s.p1.talents = s.p1.talents or {}
+        s.p1.talents.stats = s.p1.talents.stats or {}
+        s.p1.talents.stats.ordersSelfDone = math.max(s.p1.talents.stats.ordersSelfDone or 0, 8)
+        State.AddFame(s, 30)
+        s.p1.buddies = s.p1.buddies or {}
+        s.p1.buddies.ajie = { trust = 95 }
+        Crew.Recruit(s, "ajie", "fair", GameEngine.rng)
+    end
+    local m = Crew.GetMembers(s)[1]
+    V.assert(m ~= nil, "QQ打手小弟测试招募失败")
+    table.insert(cr.acceptedOrders, {
+        uid = "qa_qq_disp_1", gameKey = "gold", title = "深渊包天速通",
+        tier = "normal", bossPay = 100, deposit = 10, duration = 60,
+        baseWinRate = 0.85, diff = 0, status = "waiting",
+    })
+    PhoneModal.OpenApp("qq")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(209, function()
+    local iQQList = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iQQList == 0, "QQ好友分组(打手小弟)列表存在裁字: " .. table.concat(iQQList, "; "))
+    local Crew = require("phase1/Crew")
+    local m = Crew.GetMembers(GameEngine.state)[1]
+    PhoneModal.Open(m.id)
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(212, function()
+    local iCrewChat = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iCrewChat == 0, "QQ打手小弟聊单与直接派单页存在裁字: " .. table.concat(iCrewChat, "; "))
+    local s = GameEngine.state
+    local Crew = require("phase1/Crew")
+    local m = Crew.GetMembers(s)[1]
+    local okDisp = Crew.AssignAcceptedOrder(s, m.id, "qa_qq_disp_1")
+    V.assert(okDisp == true and m.activeOrder ~= nil, "QQ小弟直接派单失败")
+
+    -- v23 专项测试：小弟完工发 QQ 催薪 + 亲密度达标解锁任意 NPC 加好友
+    local QQBus = require("phase1/QQBus")
+    local Npcs = require("config/Npcs")
+    for _ = 1, 80 do
+        if not m.activeOrder then break end
+        Crew.TickMinute(s, GameEngine.rng)
+    end
+    local cr2 = Crew.Ensure(s)
+    V.assert(#(cr2.pendingPayouts or {}) > 0, "小弟打单未产生待结账单据")
+    V.assert(QQBus.IsCrewUnread(s, m.id) == true, "小弟完工未发送 QQ 未读催薪消息")
+    PhoneModal.Open(m.id)
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(215, function()
+    local iPayout = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iPayout == 0, "QQ小弟直接结账页存在裁字: " .. table.concat(iPayout, "; "))
+    local s = GameEngine.state
+    local Crew = require("phase1/Crew")
+    local QQBus = require("phase1/QQBus")
+    local Npcs = require("config/Npcs")
+    local cr2 = Crew.Ensure(s)
+    local po = cr2.pendingPayouts[1]
+    V.assert(Crew.ResolvePayout(s, po.uid, "full") == true, "QQ内直结小弟工资失败")
+
+    -- 任意 NPC（苏晚晴 + 网吧熟客 + 豹哥）亲密度达到 25 即可发来 QQ 好友申请
+    s.p1.suwanqing.trust = 28
+    s.npcs.baoge.trust = 26
+    local uCnt = GameEngine.CheckFriendUnlocks(s)
+    Crew.AddCandidateTrust(s, "sutang", 26)
+    V.assert(uCnt >= 1 or QQBus.GetPatronState(s, "suwanqing").requestPending == true or QQBus.GetPatronState(s, "suwanqing").added == true, "亲密度>=25未触发QQ好友申请")
+    V.assert(QQBus.GetPatronState(s, "suwanqing").requestPending == true or QQBus.GetPatronState(s, "suwanqing").added == true, "苏晚晴好感达标未触发QQ申请")
+    V.assert(QQBus.GetPatronState(s, "sutang").requestPending == true or QQBus.GetPatronState(s, "sutang").added == true, "网吧熟客苏糖好感达标未触发QQ申请")
+    V.assert(QQBus.AcceptPatronFriend(s, "suwanqing", Crew, Npcs) == true, "通过苏晚晴QQ好友申请失败")
+    V.assert(QQBus.AcceptPatronFriend(s, "sutang", Crew, Npcs) == true, "通过苏糖QQ好友申请失败")
+    PhoneModal.Open("suwanqing")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(218, function()
+    local iPatron = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iPatron == 0, "QQ网吧熟人(苏晚晴)对话页存在裁字: " .. table.concat(iPatron, "; "))
+    PhoneModal.Open(nil, "requests")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(221, function()
+    local iReqs = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iReqs == 0, "QQ新朋友(含亲密度解锁申请)页存在裁字: " .. table.concat(iReqs, "; "))
+    PhoneModal.Close()
     BrowserModal.OpenDeskAlert({
         kind = "taskmgr",
         title = "任务管理器 · 后台卡顿预警",
@@ -1461,7 +1717,7 @@ V.atFrame(196, function()
     })
 end)
 
-V.atFrame(200, function()
+V.atFrame(225, function()
     local iAlert = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iAlert == 0, "任务管理器弹窗存在裁字: " .. table.concat(iAlert, "; "))
     BrowserModal.CloseAlert()
@@ -1472,7 +1728,7 @@ V.atFrame(200, function()
     TitleScreen.OpenIntroStory(1)
 end)
 
-V.atFrame(204, function()
+V.atFrame(229, function()
     local iIntro1 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iIntro1 == 0, "开局故事序幕第1幕存在裁字: " .. table.concat(iIntro1, "; "))
     TitleScreen.CloseIntroStory()

@@ -75,7 +75,7 @@ local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, foo
     local ov = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
-        zIndex = zIndexVal or 52,
+        zIndex = zIndexVal or 63,
         onClick = function() if not noBackdropClose then closeAll() end end,
         children = {
             UI.Panel {
@@ -320,7 +320,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
     local nightOv = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
-        zIndex = 56,
+        zIndex = 63,
         onClick = dismissNightAsk,
         children = {
             UI.Panel {

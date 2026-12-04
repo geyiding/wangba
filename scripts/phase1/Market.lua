@@ -6,6 +6,7 @@ local Clock = require("core/Clock")
 local Games = require("config/Games")
 local Audio = require("core/AudioService")
 local Skills = require("phase1/Skills")
+local QQBus = require("phase1/QQBus")
 
 local Market = {}
 
@@ -369,6 +370,16 @@ function Market.RollDailyPrice(s, rng)
     m.goldPrice = m.prices.gold
     m.history = m.histories.gold
     m.trendLabel = m.trends.gold
+
+    local hotKey, hotPrice = nil, 0
+    for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+        if m.trends[k] == "暴涨↑↑" and (m.prices[k] or 0) > hotPrice then
+            hotKey = k; hotPrice = m.prices[k]
+        end
+    end
+    if hotKey then
+        QQBus.PushNpc(s, "abiao", string.format("「哥刚盯到盘口！今天%s暴涨到 ¥%.2f/万，手头有囤货趁高赶紧出！」", Market.GetCurrencyName(hotKey), hotPrice))
+    end
 end
 
 function Market.AbiaoStats(s)
@@ -542,6 +553,7 @@ function Market.ProcessDuePayouts(s)
             Audio.Play("wb_cash")
             State.Float(string.format("易金阁+¥%.1f", p.amount), "amber")
             State.Toast(string.format("易金阁货款到账 +¥%.1f", p.amount))
+            QQBus.PushNpc(s, "abiao", string.format("「易金阁托管的 ¥%.1f 货款刚打你账上啦！急用钱下次直接找哥走线下秒结。」", p.amount))
         end
     end
 end

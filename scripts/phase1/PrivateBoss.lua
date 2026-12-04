@@ -745,6 +745,7 @@ local function confirmDeal(s, b, price)
         deadlineMin = absNow + math.max(210, (inq.duration or 60) * 3),
     }
     cr.acceptedOrders[#cr.acceptedOrders + 1] = acceptedOrd
+    cr.unreadOrder = true
 
     inq.stage = "agreed"
     inq.agreedPrice = price
@@ -863,6 +864,7 @@ function PrivateBoss.OnOrderResolved(s, orderObj, won, rng)
     local absNow = absMinute(s)
     b.lastActiveAt = absNow
     b.nextRevisitAt = absNow + (won and 360 or 900)
+    b.unread = true
     if won then
         b.completedCount = (b.completedCount or 0) + 1
         b.trust = clamp((b.trust or 12) + 14, 0, 100)

@@ -17,11 +17,15 @@ local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Skills = require("phase1/Skills")
 local Crew = require("phase1/Crew")
+local PrivateBoss = require("phase1/PrivateBoss")
+local Browser = require("phase1/Browser")
+local QQBus = require("phase1/QQBus")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
 
 local HudP1 = {}
 local rootPanel
+local dockOverlay
 local refs = {}
 local lastVer = -1
 local statBars = {}
@@ -184,15 +188,12 @@ function HudP1.Build(actions)
     refs.warnLbl = refs.warnBadge:FindById("p1_warn_txt") --[[@as Label]]
     refs.warnBadge:SetVisible(false)
 
-    -- 右侧工具按钮栏（订单 / 企鹅QQ / 账本 / 网吧人脉小队 / 设置）
+    -- 右侧工具按钮栏（订单 / 网吧 / 设置）
     local btnOrders = makeRightToolBtn("Textures/ui_hd/icons/notice.png", "订单", true, "gold", actions.onOrders)
-    local btnPhone  = makeRightToolBtn("Textures/ui_hd/icons/phone.png", "企鹅QQ", true, "green", actions.onPhone)
-    local btnLedger = makeRightToolBtn("Textures/ui_hd/icons/market.png", "账本", false, "gold", actions.onLedger)
     local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
     local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
     refs.ordersBtn  = btnOrders
     refs.ordersDot  = btnOrders.dot
-    refs.phoneDot   = btnPhone.dot
     refs.studioBtn  = btnCrew
     refs.crewDot    = btnCrew.dot
     refs.settingsDot = btnSet.dot
@@ -203,13 +204,15 @@ function HudP1.Build(actions)
     refs.effLbl  = UI.Label { text = "效率80%", fontSize = 11, color = UITheme.C.green, whiteSpace = "nowrap" }
     refs.actLbl  = UI.Label { text = "空闲 · 点下方开工赚钱", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
-    -- 底部 5 格精简核心导航（开机 / 前台 / 行情出金 / 技能 / 出门）
+    -- 底部 5 格常驻导航（开机 / 前台 / 手机 / 技能 / 出门）
     local navWork  = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "开机", true, "gold", actions.onWork)
     local navBar   = makeNavBtn("Textures/ui_hd/icons/nav_bar.png", "前台", false, "cyan", actions.onBar)
-    local navSell  = makeNavBtn("Textures/ui_hd/icons/nav_sell.png", "行情出金", false, "green", actions.onSell)
+    local navPhone = makeNavBtn("Textures/ui_hd/icons/phone.png", "手机", false, "cyan", actions.onPhoneHome or actions.onPhone, true)
     local navSkill = makeNavBtn("Textures/ui_hd/icons/nav_upgrade.png", "技能", false, "amber", actions.onSkill, true)
     local navOut   = makeNavBtn("Textures/ui_hd/icons/nav_out.png", "出门", false, "magenta", actions.onOut)
     refs.navWork = navWork
+    refs.navPhone = navPhone
+    refs.phoneDot = navPhone.dot
     refs.skillDot = navSkill.dot
     refs.bootGuideBadge = UI.Panel {
         position = "absolute", right = -2, top = -10, width = 76, height = 20,
@@ -253,16 +256,19 @@ function HudP1.Build(actions)
                                     },
                                 },
                             },
-                            UI.Panel {
-                                flexGrow = 1, flexBasis = 0, height = 32, paddingHorizontal = 6, gap = 3,
-                                flexDirection = "row", alignItems = "center",
-                                borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                                children = {
-                                    UITheme.NineSlice { preset = "pill" },
-                                    UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 14, height = 14 },
-                                    refs.cashLbl,
-                                },
-                            },
+                            (function()
+                                refs.cashPill = UI.Panel {
+                                    flexGrow = 1, flexBasis = 0, height = 32, paddingHorizontal = 6, gap = 3,
+                                    flexDirection = "row", alignItems = "center",
+                                    borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                                    children = {
+                                        UITheme.NineSlice { preset = "pill" },
+                                        UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 14, height = 14 },
+                                        refs.cashLbl,
+                                    },
+                                }
+                                return refs.cashPill
+                            end)(),
                             UI.Panel {
                                 flexGrow = 0.95, flexBasis = 0, height = 32, paddingHorizontal = 6, gap = 3,
                                 flexDirection = "row", alignItems = "center",
@@ -334,7 +340,7 @@ function HudP1.Build(actions)
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
                                 width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnOrders.btn, btnPhone.btn, btnLedger.btn, btnCrew.btn, btnSet.btn },
+                                children = { btnOrders.btn, btnCrew.btn, btnSet.btn },
                             },
                         },
                     },
@@ -371,23 +377,41 @@ function HudP1.Build(actions)
                         },
                     },
 
-                    -- 底部 5 格精简核心按钮栏
-                    UI.Panel {
-                        width = "100%", height = 68, padding = 5, gap = 5,
-                        flexDirection = "row", alignItems = "center",
-                        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
-                        children = {
-                            UITheme.NineSlice { preset = "dock" },
-                            navWork.btn, navBar.btn, navSell.btn, navSkill.btn, navOut.btn,
-                        },
-                    },
+                    -- 底部 5 格导航占位（实体悬浮层 dockOverlay zIndex=58 常驻于电脑界面上方）
+                    UI.Panel { width = "100%", height = 68, flexShrink = 0, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                 },
+            },
+        },
+    }
+
+    local bottomDockCard = UI.Panel {
+        width = "100%", height = 68, padding = 5, gap = 5,
+        flexDirection = "row", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
+        children = {
+            UITheme.NineSlice { preset = "dock" },
+            navWork.btn, navBar.btn, navPhone.btn, navSkill.btn, navOut.btn,
+        },
+    }
+    dockOverlay = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        zIndex = 58, pointerEvents = "box-none",
+        children = {
+            UI.SafeAreaView {
+                nativeMenuInset = false, width = "100%", height = "100%",
+                paddingHorizontal = 6, paddingBottom = 6,
+                flexDirection = "column", justifyContent = "flex-end", pointerEvents = "box-none",
+                children = { bottomDockCard },
             },
         },
     }
 
     if refs.goalCard then refs.goalCard:SetVisible(false) end
     return rootPanel
+end
+
+function HudP1.GetDockOverlay()
+    return dockOverlay
 end
 
 function HudP1.Refresh()
@@ -442,15 +466,22 @@ function HudP1.Refresh()
         refs.warnBadge:SetVisible(false)
     end
 
-    -- 企鹅QQ未读红点 & 派单急单提醒
+    -- 手机统一红点（QQ未读/派单/贴吧私客/闲鱼未读） / 订单新接单红点 / 网吧打手发薪红点
     local bd = s.p1 and s.p1.boostDispatch
     local hasUnreadNpc = (bd ~= nil) and (#(bd.offers or {}) > 0 or bd.active ~= nil)
+    if not hasUnreadNpc and PrivateBoss and PrivateBoss.HasAlert then
+        hasUnreadNpc = PrivateBoss.HasAlert(s)
+    end
     if not hasUnreadNpc then
         for _, n in pairs(s.npcs or {}) do
             if n.unread or n.requestPending then hasUnreadNpc = true; break end
         end
     end
-    refs.phoneDot:SetVisible(hasUnreadNpc)
+    if not hasUnreadNpc and QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then
+        hasUnreadNpc = true
+    end
+    local hasPhoneAlert = hasUnreadNpc or Browser.HasUnread(s)
+    if refs.phoneDot then refs.phoneDot:SetVisible(hasPhoneAlert) end
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
     if refs.skillDot then refs.skillDot:SetVisible(Skills.HasNavAlert(s)) end
     if refs.ordersDot then refs.ordersDot:SetVisible(Crew.HasOrderAlert(s)) end
@@ -530,11 +561,33 @@ function HudP1.Refresh()
 end
 
 local pulseT = 0
+local cashPulseT = 0
+
+function HudP1.PulseCash()
+    cashPulseT = 0.34
+end
+
+function HudP1.GetCashTarget()
+    if refs.cashPill and refs.cashPill.GetAbsoluteLayout then
+        local l = refs.cashPill:GetAbsoluteLayout()
+        if l and l.w > 0 and l.h > 0 then
+            return l.x + l.w * 0.5, l.y + l.h * 0.5
+        end
+    end
+    return nil, nil
+end
+
 function HudP1.Update(dt)
+    local step = math.min(math.max(dt or 0, 0), 0.05)
+    if cashPulseT > 0 and refs.cashPill then
+        cashPulseT = math.max(0, cashPulseT - step)
+        local sc = 1.0 + 0.14 * math.sin((cashPulseT / 0.34) * math.pi)
+        refs.cashPill:SetStyle({ scale = sc })
+    end
     local s = GameEngine.state
     if not s or s.phase ~= 1 or not refs.navWork or not refs.navWork.btn then return end
     if s.tutorialStep == 4 then
-        pulseT = pulseT + math.min(math.max(dt or 0, 0), 0.05) * 5.2
+        pulseT = pulseT + step * 5.2
         local sc = 1.0 + 0.06 * math.sin(pulseT)
         refs.navWork.btn:SetStyle({ scale = sc })
         if refs.bootGuideBadge then refs.bootGuideBadge:SetVisible(true) end
@@ -549,6 +602,7 @@ end
 
 function HudP1.SetVisible(vis)
     if rootPanel then rootPanel:SetVisible(vis) end
+    if dockOverlay then dockOverlay:SetVisible(vis) end
     if vis then lastVer = -1; HudP1.Refresh() end
 end
 

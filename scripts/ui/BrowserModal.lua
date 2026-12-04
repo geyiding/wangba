@@ -19,6 +19,8 @@ local stateRef = nil
 local callbacksRef = {}
 local overlay_ = nil
 local alertOverlay_ = nil
+local embeddedRoot_ = nil
+local embeddedMode_ = false
 local isOpen_ = false
 local isAlertOpen_ = false
 
@@ -243,7 +245,12 @@ local function buildAlertOverlay()
     return alertOverlay_
 end
 
-function BrowserModal.Build(getStateFn, callbacks)
+function BrowserModal.BuildAlertOverlay()
+    if alertOverlay_ then return alertOverlay_ end
+    return buildAlertOverlay()
+end
+
+local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
     stateRef = getStateFn
     callbacksRef = callbacks or {}
     if cache and cache.GetResource then
@@ -262,7 +269,7 @@ function BrowserModal.Build(getStateFn, callbacks)
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     local livePill = UI.Panel {
-        flexGrow = 1, flexBasis = 0, minWidth = 0, height = 24, paddingHorizontal = 7, gap = 4,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, height = 22, paddingHorizontal = 7, gap = 4,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             UITheme.NineSlice { preset = "pill", accent = "green" },
@@ -270,18 +277,26 @@ function BrowserModal.Build(getStateFn, callbacks)
             refs.liveBadgeLbl,
         },
     }
-    refs.cashLbl = UI.Label { text = "¥0", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap", flexShrink = 0 }
-    refs.enLbl = UI.Label { text = "精100", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
+    refs.cashLbl = UI.Label { text = "¥0", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap", flexShrink = 0 }
+    refs.enLbl = UI.Label { text = "精100", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
     local closeBtn = UITheme.Button {
         text = "×", variant = "slate", width = 28, height = 28, fontSize = 15, paddingHorizontal = 0, flexShrink = 0,
         onClick = function() Audio.Play("wb_click"); BrowserModal.Close() end,
     }
-    local headerRow = UI.Row {
-        width = "100%", height = 28, flexShrink = 0, gap = 5, alignItems = "center",
-        children = { titleIcon, titleLbl, livePill, refs.cashLbl, refs.enLbl, closeBtn },
-    }
+    local headerRow
+    if isEmbedded then
+        headerRow = UI.Row {
+            width = "100%", height = 22, flexShrink = 0, gap = 6, alignItems = "center",
+            children = { livePill, refs.cashLbl, refs.enLbl },
+        }
+    else
+        headerRow = UI.Row {
+            width = "100%", height = 28, flexShrink = 0, gap = 5, alignItems = "center",
+            children = { titleIcon, titleLbl, livePill, refs.cashLbl, refs.enLbl, closeBtn },
+        }
+    end
 
-    -- 4 个平级主标签：闲鱼淘货 / 我的货架 / 贴吧 / 桌边外设
+    -- 4 个平级主标签：闲鱼淘货 / 我的货架 / 贴吧 / 桌边外设（手机内置「闲鱼」App 时隐藏多余贴吧Tab）
     local tabSpecs = {
         { id = "xianyu", label = "闲鱼淘货", hasDot = true },
         { id = "inv",    label = "我的货架", hasDot = false },
@@ -289,10 +304,11 @@ function BrowserModal.Build(getStateFn, callbacks)
         { id = "desk",   label = "桌边外设", hasDot = false },
     }
     local tabNodes = {}
+    refs.tabWraps = {}
     for i, sp in ipairs(tabSpecs) do
         local b = UITheme.Button {
             text = sp.label, variant = (i == 1) and "cyan" or "slate",
-            width = "100%", height = 30, fontSize = 11, paddingHorizontal = 2,
+            width = "100%", height = 28, fontSize = 11, paddingHorizontal = 2,
             onClick = function()
                 Audio.Play("wb_click")
                 activeTab_ = sp.id
@@ -311,13 +327,16 @@ function BrowserModal.Build(getStateFn, callbacks)
         refs.tabBtns[sp.id] = b
         refs.tabDots[sp.id] = dot
         local kids = dot and { b, dot } or { b }
-        tabNodes[i] = UI.Panel {
-            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 30,
+        local wrap = UI.Panel {
+            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 28,
             borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
             children = kids,
         }
+        refs.tabWraps[sp.id] = wrap
+        tabNodes[i] = wrap
     end
-    local tabRow = UI.Row { width = "100%", height = 30, flexShrink = 0, gap = 5, children = tabNodes }
+    refs.tabRow = UI.Row { width = "100%", height = 28, flexShrink = 0, gap = 5, children = tabNodes }
+    local tabRow = refs.tabRow
 
     -- 分类筛选条 + 右侧刷新/总效统计 (height = 26)
     local filterNodes = {}
@@ -370,7 +389,7 @@ function BrowserModal.Build(getStateFn, callbacks)
         children = { filterNodes[1], filterNodes[2], filterNodes[3], refs.subRightLbl, refs.subRightBtn },
     }
 
-    -- 主展示舞台 (height = 270 FIXED)：3×2 通透大图网格 + 翻页条 / 贴吧3卡情报流
+    -- 主展示舞台 (height = 226 FIXED)：3×2 通透大图网格 + 翻页条 / 贴吧3卡情报流
     local gridRows = {}
     for r = 1, 2 do
         local rowKids = {}
@@ -378,49 +397,49 @@ function BrowserModal.Build(getStateFn, callbacks)
             local idx = (r - 1) * 3 + c
             local bg = UITheme.NineSlice { preset = "cell" }
             local glow = SoftRadialGlow { color = { 80, 220, 255 } }
-            local img = UITheme.HDImage { src = "Textures/ui_hd/gear/gear_keyboard.png", width = 62, height = 62 }
+            local img = UITheme.HDImage { src = "Textures/ui_hd/gear/gear_keyboard.png", width = 48, height = 48 }
             local tagL = UI.Label {
-                text = "外设", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.cyan,
+                text = "外设", fontSize = 8, fontWeight = "bold", color = UITheme.C.cyan,
                 whiteSpace = "nowrap",
             }
             local tagPill = UI.Panel {
-                position = "absolute", left = 4, top = 4, height = 14, paddingHorizontal = 4,
+                position = "absolute", left = 3, top = 3, height = 13, paddingHorizontal = 4,
                 justifyContent = "center", alignItems = "center", borderRadius = 3,
                 backgroundColor = { 10, 18, 36, 220 },
                 children = { tagL },
             }
             local stateL = UI.Label {
-                text = "未验", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.textSub,
+                text = "未验", fontSize = 8, fontWeight = "bold", color = UITheme.C.textSub,
                 whiteSpace = "nowrap",
             }
             local statePill = UI.Panel {
-                position = "absolute", right = 4, top = 4, height = 14, paddingHorizontal = 4,
+                position = "absolute", right = 3, top = 3, height = 13, paddingHorizontal = 4,
                 justifyContent = "center", alignItems = "center", borderRadius = 3,
                 backgroundColor = { 10, 18, 36, 220 },
                 children = { stateL },
             }
             local nameL = UI.Label {
-                text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.text,
-                width = "100%", height = 14, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+                text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text,
+                width = "100%", height = 13, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
             }
             local priceL = UI.Label {
-                text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
-                width = "100%", height = 14, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+                text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold,
+                width = "100%", height = 13, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
             }
             local nameplate = UI.Panel {
-                width = "100%", height = 31, paddingHorizontal = 3, paddingVertical = 1,
+                width = "100%", height = 28, paddingHorizontal = 3, paddingVertical = 1,
                 flexDirection = "column", justifyContent = "center", alignItems = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = { UITheme.NineSlice { preset = "pill" }, nameL, priceL },
             }
             local cell = UI.Panel {
-                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 118, padding = 4,
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 98, padding = 3,
                 flexDirection = "column", alignItems = "center", justifyContent = "space-between",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
                 children = {
                     bg,
                     UI.Panel {
-                        width = "100%", height = 74, justifyContent = "center", alignItems = "center",
+                        width = "100%", height = 60, justifyContent = "center", alignItems = "center",
                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = { glow, img },
                     },
@@ -444,11 +463,11 @@ function BrowserModal.Build(getStateFn, callbacks)
             }
             rowKids[c] = cell
         end
-        gridRows[r] = UI.Row { width = "100%", height = 118, gap = 6, children = rowKids }
+        gridRows[r] = UI.Row { width = "100%", height = 98, gap = 5, children = rowKids }
     end
 
     refs.pagePrevBtn = UITheme.Button {
-        text = "◀ 上页", variant = "slate", width = 68, height = 22, fontSize = 10, paddingHorizontal = 4,
+        text = "◀ 上页", variant = "slate", width = 64, height = 20, fontSize = 9.5, paddingHorizontal = 4,
         onClick = function()
             if curPage_ > 1 then
                 Audio.Play("wb_click")
@@ -459,11 +478,11 @@ function BrowserModal.Build(getStateFn, callbacks)
         end,
     }
     refs.pageLbl = UI.Label {
-        text = "1/1 页", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.textSub,
+        text = "1/1 页", fontSize = 10, fontWeight = "bold", color = UITheme.C.textSub,
         flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "center", whiteSpace = "nowrap",
     }
     refs.pageNextBtn = UITheme.Button {
-        text = "下页 ▶", variant = "slate", width = 68, height = 22, fontSize = 10, paddingHorizontal = 4,
+        text = "下页 ▶", variant = "slate", width = 64, height = 20, fontSize = 9.5, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             curPage_ = curPage_ + 1
@@ -472,39 +491,39 @@ function BrowserModal.Build(getStateFn, callbacks)
         end,
     }
     local pageRow = UI.Row {
-        width = "100%", height = 22, gap = 6, alignItems = "center",
+        width = "100%", height = 20, gap = 6, alignItems = "center",
         children = { refs.pagePrevBtn, refs.pageLbl, refs.pageNextBtn },
     }
     refs.gridStage = UI.Column {
-        width = "100%", height = 270, flexShrink = 0, gap = 6,
+        width = "100%", height = 226, flexShrink = 0, gap = 5,
         children = { gridRows[1], gridRows[2], pageRow },
     }
 
-    -- 贴吧 3 张等高情报卡片 (3*84 + 2*6 = 264)
+    -- 贴吧 3 张等高情报卡片 (3*72 + 2*5 = 226)
     local tbNodes = {}
     for ti = 1, 3 do
         local bg = UITheme.NineSlice { preset = "cell" }
-        local boardL = UI.Label { text = "行情吧", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
+        local boardL = UI.Label { text = "行情吧", fontSize = 9, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
         local boardPill = UI.Panel {
-            height = 18, paddingHorizontal = 6, justifyContent = "center", alignItems = "center",
+            height = 17, paddingHorizontal = 5, justifyContent = "center", alignItems = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent, flexShrink = 0,
             children = { UITheme.NineSlice { preset = "pill", accent = "cyan" }, boardL },
         }
         local titleL = UI.Label {
-            text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
+            text = "", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold,
             flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
         }
-        local stL = UI.Label { text = "待查", fontSize = 10, fontWeight = "bold", color = UITheme.C.amber, whiteSpace = "nowrap", flexShrink = 0 }
+        local stL = UI.Label { text = "待查", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.amber, whiteSpace = "nowrap", flexShrink = 0 }
         local bodyL = UI.Label {
-            text = "", fontSize = 11, color = UITheme.C.textSub, width = "100%", height = 42,
-            lineHeight = 1.32, whiteSpace = "normal", overflow = "hidden",
+            text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 36,
+            lineHeight = 1.28, whiteSpace = "normal", overflow = "hidden",
         }
         local card = UI.Panel {
-            width = "100%", height = 84, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 7, gap = 4,
+            width = "100%", height = 72, flexShrink = 0, paddingHorizontal = 8, paddingVertical = 5, gap = 3,
             flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
             children = {
                 bg,
-                UI.Row { width = "100%", height = 20, gap = 6, alignItems = "center", children = { boardPill, titleL, stL } },
+                UI.Row { width = "100%", height = 18, gap = 5, alignItems = "center", children = { boardPill, titleL, stL } },
                 bodyL,
             },
             onClick = function()
@@ -519,25 +538,25 @@ function BrowserModal.Build(getStateFn, callbacks)
         tbNodes[ti] = card
     end
     refs.tiebaStage = UI.Column {
-        width = "100%", height = 270, flexShrink = 0, gap = 6,
+        width = "100%", height = 226, flexShrink = 0, gap = 5,
         children = tbNodes,
     }
 
-    -- 贴吧·发帖招单工作台 (height = 270 FIXED: 76 状态卡 + 98 选游戏 + 84 选帖子档位 + 12 gap)
+    -- 贴吧·发帖招单工作台 (height = 226 FIXED: 64 状态卡 + 84 选游戏 + 70 选帖子档位 + 8 gap)
     refs.tbPostStatusLbl = UI.Label {
-        text = "贴吧发帖招单 · 周期按名气引流私人老板", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "贴吧发帖招单 · 周期按名气引流私人老板", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.tbPostMetricsLbl = UI.Label {
-        text = "发帖后不立即出单，每45游戏分根据名气判定一次，老板加你QQ问单报价。",
-        fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 28, whiteSpace = "normal", lineHeight = 1.28, overflow = "hidden",
+        text = "发帖后不立即出单，每45分按名气判定，老板加QQ问单报价。",
+        fontSize = 9.5, color = UITheme.C.textSub, width = "100%", height = 24, whiteSpace = "normal", lineHeight = 1.22, overflow = "hidden",
     }
     refs.tbPostTimerLbl = UI.Label {
-        text = "先在下方选择游戏与贴子档位后发帖", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan,
+        text = "先在下方选择游戏与贴子档位后发帖", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     local postStatusCard = UI.Panel {
-        width = "100%", height = 76, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6, gap = 2,
+        width = "100%", height = 64, flexShrink = 0, paddingHorizontal = 9, paddingVertical = 4, gap = 1,
         flexDirection = "column", justifyContent = "space-between", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
         children = { UITheme.NineSlice { preset = "cell_sel" }, refs.tbPostStatusLbl, refs.tbPostMetricsLbl, refs.tbPostTimerLbl },
     }
@@ -552,7 +571,7 @@ function BrowserModal.Build(getStateFn, callbacks)
             local gCfg = Games.Get(gk)
             local gb = UITheme.Button {
                 text = (gCfg and gCfg.short) or gk, variant = (gk == postGameKey_) and "cyan" or "slate",
-                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 38, fontSize = 10, paddingHorizontal = 2,
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 31, fontSize = 10, paddingHorizontal = 2,
                 onClick = function()
                     Audio.Play("wb_click")
                     postGameKey_ = gk
@@ -562,12 +581,12 @@ function BrowserModal.Build(getStateFn, callbacks)
             refs.tbGameBtns[idx] = { key = gk, btn = gb }
             rowBtns[gc] = gb
         end
-        tbGameRows[gr] = UI.Row { width = "100%", height = 38, gap = 5, children = rowBtns }
+        tbGameRows[gr] = UI.Row { width = "100%", height = 31, gap = 5, children = rowBtns }
     end
     local tbGameSec = UI.Column {
-        width = "100%", height = 98, flexShrink = 0, gap = 4,
+        width = "100%", height = 84, flexShrink = 0, gap = 3,
         children = {
-            UI.Label { text = "1. 选接单游戏（熟练越高引客越快）", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, height = 14, whiteSpace = "nowrap" },
+            UI.Label { text = "1. 选接单游戏（熟练越高引客越快）", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan, height = 14, whiteSpace = "nowrap" },
             tbGameRows[1],
             tbGameRows[2],
         },
@@ -577,11 +596,11 @@ function BrowserModal.Build(getStateFn, callbacks)
     for si, st in ipairs(PrivateBoss.POST_STYLES) do
         local stId = st.id
         local bg = UITheme.NineSlice { preset = (stId == postStyleId_) and "cell_sel" or "cell" }
-        local nLbl = UI.Label { text = st.short or st.name, fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
-        local subL = UI.Label { text = string.format("%dh · %.2fx", math.floor((st.durationMin or 600) / 60), st.rollMul or 1), fontSize = 9.5, color = UITheme.C.cyan, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
-        local costL = UI.Label { text = string.format("%s · %d精", (st.cost or 0) > 0 and ("¥" .. st.cost) or "免费", st.en or 3), fontSize = 9, color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+        local nLbl = UI.Label { text = st.short or st.name, fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
+        local subL = UI.Label { text = string.format("%dh · %.2fx", math.floor((st.durationMin or 600) / 60), st.rollMul or 1), fontSize = 9, color = UITheme.C.cyan, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+        local costL = UI.Label { text = string.format("%s · %d精", (st.cost or 0) > 0 and ("¥" .. st.cost) or "免费", st.en or 3), fontSize = 8.5, color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
         local cardP = UI.Panel {
-            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 66, padding = 4, gap = 2,
+            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 52, padding = 3, gap = 1,
             flexDirection = "column", justifyContent = "center", alignItems = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
             children = { bg, nLbl, subL, costL },
@@ -595,34 +614,34 @@ function BrowserModal.Build(getStateFn, callbacks)
         tbStyleNodes[si] = cardP
     end
     local tbStyleSec = UI.Column {
-        width = "100%", height = 84, flexShrink = 0, gap = 4,
+        width = "100%", height = 70, flexShrink = 0, gap = 3,
         children = {
-            UI.Label { text = "2. 选帖子档位（定时每45分判定一次）", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold, height = 14, whiteSpace = "nowrap" },
-            UI.Row { width = "100%", height = 66, gap = 5, children = tbStyleNodes },
+            UI.Label { text = "2. 选帖子档位（定时每45分判定一次）", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold, height = 14, whiteSpace = "nowrap" },
+            UI.Row { width = "100%", height = 52, gap = 5, children = tbStyleNodes },
         },
     }
 
     refs.tiebaPostStage = UI.Column {
-        width = "100%", height = 270, flexShrink = 0, gap = 6,
+        width = "100%", height = 226, flexShrink = 0, gap = 4,
         children = { postStatusCard, tbGameSec, tbStyleSec },
     }
 
-    -- 底部定高左图右文详情底座 (height = 166 FIXED, 0 滚动同屏收净)
-    refs.detImg = UITheme.HDImage { src = "Textures/ui_hd/gear/gear_keyboard.png", width = 72, height = 72 }
+    -- 底部定高左图右文详情底座 (height = 152 FIXED, 0 滚动同屏收净)
+    refs.detImg = UITheme.HDImage { src = "Textures/ui_hd/gear/gear_keyboard.png", width = 62, height = 62 }
     refs.detBadge = UI.Label {
-        text = "待验机", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan,
+        text = "待验机", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
     local leftPreview = UI.Column {
-        width = 86, height = "100%", flexShrink = 0, alignItems = "center", justifyContent = "center", gap = 6,
+        width = 76, height = "100%", flexShrink = 0, alignItems = "center", justifyContent = "center", gap = 5,
         children = {
             UI.Panel {
-                width = 82, height = 86, justifyContent = "center", alignItems = "center",
+                width = 72, height = 74, justifyContent = "center", alignItems = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = { SoftRadialGlow { color = { 80, 220, 255 } }, refs.detImg },
             },
             UI.Panel {
-                width = "100%", height = 22, paddingHorizontal = 4, justifyContent = "center", alignItems = "center",
+                width = "100%", height = 20, paddingHorizontal = 3, justifyContent = "center", alignItems = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = { UITheme.NineSlice { preset = "pill" }, refs.detBadge },
             },
@@ -630,20 +649,20 @@ function BrowserModal.Build(getStateFn, callbacks)
     }
 
     refs.detTitle = UI.Label {
-        text = "暂未选中", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "暂未选中", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.detPrice = UI.Label {
-        text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan,
+        text = "", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.cyan,
         whiteSpace = "nowrap", flexShrink = 0,
     }
     refs.detDesc = UI.Label {
-        text = "", fontSize = 10.5, color = UITheme.C.textSub, width = "100%", height = 38,
-        lineHeight = 1.28, whiteSpace = "normal", overflow = "hidden",
+        text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 34,
+        lineHeight = 1.24, whiteSpace = "normal", overflow = "hidden",
     }
     refs.detStat = UI.Label {
-        text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.green,
-        width = "100%", height = 16, whiteSpace = "nowrap", overflow = "hidden",
+        text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.green,
+        width = "100%", height = 15, whiteSpace = "nowrap", overflow = "hidden",
     }
 
     -- 动作行组（全部预先建好、按状态切换显示，绝不动态建控件）
@@ -850,6 +869,10 @@ function BrowserModal.Build(getStateFn, callbacks)
         text = "去QQ看私客", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
+            if embeddedMode_ and callbacksRef.onSwitchToQQRequests then
+                callbacksRef.onSwitchToQQRequests()
+                return
+            end
             BrowserModal.Close()
             if callbacksRef.onOpenQQRequests then
                 callbacksRef.onOpenQQRequests()
@@ -901,15 +924,15 @@ function BrowserModal.Build(getStateFn, callbacks)
     }
 
     local detailDock = UI.Panel {
-        width = "100%", height = 172, flexShrink = 0, padding = 8, gap = 8,
+        width = "100%", height = 152, flexShrink = 0, padding = 7, gap = 7,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
         children = {
             UITheme.NineSlice { preset = "cell_sel" },
             leftPreview,
             UI.Column {
-                flexGrow = 1, flexBasis = 0, minWidth = 0, height = "100%", justifyContent = "space-between", gap = 2,
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = "100%", justifyContent = "space-between", gap = 1,
                 children = {
-                    UI.Row { width = "100%", height = 18, gap = 6, alignItems = "center", children = { refs.detTitle, refs.detPrice } },
+                    UI.Row { width = "100%", height = 18, gap = 5, alignItems = "center", children = { refs.detTitle, refs.detPrice } },
                     refs.detDesc,
                     refs.detStat,
                     refs.actRows.xianyu,
@@ -923,12 +946,17 @@ function BrowserModal.Build(getStateFn, callbacks)
         },
     }
 
-    local card = UI.Panel {
-        width = "95%", maxWidth = 374, height = 576, padding = 10, gap = 6,
-        flexDirection = "column", flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
-        onClick = function() end,
+    setVis(refs.tiebaStage, false)
+    setVis(refs.tiebaPostStage, false)
+    setVis(refs.actRows.inv, false)
+    setVis(refs.actRows.bids, false)
+    setVis(refs.actRows.tieba, false)
+    setVis(refs.actRows.tieba_post, false)
+    setVis(refs.actRows.desk, false)
+
+    return UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 5,
         children = {
-            UITheme.NineSlice { preset = "panel" },
             headerRow,
             tabRow,
             subRow,
@@ -936,6 +964,70 @@ function BrowserModal.Build(getStateFn, callbacks)
             refs.tiebaStage,
             refs.tiebaPostStage,
             detailDock,
+        },
+    }
+end
+
+function BrowserModal.BuildEmbedded(getStateFn, callbacks)
+    embeddedMode_ = true
+    local contentCol = buildCoreWidgets(getStateFn, callbacks, true)
+    embeddedRoot_ = contentCol
+    if not alertOverlay_ then buildAlertOverlay() end
+
+    local function openMode(mode, subTab)
+        local s = stateRef and stateRef()
+        if not s or s.phase ~= 1 then return end
+        Browser.Ensure(s)
+        local rng = getRng()
+        if #(s.p1.browser.offers or {}) == 0 then
+            Browser.RefreshOffers(s, rng, true, false)
+        end
+        if #(s.p1.browser.intel or {}) == 0 then
+            Browser.RefreshIntel(s, rng, true)
+        end
+        if mode == "tieba" or subTab == "tieba" then
+            activeTab_ = "tieba"
+            if subTab == "intel" then
+                tiebaSubMode_ = "intel"
+            else
+                tiebaSubMode_ = "post"
+            end
+        else
+            activeTab_ = (subTab == "inv" or subTab == "desk") and subTab or "xianyu"
+        end
+        filterMode_ = "all"
+        curPage_ = 1
+        selectedKey_ = nil
+        bidModeUid_ = nil
+        Browser.MarkTabRead(s, activeTab_)
+        isOpen_ = true
+        BrowserModal.Refresh()
+    end
+
+    local function closeEmbedded()
+        isOpen_ = false
+        bidModeUid_ = nil
+    end
+
+    return {
+        view = embeddedRoot_,
+        openMode = openMode,
+        close = closeEmbedded,
+        refresh = BrowserModal.Refresh,
+    }
+end
+
+function BrowserModal.Build(getStateFn, callbacks)
+    embeddedMode_ = false
+    local contentCol = buildCoreWidgets(getStateFn, callbacks, false)
+
+    local card = UI.Panel {
+        width = "95%", maxWidth = 374, height = 540, padding = 10, gap = 6,
+        flexDirection = "column", flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
+        onClick = function() end,
+        children = {
+            UITheme.NineSlice { preset = "panel" },
+            contentCol,
         },
     }
 
@@ -947,21 +1039,17 @@ function BrowserModal.Build(getStateFn, callbacks)
         children = { card },
     }
     overlay_:SetVisible(false)
-    setVis(refs.tiebaStage, false)
-    setVis(refs.tiebaPostStage, false)
-    setVis(refs.actRows.inv, false)
-    setVis(refs.actRows.bids, false)
-    setVis(refs.actRows.tieba, false)
-    setVis(refs.actRows.tieba_post, false)
-    setVis(refs.actRows.desk, false)
-
-    buildAlertOverlay()
+    if not alertOverlay_ then buildAlertOverlay() end
     return { overlay_, alertOverlay_ }
 end
 
 function BrowserModal.Open(tabId)
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
+    if embeddedMode_ and callbacksRef.onOpenInPhone then
+        callbacksRef.onOpenInPhone(tabId)
+        return
+    end
     Browser.Ensure(s)
     local rng = getRng()
     if #(s.p1.browser.offers or {}) == 0 then
@@ -986,6 +1074,12 @@ function BrowserModal.Open(tabId)
 end
 
 function BrowserModal.Close()
+    if embeddedMode_ and callbacksRef.onCloseInPhone then
+        isOpen_ = false
+        bidModeUid_ = nil
+        callbacksRef.onCloseInPhone()
+        return
+    end
     isOpen_ = false
     bidModeUid_ = nil
     if overlay_ then overlay_:SetVisible(false) end
@@ -1133,7 +1227,13 @@ function BrowserModal.Refresh()
     refs.cashLbl:SetText(string.format("¥%.0f", s.cash or 0))
     refs.enLbl:SetText(string.format("精%.0f", (p1.st and p1.st.en) or 0))
 
-    -- 4 个主标签高亮与红点
+    -- 主标签显隐（手机内置模式：闲鱼App显示3个子标签，贴吧App直接切到发帖/情报）
+    if refs.tabRow then
+        setVis(refs.tabRow, (not embeddedMode_) or (activeTab_ ~= "tieba"))
+    end
+    if refs.tabWraps and refs.tabWraps.tieba then
+        setVis(refs.tabWraps.tieba, not embeddedMode_)
+    end
     for id, btn in pairs(refs.tabBtns) do
         btn:SetVariant((id == activeTab_) and "cyan" or "slate")
     end

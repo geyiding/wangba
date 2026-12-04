@@ -35,6 +35,7 @@ local BrowserModal = require("ui/BrowserModal")
 local TutorialGuide = require("ui/TutorialGuide")
 local ConsumeModal = require("ui/ConsumeModal")
 local DialogChatModal = require("ui/DialogChatModal")
+local CashFxOverlay = require("ui/CashFxOverlay")
 local Npcs = require("config/Npcs")
 local ModalRouter = require("ui/ModalRouter")
 
@@ -170,20 +171,33 @@ local function BuildRootUI()
     })
 
     local hudP1Root = HudP1.Build({
-        onWork = ModalRouter.OpenWork,
+        onWork = function()
+            if PcDesktopModal.IsOpen() then
+                local covered = PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen()
+                    or ReceptionModal.IsOpen() or SkillModal.IsOpen() or ModalGrid.IsOpen()
+                    or SidePlayModal.IsOpen()
+                PhoneModal.Close(); CrewModal.Close(); OrderModal.Close()
+                ReceptionModal.Close(); SkillModal.Close(); ModalGrid.Close(); SidePlayModal.Close()
+                if not covered then PcDesktopModal.Close() end
+                RefreshAllHud()
+                return
+            end
+            ModalRouter.OpenWork()
+        end,
         onBar = function() ModalRouter.OpenBar(1) end,
         onRecharge = function() ModalRouter.OpenReception(2) end,
-        onSell = NarrativeModals.OpenMarket,
+        onSell = function(k) PhoneModal.OpenApp("market", k); RefreshAllHud() end,
         onSeat = ModalRouter.OpenSeat,
         onSleep = ModalRouter.OpenSleep,
         onOut = ModalRouter.OpenOut,
         onSkill = ModalRouter.OpenSkills,
         onOrders = ModalRouter.OpenOrders,
         onSocial = ModalRouter.OpenCrew,
-        onPhone = ModalRouter.OpenPhone,
-        onLedger = function() NarrativeModals.OpenP1DailySummary(true) end,
+        onPhoneHome = function() PhoneModal.OpenHome(); RefreshAllHud() end,
+        onPhone = function() PhoneModal.OpenHome(); RefreshAllHud() end,
+        onLedger = function() PhoneModal.OpenApp("ledger", true); RefreshAllHud() end,
         onStatGuide = function() NarrativeModals.OpenStatGuide() end,
-        onMarket = NarrativeModals.OpenMarket,
+        onMarket = function(k) PhoneModal.OpenApp("market", k); RefreshAllHud() end,
         onCrew = ModalRouter.OpenCrew,
         onStudioOrPanDian = ModalRouter.OpenCrew,
         onSettings = SystemModals.OpenSettings,
@@ -273,7 +287,7 @@ local function BuildRootUI()
         end,
         onOpenBar = function() ModalRouter.OpenBar(1) end,
         onOpenReception = function(tabIdx) ModalRouter.OpenReception(tabIdx) end,
-        onOpenMarket = function(curKey) NarrativeModals.OpenMarket(curKey) end,
+        onOpenMarket = function(curKey) PhoneModal.OpenApp("market", curKey); RefreshAllHud() end,
         onCleanTrash = function()
             GameEngine.CleanDeskTrash()
             RefreshAllHud()
@@ -321,7 +335,7 @@ local function BuildRootUI()
             return ok
         end,
         onOpenBrowser = function(tabId)
-            BrowserModal.Open(tabId)
+            PhoneModal.OpenApp(tabId == "tieba" and "tieba" or "xianyu", tabId)
             RefreshAllHud()
         end,
     })
@@ -432,7 +446,7 @@ local function BuildRootUI()
             OrderModal.Open()
             RefreshAllHud()
         end,
-        onOpenMarket = function(curKey) NarrativeModals.OpenMarket(curKey) end,
+        onOpenMarket = function(curKey) PhoneModal.OpenApp("market", curKey); RefreshAllHud() end,
         onOpenPanDian = function() NarrativeModals.OpenPanDian() end,
         onAcceptBoostOrder = function(forceInterrupt)
             local s2 = GameEngine.state
@@ -482,26 +496,7 @@ local function BuildRootUI()
     local skillOverlay = SkillModal.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
-    local browserOverlays = BrowserModal.Build(function() return GameEngine.state end, {
-        onAction = function() RefreshAllHud() end,
-        getRng = function() return GameEngine.rng end,
-        onOpenQQRequests = function()
-            local s2 = GameEngine.state
-            local PrivateBoss = require("phase1/PrivateBoss")
-            local pend = s2 and PrivateBoss.GetPendingRequests(s2) or {}
-            if #pend > 0 then
-                PhoneModal.Open(nil, "requests")
-            else
-                local activeB = s2 and PrivateBoss.GetActiveInquiryBoss(s2)
-                if activeB then
-                    PhoneModal.Open(activeB.id)
-                else
-                    PhoneModal.Open(nil, "requests")
-                end
-            end
-            RefreshAllHud()
-        end,
-    })
+    local browserAlertOverlay = BrowserModal.BuildAlertOverlay()
     local tutorialCard = TutorialGuide.Build(function() RefreshAllHud() end)
     local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)
         if navTo == "title" then
@@ -574,13 +569,15 @@ local function BuildRootUI()
     }
     toastPanel_:SetVisible(false)
 
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay }
-    for _, ov in ipairs(browserOverlays) do rootChildren[#rootChildren + 1] = ov end
+    local dockOverlay = HudP1.GetDockOverlay()
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay }
+    if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
     rootChildren[#rootChildren + 1] = consumeOverlay
     for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = toastPanel_
+    rootChildren[#rootChildren + 1] = CashFxOverlay.Build(function() HudP1.PulseCash() end)
 
     return UI.Panel {
         id = "root", width = "100%", height = "100%",
@@ -650,6 +647,7 @@ function Start()
         TutorialGuide = TutorialGuide,
         ConsumeModal = ConsumeModal,
         DialogChatModal = DialogChatModal,
+        CashFxOverlay = CashFxOverlay,
         NarrativeModals = NarrativeModals,
         SystemModals = SystemModals,
         Npcs = Npcs,
@@ -692,13 +690,15 @@ function HandleUpdate(eventType, eventData)
     local pcLive = PcDesktopModal.IsLiveRunning()
     local sNow = GameEngine.state
     local hasRunningWins = sNow and sNow.p1 and (#(sNow.p1.windows or {}) > 0 or sNow.p1.activity ~= nil)
-    local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or PhoneModal.IsOpen()
+    local phoneBlocking = PhoneModal.IsOpen() and (not PhoneModal.IsNonBlockingMode())
+    local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or phoneBlocking
         or CrewModal.IsOpen() or SidePlayModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or BrowserModal.IsAlertOpen()
-        or (pcOpen and not pcLive and not (BrowserModal.IsOpen() and hasRunningWins))
+        or (pcOpen and not pcLive and not (PhoneModal.IsOpen() and hasRunningWins))
+        or (PhoneModal.IsOpen() and not hasRunningWins)
         or secOpen
     local modalBlocksPopup = pauseSim
     local signal = GameEngine.Update(dt, pauseSim)
@@ -708,6 +708,8 @@ function HandleUpdate(eventType, eventData)
     ConsumeModal.Update(dt)
     PhoneModal.Update(dt)
     HudP1.Update(dt)
+    local cx, cy = HudP1.GetCashTarget()
+    CashFxOverlay.Update(dt, cx, cy)
 
     if signal == "order_result" and not NarrativeModals.IsOpen() then
         local res = State.runtime.pendingOrderResult
@@ -734,10 +736,10 @@ function HandleUpdate(eventType, eventData)
 
     local rt = State.runtime
     if rt.toast.t > 0 and rt.toast.text ~= "" then
-        local toastMode = anyModal and "modal" or (TutorialGuide.IsVisible() and "guide" or "hud")
+        local toastMode = anyModal and ((sNow and sNow.phase == 2) and "modal_p2" or "modal") or (TutorialGuide.IsVisible() and "guide" or "hud")
         if lastToastModal ~= toastMode then
             lastToastModal = toastMode
-            local b = (toastMode == "modal") and 18 or ((toastMode == "guide") and 212 or 142)
+            local b = (toastMode == "modal") and 80 or ((toastMode == "modal_p2") and 18 or ((toastMode == "guide") and 212 or 142))
             toastPanel_:SetStyle({ bottom = b })
         end
         if lastToastText ~= rt.toast.text then

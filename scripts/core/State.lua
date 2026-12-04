@@ -116,6 +116,7 @@ function State.New(originCfg, ngPlusMeta)
                 lastPostCycle = 0,
                 lastNpcOrderCycle = 0,
                 orderSeq = 0,
+                unreadOrder = false,
                 treatBonus = {},
             },
             flips = {               -- 网吧二手捡漏货摊与个人货架
@@ -526,6 +527,7 @@ function State.Migrate(raw)
         base.p1.crew.acceptedOrders = base.p1.crew.acceptedOrders or {}
         base.p1.crew.visitors = base.p1.crew.visitors or {}
         base.p1.crew.lastDailyVisitDay = base.p1.crew.lastDailyVisitDay or 0
+        base.p1.crew.unreadOrder = (base.p1.crew.unreadOrder == true)
         base.p1.st = base.p1.st or { en = 68, fu = 45, mo = 58, he = 80, hy = 50, fm = 8 }
         base.p1.st.fm = base.p1.st.fm or base.p1.crew.rep or 8
         base.p1.crew.rep = base.p1.st.fm
@@ -673,9 +675,12 @@ function State.RecordCardSpent(s, amt)
     if l then l.cardSpent = (l.cardSpent or 0) + v end
 end
 
-function State.RecordIncome(s, amt, cat)
+function State.RecordIncome(s, amt, cat, fxLabel)
     local v = tonumber(amt) or 0
     if v <= 0 then return end
+    if v >= 1 and s and s.phase == 1 then
+        State.TriggerCashFx(v, fxLabel)
+    end
     local l = State.EnsureDailyLedger(s)
     if not l then return end
     l.income = (l.income or 0) + v
@@ -799,6 +804,7 @@ State.runtime = {
     pendingRestPrompt = false,
     pendingLiveEvent = nil,
     pendingDeskAlert = nil,
+    cashFxQueue = {},
     logs = {},
 }
 
@@ -811,7 +817,19 @@ function State.ClearRuntime()
     State.runtime.pendingRestPrompt = false
     State.runtime.pendingLiveEvent = nil
     State.runtime.pendingDeskAlert = nil
+    State.runtime.cashFxQueue = {}
     State.runtime.logs = {}
+end
+
+function State.TriggerCashFx(amount, label)
+    local amt = math.floor((tonumber(amount) or 0) + 0.5)
+    if amt <= 0 then return end
+    local q = State.runtime.cashFxQueue
+    if #q >= 8 then table.remove(q, 1) end
+    q[#q + 1] = {
+        amount = amt,
+        label = label or string.format("+¥%d 到账!", amt),
+    }
 end
 
 function State.Float(text, color)

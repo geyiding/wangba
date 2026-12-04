@@ -124,7 +124,7 @@ function ModalRouter.OpenOut()
         subtitle = "二手捡漏砍价 · 夜场水友赛 · 外设淘货 · 日结零工",
         items = function()
             local out = {
-                { key = "flips", icon = "ui_hd/icons/market.png", name = "闲鱼贴吧", num = "淘货/情报", fx = "倒卖+外设自用", desc = "电脑浏览闲鱼淘二手数码（外设可上桌提效，硬件翻新转卖），还能逛贴吧查行情风向。", action = "打开浏览器" },
+                { key = "flips", icon = "ui_hd/icons/market.png", name = "手机闲鱼", num = "淘货/情报", fx = "倒卖+外设自用", desc = "打开手机「闲鱼」淘二手数码（外设可上桌提效，硬件翻新转卖），也可切贴吧查行情招单。", action = "打开闲鱼" },
                 { key = "tourn", icon = "ui_hd/icons/achieve.png", name = "夜场水友赛", num = "¥25报名", fx = "3轮夺冠赢¥210", desc = "挑赛道选战术过3轮淘汰赛，随时领奖见好就收。", action = "报名参赛" },
                 { key = "gear",  icon = "ui_hd/icons/game_raid.png", name = "闲鱼外设", num = "淘货", fx = "永久增益", desc = "淘二手高刷鼠标、降噪耳机、护腰垫与多开盒子。", action = "逛闲鱼" },
                 { key = "room",  icon = "ui_hd/icons/nav_sleep.png", name = "城中村单间", num = s.p1.hasHome and "已租" or "¥600", fx = "安家休息免丢物", desc = "花 ¥600 租下握手楼单间安顿下来，睡醒满卫生心情。", action = s.p1.hasHome and "已租单间" or "租下 ¥600", disabled = s.p1.hasHome or (s.cash < 600) },
@@ -147,7 +147,7 @@ function ModalRouter.OpenOut()
             return out
         end,
         onConfirm = function(_, sel)
-            if sel.key == "flips" then ModalGrid.Close(); BrowserModal.Open("xianyu"); return false
+            if sel.key == "flips" then ModalGrid.Close(); PhoneModal.OpenApp("xianyu"); return false
             elseif sel.key == "tourn" then ModalGrid.Close(); SidePlayModal.OpenTournament(); return false
             elseif sel.key == "gear" then ModalRouter.OpenGear(); return true
             elseif sel.key == "room" then
@@ -183,13 +183,17 @@ end
 function ModalRouter.OpenBrowser(tabId)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
-    BrowserModal.Open(tabId)
+    PhoneModal.OpenApp(tabId == "tieba" and "tieba" or "xianyu", tabId)
 end
 
-function ModalRouter.OpenPhone()
+function ModalRouter.OpenPhone(appId)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
-    PhoneModal.Open()
+    if appId then
+        PhoneModal.OpenApp(appId)
+    else
+        PhoneModal.OpenHome()
+    end
 end
 
 function ModalRouter.OpenNightAsk()

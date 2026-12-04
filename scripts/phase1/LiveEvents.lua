@@ -33,6 +33,36 @@ LiveEvents.POOL = {
                 { label = "自己单吃爆率", enCost = 4, fx = { gold = 5.4, skill = 3 }, outcome = "亲手拾取分解出高价狗眼，无色币 +5.4万！" },
             },
         },
+        {
+            id = "gold_mentor",
+            gameKey = "gold",
+            title = "退坑老哥半价清仓无色仓",
+            body = "公屏有个退坑玩家喊着 ¥12 甩卖满背包无色晶体，看着像急着下号变现。",
+            choices = {
+                { label = "¥12秒吃晶体包", cost = 12, fx = { gold = 14.0, skill = 1, mo = 4 }, outcome = "血赚！清仓材料拆完直入 +14.0万无色币！" },
+                { label = "不接私易专心刷", cost = 0, fx = { gold = 2.6, skill = 2 }, outcome = "稳妥刷完本轮图，入袋 +2.6万无色币。" },
+            },
+        },
+        {
+            id = "gold_carry",
+            gameKey = "gold",
+            title = "邻桌水友喊带一次遗迹远古图",
+            body = "隔壁萌新自己单刷总是交复活币，愿意出 ¥18 请你双开顺手拖他一把。",
+            choices = {
+                { label = "耗3精顺手拖过", enCost = 3, fx = { cash = 18, gold = 3.0, skill = 2, mo = 3 }, outcome = "三下五除二带通关！收车费 ¥18 外加 +3.0万币。" },
+                { label = "婉拒专打自己号", cost = 0, fx = { gold = 3.2, mo = 1 }, outcome = "少操心多刷两把疲劳，入袋 +3.2万无色币。" },
+            },
+        },
+        {
+            id = "gold_double",
+            gameKey = "gold",
+            title = "深渊柱子触发双黄奇观！",
+            body = "同一把图直接闪出两件可交易粉卡坯子，拍卖行正好有人求购！",
+            choices = {
+                { label = "全吃下立即变现", enCost = 4, fx = { gold = 6.8, cash = 14, skill = 3 }, outcome = "双黄出货快！部分直售收 ¥14 + 6.8万币。" },
+                { label = "全拆分解存材料", cost = 0, fx = { gold = 4.6, mo = 3 }, outcome = "稳妥落袋 +4.6万无色金币。" },
+            },
+        },
     },
     raid = {
         {
@@ -53,6 +83,36 @@ LiveEvents.POOL = {
             choices = {
                 { label = "搏一把偷空投", enCost = 5, fx = { raid = 7.2, cash = 18, mo = 6 }, outcome = "极限读条拔出高价值芯片顺利溜走！+7.2万币 +¥18" },
                 { label = "架点收过路费", cost = 0, fx = { raid = 2.8, skill = 2 }, outcome = "卡住斜坡收了两个跑刀仔的包，+2.8万摸金币。" },
+            },
+        },
+        {
+            id = "raid_safe",
+            gameKey = "raid",
+            title = "行政楼保险箱居然没被撬！",
+            body = "开局都过去十分钟了，二楼经理室保险箱灯还绿着，多半附近有人在阴着钓鱼。",
+            choices = {
+                { label = "耗4精丢闪硬撬", enCost = 4, fx = { raid = 6.5, skill = 3, mo = 4 }, outcome = "瞬爆闪震晕伏地魔后拿满金表撤离，+6.5万摸金币！" },
+                { label = "搜外围稳吃一锅", cost = 0, fx = { raid = 2.5, mo = 2 }, outcome = "不贪险资源，扫完办公室散件安全撤 +2.5万摸金币。" },
+            },
+        },
+        {
+            id = "raid_dogtag",
+            gameKey = "raid",
+            title = "捡到孤狼大哥掉的高改满配枪",
+            body = "交火区外留着两个倒地盒子，配件全红还没人舔，对面麦里喊着加微信 ¥22 赎枪。",
+            choices = {
+                { label = "收¥22丢还他撤离", cost = 0, fx = { cash = 22, mo = 4 }, outcome = "讲究江湖道义！大哥爽快转了 ¥22 还互相点了赞。" },
+                { label = "拆配件自己吃下", enCost = 3, fx = { raid = 6.0, skill = 2 }, outcome = "热成像与消音器拆干净塞安全箱，+6.0万摸金币！" },
+            },
+        },
+        {
+            id = "raid_boss",
+            gameKey = "raid",
+            title = "巡逻指挥官小队恰好路过",
+            body = "带着金卡钥匙扣的男团巡逻兵从门前走过，单吃需要一套精准提前枪。",
+            choices = {
+                { label = "耗5精单挑清男团", enCost = 5, fx = { raid = 8.4, skill = 4, mo = 5 }, outcome = "卡墙角逐个点名带走红卡与高价值配件，+8.4万摸金币！" },
+                { label = "趴静步放过去", cost = 0, fx = { raid = 1.8, skill = 1 }, outcome = "隐蔽保存状态顺手搜了个密码箱，+1.8万摸金币。" },
             },
         },
     },
@@ -77,6 +137,36 @@ LiveEvents.POOL = {
                 { label = "稳赢优先保星", cost = 0, fx = { cash = 8, mo = 2 }, outcome = "劝住老板稳扎稳打推水晶，拿了 ¥8 辛苦费。" },
             },
         },
+        {
+            id = "boost_banpick",
+            gameKey = "boost",
+            title = "对面撞车职业陪练小分队",
+            body = "加载界面看到对面三个市标连体，号主慌了让你必须把这把牌面撑住。",
+            choices = {
+                { label = "耗4精锁绝活野核", enCost = 4, fx = { cash = 24, skill = 4, mo = 4 }, outcome = "前期反烂野区三路带飞13分钟平推！老板发 ¥24 嘉奖！" },
+                { label = "打太极拖后期稳胜", cost = 0, fx = { skill = 3, mo = 2 }, outcome = "四保一拖到大后期反一波翻盘，熟练度 +3。" },
+            },
+        },
+        {
+            id = "boost_medal",
+            gameKey = "boost",
+            title = "战力冲榜只差最后 80 分！",
+            body = "老板半夜盯着省标线喊急：打进省排名前50当场多加 ¥22 红包！",
+            choices = {
+                { label = "耗4精拿金牌MVP", enCost = 4, fx = { cash = 22, skill = 3, mo = 5 }, outcome = "16.0评分金牌带飞上榜！老板秒发 ¥22 惊喜红包！" },
+                { label = "正常保分稳推塔", cost = 0, fx = { cash = 6, skill = 2 }, outcome = "稳步拿分零失误，收 ¥6 茶水费。" },
+            },
+        },
+        {
+            id = "boost_stream",
+            gameKey = "boost",
+            title = "同局撞见平台百万粉主播",
+            body = "对面撞见热门主播正在开播，打赢这把在弹幕区能露一回脸。",
+            choices = {
+                { label = "耗3精拉满操作单杀", enCost = 3, fx = { skill = 4, cash = 16, mo = 6 }, outcome = "极限丝血反杀引爆弹幕！号主乐坏打赏 ¥16！" },
+                { label = "老实跟团推高地", cost = 0, fx = { skill = 2, mo = 2 }, outcome = "稳定运营拿下胜利，熟练度 +2。" },
+            },
+        },
     },
     companion = {
         {
@@ -97,6 +187,36 @@ LiveEvents.POOL = {
             choices = {
                 { label = "高情商幽默接招", enCost = 2, fx = { fans = 16, cash = 15, skill = 2 }, outcome = "反手把梗抛回去逗乐全房，路人转粉直刷 +¥15！" },
                 { label = "低调拉黑继续唱", cost = 0, fx = { fans = 6, mo = 2 }, outcome = "房管干净处理，保持直播间舒适氛围，+6 粉。" },
+            },
+        },
+        {
+            id = "comp_pk",
+            gameKey = "companion",
+            title = "邻房连麦主播连线邀请PK",
+            body = "人气相近的小姐姐麦手喊你来一局五分钟礼物PK，赢了对方粉全导流过来。",
+            choices = {
+                { label = "耗4精拉满节目氛围", enCost = 4, fx = { cash = 25, fans = 24, skill = 2 }, outcome = "气氛拉爆逆风守塔拿下PK！净入 ¥25 + 24 新粉！" },
+                { label = "合麦友好聊天吸路人", cost = 0, fx = { fans = 12, mo = 4 }, outcome = "和气联动互相导流，稳涨 12 粉心情+4。" },
+            },
+        },
+        {
+            id = "comp_custom",
+            gameKey = "companion",
+            title = "神秘富哥定制深夜电台点歌",
+            body = "老板在贵宾席点了两首怀旧老歌，点名要带一点网吧敲键盘的ASMR底噪。",
+            choices = {
+                { label = "耗3精清唱加配音", enCost = 3, fx = { cash = 28, fans = 12, mo = 3 }, outcome = "富哥听得太上头！当场打赏 ¥28 红包。" },
+                { label = "放伴奏温和聊天", cost = 0, fx = { cash = 10, fans = 8 }, outcome = "舒适陪听半小时，收到 ¥10 小花。" },
+            },
+        },
+        {
+            id = "comp_duo",
+            gameKey = "companion",
+            title = "水友组队五排缺个报点位",
+            body = "房里四个萌新喊着上车组排，正好顺势做一期水友娱乐车队专场。",
+            choices = {
+                { label = "耗3精开麦兜底带躺", enCost = 3, fx = { cash = 18, fans = 20, skill = 3 }, outcome = "五连胜直接给水友打服气，+¥18 +20 粉丝！" },
+                { label = "语音观战指导复盘", cost = 0, fx = { fans = 10, skill = 2 }, outcome = "嘴皮子指导拿下几波团战，+10 粉熟练+2。" },
             },
         },
     },
@@ -121,6 +241,26 @@ LiveEvents.POOL = {
                 { label = "算了防骗绕道", cost = 0, fx = { private = 2.0 }, outcome = "谨慎避开私下交易坑，专心刷怪 +2万元宝。" },
             },
         },
+        {
+            id = "priv_forge",
+            gameKey = "private",
+            title = "行会大佬喊借运气垫刀升星",
+            body = "土豪打造屠龙宝刀卡在最后一级，喊你帮他点一下强化按键沾沾欧气。",
+            choices = {
+                { label = "接¥20喜钱按下去", cost = 0, fx = { cash = 20, mo = 5 }, outcome = "金光一闪直接成了！大佬乐开花秒转 ¥20 喜钱！" },
+                { label = "婉拒继续蹲精英怪", enCost = 3, fx = { private = 7.5, skill = 2 }, outcome = "稳蹲出两只暗之教主，入袋 +7.5万元宝！" },
+            },
+        },
+        {
+            id = "priv_siege",
+            gameKey = "private",
+            title = "午夜暗殿爆出罕见特戒碎片",
+            body = "跨服地下密道门口正好无人看守，爆出的高阶元宝袋亮得刺眼。",
+            choices = {
+                { label = "耗4精抢包瞬飞回城", enCost = 4, fx = { private = 10.5, cash = 12 }, outcome = "赶在大部队合围前随机卷飞回城，净入 +10.5万元宝+¥12！" },
+                { label = "在外圈清小怪保稳", cost = 0, fx = { private = 3.2, mo = 2 }, outcome = "安稳清空外圈怪群，+3.2万元宝。" },
+            },
+        },
     },
     account = {
         {
@@ -143,6 +283,26 @@ LiveEvents.POOL = {
                 { label = "直接领常规箱子", cost = 0, fx = { cash = 14, mo = 1 }, outcome = "快速通关开普通宝箱 +¥14。" },
             },
         },
+        {
+            id = "acc_guild",
+            gameKey = "account",
+            title = "邻服帮派临战缺个满速五开队",
+            body = "周末帮战半途有人掉线，帮主公屏喊 ¥32 急找一组全敏固伤五开火速支援！",
+            choices = {
+                { label = "耗4精切队伍进场兜底", enCost = 4, fx = { cash = 32, skill = 3, mo = 4 }, outcome = "三回合点杀对方主力！帮主秒结 ¥32 支援费！" },
+                { label = "留在原服清完日常环", cost = 0, fx = { cash = 16, skill = 1 }, outcome = "安稳清空二十环师门抓鬼，+¥16。" },
+            },
+        },
+        {
+            id = "acc_box",
+            gameKey = "account",
+            title = "周末降妖伏魔掉出五份大五宝",
+            body = "五个号一起炼妖还是直接挂摊摆掉，手里正好缺现金流。",
+            choices = {
+                { label = "直接打包高价甩摊", cost = 0, fx = { cash = 28, mo = 3 }, outcome = "不赌脸稳吃溢价！五宝秒清进账 ¥28！" },
+                { label = "耗3精跑环挖高图", enCost = 3, fx = { cash = 44, skill = 2 }, outcome = "挖出高级偷袭兽决顺手卖掉！赚 +¥44！" },
+            },
+        },
     },
 }
 
@@ -155,9 +315,29 @@ function LiveEvents.TryTrigger(s, gameKey, rng)
     end
     local pool = LiveEvents.POOL[gameKey] or LiveEvents.POOL.gold
     if not pool or #pool == 0 then return nil end
-    if rng and rng:Next() > 0.36 then return nil end
-    local idx = rng and rng:Int(1, #pool) or 1
-    local tmpl = pool[idx]
+    -- 降低高频打扰：每2.5小时最多1次，单slice命中率 0.22
+    if rng and rng:Next() > 0.22 then return nil end
+
+    p1._recentLiveEvents = p1._recentLiveEvents or {}
+    local recentSet = {}
+    for _, rid in ipairs(p1._recentLiveEvents) do
+        recentSet[rid] = true
+    end
+    local candidates = {}
+    for _, item in ipairs(pool) do
+        if not recentSet[item.id] then
+            candidates[#candidates + 1] = item
+        end
+    end
+    if #candidates == 0 then candidates = pool end
+
+    local idx = rng and rng:Int(1, #candidates) or 1
+    local tmpl = candidates[idx] or pool[1]
+    table.insert(p1._recentLiveEvents, 1, tmpl.id)
+    while #p1._recentLiveEvents > 3 do
+        table.remove(p1._recentLiveEvents)
+    end
+
     local g = Games.Get(gameKey)
     local ev = {
         id = tmpl.id,
@@ -167,7 +347,7 @@ function LiveEvents.TryTrigger(s, gameKey, rng)
         body = tmpl.body,
         choices = tmpl.choices,
     }
-    p1._liveEventCdSlices = 2
+    p1._liveEventCdSlices = 5 -- 5个时间片 = 2.5 游戏小时冷却，避免同事件反复弹
     State.runtime.pendingLiveEvent = ev
     Audio.Play("wb_phone")
     return ev
@@ -197,7 +377,7 @@ function LiveEvents.ResolveChoice(s, ev, choiceIdx)
     if fx.cash and fx.cash > 0 then
         s.cash = (s.cash or 0) + fx.cash
         s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + fx.cash
-        State.RecordIncome(s, fx.cash, "other")
+        State.RecordIncome(s, fx.cash, "other", string.format("+¥%d 现金到账!", math.floor(fx.cash)))
         parts[#parts + 1] = string.format("现金+¥%d", fx.cash)
     end
     if fx.gold and fx.gold > 0 then

@@ -265,7 +265,7 @@ function ModalGrid.Build()
     overlay = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
-        zIndex = 50,
+        zIndex = 60,
         onClick = function()
             if curSpec and not curSpec.noClose then ModalGrid.Close() end
         end,
