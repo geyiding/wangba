@@ -156,6 +156,25 @@ local function readJsonWithBak(path)
     return nil
 end
 
+local function clearFile(path)
+    if fsOverride then
+        if fsOverride.delete then
+            fsOverride.delete(path)
+        elseif fsOverride.write then
+            fsOverride.write(path, "")
+        end
+        return true
+    end
+    if not fsAvailable() then return false end
+    if fileSystem.Delete and fileSystem:FileExists(path) then
+        pcall(function() fileSystem:Delete(path) end)
+    end
+    if fileSystem:FileExists(path) then
+        writeText(path, "")
+    end
+    return true
+end
+
 -- ---------------------------------------------------------------------------
 -- 独立偏好持久化（prefs.json）
 -- ---------------------------------------------------------------------------
@@ -606,6 +625,71 @@ function SaveService.ConfirmForceNewGame()
     SaveService.status.cloudBlocked = false
     SaveService.status.cloudUnlocked = true
     notifyStatus()
+end
+
+-- 彻底清空本地与云端主存档（保留独立音效/公告已读偏好 prefs.json）
+function SaveService.ResetAllSaves(onDone)
+    clearFile(SAVE_FILE)
+    clearFile(SAVE_FILE .. ".bak")
+    clearFile(SAVE_FILE .. ".tmp")
+    SaveService.ResetTimers()
+
+    SaveService.status.hasLocalSave = false
+    SaveService.status.localFail = false
+    SaveService.status.localText = "未保存"
+    SaveService.status.lastLocalAt = 0
+    SaveService.status.seq = 0
+    SaveService.status.needCloudDecision = false
+    SaveService.status.cloudBlocked = false
+    SaveService.status.cloudUnlocked = true
+
+    if not SaveService.IsCloudAvailable() then
+        SaveService.status.cloudFail = false
+        SaveService.status.cloudText = "未连接"
+        notifyStatus()
+        if onDone then onDone(true) end
+        return
+    end
+
+    SaveService.status.cloudFail = false
+    SaveService.status.cloudText = "暂无云档"
+    SaveService.status.lastCloudAt = 0
+    notifyStatus()
+
+    local cc = getCloud()
+    local finished = false
+    local req = startWatchdog(function()
+        if finished then return end
+        finished = true
+        if onDone then onDone(false, "超时") end
+    end)
+    cc:BatchSet()
+        :SetInt(CLOUD_HAS, 0)
+        :Set(CLOUD_META, {})
+        :Set(CLOUD_DATA, {})
+        :Save("清空网吧搬砖模拟器存档", {
+            ok = function()
+                clearWatchdog(req)
+                if finished then return end
+                finished = true
+                SaveService.status.cloudText = "暂无云档"
+                SaveService.status.lastCloudAt = 0
+                notifyStatus()
+                if onDone then onDone(true) end
+            end,
+            error = function(_, reason)
+                clearWatchdog(req)
+                if finished then return end
+                finished = true
+                if onDone then onDone(false, tostring(reason or "error")) end
+            end,
+            timeout = function()
+                clearWatchdog(req)
+                if finished then return end
+                finished = true
+                if onDone then onDone(false, "timeout") end
+            end,
+        })
 end
 
 function SaveService.FetchCloudForSettings(onDone)

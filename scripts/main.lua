@@ -116,8 +116,28 @@ local function IsAnyModalOpen()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
         or NightShiftModal.IsOpen() or SkillModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
+        or InteractiveAlertModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
         or TutorialGuide.IsBlockingModalOpen()
+end
+
+-- 右下角随机事件与提示角标情景白名单：
+--   * 仅允许在「外主界面（无弹窗）」或「电脑挂机界面（PcDesktopModal）」时触发和显示；
+--   * 玩家正在浏览手机、闲鱼/贴吧、技能、前台（或其它非白名单弹窗）时一律抑制弹出并隐藏当前角标。
+local function IsCornerPopupAllowed()
+    if GameEngine.mode ~= "playing" then return false end
+    if PhoneModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
+        or InteractiveAlertModal.IsOpen()
+        or SkillModal.IsOpen() or ReceptionModal.IsOpen()
+        or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
+        or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
+        or ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
+        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
+        or TutorialGuide.IsBlockingModalOpen()
+    then
+        return false
+    end
+    return true
 end
 
 local function RefreshAllHud()
@@ -178,6 +198,33 @@ local function BuildRootUI()
         onNewGame = function(originId)
             GameEngine.StartNewGame(originId)
             SyncScreens()
+        end,
+        onRequestNewGame = function(proceedFn)
+            SystemModals.OpenDoubleResetConfirm({
+                title1 = "警告：重开新档 (1/2)",
+                msg1 = "检测到已有游戏存档！重开新档将永久清除旧进度且无法找回。\n确定要继续重开吗？",
+                btn1 = "继续重开",
+                title2 = "最后警告：确认覆盖旧档 (2/2)",
+                msg2 = "最后一次确认！点击后将立即彻底清空本地与云端旧档，绝无撤销机会！",
+                btn2 = "彻底清空重开",
+                onConfirm = function()
+                    SaveService.ResetAllSaves()
+                    if proceedFn then proceedFn() end
+                end,
+            })
+        end,
+        onRequestForceNewGame = function(proceedFn)
+            SystemModals.OpenDoubleResetConfirm({
+                title1 = "警告：强制开始新档 (1/2)",
+                msg1 = "当前未能成功拉取云端存档！若此时开始新档，之后同步可能会覆盖您的云端进度。",
+                btn1 = "仍要继续",
+                title2 = "最后警告：确认丢弃旧云档 (2/2)",
+                msg2 = "最后一次确认！确定放弃重试读取，直接重置云端并开启全新存档吗？",
+                btn2 = "确认重置新档",
+                onConfirm = function()
+                    if proceedFn then proceedFn() end
+                end,
+            })
         end,
         onRetryCloud = RunStartupCloudSync,
         onOpenSettings = function() SystemModals.OpenSettings() end,
@@ -459,8 +506,11 @@ local function BuildRootUI()
         onAction = function() RefreshAllHud() end,
         getRng = function() return GameEngine.rng end,
         onOpenOrders = function()
-            PhoneModal.Close()
-            OrderModal.Open()
+            PhoneModal.OpenApp("orders")
+            RefreshAllHud()
+        end,
+        onOpenPcLive = function()
+            PcDesktopModal.Open("live")
             RefreshAllHud()
         end,
         onOpenMarket = function(curKey) PhoneModal.OpenApp("market", curKey); RefreshAllHud() end,
@@ -483,14 +533,17 @@ local function BuildRootUI()
             local s2 = GameEngine.state
             if not s2 then return false end
             if Crew.ClaimQQOrder(s2, offerUid) then
-                PhoneModal.Close()
-                OrderModal.Open()
+                PhoneModal.OpenApp("orders")
                 RefreshAllHud()
                 return true
             end
             return false
         end,
     })
+    OrderModal.SetPhoneRedirect(function()
+        PhoneModal.OpenApp("orders")
+        RefreshAllHud()
+    end)
     local crewOverlay = CrewModal.Build(function() return GameEngine.state end, {
         onAction = function() RefreshAllHud() end,
         onOpenOrders = function() ModalRouter.OpenOrders() end,
@@ -569,6 +622,9 @@ local function BuildRootUI()
             NarrativeModals.Close()
             SyncScreens()
         else
+            if navTo == "reset" then
+                TitleScreen.Refresh()
+            end
             RefreshAllHud()
         end
     end)
@@ -664,7 +720,7 @@ function Start()
                         GameEngine.DismissActiveEvent()
                         RefreshAllHud()
                     end,
-                })
+                }, not IsCornerPopupAllowed())
             else
                 NarrativeModals.OpenEvent(ev)
             end
@@ -715,6 +771,7 @@ function Start()
         PrivateBoss = require("phase1/PrivateBoss"),
         OrderGroup = OrderGroup,
         ModalRouter = ModalRouter,
+        IsCornerPopupAllowed = IsCornerPopupAllowed,
         SyncScreens = SyncScreens,
         RefreshAllHud = RefreshAllHud,
     }
@@ -758,12 +815,13 @@ function HandleUpdate(eventType, eventData)
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or BrowserModal.IsAlertOpen()
+        or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen()
         or (pcOpen and not pcLive and not (PhoneModal.IsOpen() and hasRunningWins))
         or (PhoneModal.IsOpen() and not hasRunningWins)
         or secOpen
-    local modalBlocksPopup = pauseSim
-    local signal = GameEngine.Update(dt, pauseSim)
+    local popupAllowed = IsCornerPopupAllowed()
+    local modalBlocksPopup = not popupAllowed
+    local signal = GameEngine.Update(dt, pauseSim, popupAllowed)
 
     if scene_ then scene_:Tick(dt) end
     PcDesktopModal.Tick(dt)
@@ -781,7 +839,7 @@ function HandleUpdate(eventType, eventData)
     elseif signal == "must_rest" and not NarrativeModals.IsOpen() then
         State.runtime.pendingRestPrompt = false
         NarrativeModals.OpenRestPrompt()
-    elseif signal == "live_event" and not SidePlayModal.IsOpen() and not NarrativeModals.IsOpen() then
+    elseif signal == "live_event" and popupAllowed then
         local ev = State.runtime.pendingLiveEvent
         State.runtime.pendingLiveEvent = nil
         if ev then
@@ -802,7 +860,7 @@ function HandleUpdate(eventType, eventData)
                 end,
             }, modalBlocksPopup)
         end
-    elseif signal == "desk_alert" and not BrowserModal.IsAlertOpen() and not NarrativeModals.IsOpen() then
+    elseif signal == "desk_alert" and popupAllowed then
         local al = State.runtime.pendingDeskAlert
         State.runtime.pendingDeskAlert = nil
         if al then

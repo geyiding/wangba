@@ -1,6 +1,6 @@
 -- ============================================================================
--- SystemModals: 总设置弹窗（音乐音效振动 + 双端存档时间 + 兑换码 + 更新公告红点 + 返回标题）
---               与 复用更新公告弹窗（倒序日期卡片 + 最新标签 + ScrollView 防裁剪）
+-- SystemModals: 总设置弹窗（音乐音效 + 双端存档时间 + 兑换码 + 更新公告红点 + 重置游戏 + 返回标题）
+--               与 复用更新公告弹窗 / 两次红色警告确认弹窗
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
@@ -12,9 +12,12 @@ local State = require("core/State")
 
 local SystemModals = {}
 
-local settingsOverlay, notesOverlay
+local settingsOverlay, notesOverlay, resetConfirmOverlay
 local sRefs = {}
 local nRefs = {}
+local rRefs = {}
+local resetStep_ = 0
+local resetOpts_ = nil
 local onUpdatedCb = nil
 local pendingCloudState = nil
 
@@ -128,11 +131,116 @@ local function buildNotesModal()
 end
 
 -- ---------------------------------------------------------------------------
+-- 1.5) 重开新档 / 重置游戏：强制 2 次红色警告文字确认弹窗（zIndex = 96）
+-- ---------------------------------------------------------------------------
+local function refreshResetConfirmView()
+    if not resetConfirmOverlay then return end
+    local opts = resetOpts_ or {}
+    if resetStep_ == 1 then
+        rRefs.titleLbl:SetText(opts.title1 or "警告：重置游戏 (1/2)")
+        rRefs.msgLbl:SetText(opts.msg1 or "此操作将永久清除本地与云端存档进度，所有资产、小弟与人脉记录均无法恢复！\n确定要继续重置吗？")
+        rRefs.cancelBtn:SetLabel("取消")
+        rRefs.confirmBtn:SetLabel(opts.btn1 or "继续重置")
+    elseif resetStep_ == 2 then
+        rRefs.titleLbl:SetText(opts.title2 or "最后警告：确认清档 (2/2)")
+        rRefs.msgLbl:SetText(opts.msg2 or "最后一次确认！点击下方红色按钮后将立即彻底清空旧档并从头开始，绝无撤销机会！")
+        rRefs.cancelBtn:SetLabel("取消保留")
+        rRefs.confirmBtn:SetLabel(opts.btn2 or "彻底清空重开")
+    end
+end
+
+local function advanceResetConfirm()
+    Audio.Play("wb_click")
+    if resetStep_ == 1 then
+        resetStep_ = 2
+        refreshResetConfirmView()
+    elseif resetStep_ == 2 then
+        local cb = resetOpts_ and resetOpts_.onConfirm
+        resetStep_ = 0
+        resetOpts_ = nil
+        if resetConfirmOverlay then resetConfirmOverlay:SetVisible(false) end
+        if cb then cb() end
+    end
+end
+
+local function buildResetConfirmModal()
+    rRefs.titleLbl = UI.Label {
+        text = "警告：重置游戏 (1/2)", fontSize = 17, fontWeight = "bold",
+        color = UITheme.C.red, width = "100%", textAlign = "center", whiteSpace = "nowrap",
+    }
+    rRefs.msgLbl = UI.Label {
+        text = "", fontSize = 13, fontWeight = "bold",
+        color = UITheme.C.red, lineHeight = 1.45, width = "100%", textAlign = "center", whiteSpace = "normal",
+    }
+    rRefs.cancelBtn = UITheme.Button {
+        text = "取消", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 13,
+        onClick = function()
+            Audio.Play("wb_click")
+            SystemModals.CloseResetConfirm()
+        end,
+    }
+    rRefs.confirmBtn = UITheme.Button {
+        text = "继续重置", variant = "danger", flexGrow = 1.2, flexBasis = 0, height = 38, fontSize = 13, fontWeight = "bold",
+        onClick = advanceResetConfirm,
+    }
+
+    resetConfirmOverlay = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
+        zIndex = 96,
+        onClick = function() end,
+        children = {
+            UI.Panel {
+                width = "88%", maxWidth = 342, padding = 16, gap = 12,
+                flexDirection = "column", flexShrink = 0,
+                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                onClick = function() end,
+                children = {
+                    UITheme.NineSlice { preset = "panel" },
+                    rRefs.titleLbl,
+                    UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.red },
+                    rRefs.msgLbl,
+                    UI.Row { width = "100%", gap = 10, children = { rRefs.cancelBtn, rRefs.confirmBtn } },
+                },
+            },
+        },
+    }
+    resetConfirmOverlay:SetVisible(false)
+    return resetConfirmOverlay
+end
+
+function SystemModals.OpenDoubleResetConfirm(opts)
+    resetOpts_ = opts or {}
+    resetStep_ = 1
+    refreshResetConfirmView()
+    if resetConfirmOverlay then resetConfirmOverlay:SetVisible(true) end
+end
+
+function SystemModals.CloseResetConfirm()
+    resetStep_ = 0
+    resetOpts_ = nil
+    if resetConfirmOverlay then resetConfirmOverlay:SetVisible(false) end
+end
+
+function SystemModals.GetResetConfirmStep()
+    return resetStep_
+end
+
+function SystemModals.IsResetConfirmOpen()
+    return resetConfirmOverlay ~= nil and resetConfirmOverlay:IsVisible()
+end
+
+function SystemModals.ConfirmResetStep()
+    advanceResetConfirm()
+end
+
+-- ---------------------------------------------------------------------------
 -- 2) 总设置弹窗（5大标准分区）
 -- ---------------------------------------------------------------------------
 function SystemModals.BuildAll(onChanged)
     onUpdatedCb = onChanged
     local notesOv = buildNotesModal()
+    local resetConfirmOv = buildResetConfirmModal()
 
     sRefs.togBgm = UI.Toggle {
         value = SaveService.prefs.bgmOn, label = "背景音乐", labelFontSize = 13,
@@ -144,12 +252,6 @@ function SystemModals.BuildAll(onChanged)
         value = SaveService.prefs.sfxOn, label = "游戏音效", labelFontSize = 13,
         onChange = function(_, v)
             SaveService.prefs.sfxOn = v; SaveService.SavePrefs(); Audio.ApplyPrefs(SaveService.prefs)
-        end,
-    }
-    sRefs.togVib = UI.Toggle {
-        value = SaveService.prefs.vibrateOn, label = "触感振动", labelFontSize = 13,
-        onChange = function(_, v)
-            SaveService.prefs.vibrateOn = v; SaveService.SavePrefs()
         end,
     }
 
@@ -243,12 +345,32 @@ function SystemModals.BuildAll(onChanged)
     }
 
     sRefs.returnTitleBtn = UITheme.Button {
-        text = "返回标题", variant = "danger", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 13,
+        text = "返回标题", variant = "slate", accent = "cyan", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 13,
         onClick = function()
             Audio.Play("wb_click")
             settingsOverlay:SetVisible(false)
             GameEngine.ReturnToTitle()
             if onUpdatedCb then onUpdatedCb("title") end
+        end,
+    }
+    sRefs.resetGameBtn = UITheme.Button {
+        text = "重置游戏", variant = "danger", width = "100%", height = 36, fontSize = 13.5, fontWeight = "bold",
+        onClick = function()
+            Audio.Play("wb_click")
+            SystemModals.OpenDoubleResetConfirm({
+                onConfirm = function()
+                    SaveService.ResetAllSaves()
+                    if settingsOverlay then settingsOverlay:SetVisible(false) end
+                    if GameEngine.mode == "playing" then
+                        GameEngine.ReturnToTitle(true)
+                        if onUpdatedCb then onUpdatedCb("title") end
+                    else
+                        if onUpdatedCb then onUpdatedCb("reset") end
+                    end
+                    SystemModals.Refresh()
+                    State.Toast("已清空全部旧档，可重新开始闯荡")
+                end,
+            })
         end,
     }
 
@@ -288,11 +410,10 @@ function SystemModals.BuildAll(onChanged)
                                                 width = "100%", gap = 5, alignItems = "center",
                                                 children = {
                                                     UITheme.HDImage { src = "Textures/ui_hd/icons/settings.png", width = 16, height = 16, flexShrink = 0 },
-                                                    UI.Label { text = "声音与交互", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan },
+                                                    UI.Label { text = "声音设置", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan },
                                                 },
                                             },
                                             UI.Row { width = "100%", justifyContent = "space-between", alignItems = "center", children = { sRefs.togBgm, sRefs.togSfx } },
-                                            UI.Row { width = "100%", alignItems = "center", children = { sRefs.togVib } },
                                         },
                                     },
                                     UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
@@ -332,8 +453,9 @@ function SystemModals.BuildAll(onChanged)
                                         },
                                     },
                                     UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
-                                    -- 4. 更新公告 & 返回标题
+                                    -- 4. 更新公告 & 返回标题 & 重置游戏
                                     UI.Row { width = "100%", gap = 10, overflow = "visible", children = { notesBtnWrap, sRefs.returnTitleBtn } },
+                                    sRefs.resetGameBtn,
                                 },
                             },
                         },
@@ -343,7 +465,7 @@ function SystemModals.BuildAll(onChanged)
         },
     }
     settingsOverlay:SetVisible(false)
-    return { settingsOverlay, notesOv }
+    return { settingsOverlay, notesOv, resetConfirmOv }
 end
 
 function SystemModals.Refresh()
@@ -354,8 +476,10 @@ function SystemModals.Refresh()
     sRefs.cloudTimeLbl:SetText(st.cloudText or "未连接")
     sRefs.cloudTimeLbl:SetFontColor(st.cloudFail and UITheme.C.red or UITheme.C.cyan)
     sRefs.notesDot:SetVisible(UpdateNotes.HasUnread(GameEngine.state, SaveService.prefs))
-    sRefs.returnTitleBtn:SetVisible(GameEngine.mode == "playing")
-    sRefs.saveBtn:SetBtnDisabled(GameEngine.mode ~= "playing")
+    local inPlay = (GameEngine.mode == "playing")
+    sRefs.returnTitleBtn:SetVisible(inPlay)
+    sRefs.returnTitleBtn:SetStyle({ display = inPlay and "flex" or "none" })
+    sRefs.saveBtn:SetBtnDisabled(not inPlay)
 end
 
 function SystemModals.OpenSettings()
@@ -379,12 +503,14 @@ end
 function SystemModals.IsOpen()
     local sOpen = settingsOverlay ~= nil and settingsOverlay:IsVisible()
     local nOpen = notesOverlay ~= nil and notesOverlay:IsVisible()
-    return sOpen or nOpen
+    local rOpen = resetConfirmOverlay ~= nil and resetConfirmOverlay:IsVisible()
+    return sOpen or nOpen or rOpen
 end
 
 function SystemModals.CloseAll()
     if settingsOverlay then settingsOverlay:SetVisible(false) end
     if notesOverlay then notesOverlay:SetVisible(false) end
+    SystemModals.CloseResetConfirm()
 end
 
 return SystemModals

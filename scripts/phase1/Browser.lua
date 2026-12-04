@@ -296,8 +296,8 @@ function Browser.Ensure(s)
         lastRefreshCycle = 0,
         lastIntelDay = 0,
         seq = 0,
-        unreadOffers = true,
-        unreadIntel = true,
+        unreadOffers = false,
+        unreadIntel = false,
         profitTotal = 0,
         dealsClosed = 0,
         scamsDodged = 0,
@@ -538,7 +538,7 @@ function Browser.RefreshOffers(s, rng, force, payCost)
         offers[#offers + 1] = buildOffer(br, cfg, rng)
     end
     br.offers = offers
-    br.unreadOffers = true
+    br.unreadOffers = false
     if payCost then
         Audio.Play("wb_click")
         State.Toast("闲鱼已刷出 6 条最新同城二手信息")
@@ -943,7 +943,7 @@ function Browser.RefreshIntel(s, rng, force)
                 or  "帖子早已被删封成水贴，过去回帖只会白浪费精力被喷。",
         },
     }
-    br.unreadIntel = true
+    br.unreadIntel = false
     return br.intel
 end
 

@@ -171,7 +171,7 @@ end
 function ModalRouter.OpenOrders(tab)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
-    OrderModal.Open(tab)
+    PhoneModal.OpenApp("orders", tab)
 end
 
 function ModalRouter.OpenSkills(cat)

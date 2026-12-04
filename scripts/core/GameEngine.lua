@@ -110,9 +110,12 @@ function GameEngine.LoadStateIntoPlay(loadedState)
     return true
 end
 
-function GameEngine.ReturnToTitle()
-    if GameEngine.state then
+function GameEngine.ReturnToTitle(skipSave)
+    if GameEngine.state and not skipSave then
         SaveService.SaveLocal(GameEngine.state)
+    end
+    if skipSave then
+        GameEngine.state = nil
     end
     GameEngine.mode = "title"
     State.ClearRuntime()
@@ -829,9 +832,10 @@ function GameEngine.InteractBuddy(buddyId, action, customDelta, customFx)
     return false
 end
 
-function GameEngine.AdvanceMinutes(mins)
+function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
+    if allowRandomEvents == nil then allowRandomEvents = true end
     for _ = 1, mins do
         s.minute = s.minute + 1
         if s.p1.pcOnline and not (s.p1.sleeping and s.p1.sleepKind ~= "seat") then
@@ -911,7 +915,7 @@ function GameEngine.AdvanceMinutes(mins)
         if sliceCounter >= 30 then
             sliceCounter = 0
             Needs.StepSlice(s, GameEngine.rng)
-            Work.StepSlice(s, GameEngine.rng)
+            Work.StepSlice(s, GameEngine.rng, allowRandomEvents)
             SaveService.MarkDirty(s)
         end
     end
@@ -1005,7 +1009,6 @@ function GameEngine.CheckFriendUnlocks(s)
         if st and not st.added and not st.requestPending then
             if evalFriendUnlock(s, nid) then
                 st.requestPending = true
-                st.unread = true
                 unlockedNow = unlockedNow + 1
                 if not firstName then
                     local cfg = Npcs.Get(nid)
@@ -1070,7 +1073,6 @@ function GameEngine.ShakeForNewFriend()
             if st and not st.added and not st.requestPending then
                 if nid == "baoge" or nid == "bosslady" then
                     st.requestPending = true
-                    st.unread = true
                     local cfg = Npcs.Get(nid)
                     Audio.Play("wb_phone")
                     State.Toast(string.format("在网吧群加到【%s】，请通过验证", cfg.name))
@@ -1392,7 +1394,6 @@ local function installBoostOrder(s, ord)
         s.npcs[sid].added = true
         s.npcs[sid].requestPending = false
         s.npcs[sid].met = true
-        s.npcs[sid].unread = true
     end
 
     local winPct = math.floor(Work.CalcOrderWinRate(s, ord, false) * 100 + 0.5)
@@ -1622,8 +1623,9 @@ end
 -- ---------------------------------------------------------------------------
 -- 帧循环推进 (dt 已钳制 <= 0.05)
 -- ---------------------------------------------------------------------------
-function GameEngine.Update(dt, isModalOpen)
+function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
     local cdt = math.min(math.max(dt or 0, 0), 0.05)
+    if allowRandomEvents == nil then allowRandomEvents = true end
     Audio.Update(cdt)
 
     local s = GameEngine.state
@@ -1653,10 +1655,10 @@ function GameEngine.Update(dt, isModalOpen)
         if rt.pendingRestPrompt and not s.p1.sleeping then
             return "must_rest"
         end
-        if rt.pendingLiveEvent then
+        if allowRandomEvents and rt.pendingLiveEvent then
             return "live_event"
         end
-        if rt.pendingDeskAlert then
+        if allowRandomEvents and rt.pendingDeskAlert then
             return "desk_alert"
         end
         if not GameEngine.IsTimeFlowing(s) then
@@ -1667,17 +1669,17 @@ function GameEngine.Update(dt, isModalOpen)
         while clockAccum >= 1 do
             clockAccum = clockAccum - 1
             local prevMin = s.minute
-            GameEngine.AdvanceMinutes(1)
+            GameEngine.AdvanceMinutes(1, allowRandomEvents)
             if rt.pendingOrderResult then
                 return "order_result"
             end
             if rt.pendingRestPrompt and not s.p1.sleeping then
                 return "must_rest"
             end
-            if rt.pendingLiveEvent then
+            if allowRandomEvents and rt.pendingLiveEvent then
                 return "live_event"
             end
-            if rt.pendingDeskAlert then
+            if allowRandomEvents and rt.pendingDeskAlert then
                 return "desk_alert"
             end
             -- 23点问包夜（仅已开机、未持包夜卡且未在顶夜班时）
@@ -1692,7 +1694,7 @@ function GameEngine.Update(dt, isModalOpen)
                 return "p1_daily_summary"
             end
             -- 前期开局完成苏晚晴引导+首次开机且满第2天后再抽随机事件，绝不在刚进游戏弹莫名其妙事件
-            if s.day >= 2 and (s.tutorialStep or 0) == 0 and s.p1.hasEverBooted and s.minute % 180 == 30 and not s.p1.sleeping then
+            if allowRandomEvents and s.day >= 2 and (s.tutorialStep or 0) == 0 and s.p1.hasEverBooted and s.minute % 180 == 30 and not s.p1.sleeping then
                 if GameEngine.rng:Next() < 0.24 then
                     if tryTriggerRandomEvent() then break end
                 end
@@ -1714,7 +1716,7 @@ function GameEngine.Update(dt, isModalOpen)
                 p2HourAccum = p2HourAccum - hourSeconds
                 p2.minute = p2.minute + 60
                 CafeSim.StepHour(s, GameEngine.rng)
-                if p2.minute >= 16 * 60 and p2.minute <= 21 * 60 and GameEngine.rng:Next() < 0.18 then
+                if allowRandomEvents and p2.minute >= 16 * 60 and p2.minute <= 21 * 60 and GameEngine.rng:Next() < 0.18 then
                     tryTriggerRandomEvent()
                 end
                 if p2.minute >= 24 * 60 then

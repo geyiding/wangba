@@ -1177,7 +1177,7 @@ function BrowserModal.Refresh()
         btn:SetVariant((id == activeTab_) and "cyan" or "slate")
     end
     if refs.tabDots.xianyu then refs.tabDots.xianyu:SetVisible(br.unreadOffers == true and activeTab_ ~= "xianyu") end
-    if refs.tabDots.tieba then refs.tabDots.tieba:SetVisible((br.unreadIntel == true or PrivateBoss.HasAlert(s)) and activeTab_ ~= "tieba") end
+    if refs.tabDots.tieba then refs.tabDots.tieba:SetVisible(br.unreadIntel == true and activeTab_ ~= "tieba") end
 
     if refs.titleIcon then
         refs.titleIcon:SetSource(activeTab_ == "tieba" and "Textures/ui_hd/phone_apps/app_tieba.png" or "Textures/ui_hd/phone_apps/app_xianyu.png")

@@ -185,7 +185,14 @@ function TitleScreen.Build(callbacks)
         text = "开始闯荡", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 42, fontSize = 15,
         onClick = function()
             Audio.Play("wb_click")
-            TitleScreen.OpenIntroStory(1)
+            if SaveService.status.hasLocalSave and callbacksRef.onRequestNewGame then
+                callbacksRef.onRequestNewGame(function()
+                    TitleScreen.Refresh()
+                    TitleScreen.OpenIntroStory(1)
+                end)
+            else
+                TitleScreen.OpenIntroStory(1)
+            end
         end,
     }
 
@@ -213,10 +220,17 @@ function TitleScreen.Build(callbacks)
                             UITheme.Button {
                                 text = "开始新档", variant = "danger", flexGrow = 1, flexBasis = 0, height = 38,
                                 onClick = function()
-                                    SaveService.ConfirmForceNewGame()
-                                    cloudGuardModal:SetVisible(false)
-                                    TitleScreen.Refresh()
-                                    TitleScreen.OpenIntroStory(1)
+                                    local function doForce()
+                                        SaveService.ConfirmForceNewGame()
+                                        cloudGuardModal:SetVisible(false)
+                                        TitleScreen.Refresh()
+                                        TitleScreen.OpenIntroStory(1)
+                                    end
+                                    if callbacksRef.onRequestForceNewGame then
+                                        callbacksRef.onRequestForceNewGame(doForce)
+                                    else
+                                        doForce()
+                                    end
                                 end,
                             },
                             UITheme.Button {

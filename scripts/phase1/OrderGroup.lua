@@ -304,9 +304,6 @@ function OrderGroup.OnOrderPosted(s, ord, rng)
         orderSnap = snap,
     })
 
-    og.unread = true
-    og.unreadCount = math.min(99, (og.unreadCount or 0) + 1)
-
     if ord.competeTier == "cold" then
         local peer = pickPeerName(s, rng)
         pushMsg(og, {
@@ -408,8 +405,6 @@ function OrderGroup.SnatchByNpc(s, ord, rng)
         timeStr = timeStr,
         text = pickFrom(SNATCH_SHOUTS, rng) or "1！已接，谢老板！",
     })
-    og.unread = true
-    og.unreadCount = math.min(99, (og.unreadCount or 0) + 1)
 
     if State.runtime.pendingGroupNotice and State.runtime.pendingGroupNotice.uid == ord.uid then
         State.runtime.pendingGroupNotice = nil

@@ -175,7 +175,7 @@ function State.New(originCfg, ngPlusMeta)
                 seq = 0,
                 offers = {},
                 holdings = {},
-                unread = true,
+                unread = false,
                 profitTotal = 0,
                 snipedCount = 0,
                 soldCount = 0,
@@ -187,7 +187,7 @@ function State.New(originCfg, ngPlusMeta)
                 items = {},
                 holdings = {},
                 rumors = {},
-                unread = true,
+                unread = false,
                 profitTotal = 0,
                 profitableTrades = 0,
                 notifiedPatchDay = 0,
@@ -207,8 +207,8 @@ function State.New(originCfg, ngPlusMeta)
                 lastRefreshCycle = 0,
                 lastIntelDay = 0,
                 seq = 0,
-                unreadOffers = true,
-                unreadIntel = true,
+                unreadOffers = false,
+                unreadIntel = false,
                 profitTotal = 0,
                 dealsClosed = 0,
                 scamsDodged = 0,
@@ -272,7 +272,7 @@ function State.New(originCfg, ngPlusMeta)
             deskTrash = 0,          -- 桌面空罐/泡面桶垃圾数量 0..4
             bgmPlaying = false,     -- 电脑内网抑云/QQ音乐摸鱼听歌开关
             hallLagActive = false,  -- 大厅老机卡顿弹窗状态
-            qqUnread = true,        -- 桌面企鹅QQ未读提醒
+            qqUnread = false,       -- 桌面企鹅QQ未读提醒
             qqReplied = {},         -- 已回复 QQ 消息 id
             lowBalWarnedDay = 0,
             dawnNotifiedDay = 0,
@@ -395,9 +395,9 @@ function State.New(originCfg, ngPlusMeta)
         },
 
         npcs = {
-            mom      = { trust = 50 + (tb0.mom or 0),     met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = true,  flags = {} },
+            mom      = { trust = 50 + (tb0.mom or 0),     met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = false, flags = {} },
             xiaoliu  = { trust = 20 + (tb0.xiaoliu or 0), met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = false, flags = {} },
-            laowang  = { trust = 15 + (tb0.laowang or 0), met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = true,  flags = {} },
+            laowang  = { trust = 15 + (tb0.laowang or 0), met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = false, flags = {} },
             abiao    = { trust = 10 + (tb0.abiao or 0),   met = true,  added = true,  requestPending = false, lastCallDay = 0, unread = false, flags = {} },
             baoge    = { trust = 10,                      met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
             bosslady = { trust = 10 + (tb0.bosslady or 0),met = false, added = false, requestPending = false, lastCallDay = 0, unread = false, flags = {} },
@@ -614,7 +614,7 @@ function State.Migrate(raw)
         base.p1.nightShift.profitTotal = base.p1.nightShift.profitTotal or 0
 
         base.p1.idSniper = base.p1.idSniper or {
-            lastRefreshDay = 0, seq = 0, offers = {}, holdings = {}, unread = true,
+            lastRefreshDay = 0, seq = 0, offers = {}, holdings = {}, unread = false,
             profitTotal = 0, snipedCount = 0, soldCount = 0,
         }
         base.p1.idSniper.offers = base.p1.idSniper.offers or {}
@@ -625,7 +625,7 @@ function State.Migrate(raw)
 
         base.p1.auction = base.p1.auction or {
             lastTickSlot = 0, lastPatchDay = 1, nextPatchDay = 3,
-            items = {}, holdings = {}, rumors = {}, unread = true,
+            items = {}, holdings = {}, rumors = {}, unread = false,
             profitTotal = 0, profitableTrades = 0, notifiedPatchDay = 0,
         }
         base.p1.auction.items = base.p1.auction.items or {}
@@ -641,7 +641,7 @@ function State.Migrate(raw)
         base.p1.browser = base.p1.browser or {
             offers = {}, inventory = {}, intel = {},
             lastRefreshCycle = 0, lastIntelDay = 0, seq = 0,
-            unreadOffers = true, unreadIntel = true,
+            unreadOffers = false, unreadIntel = false,
             profitTotal = 0, dealsClosed = 0, scamsDodged = 0,
             flipCoupon = false, activeDeskAlert = nil, deskEffSlices = 0, alertCdSlices = 0,
         }

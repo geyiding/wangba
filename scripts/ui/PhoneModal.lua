@@ -23,7 +23,9 @@ local OrderGroup = require("phase1/OrderGroup")
 local Games = require("config/Games")
 local PhoneApps = require("ui/PhoneApps")
 local BrowserModal = require("ui/BrowserModal")
+local OrderModal = require("ui/OrderModal")
 local OrderGroupChatView = require("ui/OrderGroupChatView")
+local AuctionFlip = require("phase1/AuctionFlip")
 local CornerPopupOverlay = require("ui/CornerPopupOverlay")
 local Audio = require("core/AudioService")
 
@@ -50,6 +52,7 @@ local homeAppApi_ = nil
 local marketAppApi_ = nil
 local ledgerAppApi_ = nil
 local browserAppApi_ = nil
+local ordersAppApi_ = nil
 local sniperAppApi_ = nil
 local auctionAppApi_ = nil
 local groupChatApi_ = nil
@@ -845,6 +848,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         selectedCrewId_ = slot._memberId
         viewMode_ = "crew_chat"
         PhoneModal.Refresh()
+        if callbacksRef.onAction then callbacksRef.onAction() end
     end)
     for _, rp in ipairs(refs.crewGrid.rows) do friendNodes[#friendNodes + 1] = rp end
 
@@ -862,6 +866,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         if b then b.unread = false end
         viewMode_ = "chat"
         PhoneModal.Refresh()
+        if callbacksRef.onAction then callbacksRef.onAction() end
     end)
     for _, rp in ipairs(refs.pbGrid.rows) do friendNodes[#friendNodes + 1] = rp end
 
@@ -876,6 +881,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         if s then QQBus.MarkPatronRead(s, selectedPatronId_) end
         viewMode_ = "patron_chat"
         PhoneModal.Refresh()
+        if callbacksRef.onAction then callbacksRef.onAction() end
     end)
     for _, rp in ipairs(refs.patronGrid.rows) do friendNodes[#friendNodes + 1] = rp end
 
@@ -894,6 +900,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         if s and s.npcs and s.npcs[nid] then s.npcs[nid].unread = false end
         viewMode_ = "chat"
         PhoneModal.Refresh()
+        if callbacksRef.onAction then callbacksRef.onAction() end
     end)
     for _, rp in ipairs(refs.npcGrid.rows) do friendNodes[#friendNodes + 1] = rp end
 
@@ -908,10 +915,6 @@ function PhoneModal.Build(getStateFn, callbacks)
                 local s = stateRef and stateRef()
                 local card = refs.pbReqCards[ri]
                 if s and card and card._bossId and PrivateBoss.AcceptFriend(s, card._bossId) then
-                    selectedNpcId_ = card._bossId
-                    listTab_ = "friends"
-                    loanPanelOpen_ = false
-                    viewMode_ = "chat"
                     if callbacksRef.onAction then callbacksRef.onAction() end
                     PhoneModal.Refresh()
                 end
@@ -955,9 +958,6 @@ function PhoneModal.Build(getStateFn, callbacks)
                 local slot = refs.patronReqCards[pi]
                 if not s or not slot or not slot._patronId then return end
                 if QQBus.AcceptPatronFriend(s, slot._patronId, Crew, Npcs) then
-                    selectedPatronId_ = slot._patronId
-                    listTab_ = "friends"
-                    viewMode_ = "patron_chat"
                     if callbacksRef.onAction then callbacksRef.onAction() end
                     PhoneModal.Refresh()
                 end
@@ -987,10 +987,6 @@ function PhoneModal.Build(getStateFn, callbacks)
             text = "通过", variant = "light_blue", width = 62, height = 32, fontSize = 12, fontWeight = "bold", paddingHorizontal = 4, flexShrink = 0,
             onClick = function()
                 if ge().AcceptFriend(nid) then
-                    selectedNpcId_ = nid
-                    listTab_ = "friends"
-                    loanPanelOpen_ = (nid == "baoge")
-                    viewMode_ = "chat"
                     if callbacksRef.onAction then callbacksRef.onAction() end
                     PhoneModal.Refresh()
                 end
@@ -1950,6 +1946,29 @@ function PhoneModal.Build(getStateFn, callbacks)
         end,
     })
     ledgerAppApi_ = PhoneApps.BuildLedgerApp(stateRef)
+    ordersAppApi_ = OrderModal.BuildEmbedded(stateRef, {
+        onAction = function()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+            PhoneModal.Refresh()
+        end,
+        onOpenPcLive = function()
+            PhoneModal.Close()
+            if callbacksRef.onOpenPcLive then
+                callbacksRef.onOpenPcLive()
+            end
+        end,
+        onClosePhone = function()
+            PhoneModal.Close()
+        end,
+        onOpenQQ = function(npcId)
+            if npcId == "order_group" then
+                PhoneModal.OpenGroup()
+            else
+                PhoneModal.Open(npcId or "feijie")
+            end
+            if callbacksRef.onAction then callbacksRef.onAction() end
+        end,
+    })
     sniperAppApi_ = PhoneApps.BuildSniperApp(stateRef, {
         onAction = function()
             if callbacksRef.onAction then callbacksRef.onAction() end
@@ -2047,8 +2066,8 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     local phoneBody = UI.Panel {
-        width = "94%", maxWidth = 368, height = 582, flexShrink = 0,
-        paddingLeft = 12, paddingRight = 12, paddingTop = 32, paddingBottom = 16,
+        width = "95%", maxWidth = 374, height = 632, flexShrink = 0,
+        paddingLeft = 10, paddingRight = 10, paddingTop = 32, paddingBottom = 14,
         flexDirection = "column", gap = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
@@ -2063,6 +2082,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             marketAppApi_.view,
             ledgerAppApi_.view,
             browserAppApi_.view,
+            ordersAppApi_.view,
             sniperAppApi_.view,
             auctionAppApi_.view,
         },
@@ -2070,7 +2090,7 @@ function PhoneModal.Build(getStateFn, callbacks)
 
     overlay_ = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        paddingBottom = 64,
+        paddingTop = 4, paddingBottom = 68,
         zIndex = 65, backgroundColor = UITheme.C.backdrop,
         justifyContent = "center", alignItems = "center",
         onClick = function()
@@ -2086,6 +2106,9 @@ function PhoneModal.Build(getStateFn, callbacks)
     setVis(marketAppApi_.view, false)
     setVis(ledgerAppApi_.view, false)
     setVis(browserAppApi_.view, false)
+    setVis(ordersAppApi_.view, false)
+    setVis(sniperAppApi_.view, false)
+    setVis(auctionAppApi_.view, false)
     setVis(refs.chatView, false)
     setVis(refs.crewChatView, false)
     setVis(refs.patronChatView, false)
@@ -2207,6 +2230,11 @@ function PhoneModal.OpenApp(appId, arg1, arg2)
         activeApp_ = "auction"
         CornerPopupOverlay.ClearByKey("auction_flip")
         if auctionAppApi_ and auctionAppApi_.markRead then auctionAppApi_.markRead() end
+        if callbacksRef.onAction then callbacksRef.onAction() end
+    elseif appId == "orders" then
+        activeApp_ = "orders"
+        if ordersAppApi_ and ordersAppApi_.open then ordersAppApi_.open() end
+        if callbacksRef.onAction then callbacksRef.onAction() end
     else
         PhoneModal.OpenHome()
         return
@@ -2218,6 +2246,10 @@ end
 
 function PhoneModal.GetActiveApp()
     return activeApp_
+end
+
+function PhoneModal.GetQQViewState()
+    return activeApp_, viewMode_, listTab_
 end
 
 function PhoneModal.IsNonBlockingMode()
@@ -2310,6 +2342,7 @@ function PhoneModal.Close()
     loanPanelOpen_ = false
     isOpen_ = false
     if browserAppApi_ and browserAppApi_.close then browserAppApi_.close() end
+    if ordersAppApi_ and ordersAppApi_.close then ordersAppApi_.close() end
     if overlay_ then overlay_:SetVisible(false) end
 end
 
@@ -2326,10 +2359,10 @@ function PhoneModal.HasAlert(s)
     if OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then return true end
     if QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then return true end
     if PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then return true end
-    local bd = s.p1 and s.p1.boostDispatch
-    if bd and (#(bd.offers or {}) > 0 or bd.active) then return true end
     for _, st in pairs(s.npcs or {}) do
-        if st.unread or st.requestPending then return true end
+        if (st.added and st.unread) or ((not st.added) and st.requestPending) then
+            return true
+        end
     end
     return false
 end
@@ -2337,9 +2370,8 @@ end
 function PhoneModal.HasAnyAppAlert(s)
     if not s then return false end
     if PhoneModal.HasAlert(s) then return true end
-    if Browser and Browser.HasUnread and Browser.HasUnread(s) then return true end
-    if s.p1 and s.p1.idSniper and s.p1.idSniper.unread then return true end
-    if s.p1 and s.p1.auction and s.p1.auction.unread then return true end
+    if Crew and Crew.HasOrderAlert and Crew.HasOrderAlert(s) then return true end
+    if AuctionFlip and AuctionFlip.HasAlert and AuctionFlip.HasAlert(s) then return true end
     return false
 end
 
@@ -2563,26 +2595,34 @@ function PhoneModal.Refresh()
     local isMarket = (activeApp_ == "market")
     local isLedger = (activeApp_ == "ledger")
     local isBrowser = (activeApp_ == "xianyu" or activeApp_ == "tieba")
+    local isOrders = (activeApp_ == "orders")
     local isSniper = (activeApp_ == "sniper")
     local isAuction = (activeApp_ == "auction")
+
+    if not isOrders and ordersAppApi_ and ordersAppApi_.close then
+        ordersAppApi_.close()
+    end
 
     setVis(homeAppApi_ and homeAppApi_.view, isHome)
     setVis(refs.qqRootView, isQQ)
     setVis(marketAppApi_ and marketAppApi_.view, isMarket)
     setVis(ledgerAppApi_ and ledgerAppApi_.view, isLedger)
     setVis(browserAppApi_ and browserAppApi_.view, isBrowser)
+    setVis(ordersAppApi_ and ordersAppApi_.view, isOrders)
     setVis(sniperAppApi_ and sniperAppApi_.view, isSniper)
     setVis(auctionAppApi_ and auctionAppApi_.view, isAuction)
 
-    local showTopBar = isMarket or isLedger or isBrowser or isSniper or isAuction or (isQQ and viewMode_ == "list")
+    local showTopBar = isMarket or isLedger or isBrowser or isOrders or isSniper or isAuction or (isQQ and viewMode_ == "list")
     setVis(refs.appTopBar, showTopBar)
     if showTopBar then
-        local lightBar = not isBrowser
+        local lightBar = (not isBrowser) and (not isOrders)
         if refs.appBackBtn and refs.appBackBtn.SetVariant then refs.appBackBtn:SetVariant(lightBar and "light_slate" or "slate") end
         if refs.appCloseBtn and refs.appCloseBtn.SetVariant then refs.appCloseBtn:SetVariant(lightBar and "light_slate" or "slate") end
         refs.appTitleLbl:SetFontColor(lightBar and UITheme.PL.text or UITheme.C.gold)
         if isQQ then
             refs.appTitleLbl:SetText("企鹅 QQ · 联系人与打手")
+        elseif isOrders then
+            refs.appTitleLbl:SetText("订单中心 · 接单交付")
         elseif isMarket then
             refs.appTitleLbl:SetText("行情出金 · 实时盘口")
         elseif isLedger then
@@ -2600,6 +2640,9 @@ function PhoneModal.Refresh()
 
     if isHome then
         if homeAppApi_ and homeAppApi_.refresh then homeAppApi_.refresh() end
+        return
+    elseif isOrders then
+        if ordersAppApi_ and ordersAppApi_.refresh then ordersAppApi_.refresh() end
         return
     elseif isMarket then
         if marketAppApi_ and marketAppApi_.refresh then marketAppApi_.refresh() end
@@ -2654,7 +2697,7 @@ function PhoneModal.Refresh()
 
         local openGroupCnt = OrderGroup.CountOpenOffers(s)
         local groupUnread = OrderGroup.HasUnread(s)
-        if refs.groupEntryDot then refs.groupEntryDot:SetVisible(groupUnread or openGroupCnt > 0) end
+        if refs.groupEntryDot then refs.groupEntryDot:SetVisible(groupUnread) end
         if refs.groupEntryTag then
             refs.groupEntryTag:SetText(openGroupCnt > 0 and (openGroupCnt .. "单待抢") or "286人")
             refs.groupEntryTag:SetFontColor(openGroupCnt > 0 and UITheme.PL.gold or UITheme.PL.green)
@@ -2707,7 +2750,7 @@ function PhoneModal.Refresh()
             slot._memberId = m.id
             local po = crewPendMap[m.id]
             local unreadQq = QQBus.IsCrewUnread(s, m.id)
-            local urgent = unreadQq or (po ~= nil) or (m.owedWage or 0) > 0 or m.strike == true or (not m.activeOrder and waitingCnt > 0)
+            local urgent = unreadQq == true
             slot.avatar:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"), 1.0, false, urgent)
             slot.dot:SetVisible(urgent)
             slot.nameLbl:SetText(UITheme.Utf8Trunc(m.name or "打手", 5))
@@ -2738,7 +2781,7 @@ function PhoneModal.Refresh()
             slot._bossId = boss.id
             local inq = boss.inquiry
             local activeStage = inq and (inq.stage == "ask_take" or inq.stage == "ask_price" or inq.stage == "haggle")
-            local urgent = (boss.unread == true) or (activeStage == true)
+            local urgent = (boss.unread == true)
             slot.avatar:SetSource("Textures/" .. boss.portrait, 1.0, false, urgent)
             slot.dot:SetVisible(urgent)
             slot.nameLbl:SetText(UITheme.Utf8Trunc(boss.name or "私客", 5))
@@ -2826,7 +2869,7 @@ function PhoneModal.Refresh()
         fillAvatarGrid(refs.npcGrid, addedNpcs, function(slot, rec)
             local nid, cfg, st = rec.nid, rec.cfg, rec.st
             slot._npcId = nid
-            local urgent = (st.unread == true) or (findOfferForNpc(s, nid) ~= nil)
+            local urgent = (st.unread == true)
             local owes = (nid == "baoge" and s.p1 and s.p1.loan and (s.p1.loan.totalOwed or 0) > 0)
             slot.avatar:SetSource("Textures/ui_hd/" .. cfg.portrait, 1.0, false, urgent or owes)
             slot.dot:SetVisible(urgent)

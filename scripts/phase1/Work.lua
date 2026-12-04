@@ -1201,7 +1201,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
     end
 end
 
-function Work.StepSlice(s, rng)
+function Work.StepSlice(s, rng, allowRandomEvents)
     local p1 = s.p1
     if p1.sleeping then return end
 
@@ -1269,14 +1269,16 @@ function Work.StepSlice(s, rng)
     if p1.phoneBuffs and (p1.phoneBuffs.kshenSlices or 0) > 0 then
         p1.phoneBuffs.kshenSlices = p1.phoneBuffs.kshenSlices - 1
     end
-    if #(p1.windows or {}) > 0 and not State.runtime.pendingLiveEvent and not p1.sleeping then
-        local aw = Work.GetActiveWindow(s)
-        if aw then
-            LiveEvents.TryTrigger(s, aw.key, rng)
+    if allowRandomEvents ~= false then
+        if #(p1.windows or {}) > 0 and not State.runtime.pendingLiveEvent and not p1.sleeping then
+            local aw = Work.GetActiveWindow(s)
+            if aw then
+                LiveEvents.TryTrigger(s, aw.key, rng)
+            end
         end
-    end
-    if #(p1.windows or {}) > 0 and not State.runtime.pendingLiveEvent and not State.runtime.pendingDeskAlert and not p1.sleeping then
-        Browser.TryTriggerDeskAlert(s, rng)
+        if #(p1.windows or {}) > 0 and not State.runtime.pendingLiveEvent and not State.runtime.pendingDeskAlert and not p1.sleeping then
+            Browser.TryTriggerDeskAlert(s, rng)
+        end
     end
 end
 

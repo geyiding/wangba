@@ -33,7 +33,7 @@ local function setVis(w, v)
     w:SetStyle({ display = v and "flex" or "none" })
 end
 
--- 前台苏晚晴大型高清立绘舞台（人物居中偏上铺满，底部自然融入深蓝对话框）
+-- 前台苏晚晴透明半身立绘（无任何框体与底板，自由悬浮于对话框上方）
 local SuHeroStage = UI.Widget:Extend("OnboardSuHeroStage")
 function SuHeroStage:Init(props)
     props = props or {}
@@ -45,32 +45,8 @@ function SuHeroStage:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 12 or l.h <= 12 then return end
     local x, y, w, h = l.x, l.y, l.w, l.h
-    local c = math.min(10, h * 0.08)
-
     nvgSave(nvg)
-    nvgBeginPath(nvg)
-    UITheme.TechPath(nvg, x + 1, y + 1, w - 2, h - 2, c)
-    nvgFillColor(nvg, nvgRGBA(12, 18, 34, 245))
-    nvgFill(nvg)
-
-    local img = UITheme.LoadHDImage(nvg, self._src)
-    if img then
-        nvgIntersectScissor(nvg, x + 2, y + 2, w - 4, h - 4)
-        local imgW = math.max(h * 1.15, w * 0.72)
-        local imgX = x + (w - imgW) * 0.5
-        local pat = nvgImagePattern(nvg, imgX, y + 2, imgW, imgW, 0, img.handle, 1.0)
-        nvgBeginPath(nvg)
-        nvgRect(nvg, x + 2, y + 2, w - 4, h - 4)
-        nvgFillPaint(nvg, pat)
-        nvgFill(nvg)
-    end
-
-    -- 底部渐隐融合对话框
-    nvgBeginPath(nvg)
-    nvgRect(nvg, x, y + h * 0.55, w, h * 0.45)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h * 0.55, x, y + h,
-        nvgRGBA(10, 14, 28, 0), nvgRGBA(10, 14, 28, 242)))
-    nvgFill(nvg)
+    UITheme.DrawImageFit(nvg, self._src, x, y, w, h, 1.0, "contain")
     nvgRestore(nvg)
 end
 
@@ -192,42 +168,38 @@ function TutorialGuide.Build(onChanged)
         },
     }
 
+    local heroPortrait = SuHeroStage {
+        width = 232, height = 212, marginBottom = -16, flexShrink = 0,
+    }
+
     local card = UI.Panel {
-        width = "92%", padding = 10, gap = 8,
+        width = "100%", paddingHorizontal = 14, paddingTop = 12, paddingBottom = 12, gap = 8,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
-            -- 上方超大苏晚晴立绘舞台
-            UI.Panel {
-                width = "100%", height = 196, flexShrink = 0,
-                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            -- 顶部名称与阶段栏
+            UI.Row {
+                width = "100%", alignItems = "center", justifyContent = "space-between", gap = 8,
                 children = {
-                    SuHeroStage { width = "100%", height = "100%" },
-                    UI.Row {
-                        position = "absolute", left = 10, right = 10, bottom = 8,
-                        alignItems = "center", justifyContent = "space-between",
+                    UI.Column {
+                        flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
                         children = {
-                            UI.Column {
-                                gap = 1,
-                                children = {
-                                    UI.Label { text = "苏晚晴 · 极速网吧前台", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
-                                    refs.stepTag,
-                                },
-                            },
-                            UI.Panel {
-                                height = 26, paddingHorizontal = 10, justifyContent = "center", alignItems = "center",
-                                borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                                children = { UITheme.NineSlice { preset = "pill" }, refs.cashPill },
-                            },
+                            UI.Label { text = "苏晚晴 · 极速网吧前台", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap", overflow = "hidden" },
+                            refs.stepTag,
                         },
+                    },
+                    UI.Panel {
+                        height = 26, paddingHorizontal = 10, justifyContent = "center", alignItems = "center", flexShrink = 0,
+                        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                        children = { UITheme.NineSlice { preset = "pill" }, refs.cashPill },
                     },
                 },
             },
             UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
-            -- 中部宽敞高对比对话框
+            -- 中部宽敞高对比对话框正文
             UI.Panel {
-                width = "100%", minHeight = 86, paddingHorizontal = 6, paddingVertical = 4,
+                width = "100%", minHeight = 76, paddingHorizontal = 2, paddingVertical = 4,
                 flexDirection = "column", justifyContent = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
@@ -241,12 +213,23 @@ function TutorialGuide.Build(onChanged)
         },
     }
 
+    -- 经典 Galgame/AVG 对话构图：透明人物立绘悬浮在对话框上方，框体外无任何多余边框
+    local stageWrap = UI.Column {
+        width = "92%", maxWidth = 360, alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
+        onClick = function() end,
+        children = {
+            heroPortrait,
+            card,
+        },
+    }
+
     overlay_ = UI.Panel {
         position = "absolute", left = 0, top = 0, right = 0, bottom = 0, zIndex = 58,
         backgroundColor = UITheme.C.backdrop,
-        justifyContent = "center", alignItems = "center",
+        justifyContent = "center", alignItems = "center", paddingTop = 8, paddingBottom = 16,
         onClick = function() end,
-        children = { card },
+        children = { stageWrap },
     }
     overlay_:SetVisible(false)
     setVis(refs.step2Box, false)

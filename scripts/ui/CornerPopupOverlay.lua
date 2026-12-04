@@ -302,11 +302,15 @@ end
 function CornerPopupOverlay.Enqueue(payload, isPausedNow)
     if not payload then return false end
     local p = normalizePayload(payload)
+    if isPausedNow then
+        insertQueueSorted(p)
+        return true
+    end
     -- 若当前正在展示同一 dedupeKey，直接原地刷新文本不重置队列顺序
     if isOpen_ and payload_ and payload_.dedupeKey == p.dedupeKey then
         return presentPayload(p)
     end
-    if (not isOpen_) and cooldown_ <= 0 and (not isPausedNow) and #queue_ == 0 then
+    if (not isOpen_) and cooldown_ <= 0 and #queue_ == 0 then
         return presentPayload(p)
     end
     insertQueueSorted(p)
@@ -387,7 +391,15 @@ end
 
 function CornerPopupOverlay.Update(dt, paused)
     local cdt = math.min(math.max(dt or 0, 0), 0.1)
-    if paused then return end
+    if paused then
+        if overlay_ and isOpen_ then
+            overlay_:SetVisible(false)
+        end
+        return
+    end
+    if overlay_ and isOpen_ then
+        overlay_:SetVisible(true)
+    end
     if not isOpen_ then
         if cooldown_ > 0 then
             cooldown_ = math.max(0, cooldown_ - cdt)

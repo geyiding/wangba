@@ -274,8 +274,7 @@ function PrivateBoss.HasAlert(s)
     local pb = PrivateBoss.Ensure(s)
     if not pb then return false end
     for _, b in ipairs(pb.bosses) do
-        if b.requestPending or b.unread then return true end
-        if b.inquiry and (b.inquiry.stage == "ask_take" or b.inquiry.stage == "ask_price" or b.inquiry.stage == "haggle") then
+        if (not b.added and b.requestPending) or (b.added and b.unread) then
             return true
         end
     end

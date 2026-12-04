@@ -84,7 +84,7 @@ function IdSniper.Ensure(s, rng)
     if not s or not s.p1 then return nil end
     s.p1.idSniper = s.p1.idSniper or {
         lastRefreshDay = 0, seq = 0, offers = {}, holdings = {},
-        unread = true, profitTotal = 0, snipedCount = 0, soldCount = 0,
+        unread = false, profitTotal = 0, snipedCount = 0, soldCount = 0,
     }
     local sn = s.p1.idSniper
     sn.offers = sn.offers or {}
@@ -99,7 +99,7 @@ function IdSniper.RefreshDaily(s, rng, force)
     if not s or not s.p1 then return nil end
     s.p1.idSniper = s.p1.idSniper or {
         lastRefreshDay = 0, seq = 0, offers = {}, holdings = {},
-        unread = true, profitTotal = 0, snipedCount = 0, soldCount = 0,
+        unread = false, profitTotal = 0, snipedCount = 0, soldCount = 0,
     }
     local sn = s.p1.idSniper
     local day = s.day or 1
@@ -152,7 +152,7 @@ function IdSniper.RefreshDaily(s, rng, force)
         }
     end
     sn.offers = out
-    sn.unread = true
+    sn.unread = false
     return out, hasHot
 end
 

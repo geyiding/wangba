@@ -44,8 +44,7 @@ function DialogHero:Render(nvg)
     local x, y, w, h = l.x, l.y, l.w, l.h
     nvgSave(nvg)
     if self._src ~= "" then
-        local sz = math.max(96, h - 4)
-        UITheme.DrawImageFit(nvg, self._src, x + 2, y + 2, sz, sz, 1.0, "contain")
+        UITheme.DrawImageFit(nvg, self._src, x, y, w, h, 1.0, "contain")
     end
     nvgRestore(nvg)
 end
@@ -57,7 +56,7 @@ local function setVis(w, v)
 end
 
 function DialogChatModal.Build()
-    refs.portrait = DialogHero { position = "absolute", left = 0, top = 0, width = "100%", height = "100%" }
+    refs.portrait = DialogHero { width = 206, height = 186, marginBottom = -14, flexShrink = 0 }
     refs.nameLbl = UI.Label { text = "苏晚晴", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
     refs.roleLbl = UI.Label { text = "极速网吧前台", fontSize = 11, color = UITheme.C.cyan, whiteSpace = "nowrap" }
 
@@ -119,33 +118,24 @@ function DialogChatModal.Build()
     }
 
     local card = UI.Panel {
-        width = 348, padding = 10, gap = 8,
+        width = "100%", padding = 12, gap = 8,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
-            UI.Panel {
-                width = "100%", height = 148, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            UI.Row {
+                width = "100%", alignItems = "center", justifyContent = "space-between", gap = 6,
                 children = {
-                    refs.portrait,
                     UI.Column {
-                        position = "absolute", left = 136, right = 8, top = 12, bottom = 10,
-                        justifyContent = "center", gap = 4,
+                        flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
                         children = {
                             refs.nameLbl,
                             refs.roleLbl,
-                            UI.Label { text = "面对面交谈中 · 选一句搭话", fontSize = 10, color = UITheme.C.textSub, whiteSpace = "nowrap" },
                         },
                     },
-                    UI.Panel {
-                        position = "absolute", right = 6, top = 6, width = 26, height = 24,
-                        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                        children = {
-                            UITheme.Button {
-                                text = "×", variant = "slate", width = 26, height = 24, fontSize = 13, paddingHorizontal = 0,
-                                onClick = function() Audio.Play("wb_click"); DialogChatModal.Close() end,
-                            },
-                        },
+                    UITheme.Button {
+                        text = "×", variant = "slate", width = 28, height = 26, fontSize = 14, paddingHorizontal = 0, flexShrink = 0,
+                        onClick = function() Audio.Play("wb_click"); DialogChatModal.Close() end,
                     },
                 },
             },
@@ -163,6 +153,16 @@ function DialogChatModal.Build()
         },
     }
 
+    local stageWrap = UI.Column {
+        width = 348, alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
+        onClick = function() end,
+        children = {
+            refs.portrait,
+            card,
+        },
+    }
+
     overlay_ = UI.Panel {
         position = "absolute", left = 0, top = 0, right = 0, bottom = 0, zIndex = 62,
         backgroundColor = UITheme.C.backdropDeep,
@@ -170,7 +170,7 @@ function DialogChatModal.Build()
         onClick = function()
             if replied_ then DialogChatModal.Close() end
         end,
-        children = { card },
+        children = { stageWrap },
     }
     overlay_:SetVisible(false)
     setVis(refs.meBubbleWrap, false)

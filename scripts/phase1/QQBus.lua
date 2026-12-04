@@ -150,7 +150,6 @@ function QQBus.CheckPatronFriendUnlocks(s, CrewMod, NpcsMod)
         local pf = QQBus.GetPatronState(s, "suwanqing")
         if pf and not pf.added and not pf.requestPending then
             pf.requestPending = true
-            pf.unread = true
             unlocked = unlocked + 1
             firstName = firstName or ((NpcsMod and NpcsMod.SUWANQING and NpcsMod.SUWANQING.name) or "苏晚晴")
         end
@@ -164,7 +163,6 @@ function QQBus.CheckPatronFriendUnlocks(s, CrewMod, NpcsMod)
                 local st = s.npcs and s.npcs.laoli
                 if tr >= QQBus.FRIEND_TRUST_GATE and st and not st.added and not st.requestPending then
                     st.requestPending = true
-                    st.unread = true
                     unlocked = unlocked + 1
                     firstName = firstName or p.name
                 end
@@ -180,7 +178,6 @@ function QQBus.CheckPatronFriendUnlocks(s, CrewMod, NpcsMod)
                     local tr = CrewMod.GetCandidateTrust(s, p)
                     if tr >= QQBus.FRIEND_TRUST_GATE then
                         pf.requestPending = true
-                        pf.unread = true
                         unlocked = unlocked + 1
                         firstName = firstName or p.name
                     end

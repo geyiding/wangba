@@ -2279,12 +2279,9 @@ function PcDesktopModal.Refresh()
         refs.addWinLbl:SetFontColor(UITheme.C.white)
     end
     refs.folderTabLbl:SetFontColor((not isLive) and UITheme.C.gold or UITheme.C.white)
-    local br = p1.browser
-    local pbAlert = PrivateBoss.HasAlert(s)
-    local hasBrUnread = Browser.HasUnread(s) or pbAlert
-    if refs.browserTabDot then refs.browserTabDot:SetVisible(hasBrUnread) end
-    if refs.railBrowserDot then refs.railBrowserDot:SetVisible(br ~= nil and br.unreadOffers == true) end
-    if refs.railTiebaDot then refs.railTiebaDot:SetVisible((br ~= nil and br.unreadIntel == true) or pbAlert) end
+    if refs.browserTabDot then refs.browserTabDot:SetVisible(false) end
+    if refs.railBrowserDot then refs.railBrowserDot:SetVisible(false) end
+    if refs.railTiebaDot then refs.railTiebaDot:SetVisible(false) end
 
     if not isLive then
         setVis(refs.explorerWin, true)

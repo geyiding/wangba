@@ -17,12 +17,9 @@ local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Skills = require("phase1/Skills")
 local Crew = require("phase1/Crew")
-local PrivateBoss = require("phase1/PrivateBoss")
-local Browser = require("phase1/Browser")
-local QQBus = require("phase1/QQBus")
-local OrderGroup = require("phase1/OrderGroup")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
+local PhoneModal = require("ui/PhoneModal")
 
 local HudP1 = {}
 local rootPanel
@@ -142,11 +139,11 @@ end
 function HudP1.Build(actions)
     actions = actions or {}
 
-    -- 顶栏：左侧头像 + 现金胶囊 + 上网卡胶囊（右侧预留 ~106px 给平台胶囊）
-    refs.avatarName = UI.Label { text = "精神小伙", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.avatarDay  = UI.Label { text = "第1天 · 搬砖篇", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.cashLbl    = UI.Label { text = "¥68", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.cardLbl    = UI.Label { text = "¥0", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
+    -- 顶栏：左侧头像 + 现金胶囊 + 上网卡胶囊（右侧预留 ~102px 给平台胶囊）
+    refs.avatarName = UI.Label { text = "精神小伙", fontSize = 12, fontWeight = "bold", color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.avatarDay  = UI.Label { text = "第1天 · 搬砖篇", fontSize = 10, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.cashLbl    = UI.Label { text = "¥68", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.cardLbl    = UI.Label { text = "¥0", fontSize = 13, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.goldLbl    = UI.Label { text = "0.0万", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
 
     -- 左侧 6 状态卡（精力/饱腹/心情/健康/卫生/名气）
@@ -188,12 +185,11 @@ function HudP1.Build(actions)
     refs.warnLbl = refs.warnBadge:FindById("p1_warn_txt") --[[@as Label]]
     refs.warnBadge:SetVisible(false)
 
-    -- 右侧工具按钮栏（订单 / 网吧 / 设置）
-    local btnOrders = makeRightToolBtn("Textures/ui_hd/icons/notice.png", "订单", true, "gold", actions.onOrders)
+    -- 右侧工具按钮栏（网吧 / 设置；订单已移入手机桌面 Dock「订单中心」）
     local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
     local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
-    refs.ordersBtn  = btnOrders
-    refs.ordersDot  = btnOrders.dot
+    refs.ordersBtn  = nil
+    refs.ordersDot  = nil
     refs.studioBtn  = btnCrew
     refs.crewDot    = btnCrew.dot
     refs.settingsDot = btnSet.dot
@@ -235,19 +231,19 @@ function HudP1.Build(actions)
                 paddingHorizontal = 6, paddingTop = 4, paddingBottom = 6,
                 flexDirection = "column", pointerEvents = "box-none",
                 children = {
-                    -- 顶栏（右侧严格留出 106px 避让平台胶囊；仅放头像卡与现金胶囊防截断）
+                    -- 顶栏（右侧严格留出 102px 避让平台胶囊；头像卡+单行现金/卡胶囊防折行）
                     UI.Row {
-                        width = "100%", height = 46, paddingRight = 104, alignItems = "center", gap = 6,
+                        width = "100%", height = 44, paddingRight = 102, alignItems = "center", gap = 4,
                         pointerEvents = "box-none",
                         children = {
                             UI.Panel {
-                                width = 132, height = 44, padding = 4, gap = 6,
+                                width = 114, height = 42, padding = 4, gap = 4,
                                 flexDirection = "row", alignItems = "center",
                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                 children = {
                                     UITheme.NineSlice { preset = "hud_panel" },
                                     (function()
-                                        refs.avatarImg = UITheme.HDImage { src = "Textures/ui_hd/portraits/avatar_street.png", width = 34, height = 34 }
+                                        refs.avatarImg = UITheme.HDImage { src = "Textures/ui_hd/portraits/avatar_street.png", width = 30, height = 30 }
                                         return refs.avatarImg
                                     end)(),
                                     UI.Column {
@@ -258,19 +254,19 @@ function HudP1.Build(actions)
                             },
                             (function()
                                 refs.cashPill = UI.Panel {
-                                    flexGrow = 1, flexBasis = 0, height = 32, paddingHorizontal = 6, gap = 3,
+                                    flexGrow = 1.25, flexBasis = 0, height = 32, paddingHorizontal = 5, gap = 2,
                                     flexDirection = "row", alignItems = "center",
                                     borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                     children = {
                                         UITheme.NineSlice { preset = "pill" },
-                                        UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 14, height = 14 },
+                                        UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 13, height = 13 },
                                         refs.cashLbl,
                                     },
                                 }
                                 return refs.cashPill
                             end)(),
                             UI.Panel {
-                                flexGrow = 0.95, flexBasis = 0, height = 32, paddingHorizontal = 6, gap = 3,
+                                flexGrow = 0.9, flexBasis = 0, height = 32, paddingHorizontal = 5, gap = 2,
                                 flexDirection = "row", alignItems = "center",
                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                 onClick = function()
@@ -340,7 +336,7 @@ function HudP1.Build(actions)
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
                                 width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnOrders.btn, btnCrew.btn, btnSet.btn },
+                                children = { btnCrew.btn, btnSet.btn },
                             },
                         },
                     },
@@ -428,7 +424,12 @@ function HudP1.Refresh()
     end
     refs.avatarName:SetText(s.playerName or "精神小伙")
     refs.avatarDay:SetText(string.format("第%d天 · 搬砖篇", math.floor(s.day or 1)))
-    refs.cashLbl:SetText(UITheme.FormatCash(s.cash))
+    local cashInt = math.floor((s.cash or 0) + 0.5)
+    if math.abs(cashInt) >= 10000 then
+        refs.cashLbl:SetText(string.format("%s¥%.1f万", cashInt < 0 and "-" or "", math.abs(cashInt) / 10000))
+    else
+        refs.cashLbl:SetText(string.format("%s¥%d", cashInt < 0 and "-" or "", math.abs(cashInt)))
+    end
     refs.cardLbl:SetText(string.format("¥%.0f", p1.cardBalance or 0))
     refs.cardLbl:SetFontColor((p1.cardBalance or 0) < 4 and UITheme.C.red or UITheme.C.cyan)
     refs.goldLbl:SetText(string.format("%.1f万", p1.gold or 0))
@@ -466,26 +467,8 @@ function HudP1.Refresh()
         refs.warnBadge:SetVisible(false)
     end
 
-    -- 手机统一红点（QQ未读/派单/贴吧私客/闲鱼未读） / 订单新接单红点 / 网吧打手发薪红点
-    local bd = s.p1 and s.p1.boostDispatch
-    local hasUnreadNpc = (bd ~= nil) and (#(bd.offers or {}) > 0 or bd.active ~= nil)
-    if not hasUnreadNpc and PrivateBoss and PrivateBoss.HasAlert then
-        hasUnreadNpc = PrivateBoss.HasAlert(s)
-    end
-    if not hasUnreadNpc then
-        for _, n in pairs(s.npcs or {}) do
-            if n.unread or n.requestPending then hasUnreadNpc = true; break end
-        end
-    end
-    if not hasUnreadNpc and QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then
-        hasUnreadNpc = true
-    end
-    if not hasUnreadNpc and OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then
-        hasUnreadNpc = true
-    end
-    local hasPhoneAlert = hasUnreadNpc or Browser.HasUnread(s)
-        or (s.p1 and s.p1.idSniper and s.p1.idSniper.unread == true)
-        or (s.p1 and s.p1.auction and s.p1.auction.unread == true)
+    -- 手机统一红点与桌面 App 单一真源严格一致（外面亮里面必有、里面消外面必灭）
+    local hasPhoneAlert = PhoneModal.HasAnyAppAlert(s)
     if refs.phoneDot then refs.phoneDot:SetVisible(hasPhoneAlert) end
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
     if refs.skillDot then refs.skillDot:SetVisible(Skills.HasNavAlert(s)) end

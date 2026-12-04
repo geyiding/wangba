@@ -17,6 +17,9 @@ local stateRef = nil
 local callbacksRef = {}
 local overlay_ = nil
 local isOpen_ = false
+local embeddedOpen_ = false
+local embeddedView_ = nil
+local phoneRedirectFn_ = nil
 local assignOrderUid_ = nil
 local qqTargetNpcId_ = "order_group"
 
@@ -96,22 +99,14 @@ local function calcOrderWinPct(s, ord)
     return math.floor(((ord and ord.baseWinRate) or 0.80) * 100 + 0.5)
 end
 
-function OrderModal.Build(getStateFn, callbacks)
-    stateRef = getStateFn
-    callbacksRef = callbacks or {}
-
-    local titleLbl = UI.Label {
-        text = "订单中心", fontSize = 17, fontWeight = "bold", color = UITheme.C.gold,
-        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
-    }
-    refs.fameLbl = UI.Label {
-        text = "名气 8", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan,
-        whiteSpace = "nowrap", flexShrink = 0,
-    }
-    local closeBtn = UITheme.Button {
-        text = "×", variant = "slate", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
-        onClick = function() Audio.Play("wb_click"); OrderModal.Close() end,
-    }
+local function buildOrderCore(forPhone)
+    local closeOrBack = function()
+        if forPhone then
+            if callbacksRef.onClosePhone then callbacksRef.onClosePhone() end
+        else
+            OrderModal.Close()
+        end
+    end
 
     -- 1. 顶部派单群直通卡
     refs.qqAvatar = RoundedCover { src = "Textures/ui_hd/portraits/npc_feijie.png", width = 44, height = 44, radius = 10, flexShrink = 0 }
@@ -148,12 +143,22 @@ function OrderModal.Build(getStateFn, callbacks)
         text = "我的订单 (0/3)", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
+    if not refs.fameLbl then
+        refs.fameLbl = UI.Label {
+            text = "名气 8", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.cyan,
+            whiteSpace = "nowrap", flexShrink = 0,
+        }
+    end
+    local secRightChildren = {}
+    if forPhone then
+        secRightChildren[#secRightChildren + 1] = refs.fameLbl
+    end
+    secRightChildren[#secRightChildren + 1] = UI.Label {
+        text = "押金成退败赔", fontSize = 10.5, color = UITheme.C.textDim, whiteSpace = "nowrap", flexShrink = 0,
+    }
     local secRow = UI.Row {
         width = "100%", height = 20, paddingHorizontal = 2, alignItems = "center", gap = 6, flexShrink = 0,
-        children = {
-            refs.mySecLbl,
-            UI.Label { text = "押金成退败赔", fontSize = 10.5, color = UITheme.C.textDim, whiteSpace = "nowrap", flexShrink = 0 },
-        },
+        children = { refs.mySecLbl, table.unpack(secRightChildren) },
     }
 
     -- 2. 已接订单视觉卡片（56x56 游戏封面 + 粗金收益 + 1行精简参数 + 亲打/派人）
@@ -174,7 +179,7 @@ function OrderModal.Build(getStateFn, callbacks)
                 local ok = Crew.StartSelfOrder(s, ord.uid)
                 notifyDirty()
                 if ok and callbacksRef.onOpenPcLive then
-                    OrderModal.Close()
+                    closeOrBack()
                     callbacksRef.onOpenPcLive()
                 else
                     OrderModal.Refresh()
@@ -309,6 +314,72 @@ function OrderModal.Build(getStateFn, callbacks)
             },
         },
     }
+end
+
+function OrderModal.BuildEmbedded(getStateFn, callbacks)
+    stateRef = getStateFn
+    callbacksRef = callbacks or {}
+    refs.fameLbl = UI.Label {
+        text = "名气 8", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.cyan,
+        whiteSpace = "nowrap", flexShrink = 0,
+    }
+    buildOrderCore(true)
+    embeddedView_ = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 8,
+        paddingTop = 2,
+        children = { refs.mainView, refs.assignView },
+    }
+    return {
+        view = embeddedView_,
+        open = function()
+            local s = stateRef and stateRef()
+            if not s or s.phase ~= 1 then return end
+            Crew.Ensure(s)
+            Crew.MarkOrdersRead(s)
+            assignOrderUid_ = nil
+            embeddedOpen_ = true
+            OrderModal.Refresh()
+        end,
+        close = function()
+            embeddedOpen_ = false
+            assignOrderUid_ = nil
+        end,
+        refresh = function()
+            embeddedOpen_ = true
+            OrderModal.Refresh()
+        end,
+    }
+end
+
+function OrderModal.SetPhoneRedirect(fn)
+    phoneRedirectFn_ = fn
+end
+
+function OrderModal.Build(getStateFn, callbacks)
+    stateRef = getStateFn
+    if callbacks and not embeddedView_ then
+        callbacksRef = callbacks
+    end
+    if embeddedView_ then
+        -- 手机内置模式为主容器时，返回轻量空占位防外部叠加双重弹框
+        overlay_ = UI.Panel { width = 0, height = 0, pointerEvents = "none", backgroundColor = UITheme.C.transparent }
+        overlay_:SetVisible(false)
+        return overlay_
+    end
+
+    local titleLbl = UI.Label {
+        text = "订单中心", fontSize = 17, fontWeight = "bold", color = UITheme.C.gold,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.fameLbl = UI.Label {
+        text = "名气 8", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan,
+        whiteSpace = "nowrap", flexShrink = 0,
+    }
+    local closeBtn = UITheme.Button {
+        text = "×", variant = "slate", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
+        onClick = function() Audio.Play("wb_click"); OrderModal.Close() end,
+    }
+    buildOrderCore(false)
 
     local card = UI.Panel {
         width = "92%", maxWidth = 358, height = 436, padding = 12, gap = 9,
@@ -337,6 +408,10 @@ end
 function OrderModal.Open()
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
+    if phoneRedirectFn_ then
+        phoneRedirectFn_()
+        return
+    end
     Crew.Ensure(s)
     Crew.MarkOrdersRead(s)
     notifyDirty()
@@ -347,17 +422,22 @@ function OrderModal.Open()
 end
 
 function OrderModal.Close()
+    local wasEmbedded = embeddedOpen_
     isOpen_ = false
+    embeddedOpen_ = false
     assignOrderUid_ = nil
     if overlay_ then overlay_:SetVisible(false) end
+    if wasEmbedded and callbacksRef.onClosePhone then
+        callbacksRef.onClosePhone()
+    end
 end
 
 function OrderModal.IsOpen()
-    return isOpen_
+    return isOpen_ or embeddedOpen_
 end
 
 function OrderModal.Refresh()
-    if not isOpen_ then return end
+    if not isOpen_ and not embeddedOpen_ then return end
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
     local cr = Crew.Ensure(s)

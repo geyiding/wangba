@@ -175,6 +175,8 @@ do
     end
 
     -- 测试：先开陪玩(single, 60m/轮)跑30m(半轮未结算)，期间QQ急单到来，强切抢单应作废陪玩半轮收益！
+    -- 先清空前序对赌章节顺带触发的NPC消息，隔离验证仅靠QQ急单不会强亮QQ红点
+    for _, n in pairs(s.npcs or {}) do n.unread = false; n.requestPending = false end
     s.p1.st.en = 95; s.p1.st.mo = 90; s.p1.st.fu = 85; s.p1.sleeping = false
     s.p1.companionFans = 0
     local cashBeforeSemi = s.cash
@@ -182,7 +184,10 @@ do
     GameEngine.AdvanceMinutes(30)
     V.assert(s.cash == cashBeforeSemi, "《比心连麦》未打完一轮(30/60分)竟然提前发了收益!")
     V.assert(s.p1.boostDispatch.active ~= nil, "到点未自动刷新QQ急单!")
-    V.assert(PhoneModal.HasAlert(s) == true, "有急单时企鹅QQ提醒状态应为true")
+    V.assert(#(s.p1.boostDispatch.offers or {}) >= 1, "到点未生成QQ群待抢单!")
+    -- 陪玩途中可能解锁「老板娘」好友申请(属真实可操作红点)，此处清空NPC标志以隔离验证“仅群内可选抢单”不亮QQ红点
+    for _, n in pairs(s.npcs or {}) do n.unread = false; n.requestPending = false end
+    V.assert(PhoneModal.HasAlert(s) == false, "群内可选抢单不应强挂QQ红点逼玩家接单")
     -- 用《农药》QQ单测强切打断（同时测试全品类单进ClaimQQOrder）
     local boostCut = GameEngine.RollBoostOrder(s, "normal", "boost")
     s.p1.boostDispatch.offers = { boostCut }
@@ -2127,6 +2132,165 @@ V.atFrame(270, function()
     local iAu = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iAu == 0, "手机「拍卖倒爷」App存在裁字: " .. table.concat(iAu, "; "))
     PhoneModal.Close()
+
+    -- B10) v39 六项体验优化自动化断言
+    -- 1. 更新公告极简字数检验
+    local Notes = require("data/UpdateNotes")
+    V.assert(#Notes.entries >= 10, "历史更新公告期数不应丢失")
+    for _, ent in ipairs(Notes.entries) do
+        for _, itemTxt in ipairs(ent.items or {}) do
+            local charLen = utf8.len(itemTxt) or #itemTxt
+            V.assert(charLen <= 30, string.format("更新公告条目过长(%d字): %s", charLen, itemTxt))
+        end
+    end
+
+    -- 2. 右下角弹窗与随机事件白名单情景断言
+    local isAllowed = W.IsCornerPopupAllowed
+    V.assert(type(isAllowed) == "function", "缺少 IsCornerPopupAllowed 白名单接口")
+    V.assert(isAllowed() == true, "外主界面应允许右下角随机事件弹出")
+
+    PcDesktopModal.Open("desktop")
+    V.assert(isAllowed() == true, "电脑挂机界面应允许右下角随机事件弹出")
+    PcDesktopModal.Close()
+
+    PhoneModal.OpenHome()
+    V.assert(isAllowed() == false, "浏览手机界面时严禁弹出右下角随机事件")
+    local qBlocked = CornerPopupOverlay.Enqueue({ kind = "event", dedupeKey = "qa_block", title = "测试抑制", sub = "应挂起" }, not isAllowed())
+    V.assert(qBlocked == true and CornerPopupOverlay.IsOpen() == false and CornerPopupOverlay.GetQueueSize() >= 1, "手机界面下角标必须入队挂起而非立刻展示")
+    PhoneModal.Close()
+
+    SkillModal.Open("life")
+    V.assert(isAllowed() == false, "浏览技能界面时严禁弹出右下角随机事件")
+    SkillModal.Close()
+
+    ReceptionModal.Open(1)
+    V.assert(isAllowed() == false, "浏览前台界面时严禁弹出右下角随机事件")
+    ReceptionModal.Close()
+
+    BrowserModal.Open("xianyu")
+    V.assert(isAllowed() == false, "浏览闲鱼/贴吧界面时严禁弹出右下角随机事件")
+    BrowserModal.Close()
+
+    -- 当玩家回到外主界面并推进帧时，挂起的角标可以恢复弹出
+    V.assert(isAllowed() == true, "关掉非白名单页面回到主界面后应允许恢复")
+    CornerPopupOverlay.ClearAll()
+
+    -- 3. 订单移入手机 App 断言
+    OrderModal.Open()
+    V.assert(PhoneModal.IsOpen() and PhoneModal.GetActiveApp() == "orders", "打开订单中心应统一进入手机「订单中心」App")
+    local sNow = GameEngine.state
+    if sNow then
+        sNow.p1.crew = sNow.p1.crew or {}
+        sNow.p1.crew.unreadOrder = true
+        V.assert(PhoneModal.HasAnyAppAlert(sNow) == true, "手机总红点应包含未读新订单提醒")
+        sNow.p1.crew.unreadOrder = false
+    end
+end)
+
+V.atFrame(274, function()
+    local iOrdInPhone = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iOrdInPhone == 0, "手机内置「订单中心」App存在裁字: " .. table.concat(iOrdInPhone, "; "))
+    PhoneModal.Close()
+
+    -- 4. 设置页取消震动 + 重置游戏两次红色警告确认与清空存档校验
+    SystemModals.OpenSettings()
+end)
+
+V.atFrame(278, function()
+    local iSet = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iSet == 0, "新版总设置弹窗存在裁字: " .. table.concat(iSet, "; "))
+
+    local wiped = false
+    SystemModals.OpenDoubleResetConfirm({
+        onConfirm = function()
+            SaveService.ResetAllSaves()
+            wiped = true
+        end,
+    })
+    V.assert(SystemModals.IsResetConfirmOpen() == true and SystemModals.GetResetConfirmStep() == 1, "首次应处于第1次红色警告确认(1/2)")
+    -- 验证第1步确认进入第2步，绝不跳过第2次红字警告直接清档
+    SystemModals.ConfirmResetStep()
+    V.assert(wiped == false and SystemModals.IsResetConfirmOpen() == true and SystemModals.GetResetConfirmStep() == 2, "点1次确认后必须进入第2次最终红色警告(2/2)")
+end)
+
+V.atFrame(282, function()
+    local iWarn2 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iWarn2 == 0, "第2次红色警告确认弹窗存在裁字: " .. table.concat(iWarn2, "; "))
+    SystemModals.CloseResetConfirm()
+    V.assert(SystemModals.IsResetConfirmOpen() == false and SystemModals.GetResetConfirmStep() == 0, "取消后应安全关闭")
+
+    -- 验证 ResetAllSaves 真能清干净本地存档并保留 prefs
+    local memFs = {}
+    SaveService.SetMocks({
+        read = function(p) return memFs[p] end,
+        write = function(p, c) memFs[p] = c; return true end,
+        delete = function(p) memFs[p] = nil; return true end,
+    }, nil)
+    SaveService.prefs.bgmOn = false
+    SaveService.SaveLocal(GameEngine.state)
+    V.assert(SaveService.PeekLocal() ~= nil, "保存后应读到本地存档")
+    SaveService.ResetAllSaves()
+    V.assert(SaveService.PeekLocal() == nil and SaveService.status.hasLocalSave == false, "ResetAllSaves 应彻底清空本地存档")
+    V.assert(SaveService.prefs.bgmOn == false, "ResetAllSaves 应保留独立 prefs 偏好设置")
+
+    SystemModals.CloseAll()
     SaveService.SetMocks(nil, nil)
-    print("[PASS] B9 新玩法全界面几何防裁剪巡检通过")
+    print("[PASS] B10 v39 六项优化全量校验通过")
+
+    -- B11) 强迫症友好红点严格审查：可选玩法绝不亮红点，真实待办点开即消
+    local redS = GameEngine.StartNewGame("street")
+    V.assert(PhoneModal.HasAlert(redS) == false and PhoneModal.HasAnyAppAlert(redS) == false, "新档开局绝不能有任何初始假红点")
+    V.assert(Skills.HasNavAlert(redS) == false, "新档无技能点与成就奖励时不该亮技能红点")
+    V.assert(CrewModal.HasAlert(redS) == false, "新档无待结薪订单时不该亮网吧红点")
+
+    -- 1. 刷出闲鱼/贴吧/抢注新榜/空仓拍卖更新/QQ派单群可选单：一律保持 0 红点
+    Browser.RefreshOffers(redS, GameEngine.rng, true, false)
+    Browser.RefreshIntel(redS, GameEngine.rng, true)
+    IdSniper.RefreshDaily(redS, GameEngine.rng, true)
+    local auR = AuctionFlip.Ensure(redS, GameEngine.rng)
+    redS.day = auR.nextPatchDay
+    AuctionFlip.TickSlot(redS, GameEngine.rng) -- 空仓更新不该亮红点
+    GameEngine.SpawnBoostOrder("normal", "boost") -- 群里可选抢单不该亮红点
+    V.assert(Browser.HasUnread(redS) == false, "闲鱼/贴吧自由刷新不应亮红点")
+    V.assert(redS.p1.idSniper.unread == false, "抢注靓号自由刷榜不应亮红点")
+    V.assert(AuctionFlip.HasAlert(redS) == false, "拍卖空仓版本更新不应亮红点")
+    V.assert(PhoneModal.HasAnyAppAlert(redS) == false, "可选自由玩法刷出后手机总红点仍必须为 false")
+
+    -- 2. 触发未添加核心NPC(强哥)好友申请 -> 亮红点 -> 通过后立即清零
+    redS.npcs.qiangge.requestPending = true
+    V.assert(PhoneModal.HasAlert(redS) == true and PhoneModal.HasAnyAppAlert(redS) == true, "有真实好友申请时QQ与手机红点应点亮")
+    GameEngine.AcceptFriend("qiangge")
+    V.assert(PhoneModal.HasAlert(redS) == false and PhoneModal.HasAnyAppAlert(redS) == false, "通过好友申请后应立即消零红点")
+
+    -- 3. 贴吧私客通过并进入问单期：有未读消息时亮红点，打开查看后即使暂不接单也立即消零红点
+    PrivateBoss.CreatePost(redS, "gold", "free", GameEngine.rng)
+    local pb = PrivateBoss.Ensure(redS)
+    local testBoss = pb.bosses and pb.bosses[1]
+    if testBoss then
+        testBoss.requestPending = true
+        V.assert(PrivateBoss.HasAlert(redS) == true and PhoneModal.HasAlert(redS) == true, "贴吧私客申请应点亮QQ红点")
+        PrivateBoss.AcceptFriend(redS, testBoss.id)
+        V.assert(PrivateBoss.HasAlert(redS) == true, "私客刚发来首句消息(unread=true)时应亮红点")
+        testBoss.unread = false
+        V.assert(PrivateBoss.HasAlert(redS) == false and PhoneModal.HasAlert(redS) == false, "打开看过私客消息后即使暂不接单，红点也必须立即消失")
+    end
+
+    -- 4. 拍卖行真实持仓遇版本更新(08:00开盘更新) -> 亮红点 -> 点进拍卖行标已读后立即消零
+    redS.cash = 1000
+    AuctionFlip.Buy(redS, "mat_protect", 2, GameEngine.rng)
+    redS.day = AuctionFlip.Ensure(redS, GameEngine.rng).nextPatchDay
+    redS.minute = 8 * 60
+    AuctionFlip.TickSlot(redS, GameEngine.rng)
+    V.assert(AuctionFlip.HasAlert(redS) == true and PhoneModal.HasAnyAppAlert(redS) == true, "持仓遇版本大更新应点亮拍卖倒爷红点")
+    redS.p1.auction.unread = false
+    V.assert(AuctionFlip.HasAlert(redS) == false and PhoneModal.HasAnyAppAlert(redS) == false, "打开拍卖行后红点应立即消零")
+
+    -- 5. 抢下新单 -> 订单红点亮 -> 进手机订单中心立即消零
+    Crew.ClaimQQOrder(redS)
+    V.assert(Crew.HasOrderAlert(redS) == true and PhoneModal.HasAnyAppAlert(redS) == true, "抢下新订单后应点亮手机与订单红点")
+    PhoneModal.OpenApp("orders")
+    V.assert(Crew.HasOrderAlert(redS) == false and PhoneModal.HasAnyAppAlert(redS) == false, "进入手机订单中心后订单与手机红点应立即消零")
+    PhoneModal.Close()
+
+    print("[PASS] B11 强迫症友好红点严格审查全部通过")
 end)

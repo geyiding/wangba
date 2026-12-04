@@ -118,7 +118,7 @@ function AuctionFlip.Ensure(s, rng)
     s.p1.auction = s.p1.auction or {
         lastTickSlot = 0, lastPatchDay = 1, nextPatchDay = 3,
         items = {}, holdings = {}, rumors = {},
-        unread = true, profitTotal = 0, profitableTrades = 0, notifiedPatchDay = 0,
+        unread = false, profitTotal = 0, profitableTrades = 0, notifiedPatchDay = 0,
     }
     local au = s.p1.auction
     au.items = au.items or {}
@@ -196,10 +196,17 @@ function AuctionFlip.ApplyTiebaHint(s, gameKey, dir)
         end
     end
     if hit > 0 then
-        au.unread = true
         State.Bump(s)
     end
     return hit
+end
+
+function AuctionFlip.HasAlert(s)
+    if not s or not s.p1 or not s.p1.auction then return false end
+    local au = s.p1.auction
+    if au.unread ~= true then return false end
+    local usedQty = AuctionFlip.GetCapacity(s)
+    return (usedQty or 0) > 0
 end
 
 function AuctionFlip.InspectRumor(s, itemId, rng)
@@ -411,7 +418,10 @@ function AuctionFlip.TickSlot(s, rng)
         local c1, c2 = AuctionFlip.CATALOG[i1], AuctionFlip.CATALOG[i2]
         au.rumors[c1.id] = makeRumor(s, rng, c1)
         au.rumors[c2.id] = makeRumor(s, rng, c2)
-        au.unread = true
+        local usedQty = AuctionFlip.GetCapacity(s)
+        if (usedQty or 0) > 0 then
+            au.unread = true
+        end
     elseif next(au.rumors) == nil then
         local i1 = rng and rng:Int(1, #AuctionFlip.CATALOG) or 1
         local c1 = AuctionFlip.CATALOG[i1]
