@@ -74,12 +74,20 @@ function State.New(originCfg, ngPlusMeta)
             hasEverBooted = false,  -- 是否已完成过第一次上机开机
             companionFans = 0,      -- 《比心连麦》粉丝数量（0起号，养高后解锁高额打赏）
             fansFameTier = 0,       -- 每200粉丝触发一次名气里程碑
-            boostDispatch = {       -- 全品类QQ高价派单队列（第2天10点后起步，前期不骚扰，不稳定会断单）
+            boostDispatch = {       -- 全品类QQ派单群队列（第2天10点后起步，含秒抢肥单/拼手速急单/冷门无人抢单）
                 active = nil,
                 offers = {},
                 drySpell = false,
                 nextSpawnAt = 2 * 1440 + 10 * 60,
                 seq = 0,
+            },
+            orderGroup = {          -- 企鹅QQ「极速搬砖派单群」群聊消息流与未读数
+                messages = {},
+                unread = false,
+                unreadCount = 0,
+                lastShoutAt = -999,
+                seq = 0,
+                seeded = false,
             },
             mustRest = false,       -- 精力耗尽必须休息回满标记
             loan = {                -- 豹哥高利贷借款账本
@@ -509,6 +517,21 @@ function State.Migrate(raw)
             base.p1.boostDispatch.offers[1] = base.p1.boostDispatch.active
         end
         base.p1.boostDispatch.active = base.p1.boostDispatch.offers[1]
+        base.p1.orderGroup = base.p1.orderGroup or {
+            messages = {},
+            unread = false,
+            unreadCount = 0,
+            lastShoutAt = -999,
+            seq = 0,
+            seeded = false,
+        }
+        local og = base.p1.orderGroup
+        og.messages = og.messages or {}
+        og.unread = (og.unread == true)
+        og.unreadCount = og.unreadCount or 0
+        og.lastShoutAt = og.lastShoutAt or -999
+        og.seq = og.seq or 0
+        og.seeded = (og.seeded == true)
         base.p1.mustRest = (base.p1.mustRest == true)
         base.p1.loan = base.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
         base.p1.phoneLogs = base.p1.phoneLogs or {}
@@ -804,6 +827,7 @@ State.runtime = {
     pendingRestPrompt = false,
     pendingLiveEvent = nil,
     pendingDeskAlert = nil,
+    pendingGroupNotice = nil,
     cashFxQueue = {},
     logs = {},
 }
@@ -817,6 +841,7 @@ function State.ClearRuntime()
     State.runtime.pendingRestPrompt = false
     State.runtime.pendingLiveEvent = nil
     State.runtime.pendingDeskAlert = nil
+    State.runtime.pendingGroupNotice = nil
     State.runtime.cashFxQueue = {}
     State.runtime.logs = {}
 end

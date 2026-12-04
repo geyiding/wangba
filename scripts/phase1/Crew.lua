@@ -7,6 +7,7 @@ local Skills = require("phase1/Skills")
 local Npcs = require("config/Npcs")
 local PrivateBoss = require("phase1/PrivateBoss")
 local QQBus = require("phase1/QQBus")
+local OrderGroup = require("phase1/OrderGroup")
 local Audio = require("core/AudioService")
 
 local Crew = {}
@@ -731,6 +732,7 @@ function Crew.ClaimQQOrder(s, offerUid)
         list[#list + 1] = { from = "me", text = string.format("已付押金¥%d抢下【%s】，马上去打！", dep, ord.title) }
         while #list > 10 do table.remove(list, 1) end
     end
+    OrderGroup.OnOrderClaimedByPlayer(s, ord)
 
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
     local gk = ord.gameKey or "boost"

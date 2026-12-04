@@ -250,6 +250,10 @@ Games.BOOST_ORDERS = {
     { id = "raid_boss_gamble",gameKey = "raid",      senderPref = "kshen",    tier = "gamble", title = "包出大红绝密专车单",   baseDeposit = 140, baseReward = 320, duration = 120, slices = 4, expireMin = 25, baseWinRate = 0.50, volMin = 0.95, volMax = 1.42, weight = 10, minDay = 5, minFame = 45, minSkill = 42 },
     { id = "acc_guild_vip",   gameKey = "account",   senderPref = "haoge",    tier = "whale",  title = "梦幻五开帮战代管单",   baseDeposit = 120, baseReward = 248, duration = 120, slices = 4, expireMin = 28, baseWinRate = 0.80, volMin = 1.20, volMax = 1.65, weight = 10, minDay = 5, minFame = 48, minSkill = 32 },
     { id = "gamble_nation",   gameKey = "boost",     senderPref = "feijie",   tier = "gamble", title = "包赔·国服百强冲标单",   baseDeposit = 185, baseReward = 435, duration = 120, slices = 4, expireMin = 22, baseWinRate = 0.45, volMin = 0.95, volMax = 1.48, weight = 10, minDay = 5, minFame = 52, minSkill = 48 },
+    -- 冷门低价苦力单（无人抢、耐等，适合缺钱保底或练熟练度捡漏）
+    { id = "gold_chore_cold",   gameKey = "gold",      senderPref = "feijie",   tier = "normal", cold = true, title = "低价清日常小号单",     baseDeposit = 10,  baseReward = 34,  duration = 60,  slices = 2, expireMin = 80, baseWinRate = 0.92, volMin = 0.85, volMax = 0.96, weight = 16, minDay = 2, minFame = 0,  minSkill = 0 },
+    { id = "boost_rescue_cold", gameKey = "boost",     senderPref = "feijie",   tier = "normal", cold = true, title = "连败局低价救火单",     baseDeposit = 18,  baseReward = 44,  duration = 60,  slices = 2, expireMin = 75, baseWinRate = 0.84, volMin = 0.84, volMax = 0.95, weight = 14, minDay = 2, minFame = 0,  minSkill = 5 },
+    { id = "raid_trash_cold",   gameKey = "raid",      senderPref = "kshen",    tier = "normal", cold = true, title = "捡破烂清任务杂活",     baseDeposit = 15,  baseReward = 46,  duration = 60,  slices = 2, expireMin = 80, baseWinRate = 0.88, volMin = 0.85, volMax = 0.96, weight = 14, minDay = 2, minFame = 0,  minSkill = 5 },
 }
 
 Games.DAY_JOBS = {

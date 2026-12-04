@@ -372,14 +372,15 @@ function OrderModal.Refresh()
         end
 
         if firstOffer then
-            qqTargetNpcId_ = firstOffer.senderId or "feijie"
+            qqTargetNpcId_ = "order_group"
             local rem = math.max(1, (firstOffer.expiresAt or absMin) - absMin)
-            refs.qqHeadLbl:SetText(string.format("QQ限时来单(%d) · %s", #offers, firstOffer.gameShort or "农药"))
+            local competeTag = firstOffer.competeTier == "lightning" and "⚡手慢无" or (firstOffer.competeTier == "cold" and "冷门捡漏" or "🔥拼手速")
+            refs.qqHeadLbl:SetText(string.format("QQ派单群(%d) · %s · %s", #offers, firstOffer.gameShort or "农药", competeTag))
             refs.qqHeadLbl:SetFontColor(UITheme.C.gold)
             refs.qqOfferLbl:SetText(string.format("【%s】押¥%d 赚¥%d · 剩%d分",
                 firstOffer.title or "急单", firstOffer.deposit or 0, firstOffer.reward or 0, rem))
             refs.qqOfferLbl:SetFontColor(UITheme.C.text)
-            refs.qqGoBtn:SetLabel("去QQ抢单")
+            refs.qqGoBtn:SetLabel("进群抢单")
             refs.qqGoBtn:SetVariant("gold")
         elseif #pbReqs > 0 or pbActive then
             qqTargetNpcId_ = (pbActive and pbActive.id) or (pbReqs[1] and pbReqs[1].id) or "feijie"
@@ -396,16 +397,16 @@ function OrderModal.Refresh()
             refs.qqGoBtn:SetLabel("去QQ谈价")
             refs.qqGoBtn:SetVariant("gold")
         else
-            qqTargetNpcId_ = "feijie"
-            refs.qqHeadLbl:SetText(bd.drySpell and "QQ断单冷淡期 · 暂无单" or "QQ断单中 · 暂无新派单")
+            qqTargetNpcId_ = "order_group"
+            refs.qqHeadLbl:SetText(bd.drySpell and "派单群冷淡期 · 暂无单" or "派单群蹲单中 · 暂无新单")
             refs.qqHeadLbl:SetFontColor(UITheme.C.cyan)
             if (s.day or 1) < 2 then
                 refs.qqOfferLbl:SetText("第2天起QQ群发急单；也可去桌面「贴吧」发帖招私人老板！")
             else
-                refs.qqOfferLbl:SetText("中介单有空窗期，可去「贴吧」发招单帖按名气定期引私人老板！")
+                refs.qqOfferLbl:SetText("同行竞争激烈，可进群喊单催飞姐或去「贴吧」招私客！")
             end
             refs.qqOfferLbl:SetFontColor(UITheme.C.textSub)
-            refs.qqGoBtn:SetLabel("打开QQ")
+            refs.qqGoBtn:SetLabel("进派单群")
             refs.qqGoBtn:SetVariant("cyan")
         end
 

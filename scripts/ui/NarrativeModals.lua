@@ -50,6 +50,13 @@ function CoverPortrait:Render(nvg)
     nvgRestore(nvg)
 end
 
+local function setVis(w, v)
+    if not w then return end
+    local show = not not v
+    w:SetVisible(show)
+    w:SetStyle({ display = show and "flex" or "none" })
+end
+
 local function closeAll()
     activeKind = nil
     for _, ov in pairs(overlays) do ov:SetVisible(false) end
@@ -164,25 +171,58 @@ end
 function NarrativeModals.BuildAll(onActionRefresh)
     local built = {}
 
-    -- A. 事件/电话弹窗（最大化立绘 108×108 cover 直出）
+    -- A. 事件/电话弹窗（最大化立绘 108×108 cover 直出 + 第2步结果回执卡）
     evRefs.portrait = CoverPortrait { src = "Textures/ui_hd/portraits/npc_mom.png", width = 108, height = 108, flexShrink = 0 }
     evRefs.body = UI.Label { text = "", fontSize = 13.5, color = UITheme.C.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
     evRefs.choices = {}
+    evRefs.resTitle = UI.Label { text = "事件处理结果", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    evRefs.resOutcome = UI.Label { text = "", fontSize = 12, color = UITheme.C.text, width = "100%", whiteSpace = "normal", lineHeight = 1.4 }
+    evRefs.resBadges = UI.Label { text = "", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.green, width = "100%", whiteSpace = "normal", lineHeight = 1.3 }
+    evRefs.resultBox = UI.Column {
+        width = "100%", gap = 8,
+        children = {
+            UI.Panel {
+                width = "100%", padding = 10, gap = 5, flexDirection = "column",
+                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                children = { UITheme.NineSlice { preset = "cell_sel" }, evRefs.resTitle, evRefs.resOutcome, evRefs.resBadges },
+            },
+            UITheme.Button {
+                text = "我知道了", variant = "gold", width = "100%", height = 38, fontSize = 13,
+                onClick = function()
+                    Audio.Play("wb_click")
+                    closeAll()
+                    if onActionRefresh then onActionRefresh() end
+                end,
+            },
+        },
+    }
+    function NarrativeModals.PickEventChoice(choiceIdx)
+        Audio.Play("wb_click")
+        local res = GameEngine.ResolveEventChoice(choiceIdx)
+        if res then
+            setVis(evRefs.choiceBox, false)
+            setVis(evRefs.resultBox, true)
+            evRefs.resTitle:SetText("【" .. (res.choiceLabel or "已选") .. "】处理完成")
+            evRefs.resOutcome:SetText(res.outcome or "")
+            local bTxt = (res.badges and #res.badges > 0) and table.concat(res.badges, " · ") or "事件影响已生效"
+            evRefs.resBadges:SetText(bTxt)
+            if onActionRefresh then onActionRefresh() end
+        end
+        return res
+    end
     local choiceBtns = {}
     for i = 1, 3 do
         choiceBtns[i] = UITheme.Button {
             text = "选项", width = "100%", height = 36, fontSize = 13.5,
             variant = (i == 1) and "gold" or ((i == 2) and "cyan" or "slate"),
             onClick = function()
-                Audio.Play("wb_click")
-                closeAll()
-                GameEngine.ResolveEventChoice(i)
-                if onActionRefresh then onActionRefresh() end
+                NarrativeModals.PickEventChoice(i)
             end,
         }
         evRefs.choices[i] = choiceBtns[i]
     end
-    local evOv, evTitle = makeShell("event", "突发事件", "92%", 400, {
+    evRefs.choiceBox = UI.Column { width = "100%", gap = 6, children = choiceBtns }
+    local evOv, evTitle = makeShell("event", "突发事件", "92%", 408, {
         UI.Row {
             width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 8, alignItems = "stretch",
             children = {
@@ -197,8 +237,10 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 },
             },
         },
-        UI.Column { width = "100%", gap = 6, children = choiceBtns },
+        evRefs.choiceBox,
+        evRefs.resultBox,
     }, nil, true)
+    setVis(evRefs.resultBox, false)
     evRefs.title = evTitle
     built[#built + 1] = evOv
 
@@ -808,6 +850,8 @@ function NarrativeModals.OpenEvent(ev)
     if not ev then return end
     closeAll()
     activeKind = "event"
+    setVis(evRefs.choiceBox, true)
+    setVis(evRefs.resultBox, false)
     evRefs.title:SetText(ev.title or "突发事件")
     evRefs.portrait:SetSource("Textures/" .. (ev.portrait or "ui_hd/portraits/avatar_p1.png"))
     evRefs.body:SetText(ev.body or "")

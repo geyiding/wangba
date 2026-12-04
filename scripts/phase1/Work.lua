@@ -11,6 +11,7 @@ local Market = require("phase1/Market")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
+local OrderGroup = require("phase1/OrderGroup")
 local Audio = require("core/AudioService")
 
 local Work = {}
@@ -451,6 +452,7 @@ function Work.OpenWindow(s, key, extraOpts)
             end
             if ord.senderId and s.npcs and s.npcs[ord.senderId] then s.npcs[ord.senderId].unread = false end
             if s.npcs and s.npcs.feijie then s.npcs.feijie.unread = false end
+            OrderGroup.OnOrderClaimedByPlayer(s, ord)
         end
     elseif key == "companion" then
         if p1.st.mo < (g.minMood or 45) then
@@ -535,7 +537,7 @@ function Work.OpenWindow(s, key, extraOpts)
             pushWindowLog(s, win, string.format("抢到现金急单【%s】押¥%d 完单净赚¥%d", winOrderTitle or "现金急单", winBoostDep, winBoostRew))
         end
     else
-        pushWindowLog(s, win, "启动 " .. g.name .. "（" .. (winOrderTitle or (tostring(roundSlices * 30) .. "分/轮，强退作废")) .. "）")
+        pushWindowLog(s, win, "开启 " .. g.short .. " · " .. (winOrderTitle or (tostring(roundSlices * 30) .. "分/轮")))
     end
     p1.windows[#p1.windows + 1] = win
     p1.activeWinIdx = #p1.windows

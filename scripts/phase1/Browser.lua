@@ -1039,7 +1039,7 @@ function Browser.AdoptIntel(s, postId)
 end
 
 -- ---------------------------------------------------------------------------
--- 挂机桌面轻抢修微交互（3~5秒真实桌面任务管理器 / 防骗广告攻防）
+-- 挂机桌面/手机右下角弹广告与系统异常多步真实交互（4大场景：高仿广告 / 任务管理器 / 网吧限时福利 / 手机推送短信）
 -- ---------------------------------------------------------------------------
 function Browser.TryTriggerDeskAlert(s, rng)
     local br = Browser.Ensure(s)
@@ -1050,40 +1050,117 @@ function Browser.TryTriggerDeskAlert(s, rng)
         br.alertCdSlices = br.alertCdSlices - 1
         return nil
     end
-    if not rng or rng:Next() > 0.20 then return nil end
+    if not rng or rng:Next() > 0.24 then return nil end
 
-    br.alertCdSlices = 4
+    br.alertCdSlices = 3
+    local roll = rng:Next()
     local alert
-    if rng:Next() < 0.58 then
+    if roll < 0.34 then
         local rogueCpu = rng:Int(92, 99)
         local procs = {
-            { id = "game",   name = "Game_Client.exe",  desc = "当前搬砖游戏主程序", cpu = rng:Int(16, 28), rogue = false },
-            { id = "rogue",  name = "Miner_Update.exe", desc = "后台偷跑挖矿弹窗进程", cpu = rogueCpu,        rogue = true },
-            { id = "qq",     name = "QQ_2014.exe",      desc = "企鹅聊天与派单客户端", cpu = rng:Int(3, 6),   rogue = false },
-            { id = "audio",  name = "Audio_Svc.exe",    desc = "网抑云背景音乐服务",   cpu = rng:Int(2, 4),   rogue = false },
+            { id = "game",   name = "Game_Client.exe",  desc = "当前搬砖游戏主程序",     path = "C:\\Games\\DNF\\Client.exe",          signer = "正版数字签名",     memMb = rng:Int(980, 1420), cpu = rng:Int(16, 28), rogue = false },
+            { id = "rogue",  name = "Miner_Update.exe", desc = "后台偷跑挖矿弹窗进程",   path = "C:\\Users\\Temp\\svch0st_miner.exe",   signer = "未知来源 · 高危", memMb = rng:Int(640, 1120), cpu = rogueCpu,          rogue = true },
+            { id = "qq",     name = "QQ_2014.exe",      desc = "企鹅聊天与派单客户端",   path = "C:\\Program Files\\Tencent\\QQ.exe",   signer = "Tencent 验证签名", memMb = rng:Int(180, 260),  cpu = rng:Int(3, 6),   rogue = false },
+            { id = "audio",  name = "Audio_Svc.exe",    desc = "网抑云背景音乐服务",     path = "C:\\Windows\\System32\\AudioSvc.exe",  signer = "Microsoft Windows", memMb = rng:Int(48, 92),    cpu = rng:Int(2, 4),   rogue = false },
         }
-        -- 随机打乱进程行顺序
         local swapIdx = rng:Int(1, 3)
         procs[2], procs[swapIdx] = procs[swapIdx], procs[2]
         alert = {
             kind = "taskmgr",
-            title = "任务管理器 · 后台卡顿预警",
-            subtitle = "有流氓进程狂吃CPU，揪出并结束它（误杀游戏扣10分）",
+            cornerTag = "电脑管家 · CPU警报",
+            cornerTitle = string.format("CPU 占用飙至 %d%%！", rogueCpu),
+            cornerSub = "疑似后台潜伏挖矿/弹窗进程，点击排查结束可享+6%效率",
+            title = "Windows 任务管理器 · 异常排查",
+            subtitle = "点选可疑进程核对路径与签名，再决定是否强制结束。",
+            rogueCpu = rogueCpu,
             procs = procs,
         }
-    else
+    elseif roll < 0.66 then
+        local variant = (rng:Next() < 0.5) and "gold" or "box"
+        if variant == "gold" then
+            alert = {
+                kind = "scam_ad",
+                variant = "gold",
+                cornerTag = "广告弹窗 · 限时高价",
+                cornerTitle = "¥3.90/万 秒收无色/摸金币！",
+                cornerSub = "【渠道直收】免手续费秒到微信，名额仅剩3位 ›",
+                title = "极速秒收宝 · 官方高价回收",
+                subtitle = "点击一键估价，高于市场价 220% 直接兑现",
+                fakeUrl = "http://vip-gold888.xyz/cash",
+                step1Headline = "全场最高 ¥3.90/万 通道已开启！",
+                step1Body = "系统检测到你仓库可兑换游戏币：本店承诺无视行情波动，¥3.90/万 秒打款至微信钱包！",
+                step1Btn = "立即一键高价估价 ›",
+                step2Headline = "恭喜匹配「秒到通道」！需先交验资保证金",
+                step2Clue = "红旗线索：浏览器地址栏显示【不安全 .xyz 域名】，底部小字写着「验资异常保证金不退」",
+                depositFee = 18,
+                realLucky = (rng:Next() < 0.14),
+            }
+        else
+            alert = {
+                kind = "scam_ad",
+                variant = "box",
+                cornerTag = "弹窗推荐 · 外设盲盒",
+                cornerTitle = "9.9元起抢机械键盘+电竞鼠！",
+                cornerSub = "网吧清仓补贴盲盒！拆中率高达98% ›",
+                title = "幸运外设清仓 · 限时特惠页",
+                subtitle = "限时倒计时清仓，人人有份先到先得",
+                fakeUrl = "http://ta0ba0-box99.top/win",
+                step1Headline = "网吧联盟清仓！一折抽高刷鼠标+红轴键盘",
+                step1Body = "页面滚动播放「张先生刚中 4070 显卡」「李女士抽中降噪耳机」，点击免费试拆！",
+                step1Btn = "免费试拆一次盲盒 ›",
+                step2Headline = "哇！拆中【电竞外设大礼包】需先垫付邮费保价",
+                step2Clue = "红旗线索：网址把 taobao 拼成【ta0ba0】，领奖先索要 ¥18「保价押金」且无法货到付款",
+                depositFee = 18,
+                realLucky = (rng:Next() < 0.14),
+            }
+        end
+    elseif roll < 0.84 then
         alert = {
-            kind = "scam_ad",
-            title = "桌面右下角弹出高危回收广告",
-            subtitle = "【官方认证】高价 ¥3.90/万秒收无色币与摸金币，点击即提现！",
-            choices = {
-                { id = "block", label = "识破举报拉黑", safe = true },
-                { id = "click", label = "贪高价点进去", safe = false },
-            },
+            kind = "flash_deal",
+            cornerTag = "网吧内网 · 限时福利",
+            cornerTitle = "极速吧台 5 分钟拼单特惠！",
+            cornerSub = "¥6 热卤蛋泡面特惠 / ¥15 抢 ¥25 网费补贴券 ›",
+            title = "极速网吧内网 · 限时福利社",
+            subtitle = "苏晚晴刚在店长内网群放出限量拼单名额，选一项立即生效：",
+            mealCost = 6,
+            cardCost = 15,
+            cardGain = 25,
         }
+    else
+        local isReal = (rng:Next() < 0.35)
+        if isReal then
+            alert = {
+                kind = "phone_push",
+                isReal = true,
+                cornerTag = "手机短信 · 会员补贴",
+                cornerTitle = "极速网吧会员满勤现金补贴",
+                cornerSub = "您本周搬砖表现优异，可领取 ¥18 现金补贴 ›",
+                title = "短信详情 · 极速网吧会员中心",
+                subtitle = "发件人：极速网吧官方号（已认证蓝V）",
+                senderNo = "极速网吧官方服务号",
+                smsBody = "【极速网吧】尊敬的常客，恭喜获本周通宵搬砖活跃补贴 ¥18，直接点击下方核验领取即可转入钱包。",
+                step2Title = "核验无误 · 官方补贴直接到账",
+                step2Note = "蓝V官方活动零门槛零押金，点击直接到账 ¥18 现金！",
+                rewardCash = 18,
+            }
+        else
+            alert = {
+                kind = "phone_push",
+                isReal = false,
+                cornerTag = "手机短信 · 快递理赔",
+                cornerTitle = "你的二手外设快递丢失理赔 ¥80",
+                cornerSub = "【顺丰速运】包裹异常，点击链接填验证码领赔付 ›",
+                title = "短信详情 · 包裹异常理赔通知",
+                subtitle = "发件人：1069-0088-FAKE（境外未知通道）",
+                senderNo = "1069-0088-FAKE（陌生个人号）",
+                smsBody = "【快递理赔】您寄往极速网吧的外设包裹损毁，获三倍赔付 ¥80，请打开链接回填短信验证码领款！",
+                step2Title = "高危页面索要「银行卡+短信验证码」",
+                step2Note = "红旗线索：发件人非官方客服号，且正规理赔绝不会跳转陌生网页索要 6 位付款验证码！",
+                fineAmt = 16,
+            }
+        end
     end
     State.runtime.pendingDeskAlert = alert
-    Audio.Play("wb_alert")
     return alert
 end
 
@@ -1093,6 +1170,18 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
     State.runtime.pendingDeskAlert = nil
 
     if alert.kind == "taskmgr" then
+        if actionId == "ignore" then
+            s.p1.memLoad = math.min(100, (s.p1.memLoad or 0) + 12)
+            s.p1.hallLagActive = true
+            Audio.Play("wb_click")
+            State.Toast("已忽略后台警告，主机负载略微上升")
+            State.Bump(s)
+            return {
+                ok = false, badge = "暂未处理", title = "忽略后台挖矿弹窗",
+                detail = "偷跑进程继续占用 CPU 与内存，大厅机器可能出现掉帧。",
+                fxText = "内存负载 +12% · 建议后续清内存",
+            }
+        end
         local picked = nil
         for _, pr in ipairs(alert.procs or {}) do
             if pr.id == actionId then picked = pr; break end
@@ -1106,7 +1195,11 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Float("秒杀毒进程 +6%效!", "cyan")
             State.Toast("精准结束 Miner_Update.exe！内存释放，效率+6%持续1小时")
             State.Bump(s)
-            return { ok = true, msg = "已结束流氓进程，后台搬砖恢复满速！" }
+            return {
+                ok = true, badge = "清理成功", title = "精准击杀挖矿木马！",
+                detail = string.format("已强行终结 %s（CPU %d%%），后台内存全面释放。", picked.name, picked.cpu or 95),
+                fxText = "心情 +2 · 挂机效率 +6%（持续1小时）",
+            }
         elseif picked and picked.id == "game" then
             local aw = s.p1.windows and s.p1.windows[s.p1.activeWinIdx or 1]
             if aw and (aw.elapsedMin or 0) > 10 then
@@ -1117,36 +1210,171 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Float("误杀游戏客户端!", "red")
             State.Toast("手滑结束了游戏进程！损失约10分钟本轮进度")
             State.Bump(s)
-            return { ok = false, msg = "误杀了正在挂机的游戏进程！" }
+            return {
+                ok = false, badge = "操作失误", title = "误杀搬砖游戏主程序！",
+                detail = "Game_Client.exe 被强行关闭重启，本轮刷图进度白白丢了一截。",
+                fxText = "当前轮次进度 -10分钟 · 心情 -3",
+            }
         else
             Audio.Play("wb_click")
-            State.Toast("那只是系统常规组件，流氓进程还在悄悄占内存")
+            State.Toast("那是系统正常服务，流氓进程还在悄悄占内存")
             State.Bump(s)
-            return { ok = false, msg = "未命中高占用挖矿进程" }
+            return {
+                ok = false, badge = "未命中目标", title = "关闭了无害组件",
+                detail = "系统常规组件会自动重启，高占用挖矿程序并未清除。",
+                fxText = "效率无加成 · 下次可核对「数字签名」",
+            }
+        end
+    elseif alert.kind == "flash_deal" then
+        if actionId == "meal" then
+            local cost = alert.mealCost or 6
+            if (s.cash or 0) < cost then
+                State.Toast("拼单热卤面需要现金 ¥" .. cost)
+                return { ok = false, badge = "余额不足", title = "现金不够拼单", detail = "口袋现金不足以参加本次吧台拼单。", fxText = "无消耗" }
+            end
+            s.cash = s.cash - cost
+            State.RecordExpense(s, cost, "food")
+            s.p1.st.fu = State.Clamp((s.p1.st.fu or 50) + 34)
+            s.p1.st.en = State.Clamp((s.p1.st.en or 60) + 6)
+            s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 5)
+            Audio.Play("wb_eat")
+            State.Float("拼单泡面 饱腹+34!", "green")
+            State.Bump(s)
+            return {
+                ok = true, badge = "拼单成功", title = "拿到吧台 ¥6 特惠热卤蛋面！",
+                detail = "刚煮好的泡面配溏心卤蛋端到桌边，比正价省一半。",
+                fxText = string.format("现金 -¥%d · 饱腹 +34 · 精力 +6 · 心情 +5", cost),
+            }
+        elseif actionId == "card" then
+            local cost = alert.cardCost or 15
+            local gain = alert.cardGain or 25
+            if (s.cash or 0) < cost then
+                State.Toast("抢网费补贴券需要现金 ¥" .. cost)
+                return { ok = false, badge = "余额不足", title = "现金不够抢券", detail = "钱包现金不足以支付网费补贴团购。", fxText = "无消耗" }
+            end
+            s.cash = s.cash - cost
+            State.RecordExpense(s, cost, "card")
+            s.p1.cardBalance = (s.p1.cardBalance or 0) + gain
+            s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 4)
+            Audio.Play("wb_cash")
+            State.Float(string.format("网费卡 +%d!", gain), "gold")
+            State.Bump(s)
+            return {
+                ok = true, badge = "抢券成功", title = string.format("¥%d 拿下 ¥%d 上网卡补贴！", cost, gain),
+                detail = "苏晚晴把团购网费直接充进了你的上机卡，净赚 ¥10 网费。",
+                fxText = string.format("现金 -¥%d · 网费卡 +¥%d · 心情 +4", cost, gain),
+            }
+        else
+            Audio.Play("wb_click")
+            State.Bump(s)
+            return { ok = true, badge = "已跳过", title = "暂不参加拼单", detail = "专心盯着眼前机位继续肝图。", fxText = "钱包未扣费" }
+        end
+    elseif alert.kind == "phone_push" then
+        if actionId == "claim_vip" and alert.isReal then
+            local rew = alert.rewardCash or 18
+            s.cash = (s.cash or 0) + rew
+            s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + rew
+            State.RecordIncome(s, rew, "other", string.format("+¥%d 会员补贴到账!", rew))
+            s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 6)
+            Audio.Play("wb_bigdrop")
+            State.Float(string.format("+¥%d 补贴到账!", rew), "gold")
+            State.Bump(s)
+            return {
+                ok = true, badge = "补贴到账", title = string.format("领到极速网吧现金补贴 +¥%d！", rew),
+                detail = "核验蓝V官方通知无误，补贴现金已经实时转入你的账户。",
+                fxText = string.format("现金 +¥%d · 心情 +6", rew),
+            }
+        elseif actionId == "verify_pay" then
+            local fine = math.min(math.floor(s.cash or 0), alert.fineAmt or 16)
+            s.cash = (s.cash or 0) - fine
+            if fine > 0 then State.RecordExpense(s, fine, "other") end
+            s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 6)
+            Audio.Play("wb_alert")
+            State.Float("验证码被盗刷!", "red")
+            State.Bump(s)
+            return {
+                ok = false, badge = "中招被骗", title = "验证码被钓鱼网站秒转走！",
+                detail = "陌生网页根本不是快递官方理赔，填完验证码钱就被秒划走。",
+                fxText = fine > 0 and string.format("现金 -¥%d · 心情 -6", fine) or "兜里没钱躲过扣款 · 心情 -6",
+            }
+        else
+            br.scamsDodged = (br.scamsDodged or 0) + 1
+            if not alert.isReal then
+                s.p1.crew = s.p1.crew or { rep = 10 }
+                s.p1.crew.rep = math.min(100, (s.p1.crew.rep or 10) + 1)
+                s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 3)
+                Audio.Play("wb_upgrade")
+                State.Float("拦截短信诈骗!", "green")
+                State.Bump(s)
+                return {
+                    ok = true, badge = "识破钓鱼", title = "拉黑虚假理赔短信！",
+                    detail = "一眼看出发件人是 1069 野生号码，顺手帮邻桌小哥也避了个坑。",
+                    fxText = "口碑 +1 · 心情 +3 · 0 损失",
+                }
+            else
+                Audio.Play("wb_click")
+                State.Bump(s)
+                return { ok = true, badge = "已忽略", title = "关闭了这条推送", detail = "错过了本次会员领钱通知。", fxText = "无资金变动" }
+            end
         end
     else
-        if actionId == "block" then
+        -- scam_ad
+        if actionId == "dismiss" then
+            br.scamsDodged = (br.scamsDodged or 0) + 1
+            s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 2)
+            Audio.Play("wb_click")
+            State.Toast("随手关掉右下角可疑弹窗广告（心情 +2）")
+            State.Bump(s)
+            return {
+                ok = true, badge = "防骗避坑", title = "未点击可疑弹窗广告",
+                detail = "天上不会掉 3.9 元收币的好事，随手关闭最为稳妥。",
+                fxText = "心情 +2 · 防骗避坑 +1",
+            }
+        elseif actionId == "block" then
             br.scamsDodged = (br.scamsDodged or 0) + 1
             s.p1.crew = s.p1.crew or { rep = 10 }
             s.p1.crew.rep = math.min(100, (s.p1.crew.rep or 10) + 1)
             s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 3)
             Audio.Play("wb_upgrade")
             State.Float("识破诈骗口碑+1!", "green")
-            State.Toast("果断举报高仿回收诈骗弹窗！网吧口碑 +1、心情 +3")
+            State.Toast("果断举报高仿钓鱼网页！网吧口碑 +1、心情 +3")
             State.Bump(s)
-            return { ok = true, msg = "已屏蔽高仿钓鱼弹窗" }
+            return {
+                ok = true, badge = "防骗成功", title = "识破「假域名+保证金」诈骗套路！",
+                detail = string.format("你在付款前识破了 %s 的钓鱼套路，顺手举报封禁。", alert.fakeUrl or "可疑网站"),
+                fxText = "网吧口碑 +1 · 心情 +3 · 保住本金",
+            }
         else
-            local fine = math.min(math.floor(s.cash or 0), 15)
-            s.cash = (s.cash or 0) - fine
-            if fine > 0 then State.RecordExpense(s, fine, "other") end
-            s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 5)
-            Audio.Play("wb_alert")
-            State.Float("误点钓鱼险被骗!", "red")
-            State.Toast(fine > 0
-                and string.format("页面索要保证金！及时止损仍被套走 ¥%d", fine)
-                or "好在没带够现金，受惊吓心情 -5（远离超高价野鸡回收）")
-            State.Bump(s)
-            return { ok = false, msg = "轻信野鸡高价回收弹窗被坑" }
+            if alert.realLucky then
+                local rew = 35
+                s.cash = (s.cash or 0) + rew
+                s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + rew
+                State.RecordIncome(s, rew, "other", "+¥35 幸运返现到账!")
+                s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 5)
+                Audio.Play("wb_bigdrop")
+                State.Float("居然是真补贴 +¥35!", "gold")
+                State.Bump(s)
+                return {
+                    ok = true, badge = "欧皇附体", title = "竟真是赞助商清仓返现 +¥35！",
+                    detail = "没想到正好赶上新游合作推广名额，返现现金居然真到账了！",
+                    fxText = "现金 +¥35 · 心情 +5",
+                }
+            else
+                local fine = math.min(math.floor(s.cash or 0), alert.depositFee or 15)
+                s.cash = (s.cash or 0) - fine
+                if fine > 0 then State.RecordExpense(s, fine, "other") end
+                s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 5)
+                Audio.Play("wb_alert")
+                State.Float("误点钓鱼被骗!", "red")
+                State.Bump(s)
+                return {
+                    ok = false, badge = "惨遭套路", title = fine > 0 and string.format("交完 ¥%d 保证金后页面直接 404！", fine) or "差点被假页面套走钱包！",
+                    detail = fine > 0
+                        and string.format("转账 ¥%d 验资后客服秒失联，高价回收全是钓鱼套路！", fine)
+                        or "好在兜里当时没带够现金才没被划走，下次一定认准地址栏红旗线索！",
+                    fxText = fine > 0 and string.format("现金 -¥%d · 心情 -5", fine) or "虚惊一场 · 心情 -5",
+                }
+            end
         end
     end
 end

@@ -11,6 +11,7 @@ local State = require("core/State")
 local Work = require("phase1/Work")
 local Browser = require("phase1/Browser")
 local PrivateBoss = require("phase1/PrivateBoss")
+local InteractiveAlertModal = require("ui/InteractiveAlertModal")
 local Audio = require("core/AudioService")
 
 local BrowserModal = {}
@@ -246,8 +247,12 @@ local function buildAlertOverlay()
 end
 
 function BrowserModal.BuildAlertOverlay()
-    if alertOverlay_ then return alertOverlay_ end
-    return buildAlertOverlay()
+    return InteractiveAlertModal.Build(stateRef, {
+        onAction = function()
+            notifyDirty()
+            if isOpen_ then BrowserModal.Refresh() end
+        end,
+    })
 end
 
 local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
@@ -1090,48 +1095,15 @@ function BrowserModal.IsOpen()
 end
 
 function BrowserModal.IsAlertOpen()
-    return isAlertOpen_
+    return InteractiveAlertModal.IsOpen()
 end
 
 function BrowserModal.OpenDeskAlert(alert)
-    if not alert or not alertOverlay_ then return end
-    currentAlert_ = alert
-    isAlertOpen_ = true
-    refs.alertTitle:SetText(alert.title or "桌面预警")
-    refs.alertSub:SetText(alert.subtitle or "")
-    if alert.kind == "taskmgr" then
-        setVis(refs.procBox, true)
-        setVis(refs.scamBox, false)
-        for i = 1, 4 do
-            local pr = alert.procs and alert.procs[i]
-            local row = refs.procRows[i]
-            if pr and row then
-                setVis(row.panel, true)
-                row.nameL:SetText(pr.name or "")
-                row.descL:SetText(pr.desc or "")
-                row.cpuL:SetText(string.format("%d%% CPU", pr.cpu or 0))
-                row.cpuL:SetFontColor((pr.cpu or 0) >= 80 and UITheme.C.red or UITheme.C.cyan)
-            elseif row then
-                setVis(row.panel, false)
-            end
-        end
-    else
-        setVis(refs.procBox, false)
-        setVis(refs.scamBox, true)
-        for i = 1, 2 do
-            local ch = alert.choices and alert.choices[i]
-            if refs.scamBtns[i] and ch then
-                refs.scamBtns[i]:SetLabel(ch.label or "确定")
-            end
-        end
-    end
-    alertOverlay_:SetVisible(true)
+    InteractiveAlertModal.Open(alert)
 end
 
 function BrowserModal.CloseAlert()
-    isAlertOpen_ = false
-    currentAlert_ = nil
-    if alertOverlay_ then alertOverlay_:SetVisible(false) end
+    InteractiveAlertModal.Close()
 end
 
 local function showOnlyActionRow(kind)

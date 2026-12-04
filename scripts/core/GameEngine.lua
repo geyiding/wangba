@@ -24,6 +24,7 @@ local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local QQBus = require("phase1/QQBus")
+local OrderGroup = require("phase1/OrderGroup")
 local Browser = require("phase1/Browser")
 local PrivateBoss = require("phase1/PrivateBoss")
 local CafeSim = require("phase2/CafeSim")
@@ -211,19 +212,50 @@ local function tryTriggerRandomEvent()
     return true
 end
 
+function GameEngine.DismissActiveEvent()
+    State.runtime.activeEvent = nil
+    local s = GameEngine.state
+    if s then State.Bump(s) end
+end
+
+local function buildEventBadges(cost, fx)
+    local out = {}
+    if cost and cost > 0 then out[#out + 1] = string.format("现金 -¥%d", math.floor(cost)) end
+    if not fx then return out end
+    if fx.cash and fx.cash ~= 0 then
+        out[#out + 1] = string.format("现金 %s¥%d", fx.cash > 0 and "+" or "-", math.abs(math.floor(fx.cash)))
+    end
+    if fx.gold and fx.gold ~= 0 then
+        out[#out + 1] = string.format("无色币 %s%.1f万", fx.gold > 0 and "+" or "", fx.gold)
+    end
+    if fx.en and fx.en ~= 0 then out[#out + 1] = string.format("精力 %+d", math.floor(fx.en)) end
+    if fx.fu and fx.fu ~= 0 then out[#out + 1] = string.format("饱腹 %+d", math.floor(fx.fu)) end
+    if fx.mo and fx.mo ~= 0 then out[#out + 1] = string.format("心情 %+d", math.floor(fx.mo)) end
+    if fx.he and fx.he ~= 0 then out[#out + 1] = string.format("健康 %+d", math.floor(fx.he)) end
+    if fx.hy and fx.hy ~= 0 then out[#out + 1] = string.format("卫生 %+d", math.floor(fx.hy)) end
+    if fx.rep and fx.rep ~= 0 then out[#out + 1] = string.format("口碑 %+.1f", fx.rep) end
+    if fx.trust_xiaoliu then out[#out + 1] = string.format("小刘好感 %+d", fx.trust_xiaoliu) end
+    if fx.trust_laowang then out[#out + 1] = string.format("老王好感 %+d", fx.trust_laowang) end
+    if fx.trust_laoli then out[#out + 1] = string.format("老李好感 %+d", fx.trust_laoli) end
+    if fx.trust_mom then out[#out + 1] = string.format("妈妈好感 %+d", fx.trust_mom) end
+    if fx.goldShock then out[#out + 1] = string.format("金价倍率 %.2fx", fx.goldShock) end
+    if fx.regularBonus then out[#out + 1] = "解锁85折老客卡" end
+    return out
+end
+
 function GameEngine.ResolveEventChoice(choiceIdx)
     local s = GameEngine.state
     local ev = State.runtime.activeEvent
-    if not s or not ev then return end
+    if not s or not ev then return nil end
     local ch = ev.choices and ev.choices[choiceIdx]
     if not ch then
         State.runtime.activeEvent = nil
-        return
+        return nil
     end
     if ch.cost and ch.cost > 0 then
         if s.cash < ch.cost then
             State.Toast("现金不够 ¥" .. ch.cost)
-            return
+            return nil
         end
         s.cash = s.cash - ch.cost
         if s.phase == 1 then State.RecordExpense(s, ch.cost, "other") end
@@ -231,7 +263,9 @@ function GameEngine.ResolveEventChoice(choiceIdx)
     local fx = ch.fx or {}
     if s.phase == 1 then
         Needs.ApplyFx(s, fx)
-        if fx.cash and fx.cash > 0 then State.RecordIncome(s, fx.cash, "other") end
+        if fx.cash and fx.cash > 0 then
+            State.RecordIncome(s, fx.cash, "other", string.format("+¥%d 到账!", math.floor(fx.cash)))
+        end
     else
         if fx.cash then s.cash = s.cash + fx.cash end
         if fx.rep then s.p2.reputation = math.max(1.0, math.min(5.0, s.p2.reputation + fx.rep)) end
@@ -253,10 +287,18 @@ function GameEngine.ResolveEventChoice(choiceIdx)
         end
         Competitor.ApplyEffect(s, fx)
     end
+    local badges = buildEventBadges(ch.cost, fx)
     if ch.toast then State.Toast(ch.toast) end
     State.runtime.activeEvent = nil
     checkChapters()
     State.Bump(s)
+    return {
+        ok = true,
+        title = ev.title or "突发事件",
+        choiceLabel = ch.label or "确定",
+        outcome = ch.toast or "事件处理完毕。",
+        badges = badges,
+    }
 end
 
 -- ---------------------------------------------------------------------------
@@ -1267,7 +1309,7 @@ function GameEngine.RollBoostOrder(s, forceTier, forceGameKey)
     local gCfg = Games.Get(gk)
     local bd = p1.boostDispatch or {}
     local nextUid = (bd.seq or 0) + 1
-    return {
+    local ord = {
         uid = nextUid,
         id = tmpl.id,
         gameKey = gk,
@@ -1275,6 +1317,7 @@ function GameEngine.RollBoostOrder(s, forceTier, forceGameKey)
         title = tmpl.title,
         tier = tier,
         tierTag = tierTag,
+        cold = (tmpl.cold == true),
         senderId = senderId,
         senderName = DISPATCH_SENDERS[senderId] or "飞姐·代练发单群",
         priceMul = priceMul,
@@ -1282,11 +1325,13 @@ function GameEngine.RollBoostOrder(s, forceTier, forceGameKey)
         deposit = deposit,
         reward = reward,
         baseWinRate = tmpl.baseWinRate or 0.78,
+        winPct = math.floor(Work.CalcOrderWinRate(s, { gameKey = gk, tier = tier, baseWinRate = tmpl.baseWinRate or 0.78 }, false) * 100 + 0.5),
         duration = tmpl.duration or ((tmpl.slices or 2) * 30),
         slices = tmpl.slices or math.max(1, math.floor(((tmpl.duration or 60) + 29) / 30)),
         expireMin = tmpl.expireMin or 35,
         expiresAt = absMin + (tmpl.expireMin or 35),
     }
+    return OrderGroup.ClassifyOrder(s, ord, GameEngine.rng)
 end
 
 local function installBoostOrder(s, ord)
@@ -1323,23 +1368,22 @@ local function installBoostOrder(s, ord)
     end
 
     local winPct = math.floor(Work.CalcOrderWinRate(s, ord, false) * 100 + 0.5)
+    ord.winPct = winPct
     local gameLabel = ord.gameShort or "农药"
     if ord.tier == "gamble" then
         GameEngine.AppendPhoneLog(s, sid, "npc",
             string.format("【%s·包赔硬单】%s！押¥%d(成退败赔) 完单赚¥%d（成单率%d%%），%d分内接！",
                 gameLabel, ord.title, ord.deposit, ord.reward, winPct, ord.expireMin))
-        State.Toast(string.format("QQ【%s】包赔硬单 押¥%d赚¥%d", gameLabel, ord.deposit, ord.reward))
     elseif ord.tier == "whale" then
         GameEngine.AppendPhoneLog(s, sid, "npc",
             string.format("【%s·大老板单】%s（%s）！押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
                 gameLabel, ord.title, ord.priceNote or "大老板", ord.deposit, ord.reward, winPct, ord.expireMin))
-        State.Toast(string.format("QQ【%s】大老板单 赚¥%d", gameLabel, ord.reward))
     else
         GameEngine.AppendPhoneLog(s, sid, "npc",
             string.format("【%s·限时急单】%s（%s）押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
                 gameLabel, ord.title, ord.priceNote or "平价", ord.deposit, ord.reward, winPct, ord.expireMin))
-        State.Toast(string.format("QQ【%s】急单 赚¥%d（%d分）", gameLabel, ord.reward, ord.expireMin))
     end
+    OrderGroup.OnOrderPosted(s, ord, GameEngine.rng)
     Audio.Play("wb_phone")
     State.Bump(s)
     return ord
@@ -1371,6 +1415,18 @@ function GameEngine.TickBoostDispatch(s)
     end
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
 
+    -- 先结算同行抢单节点，再清理超时流单
+    if OrderGroup.TickMinute(s, GameEngine.rng) then
+        if #bd.offers == 0 then
+            local prof = GameEngine.GetOrderDispatchProfile(s)
+            local baseDelay = 160 + GameEngine.rng:Int(0, 150)
+            local dry = GameEngine.rng:Next() < 0.25
+            bd.drySpell = dry
+            if dry then baseDelay = baseDelay + 120 + GameEngine.rng:Int(0, 120) end
+            bd.nextSpawnAt = absMin + math.max(90, math.floor(baseDelay * prof.cdMul + 0.5))
+        end
+    end
+
     -- 清理逐条过期派单（真实体现抢单时限，不囤积）
     local removedAny = false
     for i = #bd.offers, 1, -1 do
@@ -1380,8 +1436,8 @@ function GameEngine.TickBoostDispatch(s)
             local sid = o.senderId or "feijie"
             table.remove(bd.offers, i)
             removedAny = true
-            GameEngine.AppendPhoneLog(s, sid, "sys", "派单【" .. lostTitle .. "】已超时被同行抢走")
-            State.Toast("手慢了！QQ【" .. lostTitle .. "】已过期")
+            GameEngine.AppendPhoneLog(s, sid, "sys", "派单【" .. lostTitle .. "】无人接单已流单")
+            OrderGroup.OnOrderExpired(s, o)
         end
     end
     if removedAny then

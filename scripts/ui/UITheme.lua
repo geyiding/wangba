@@ -9,32 +9,32 @@ local UITheme = {}
 
 UITheme.C = {
     transparent   = { 0, 0, 0, 0 },
-    backdrop      = { 6, 8, 18, 120 },     -- ~47% 高透微暗遮罩（同步 Skin.UI.overlay），保留底层网吧清晰可见
-    text          = { 244, 248, 255, 255 },
-    textSub       = { 196, 214, 244, 255 },
-    textDim       = { 146, 162, 198, 255 },
-    gold          = { 255, 210, 64, 255 },
-    amber         = { 255, 184, 68, 255 },
-    cyan          = { 80, 220, 255, 255 },
-    green         = { 96, 240, 160, 255 },
-    red           = { 255, 100, 110, 255 },
-    neonPink      = { 255, 96, 196, 255 },
-    divider       = { 70, 190, 255, 85 },
-    barBg         = { 8, 10, 24, 210 },
-    darkText      = { 255, 236, 170, 255 }, -- 主色提亮发光金字（绝不用暗黑字）
-    white         = { 244, 248, 255, 255 },
+    backdrop      = { 10, 12, 18, 128 },     -- 通透柔暗背景遮罩
+    text          = { 246, 245, 242, 255 },  -- 柔暖象牙白（告别刺眼冷白）
+    textSub       = { 212, 214, 222, 255 },  -- 高可读暖银灰
+    textDim       = { 168, 172, 184, 255 },  -- 柔中灰
+    gold          = { 252, 206, 86, 255 },   -- 温润哑光金
+    amber         = { 246, 178, 84, 255 },
+    cyan          = { 122, 212, 246, 255 },  -- 柔和清透天蓝
+    green         = { 116, 226, 158, 255 },  -- 清透薄荷绿
+    red           = { 246, 114, 118, 255 },  -- 柔和珊瑚红
+    neonPink      = { 236, 134, 188, 255 },
+    divider       = { 255, 255, 255, 58 },   -- 纯净半透白细分隔线
+    barBg         = { 255, 255, 255, 38 },
+    darkText      = { 42, 22, 6, 255 },      -- 暖金主按钮高对比深棕文字
+    white         = { 246, 245, 242, 255 },
 }
 
--- 按钮/主题语义变体（完全对标《推币机的狂欢》Skin.VARIANTS & Widgets.BTN_TEXT）
+-- 按钮/主题语义变体（温润透亮烟灰磨砂 + 唯一实心暖金焦点）
 UITheme.VARIANTS = {
-    gold    = { line = { 255, 204, 72 },  tint = { 120, 84, 16 },  glow = { 255, 190, 60 },  text = { 255, 236, 170, 255 } },
-    primary = { line = { 255, 204, 72 },  tint = { 120, 84, 16 },  glow = { 255, 190, 60 },  text = { 255, 236, 170, 255 } },
-    cyan    = { line = { 80, 220, 255 },  tint = { 18, 86, 120 },  glow = { 60, 200, 255 },  text = { 205, 245, 255, 255 } },
-    magenta = { line = { 255, 96, 196 },  tint = { 110, 24, 84 },  glow = { 255, 80, 190 },  text = { 255, 214, 240, 255 } },
-    green   = { line = { 96, 240, 160 },  tint = { 20, 96, 60 },   glow = { 80, 230, 150 },  text = { 205, 255, 225, 255 } },
-    danger  = { line = { 255, 100, 110 }, tint = { 110, 24, 34 },  glow = { 255, 80, 90 },   text = { 255, 214, 218, 255 } },
-    slate   = { line = { 110, 150, 210 }, tint = { 26, 34, 56 },   glow = { 90, 140, 220 },  text = { 205, 216, 240, 255 } },
-    dark    = { line = { 110, 150, 210 }, tint = { 26, 34, 56 },   glow = { 90, 140, 220 },  text = { 205, 216, 240, 255 } },
+    gold    = { line = { 255, 232, 156 }, tint = { 246, 206, 98 }, glow = { 246, 194, 68 }, text = { 42, 22, 6, 255 } },
+    primary = { line = { 255, 232, 156 }, tint = { 246, 206, 98 }, glow = { 246, 194, 68 }, text = { 42, 22, 6, 255 } },
+    cyan    = { line = { 132, 214, 246 }, tint = { 54, 78, 96 },   glow = { 122, 212, 246 }, text = { 232, 246, 255, 255 } },
+    magenta = { line = { 232, 146, 196 }, tint = { 82, 54, 76 },   glow = { 232, 146, 196 }, text = { 248, 234, 244, 255 } },
+    green   = { line = { 122, 224, 162 }, tint = { 44, 82, 66 },   glow = { 116, 226, 158 }, text = { 228, 252, 236, 255 } },
+    danger  = { line = { 246, 126, 128 }, tint = { 96, 48, 52 },   glow = { 246, 114, 118 }, text = { 255, 234, 234, 255 } },
+    slate   = { line = { 255, 255, 255 }, tint = { 66, 68, 76 },   glow = { 255, 255, 255 }, text = { 242, 241, 238, 255 } },
+    dark    = { line = { 255, 255, 255 }, tint = { 66, 68, 76 },   glow = { 255, 255, 255 }, text = { 242, 241, 238, 255 } },
 }
 
 function UITheme.ButtonTextColor(variant)
@@ -43,20 +43,20 @@ function UITheme.ButtonTextColor(variant)
 end
 
 -- ---------------------------------------------------------------------------
--- NanoVG 切角高透烟熏玻璃基础原语（1:1 复刻《推币机的狂欢》Skin.lua）
+-- NanoVG 温润烟灰磨砂玻璃基础原语（清爽高级质感，柔和圆角 + 顶高光）
 -- ---------------------------------------------------------------------------
-local GLASS_TOP  = { 22, 28, 46 }
-local GLASS_BOT  = { 10, 13, 24 }
-local PANEL_TOP  = { 17, 21, 36 }
-local PANEL_BOT  = { 8, 10, 19 }
-local PANEL_LINE = { 70, 190, 255 }
-local PANEL_TICK = { 150, 235, 255 }
-local CARD_TOP   = { 22, 27, 44 }
-local CARD_BOT   = { 13, 16, 28 }
-local CARD_LINE  = { 46, 58, 90 }
-local SEL_GOLD   = { 255, 206, 80 }
-local SHADOW_COL = { 4, 5, 14 }
-local WHITE_RGB  = { 244, 248, 255 }
+local GLASS_TOP  = { 74, 74, 82 }
+local GLASS_BOT  = { 46, 48, 56 }
+local PANEL_TOP  = { 56, 58, 66 }
+local PANEL_BOT  = { 34, 36, 44 }
+local PANEL_LINE = { 255, 255, 255 }
+local PANEL_TICK = { 248, 206, 98 }
+local CARD_TOP   = { 72, 72, 80 }
+local CARD_BOT   = { 46, 48, 56 }
+local CARD_LINE  = { 255, 255, 255 }
+local SEL_GOLD   = { 248, 206, 98 }
+local SHADOW_COL = { 4, 6, 12 }
+local WHITE_RGB  = { 255, 255, 255 }
 
 local function clampAlpha(a, opacity)
     local v = math.floor((a or 255) * (opacity or 1) + 0.5)
@@ -106,7 +106,6 @@ UITheme.LightLine = LightLine
 
 local PRESET_TO_BTN_VARIANT = {
     btn_gold    = "gold",
-    nav_sel     = "gold",
     btn_cyan    = "cyan",
     btn_magenta = "magenta",
     btn_green   = "green",
@@ -116,65 +115,76 @@ local PRESET_TO_BTN_VARIANT = {
 
 local function drawGlassButton(nvg, x, y, w, h, variant, opt, op)
     local v = UITheme.VARIANTS[variant or "gold"] or UITheme.VARIANTS.gold
+    local isGold = (variant == "gold" or variant == "primary")
     local isDark = (variant == "slate" or variant == "dark")
-    local acc = (isDark and opt.accent and UITheme.VARIANTS[opt.accent]) or v
-    local c = math.min(9, h * 0.28)
-    local yOff = opt.pressed and 1.5 or 0
+    local r = math.min(10, h * 0.28)
+    local yOff = opt.pressed and 1.2 or 0
     local by = y + yOff
+    local bh = math.max(4, h - yOff)
 
-    -- 柔和外发光（非暗色且未禁用）
-    if not isDark and not opt.disabled then
+    if isGold and not opt.disabled then
         Additive(nvg, true)
         nvgBeginPath(nvg)
-        nvgRect(nvg, x - 10, by - 8, w + 20, h + 16)
-        nvgFillPaint(nvg, nvgBoxGradient(nvg, x, by, w, h, c, 12,
-            rgba(v.glow, opt.pressed and 95 or 65, op), rgba(v.glow, 0, op)))
+        nvgRoundedRect(nvg, x - 4, by - 3, w + 8, bh + 6, r + 3)
+        nvgFillPaint(nvg, nvgBoxGradient(nvg, x, by, w, bh, r, 8,
+            rgba(v.glow, opt.pressed and 64 or 42, op), rgba(v.glow, 0, op)))
         nvgFill(nvg)
         Additive(nvg, false)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, by, w, bh, r)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+            nvgRGBA(250, 214, 108, clampAlpha(255, op)),
+            nvgRGBA(224, 158, 42, clampAlpha(255, op))))
+        nvgFill(nvg)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 2, by + 1.2, math.max(0, w - 4), bh * 0.42, math.max(2, r - 2))
+        nvgFillColor(nvg, nvgRGBA(255, 252, 236, clampAlpha(78, op)))
+        nvgFill(nvg)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.5, by + 0.5, w - 1, bh - 1, r)
+        nvgStrokeColor(nvg, nvgRGBA(255, 244, 198, clampAlpha(220, op)))
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStroke(nvg)
+        return
     end
 
-    -- 高透烟熏玻璃底（亮色按钮主色微染，暗色按钮深烟熏透玻，透出底层网吧场景）
     nvgBeginPath(nvg)
-    TechPath(nvg, x, by, w, h, c)
-    if isDark then
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + h,
-            rgba(GLASS_TOP, 178, op), rgba(GLASS_BOT, 198, op)))
+    nvgRoundedRect(nvg, x, by, w, bh, r)
+    if isDark or opt.disabled then
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+            nvgRGBA(76, 76, 84, clampAlpha(opt.disabled and 130 or 186, op)),
+            nvgRGBA(50, 52, 60, clampAlpha(opt.disabled and 150 or 204, op))))
     else
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + h,
-            rgba(v.tint, 195, op), rgba(GLASS_BOT, 208, op)))
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+            rgba(v.tint, 192, op),
+            nvgRGBA(44, 46, 54, clampAlpha(210, op))))
     end
     nvgFill(nvg)
 
-    -- 由下往上的主色内发光（让激活按键底部“亮着”）
-    if not isDark then
-        nvgBeginPath(nvg)
-        TechPath(nvg, x, by, w, h, c)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by + h, x, by + h * 0.35,
-            rgba(v.line, opt.pressed and 120 or 92, op), rgba(v.line, 0, op)))
-        nvgFill(nvg)
+    -- 顶部 1px 清晰柔白高光线
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, x + r, by + 0.8)
+    nvgLineTo(nvg, x + w - r, by + 0.8)
+    nvgStrokeColor(nvg, rgba(WHITE_RGB, opt.disabled and 48 or 120, op))
+    nvgStrokeWidth(nvg, 0.9)
+    nvgStroke(nvg)
+
+    -- 清晰细边框（中性或克制语义）
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.5, by + 0.5, w - 1, bh - 1, r)
+    if isDark or opt.disabled then
+        nvgStrokeColor(nvg, rgba(WHITE_RGB, opt.disabled and 42 or 88, op))
+    else
+        nvgStrokeColor(nvg, rgba(v.line, 185, op))
     end
-
-    -- 顶部 1px 玻璃高光线
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, x + c + 2, by + 1.5)
-    nvgLineTo(nvg, x + w - 3, by + 1.5)
-    nvgStrokeColor(nvg, rgba(WHITE_RGB, opt.disabled and 20 or 60, op))
-    nvgStrokeWidth(nvg, 1)
+    nvgStrokeWidth(nvg, 1.0)
     nvgStroke(nvg)
-
-    -- 切角细光线描边
-    nvgBeginPath(nvg)
-    TechPath(nvg, x + 0.5, by + 0.5, w - 1, h - 1, c)
-    nvgStrokeColor(nvg, rgba(isDark and acc.line or v.line, isDark and 130 or 240, op))
-    nvgStrokeWidth(nvg, isDark and 1.0 or 1.4)
-    nvgStroke(nvg)
-
-    -- 底部渐隐光条
-    LightLine(nvg, x + w * 0.12, by + h - 2.5, w * 0.76, 2,
-        isDark and acc.line or v.line, isDark and 165 or 255, op)
 end
 
---- 绘制高透切角烟熏玻璃框体（同步《推币机的狂欢》Skin.Draw）
+--- 绘制温润烟灰磨砂玻璃框体
 function UITheme.DrawGlass(nvg, presetName, x, y, w, h, opt)
     if w <= 0 or h <= 0 then return end
     opt = opt or {}
@@ -186,136 +196,133 @@ function UITheme.DrawGlass(nvg, presetName, x, y, w, h, opt)
         return
     end
 
-    if presetName == "dock" then
-        -- 底部高透玻璃托条：顶部渐隐亮线 + 向上青蓝柔光（同 Skin.Draw "cloth"）
+    if presetName == "nav_sel" then
+        local r = math.min(10, h * 0.28)
         nvgBeginPath(nvg)
-        nvgRect(nvg, x, y, w, h)
+        nvgRoundedRect(nvg, x, y, w, h, r)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
-            rgba(PANEL_TOP, 188, op), rgba(PANEL_BOT, 215, op)))
+            nvgRGBA(92, 80, 56, clampAlpha(204, op)),
+            nvgRGBA(54, 48, 38, clampAlpha(218, op))))
         nvgFill(nvg)
-        LightLine(nvg, x, y, w, 1.5, PANEL_LINE, 230, op)
-        Additive(nvg, true)
         nvgBeginPath(nvg)
-        nvgRect(nvg, x, y, w, 10)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + 10,
-            rgba(PANEL_LINE, 44, op), rgba(PANEL_LINE, 0, op)))
+        nvgMoveTo(nvg, x + r, y + 0.8)
+        nvgLineTo(nvg, x + w - r, y + 0.8)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, clampAlpha(115, op)))
+        nvgStrokeWidth(nvg, 0.9)
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+        nvgStrokeColor(nvg, rgba(SEL_GOLD, 225, op))
+        nvgStrokeWidth(nvg, 1.2)
+        nvgStroke(nvg)
+        return
+    end
+
+    if presetName == "dock" then
+        local r = math.min(12, h * 0.22)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, y, w, h, r)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            nvgRGBA(42, 44, 52, clampAlpha(210, op)),
+            nvgRGBA(24, 26, 32, clampAlpha(228, op))))
         nvgFill(nvg)
-        Additive(nvg, false)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, x + r, y + 0.8)
+        nvgLineTo(nvg, x + w - r, y + 0.8)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, clampAlpha(92, op)))
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStroke(nvg)
         return
     end
 
     if presetName == "pill" then
-        -- 信息胶囊 / 横幅（同 Skin.Draw "banner"）
-        local c = math.min(8, h * 0.30)
-        local acc = (opt.accent and UITheme.VARIANTS[opt.accent] and UITheme.VARIANTS[opt.accent].line) or PANEL_LINE
+        local r = math.min(12, h * 0.48)
+        local acc = opt.accent and UITheme.VARIANTS[opt.accent] and UITheme.VARIANTS[opt.accent].line
         nvgBeginPath(nvg)
-        TechPath(nvg, x, y, w, h, c)
+        nvgRoundedRect(nvg, x, y, w, h, r)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
-            rgba(GLASS_TOP, 176, op), rgba(GLASS_BOT, 198, op)))
+            rgba(GLASS_TOP, 186, op), rgba(GLASS_BOT, 202, op)))
         nvgFill(nvg)
         nvgBeginPath(nvg)
-        TechPath(nvg, x + 0.5, y + 0.5, w - 1, h - 1, c)
-        nvgStrokeColor(nvg, rgba(acc, 220, op))
-        nvgStrokeWidth(nvg, 1.2)
+        nvgMoveTo(nvg, x + r, y + 0.8)
+        nvgLineTo(nvg, x + w - r, y + 0.8)
+        nvgStrokeColor(nvg, rgba(WHITE_RGB, 118, op))
+        nvgStrokeWidth(nvg, 0.9)
         nvgStroke(nvg)
-        LightLine(nvg, x + w * 0.12, y + h - 2, w * 0.76, 1.8, acc, 250, op)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+        nvgStrokeColor(nvg, acc and rgba(acc, 165, op) or rgba(WHITE_RGB, 95, op))
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStroke(nvg)
         return
     end
 
     if presetName == "cell" or presetName == "cell_sel" then
-        -- 卡片 / 格子（同 Skin.Draw "card"：顶部光条 + 极淡底色染色 + 选中金框内发光）
         local isSel = (presetName == "cell_sel")
-        local acc = isSel and SEL_GOLD
-            or (opt.accent and UITheme.VARIANTS[opt.accent] and UITheme.VARIANTS[opt.accent].line)
-            or PANEL_LINE
-        local c = math.min(8, h * 0.18)
-        local yOff = opt.pressed and 1.2 or 0
+        local r = math.min(11, h * 0.22)
+        local yOff = opt.pressed and 1.0 or 0
         local by = y + yOff
         local bh = math.max(4, h - yOff)
 
         nvgBeginPath(nvg)
-        TechPath(nvg, x, by, w, bh, c)
+        nvgRoundedRect(nvg, x, by, w, bh, r)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
-            rgba(CARD_TOP, isSel and 196 or 176, op),
+            rgba(CARD_TOP, isSel and 198 or 182, op),
             rgba(CARD_BOT, isSel and 212 or 198, op)))
         nvgFill(nvg)
 
-        -- 顶部淡染光晕 + 顶部光条
-        nvgBeginPath(nvg)
-        TechPath(nvg, x, by, w, bh, c)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh * 0.6,
-            rgba(acc, isSel and 36 or 26, op), rgba(acc, 0, op)))
-        nvgFill(nvg)
-        LightLine(nvg, x + c, by + 0.5, w - c * 2, 2, acc, isSel and 245 or 220, op)
-
-        if opt.bottomLine then
-            LightLine(nvg, x + w * 0.14, by + bh - 2.2, w * 0.72, 2, acc, 225, op)
-        end
-
-        nvgBeginPath(nvg)
-        TechPath(nvg, x + 0.5, by + 0.5, w - 1, bh - 1, c)
-        nvgStrokeColor(nvg, rgba(isSel and SEL_GOLD or CARD_LINE, isSel and 255 or 225, op))
-        nvgStrokeWidth(nvg, isSel and 1.8 or 1.0)
-        nvgStroke(nvg)
-
         if isSel then
             nvgBeginPath(nvg)
-            TechPath(nvg, x + 1, by + 1, w - 2, bh - 2, c)
-            nvgFillPaint(nvg, nvgBoxGradient(nvg, x, by, w, bh, c, math.min(w, bh) * 0.3,
-                rgba(SEL_GOLD, 0, op), rgba(SEL_GOLD, 62, op)))
+            nvgRoundedRect(nvg, x, by, w, bh, r)
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh * 0.65,
+                rgba(SEL_GOLD, 26, op), rgba(SEL_GOLD, 0, op)))
             nvgFill(nvg)
         end
+
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, x + r, by + 0.8)
+        nvgLineTo(nvg, x + w - r, by + 0.8)
+        nvgStrokeColor(nvg, rgba(WHITE_RGB, isSel and 140 or 115, op))
+        nvgStrokeWidth(nvg, 0.9)
+        nvgStroke(nvg)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.5, by + 0.5, w - 1, bh - 1, r)
+        nvgStrokeColor(nvg, isSel and rgba(SEL_GOLD, 235, op) or rgba(CARD_LINE, 82, op))
+        nvgStrokeWidth(nvg, isSel and 1.35 or 0.95)
+        nvgStroke(nvg)
         return
     end
 
-    -- 弹窗 / 浮空 HUD 容器（同 Skin.Draw "panel"：切角烟熏玻璃 + 极淡扫描纹 + 细青描边 + 亮青L形角标 + 顶光条）
+    -- 弹窗 / 浮空 HUD 容器（温润平滑圆角烟灰磨砂 + 顶部玻璃高光）
     local isHud = (presetName == "hud_panel")
-    local c = math.min(isHud and 10 or 16, w * 0.06, h * 0.28)
+    local r = isHud and 11 or 14
 
     nvgBeginPath(nvg)
-    TechPath(nvg, x, y + 4, w, h, c)
-    nvgFillColor(nvg, rgba(SHADOW_COL, isHud and 95 or 145, op))
+    nvgRoundedRect(nvg, x, y + 3, w, h, r)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y + 2, w, h, r, 12,
+        rgba(SHADOW_COL, isHud and 95 or 145, op), rgba(SHADOW_COL, 0, op)))
     nvgFill(nvg)
 
     nvgBeginPath(nvg)
-    TechPath(nvg, x, y, w, h, c)
+    nvgRoundedRect(nvg, x, y, w, h, r)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
-        rgba(PANEL_TOP, isHud and 170 or 214, op),
-        rgba(PANEL_BOT, isHud and 194 or 228, op)))
+        rgba(PANEL_TOP, isHud and 182 or 224, op),
+        rgba(PANEL_BOT, isHud and 200 or 236, op)))
     nvgFill(nvg)
 
-    if not isHud and h >= 72 then
-        nvgBeginPath(nvg)
-        for ly = y + 6, y + h - 4, 6 do
-            nvgRect(nvg, x + 3, ly, w - 6, 1)
-        end
-        nvgFillColor(nvg, rgba(WHITE_RGB, 6, op))
-        nvgFill(nvg)
-    end
-
     nvgBeginPath(nvg)
-    TechPath(nvg, x + 0.5, y + 0.5, w - 1, h - 1, c)
-    nvgStrokeColor(nvg, rgba(PANEL_LINE, isHud and 125 or 115, op))
-    nvgStrokeWidth(nvg, 1)
+    nvgMoveTo(nvg, x + r, y + 0.8)
+    nvgLineTo(nvg, x + w - r, y + 0.8)
+    nvgStrokeColor(nvg, rgba(WHITE_RGB, 125, op))
+    nvgStrokeWidth(nvg, 1.0)
     nvgStroke(nvg)
 
-    local tk = math.min(isHud and 12 or 22, w * 0.08, h * 0.25)
-    if tk >= 4 then
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, x + c * 0.3, y + c + tk)
-        nvgLineTo(nvg, x + 0.5, y + c)
-        nvgLineTo(nvg, x + c, y + 0.5)
-        nvgLineTo(nvg, x + c + tk, y + 0.5)
-        nvgMoveTo(nvg, x + w - c - tk, y + h - 0.5)
-        nvgLineTo(nvg, x + w - c, y + h - 0.5)
-        nvgLineTo(nvg, x + w - 0.5, y + h - c)
-        nvgLineTo(nvg, x + w - 0.5, y + h - c - tk)
-        nvgStrokeColor(nvg, rgba(PANEL_TICK, isHud and 220 or 240, op))
-        nvgStrokeWidth(nvg, isHud and 1.6 or 2.0)
-        nvgStroke(nvg)
-    end
-
-    LightLine(nvg, x + w * 0.2, y + 0.5, w * 0.6, 1.5, PANEL_TICK, 205, op)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+    nvgStrokeColor(nvg, rgba(PANEL_LINE, isHud and 88 or 96, op))
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStroke(nvg)
 end
 
 function UITheme.DrawNineSlice(nvg, presetName, x, y, w, h, tint, opacity, opt)
@@ -395,6 +402,53 @@ function UITheme.DrawImageFit(nvg, path, x, y, w, h, alpha, fit)
     nvgRect(nvg, x, y, w, h)
     nvgFillPaint(nvg, pat)
     nvgFill(nvg)
+end
+
+function UITheme.DrawImageRounded(nvg, path, x, y, w, h, radius, alpha, fit)
+    local img = UITheme.LoadHDImage(nvg, path)
+    if not img or w <= 0 or h <= 0 then return false end
+    local scale = (fit == "cover") and math.max(w / img.w, h / img.h) or math.min(w / img.w, h / img.h)
+    local dw, dh = img.w * scale, img.h * scale
+    local dx, dy = x + (w - dw) * 0.5, y + (h - dh) * 0.5
+    local pat = nvgImagePattern(nvg, dx, dy, dw, dh, 0, img.handle, alpha or 1)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, radius or 0)
+    nvgFillPaint(nvg, pat)
+    nvgFill(nvg)
+    return true
+end
+
+UITheme.PHONE_WALLPAPERS = {
+    "Textures/ui_hd/wallpapers/wp_01.jpg", "Textures/ui_hd/wallpapers/wp_02.jpg",
+    "Textures/ui_hd/wallpapers/wp_03.jpg", "Textures/ui_hd/wallpapers/wp_04.jpg",
+    "Textures/ui_hd/wallpapers/wp_05.jpg", "Textures/ui_hd/wallpapers/wp_06.jpg",
+    "Textures/ui_hd/wallpapers/wp_07.jpg", "Textures/ui_hd/wallpapers/wp_08.jpg",
+    "Textures/ui_hd/wallpapers/wp_09.jpg", "Textures/ui_hd/wallpapers/wp_10.jpg",
+    "Textures/ui_hd/wallpapers/wp_11.jpg", "Textures/ui_hd/wallpapers/wp_12.jpg",
+    "Textures/ui_hd/wallpapers/wp_13.jpg", "Textures/ui_hd/wallpapers/wp_14.jpg",
+    "Textures/ui_hd/wallpapers/wp_15.jpg", "Textures/ui_hd/wallpapers/wp_16.jpg",
+    "Textures/ui_hd/wallpapers/wp_17.jpg", "Textures/ui_hd/wallpapers/wp_18.jpg",
+    "Textures/ui_hd/wallpapers/wp_19.jpg", "Textures/ui_hd/wallpapers/wp_20.jpg",
+    "Textures/ui_hd/wallpapers/wp_21.jpg", "Textures/ui_hd/wallpapers/wp_22.jpg",
+    "Textures/ui_hd/wallpapers/wp_23.jpg", "Textures/ui_hd/wallpapers/wp_24.jpg",
+    "Textures/ui_hd/wallpapers/wp_25.jpg", "Textures/ui_hd/wallpapers/wp_26.jpg",
+    "Textures/ui_hd/wallpapers/wp_27.jpg", "Textures/ui_hd/wallpapers/wp_28.jpg",
+    "Textures/ui_hd/wallpapers/wp_29.jpg", "Textures/ui_hd/wallpapers/wp_30.jpg",
+    "Textures/ui_hd/wallpapers/wp_31.jpg", "Textures/ui_hd/wallpapers/wp_32.jpg",
+    "Textures/ui_hd/wallpapers/wp_33.jpg", "Textures/ui_hd/wallpapers/wp_34.jpg",
+    "Textures/ui_hd/wallpapers/wp_35.jpg", "Textures/ui_hd/wallpapers/wp_36.jpg",
+    "Textures/ui_hd/wallpapers/wp_37.jpg", "Textures/ui_hd/wallpapers/wp_38.jpg",
+    "Textures/ui_hd/wallpapers/wp_39.jpg", "Textures/ui_hd/wallpapers/wp_40.jpg",
+}
+UITheme.PHONE_WALLPAPER_COUNT = #UITheme.PHONE_WALLPAPERS
+
+function UITheme.GetPhoneWallpaperIndex(day)
+    local d = math.max(1, math.floor(tonumber(day) or 1))
+    return (math.floor((d - 1) / 3) % UITheme.PHONE_WALLPAPER_COUNT) + 1
+end
+
+function UITheme.GetPhoneWallpaperPath(day)
+    return UITheme.PHONE_WALLPAPERS[UITheme.GetPhoneWallpaperIndex(day)]
 end
 
 -- ---------------------------------------------------------------------------
@@ -680,7 +734,7 @@ function UITheme.Button(opts)
     local lbl = UI.Label {
         text = opts.text or "确定",
         fontSize = opts.fontSize or 15,
-        fontWeight = "bold",
+        fontWeight = opts.fontWeight or ((variant == "gold" or variant == "primary") and "bold" or "normal"),
         color = UITheme.ButtonTextColor(variant),
         textAlign = "center",
         width = "100%",

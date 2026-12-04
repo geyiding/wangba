@@ -19,9 +19,11 @@ local PrivateBoss = require("phase1/PrivateBoss")
 local Crew = require("phase1/Crew")
 local Browser = require("phase1/Browser")
 local QQBus = require("phase1/QQBus")
+local OrderGroup = require("phase1/OrderGroup")
 local Games = require("config/Games")
 local PhoneApps = require("ui/PhoneApps")
 local BrowserModal = require("ui/BrowserModal")
+local OrderGroupChatView = require("ui/OrderGroupChatView")
 local Audio = require("core/AudioService")
 
 local PhoneModal = {}
@@ -35,7 +37,7 @@ local callbacksRef = {}
 local overlay_ = nil
 local isOpen_ = false
 local activeApp_ = "home" -- "home" | "qq" | "market" | "ledger" | "xianyu" | "tieba"
-local viewMode_ = "list" -- "list" | "chat" | "crew_chat" | "patron_chat" | "videocall"
+local viewMode_ = "list" -- "list" | "chat" | "crew_chat" | "patron_chat" | "group" | "videocall"
 local listTab_ = "friends" -- "friends" | "requests"
 local selectedNpcId_ = "mom"
 local selectedCrewId_ = nil
@@ -47,6 +49,7 @@ local homeAppApi_ = nil
 local marketAppApi_ = nil
 local ledgerAppApi_ = nil
 local browserAppApi_ = nil
+local groupChatApi_ = nil
 
 local vcActive_ = false
 local vcElapsed_ = 0
@@ -172,13 +175,15 @@ local function ensureDailyRec(s, nid)
 end
 
 -- ---------------------------------------------------------------------------
--- 1. NanoVG 仿真智能手机机身外框
+-- 1. NanoVG 仿真旗舰智能手机机身 + 满屏美女壁纸（每3天自动轮换）
 -- ---------------------------------------------------------------------------
 local PhoneChassisBg = UI.Widget:Extend("PhoneChassisBg")
 function PhoneChassisBg:Init(props)
     props = props or {}
     local getState = props.getState
+    local isHome = props.isHome
     props.getState = nil
+    props.isHome = nil
     props.position = "absolute"
     props.left = 0
     props.top = 0
@@ -187,77 +192,177 @@ function PhoneChassisBg:Init(props)
     props.pointerEvents = "none"
     UI.Widget.Init(self, props)
     self.getState = getState
+    self.isHome = isHome
 end
 function PhoneChassisBg:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 12 or l.h <= 20 then return end
     local x, y, w, h = l.x, l.y, l.w, l.h
-    local r = 28
+    local r = 30
+    local s = self.getState and self.getState()
+    local homeMode = self.isHome and self.isHome()
+    local day = (s and s.day) or 1
+    local wpPath = UITheme.GetPhoneWallpaperPath(day)
+    local clk = s and Clock.FormatTime(s.minute or 0) or "18:30"
+    local hasLivePc = s and s.p1 and (#(s.p1.windows or {}) > 0)
+
     nvgSave(nvg)
 
+    -- 机身外侧柔和投影
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x - 3, y - 3, w + 6, h + 6, r + 3)
-    nvgFillColor(nvg, nvgRGBA(2, 6, 18, 175))
+    nvgRoundedRect(nvg, x - 5, y - 3, w + 10, h + 11, r + 4)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y, w, h, r, 18,
+        nvgRGBA(2, 4, 12, 200), nvgRGBA(2, 4, 12, 0)))
     nvgFill(nvg)
 
+    -- 侧面实体金属按键（左音量/静音键 + 右电源键）
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x - 2.2, y + 96, 2.5, 22, 1.2)
+    nvgRoundedRect(nvg, x - 2.2, y + 132, 2.5, 42, 1.2)
+    nvgRoundedRect(nvg, x - 2.2, y + 184, 2.5, 42, 1.2)
+    nvgRoundedRect(nvg, x + w - 0.3, y + 148, 2.5, 58, 1.2)
+    nvgFillColor(nvg, nvgRGBA(138, 146, 162, 240))
+    nvgFill(nvg)
+
+    -- 钛金属圆角中框
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x + w, y + h,
-        nvgRGBA(68, 84, 118, 255), nvgRGBA(28, 36, 56, 255)))
+        nvgRGBA(146, 154, 170, 255), nvgRGBA(58, 63, 76, 255)))
     nvgFill(nvg)
 
+    -- 中框金属高光倒角
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.8, y + 0.8, w - 1.6, h - 1.6, r - 0.5)
-    nvgStrokeWidth(nvg, 1.4)
-    nvgStrokeColor(nvg, nvgRGBA(135, 195, 255, 165))
+    nvgStrokeWidth(nvg, 1.1)
+    nvgStrokeColor(nvg, nvgRGBA(232, 238, 248, 165))
     nvgStroke(nvg)
 
-    local sx, sy, sw, sh = x + 6, y + 6, w - 12, h - 12
+    -- 内嵌深黑屏幕边框
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, sx, sy, sw, sh, r - 5)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + sh,
-        nvgRGBA(14, 20, 36, 252), nvgRGBA(9, 13, 24, 254)))
+    nvgRoundedRect(nvg, x + 3.2, y + 3.2, w - 6.4, h - 6.4, r - 3)
+    nvgFillColor(nvg, nvgRGBA(8, 10, 15, 255))
     nvgFill(nvg)
 
-    local nw, nh = 86, 17
+    -- 屏幕圆角内容区
+    local sx, sy, sw, sh = x + 6, y + 6, w - 12, h - 12
+    local sr = r - 5.5
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx, sy, sw, sh, sr)
+    nvgIntersectScissor(nvg, sx, sy, sw, sh)
+
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx, sy, sw, sh, sr)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + sh,
+        nvgRGBA(22, 28, 42, 255), nvgRGBA(11, 14, 24, 255)))
+    nvgFill(nvg)
+
+    if homeMode then
+        UITheme.DrawImageRounded(nvg, wpPath, sx, sy, sw, sh, sr, 1.0, "cover")
+        -- 顶部极轻渐隐暗层（护住白色时钟与状态栏可读性，绝不遮挡画面中心）
+        nvgBeginPath(nvg)
+        nvgRect(nvg, sx, sy, sw, 145)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + 145,
+            nvgRGBA(6, 9, 18, 138), nvgRGBA(6, 9, 18, 0)))
+        nvgFill(nvg)
+        -- 底部柔和渐隐暗层（护住桌面图标名称与毛玻璃Dock，保持中部人像清晰透亮）
+        nvgBeginPath(nvg)
+        nvgRect(nvg, sx, sy + sh - 190, sw, 190)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy + sh - 190, sx, sy + sh,
+            nvgRGBA(6, 9, 18, 0), nvgRGBA(6, 9, 18, 178)))
+        nvgFill(nvg)
+    else
+        UITheme.DrawImageRounded(nvg, wpPath, sx, sy, sw, sh, sr, 0.20, "cover")
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, sx, sy, sw, sh, sr)
+        nvgFillColor(nvg, nvgRGBA(11, 15, 26, 224))
+        nvgFill(nvg)
+    end
+    nvgRestore(nvg)
+
+    -- 屏幕玻璃极细内沿反光
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx + 0.5, sy + 0.5, sw - 1, sh - 1, sr)
+    nvgStrokeWidth(nvg, 0.9)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, homeMode and 48 or 34))
+    nvgStroke(nvg)
+
+    -- 灵动岛胶囊 + 摄像头蓝光镜片 + 后台挂机绿点
+    local nw, nh = 86, 17.5
     local nx, ny = x + (w - nw) * 0.5, sy + 7
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, nx, ny, nw, nh, 8.5)
-    nvgFillColor(nvg, nvgRGBA(4, 6, 12, 255))
+    nvgRoundedRect(nvg, nx, ny, nw, nh, 8.75)
+    nvgFillColor(nvg, nvgRGBA(4, 6, 10, 255))
     nvgFill(nvg)
     nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, nx + 0.5, ny + 0.5, nw - 1, nh - 1, 8.25)
+    nvgStrokeWidth(nvg, 0.7)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 24))
+    nvgStroke(nvg)
+    nvgBeginPath(nvg)
     nvgCircle(nvg, nx + nw - 15, ny + nh * 0.5, 3.6)
-    nvgFillColor(nvg, nvgRGBA(24, 48, 92, 255))
+    nvgFillColor(nvg, nvgRGBA(20, 42, 82, 255))
     nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, nx + nw - 16, ny + nh * 0.5 - 1, 1.1)
+    nvgFillColor(nvg, nvgRGBA(120, 195, 255, 195))
+    nvgFill(nvg)
+    if hasLivePc then
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, nx + 13, ny + nh * 0.5, 2.7)
+        nvgFillColor(nvg, nvgRGBA(86, 242, 152, 245))
+        nvgFill(nvg)
+    end
 
-    local s = self.getState and self.getState()
-    local clk = s and Clock.FormatTime(s.minute or 0) or "18:30"
+    -- 顶部真实状态栏：左上时间（带轻阴影）
+    local cy = ny + nh * 0.5
     nvgFontFace(nvg, UITheme.fontFace or "sans")
     nvgFontSize(nvg, 10.5)
     nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFillColor(nvg, nvgRGBA(236, 244, 255, 245))
-    nvgText(nvg, sx + 16, ny + nh * 0.5 + 0.5, clk)
+    nvgFillColor(nvg, nvgRGBA(0, 0, 0, 130))
+    nvgText(nvg, sx + 17, cy + 1.3, clk)
+    nvgFillColor(nvg, nvgRGBA(250, 252, 255, 250))
+    nvgText(nvg, sx + 16, cy + 0.5, clk)
 
+    -- 顶部右侧：4格信号 + 5G + 实心绿色电池
     local rx = sx + sw - 16
-    local cy = ny + nh * 0.5
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, rx - 18, cy - 5, 16, 10, 2)
+    nvgRoundedRect(nvg, rx - 19, cy - 5, 17, 10, 2.4)
     nvgStrokeWidth(nvg, 1.1)
-    nvgStrokeColor(nvg, nvgRGBA(225, 238, 255, 225))
+    nvgStrokeColor(nvg, nvgRGBA(244, 248, 255, 230))
     nvgStroke(nvg)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, rx - 16, cy - 3, 10.5, 6, 1)
-    nvgFillColor(nvg, nvgRGBA(96, 238, 168, 245))
+    nvgRect(nvg, rx - 1.5, cy - 2.1, 1.8, 4.2)
+    nvgFillColor(nvg, nvgRGBA(244, 248, 255, 200))
     nvgFill(nvg)
-    nvgFontSize(nvg, 9.5)
-    nvgTextAlign(nvg, (NVG_ALIGN_RIGHT or 4) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFillColor(nvg, nvgRGBA(225, 238, 255, 235))
-    nvgText(nvg, rx - 22, cy + 0.5, "5G")
-
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x + (w - 104) * 0.5, y + h - 14, 104, 4, 2)
-    nvgFillColor(nvg, nvgRGBA(215, 228, 250, 175))
+    nvgRoundedRect(nvg, rx - 17, cy - 3.1, 12.5, 6.2, 1.2)
+    nvgFillColor(nvg, nvgRGBA(88, 236, 148, 250))
     nvgFill(nvg)
+
+    nvgFontSize(nvg, 9.2)
+    nvgTextAlign(nvg, (NVG_ALIGN_RIGHT or 4) + (NVG_ALIGN_MIDDLE or 16))
+    nvgFillColor(nvg, nvgRGBA(0, 0, 0, 120))
+    nvgText(nvg, rx - 22.5, cy + 1.2, "5G")
+    nvgFillColor(nvg, nvgRGBA(246, 250, 255, 245))
+    nvgText(nvg, rx - 23, cy + 0.5, "5G")
+
+    local sigX = rx - 49
+    for bi = 1, 4 do
+        local bh = 2.5 + bi * 1.6
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, sigX + (bi - 1) * 3.1, cy + 4.2 - bh, 2.1, bh, 0.6)
+        nvgFillColor(nvg, nvgRGBA(246, 250, 255, 238))
+        nvgFill(nvg)
+    end
+
+    -- 底部白色圆角手势横条 (Home Indicator)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + (w - 106) * 0.5, y + h - 13, 106, 4, 2)
+    nvgFillColor(nvg, nvgRGBA(246, 250, 255, homeMode and 220 or 180))
+    nvgFill(nvg)
+
     nvgRestore(nvg)
 end
 
@@ -543,6 +648,51 @@ function PhoneModal.Build(getStateFn, callbacks)
             width = "100%", paddingHorizontal = 4, paddingTop = 4, paddingBottom = 1, whiteSpace = "nowrap", overflow = "hidden",
         }
     end
+
+    -- 分组 0（置顶）：活跃群聊 · 极速搬砖派单群
+    refs.activeGroupHdr = makeGroupHdr("▼ 活跃群聊 (1)", UITheme.C.cyan)
+    friendNodes[#friendNodes + 1] = refs.activeGroupHdr
+    refs.groupEntryDot = UITheme.RedDot { right = -3, top = -3 }
+    refs.groupEntryTag = UI.Label { text = "286人·蹲单", fontSize = 10, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap" }
+    refs.groupEntryPreview = UI.Label { text = "群内实时派单 · 肥单拼手速", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    local groupEntryRow = UI.Panel {
+        width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 4, gap = 8,
+        flexDirection = "row", alignItems = "center", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "cell_sel" },
+            UI.Panel {
+                width = 44, height = 44, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
+                children = {
+                    PhoneAvatar { src = "Textures/ui_hd/portraits/npc_feijie.png", width = 44, height = 44 },
+                    refs.groupEntryDot,
+                },
+            },
+            UI.Column {
+                flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, justifyContent = "center",
+                children = {
+                    UI.Row {
+                        width = "100%", alignItems = "center", justifyContent = "space-between", gap = 4,
+                        children = {
+                            UI.Label { text = "极速搬砖·派单群", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" },
+                            refs.groupEntryTag,
+                        },
+                    },
+                    UI.Label { text = "肥单秒抢 · 急单拼手速 · 冷门无人抢", fontSize = 9.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+                    refs.groupEntryPreview,
+                },
+            },
+        },
+        onClick = function()
+            Audio.Play("wb_click")
+            local s = stateRef and stateRef()
+            if s then OrderGroup.MarkRead(s) end
+            viewMode_ = "group"
+            PhoneModal.Refresh()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+        end,
+    }
+    friendNodes[#friendNodes + 1] = groupEntryRow
 
     -- 分组 1：打手小弟（点击进入对话与直接派单/喂面）
     refs.crewGroupHdr = makeGroupHdr("▼ 打手小弟 (0/6)", UITheme.C.gold)
@@ -1856,6 +2006,25 @@ function PhoneModal.Build(getStateFn, callbacks)
         },
     }
 
+    groupChatApi_ = OrderGroupChatView.Build(stateRef, {
+        onBack = function() viewMode_ = "list"; PhoneModal.Refresh() end,
+        onHome = function() PhoneModal.OpenHome() end,
+        onClose = function() PhoneModal.Close() end,
+        onOpenOrders = function()
+            if callbacksRef.onOpenOrders then callbacksRef.onOpenOrders() end
+        end,
+        onClaimSuccess = function()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+            PhoneModal.Refresh()
+        end,
+        onAction = function()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+            PhoneModal.Refresh()
+        end,
+        getRng = callbacksRef.getRng,
+        spawnOrder = function() return ge().SpawnBoostOrder() end,
+    })
+
     refs.qqRootView = UI.Panel {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, flexDirection = "column",
         children = {
@@ -1863,17 +2032,18 @@ function PhoneModal.Build(getStateFn, callbacks)
             refs.chatView,
             refs.crewChatView,
             refs.patronChatView,
+            groupChatApi_.view,
             refs.videoView,
         },
     }
 
     local phoneBody = UI.Panel {
         width = "94%", maxWidth = 368, height = 582, flexShrink = 0,
-        paddingLeft = 11, paddingRight = 11, paddingTop = 30, paddingBottom = 16,
+        paddingLeft = 12, paddingRight = 12, paddingTop = 32, paddingBottom = 16,
         flexDirection = "column", gap = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
-            PhoneChassisBg { getState = stateRef },
+            PhoneChassisBg { getState = stateRef, isHome = function() return activeApp_ == "home" end },
             refs.appTopBar,
             homeAppApi_.view,
             refs.qqRootView,
@@ -1904,6 +2074,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     setVis(refs.chatView, false)
     setVis(refs.crewChatView, false)
     setVis(refs.patronChatView, false)
+    if groupChatApi_ and groupChatApi_.view then setVis(groupChatApi_.view, false) end
     setVis(refs.videoView, false)
     setVis(refs.topicBox, false)
     setVis(refs.loanBanner, false)
@@ -1915,7 +2086,22 @@ function PhoneModal.Build(getStateFn, callbacks)
 end
 
 function PhoneModal.Update(dt)
-    if not isOpen_ or viewMode_ ~= "videocall" or not vcActive_ then return end
+    if not isOpen_ then return end
+    if activeApp_ == "qq" and viewMode_ == "group" then
+        local s = stateRef and stateRef()
+        if s and s.phase == 1 then
+            local changed = OrderGroup.TickReal(s, dt, true, ge().rng)
+            if groupChatApi_ and groupChatApi_.tickLive then
+                groupChatApi_.tickLive(dt)
+            end
+            if changed then
+                PhoneModal.Refresh()
+                if callbacksRef.onAction then callbacksRef.onAction() end
+            end
+        end
+        return
+    end
+    if viewMode_ ~= "videocall" or not vcActive_ then return end
     vcElapsed_ = vcElapsed_ + math.min(math.max(dt or 0, 0), 0.1)
     if refs.vcTimeLbl then
         local mins = math.floor(vcElapsed_ / 60)
@@ -2077,6 +2263,24 @@ function PhoneModal.OpenRequests()
     PhoneModal.Open(nil, "requests")
 end
 
+function PhoneModal.OpenGroup()
+    local s = stateRef and stateRef()
+    if not s or s.phase ~= 1 then return end
+    ge().CheckFriendUnlocks(s)
+    OrderGroup.MarkRead(s)
+    activeApp_ = "qq"
+    viewMode_ = "group"
+    pickingTopic_ = false
+    loanPanelOpen_ = false
+    isOpen_ = true
+    if overlay_ then overlay_:SetVisible(true) end
+    PhoneModal.Refresh()
+end
+
+function PhoneModal.IsViewingGroup()
+    return isOpen_ and activeApp_ == "qq" and viewMode_ == "group"
+end
+
 function PhoneModal.Close()
     vcActive_ = false
     pickingTopic_ = false
@@ -2096,6 +2300,7 @@ end
 
 function PhoneModal.HasAlert(s)
     if not s then return false end
+    if OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then return true end
     if QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then return true end
     if PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then return true end
     local bd = s.p1 and s.p1.boostDispatch
@@ -2374,15 +2579,21 @@ function PhoneModal.Refresh()
     local isChat = (viewMode_ == "chat")
     local isCrewChat = (viewMode_ == "crew_chat")
     local isPatronChat = (viewMode_ == "patron_chat")
+    local isGroup = (viewMode_ == "group")
     local isVideo = (viewMode_ == "videocall")
     setVis(refs.listView, isList)
     setVis(refs.chatView, isChat)
     setVis(refs.crewChatView, isCrewChat)
     setVis(refs.patronChatView, isPatronChat)
+    if groupChatApi_ and groupChatApi_.view then setVis(groupChatApi_.view, isGroup) end
     setVis(refs.videoView, isVideo)
 
     if isVideo then
         refreshVideoCallView(s)
+        return
+    end
+    if isGroup then
+        if groupChatApi_ and groupChatApi_.refresh then groupChatApi_.refresh() end
         return
     end
     if isCrewChat then
@@ -2395,10 +2606,21 @@ function PhoneModal.Refresh()
     end
 
     if isList then
-        local friendCount = 0
+        local friendCount = 1
         local reqCount = 0
         local lockedCount = 0
         local npcAddedCount = 0
+
+        local openGroupCnt = OrderGroup.CountOpenOffers(s)
+        local groupUnread = OrderGroup.HasUnread(s)
+        if refs.groupEntryDot then refs.groupEntryDot:SetVisible(groupUnread or openGroupCnt > 0) end
+        if refs.groupEntryTag then
+            refs.groupEntryTag:SetText(openGroupCnt > 0 and (openGroupCnt .. "单待抢") or "286人·蹲单")
+            refs.groupEntryTag:SetFontColor(openGroupCnt > 0 and UITheme.C.gold or UITheme.C.green)
+        end
+        if refs.groupEntryPreview then
+            refs.groupEntryPreview:SetText(OrderGroup.GetLatestPreview(s))
+        end
 
         -- 分组 1：打手小弟
         local crewMembers = Crew.GetMembers(s)
@@ -2916,6 +3138,16 @@ function PhoneModal.Refresh()
             refs.btnPrimary:SetBtnDisabled(aDone)
         end
     end
+end
+
+function PhoneModal.GetCurrentWallpaperIndex()
+    local s = stateRef and stateRef()
+    return UITheme.GetPhoneWallpaperIndex(s and s.day or 1)
+end
+
+function PhoneModal.GetCurrentWallpaperPath()
+    local s = stateRef and stateRef()
+    return UITheme.GetPhoneWallpaperPath(s and s.day or 1)
 end
 
 return PhoneModal

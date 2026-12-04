@@ -1306,6 +1306,15 @@ end)
 V.atFrame(92, function()
     local i14 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#i14 == 0, "电脑黑屏待机上机页存在裁字: " .. table.concat(i14, "; "))
+    V.assert(PcDesktopModal.GetViewMode() == "boot", "未上机时 PcDesktopModal 应处于 boot 态")
+    -- 验证三档机区切换时硬件外观标识正确联动
+    GameEngine.SwitchSeatDirect("esports")
+    PcDesktopModal.Refresh()
+    V.assert(PcDesktopModal.GetMonitorTier() == "esports", "切电竞区后显示器应切至 esports 档位")
+    GameEngine.SwitchSeatDirect("booth")
+    PcDesktopModal.Refresh()
+    V.assert(PcDesktopModal.GetMonitorTier() == "booth", "切包厢后显示器应切至 booth 档位")
+    GameEngine.SwitchSeatDirect("hall")
     GameEngine.state.p1.cardBalance = 60
     GameEngine.BootPc()
     PcDesktopModal.Open("desktop")
@@ -1386,6 +1395,7 @@ end)
 V.atFrame(130, function()
     local iLive = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iLive == 0, "电脑LIVE进度条/清桌/清内存存在裁字: " .. table.concat(iLive, "; "))
+    V.assert(PcDesktopModal.GetViewMode() == "live" and PcDesktopModal.GetMonitorTier() == "hall", "实况态或大厅档位状态不符")
     PcDesktopModal.Close()
     NarrativeModals.OpenOrderResult({
         kind = "boost", win = false, tier = "normal", title = "星耀晋级加急单",
@@ -1595,6 +1605,21 @@ V.atFrame(200, function()
     local iHome = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iHome == 0, "手机主屏5-App页面存在裁字: " .. table.concat(iHome, "; "))
     V.assert(PhoneModal.GetActiveApp() == "home", "PhoneModal 应处于 home 主屏")
+    -- v25 专项测试：40张美女壁纸每3天切换 + 写实手机桌面校验
+    local UITheme = require("ui/UITheme")
+    V.assert(UITheme.PHONE_WALLPAPER_COUNT == 40, "壁纸总数应为40张")
+    V.assert(UITheme.GetPhoneWallpaperIndex(1) == 1 and UITheme.GetPhoneWallpaperIndex(3) == 1, "第1~3天应保持第1张壁纸")
+    V.assert(UITheme.GetPhoneWallpaperIndex(4) == 2 and UITheme.GetPhoneWallpaperIndex(6) == 2, "第4~6天应切换第2张壁纸")
+    V.assert(UITheme.GetPhoneWallpaperIndex(7) == 3, "第7天应切换第3张壁纸")
+    V.assert(UITheme.GetPhoneWallpaperIndex(120) == 40 and UITheme.GetPhoneWallpaperIndex(121) == 1, "第120/121天壁纸40张循环映射错误")
+    V.assert(UITheme.GetPhoneWallpaperPath(4) == "Textures/ui_hd/wallpapers/wp_02.jpg", "第4天壁纸路径拼接错误")
+    local origDay = GameEngine.state.day
+    GameEngine.state.day = 4
+    PhoneModal.Refresh()
+    V.assert(PhoneModal.GetCurrentWallpaperIndex() == 2, "切至第4天时 PhoneModal 壁纸索引未同步更新")
+    GameEngine.state.day = origDay
+    PhoneModal.Refresh()
+
     PhoneModal.OpenApp("market", "gold")
     if W.RefreshAllHud then W.RefreshAllHud() end
 end)
@@ -1708,11 +1733,12 @@ V.atFrame(221, function()
         kind = "taskmgr",
         title = "任务管理器 · 后台卡顿预警",
         subtitle = "有流氓进程狂吃CPU，揪出并结束它（误杀游戏扣10分）",
+        rogueCpu = 96,
         procs = {
-            { id = "game", name = "Game_Client.exe", desc = "当前搬砖游戏主程序", cpu = 22, rogue = false },
-            { id = "rogue", name = "Miner_Update.exe", desc = "后台偷跑挖矿弹窗进程", cpu = 96, rogue = true },
-            { id = "qq", name = "QQ_2014.exe", desc = "企鹅聊天与派单客户端", cpu = 4, rogue = false },
-            { id = "audio", name = "Audio_Svc.exe", desc = "网抑云背景音乐服务", cpu = 3, rogue = false },
+            { id = "game", name = "Game_Client.exe", desc = "当前搬砖游戏主程序", path = "C:\\Games\\DNF\\Client.exe", signer = "正版数字签名", memMb = 1120, cpu = 22, rogue = false },
+            { id = "rogue", name = "Miner_Update.exe", desc = "后台偷跑挖矿弹窗进程", path = "C:\\Users\\Temp\\svch0st_miner.exe", signer = "未知来源 · 高危", memMb = 880, cpu = 96, rogue = true },
+            { id = "qq", name = "QQ_2014.exe", desc = "企鹅聊天与派单客户端", path = "C:\\Program Files\\Tencent\\QQ.exe", signer = "Tencent 验证签名", memMb = 210, cpu = 4, rogue = false },
+            { id = "audio", name = "Audio_Svc.exe", desc = "网抑云背景音乐服务", path = "C:\\Windows\\System32\\AudioSvc.exe", signer = "Microsoft Windows", memMb = 64, cpu = 3, rogue = false },
         },
     })
 end)
@@ -1720,15 +1746,157 @@ end)
 V.atFrame(225, function()
     local iAlert = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iAlert == 0, "任务管理器弹窗存在裁字: " .. table.concat(iAlert, "; "))
-    BrowserModal.CloseAlert()
+    -- v24 专项测试：右下角真实角标弹窗 -> 打开多步交互 -> 结果回执卡
+    local InteractiveAlertModal = W.InteractiveAlertModal
+    local resKill = InteractiveAlertModal.ResolveAction("rogue")
+    V.assert(resKill and resKill.ok == true and InteractiveAlertModal.GetStep() == "result", "任务管理器强杀毒进程未切换至结果回执页")
+    InteractiveAlertModal.Close()
+
+    local CornerPopupOverlay = W.CornerPopupOverlay
+    CornerPopupOverlay.Show({
+        kind = "ad",
+        tag = "广告弹窗 · 限时高价",
+        title = "¥3.90/万 秒收无色/摸金币！",
+        sub = "【渠道直收】免手续费秒到微信，名额仅剩3位 ›",
+        openLabel = "打开看看",
+        closeLabel = "关闭",
+        onOpen = function()
+            InteractiveAlertModal.Open({
+                kind = "scam_ad",
+                title = "极速秒收宝 · 官方高价回收",
+                subtitle = "点击一键估价，高于市场价 220% 直接兑现",
+                fakeUrl = "http://vip-gold888.xyz/cash",
+                step1Headline = "全场最高 ¥3.90/万 通道已开启！",
+                step1Body = "系统检测到你仓库可兑换游戏币：本店承诺无视行情波动秒打款！",
+                step1Btn = "立即一键高价估价 ›",
+                step2Headline = "恭喜匹配「秒到通道」！需先交验资保证金",
+                step2Clue = "红旗线索：地址栏显示【不安全 .xyz 域名】，底部注明「保证金不退」",
+                depositFee = 18,
+                realLucky = false,
+            })
+        end,
+    })
+    V.assert(CornerPopupOverlay.IsOpen() == true, "右下角弹窗未展示")
+end)
+
+V.atFrame(229, function()
+    local iCorner = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iCorner == 0, "右下角角标弹窗存在裁字: " .. table.concat(iCorner, "; "))
+    W.CornerPopupOverlay.OpenCurrent()
+    V.assert(W.InteractiveAlertModal.IsOpen() == true and W.InteractiveAlertModal.GetStep() == 1, "点击角标打开多步广告失败")
+    W.InteractiveAlertModal.AdvanceStep2()
+end)
+
+V.atFrame(233, function()
+    local iScam2 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iScam2 == 0, "高仿广告第2步验资陷阱存在裁字: " .. table.concat(iScam2, "; "))
+    local resBlock = W.InteractiveAlertModal.ResolveAction("block")
+    V.assert(resBlock and resBlock.ok == true and W.InteractiveAlertModal.GetStep() == "result", "识破假广告未进入结果回执")
+end)
+
+V.atFrame(237, function()
+    local iScamRes = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iScamRes == 0, "高仿广告结果回执卡存在裁字: " .. table.concat(iScamRes, "; "))
+    W.InteractiveAlertModal.Close()
+
+    local EventsP1 = require("config/EventsP1")
+    local ev = EventsP1.LIST and EventsP1.LIST[1]
+    V.assert(ev ~= nil, "EventsP1 事件池为空")
+    State.runtime.activeEvent = ev
+    NarrativeModals.OpenEvent(ev)
+end)
+
+V.atFrame(241, function()
+    local iEv1 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iEv1 == 0, "突发事件选项页存在裁字: " .. table.concat(iEv1, "; "))
+    local resEv = NarrativeModals.PickEventChoice(1)
+    V.assert(resEv and resEv.ok == true and resEv.badges ~= nil, "突发事件选择未返回结果回执")
+    local iEv2 = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iEv2 == 0, "突发事件第2步结果回执卡存在裁字: " .. table.concat(iEv2, "; "))
+    NarrativeModals.Close()
     BrowserModal.Close()
     PcDesktopModal.Close()
+
+    -- v29 专项测试：企鹅QQ派单抢单群三档生态（秒抢肥单 / 拼手速急单 / 冷门无人抢）
+    local OrderGroup = W.OrderGroup or require("phase1/OrderGroup")
+    local s = GameEngine.state
+    s.day = math.max(s.day or 1, 4)
+    s.minute = 19 * 60 + 20
+    s.cash = 900
+    s.p1.boostDispatch = { active = nil, offers = {}, drySpell = false, nextSpawnAt = 999999, seq = 0 }
+    s.p1.orderGroup = { messages = {}, unread = false, unreadCount = 0, lastShoutAt = -999, seq = 0, seeded = false }
+    local crOg = Crew.Ensure(s)
+    crOg.acceptedOrders = {}
+
+    local oCold = GameEngine.SpawnBoostOrder("normal", "gold")
+    if oCold then
+        oCold.cold = true
+        OrderGroup.ClassifyOrder(s, oCold, GameEngine.rng)
+    end
+    V.assert(oCold ~= nil and oCold.competeTier == "cold" and oCold.snatchGameAt == nil, "冷门单未正确归类为没人抢(cold)")
+
+    local oLight = GameEngine.SpawnBoostOrder("whale", "boost")
+    V.assert(oLight ~= nil and oLight.competeTier == "lightning" and (oLight.snatchRealSecLeft or 0) <= 12, "肥单未正确归类为秒抢档(lightning)")
+
+    local oRace = GameEngine.SpawnBoostOrder("normal", "raid")
+    if oRace and oRace.competeTier == "cold" then
+        oRace.cold = false
+        oRace.priceMul = 1.05
+        OrderGroup.ClassifyOrder(s, oRace, GameEngine.rng)
+    end
+    V.assert(oRace ~= nil and oRace.competeTier == "race" and (oRace.snatchRealSecLeft or 0) >= 14, "常规急单未正确归类为拼手速档(race)")
+
+    -- 推进实时计时让肥单被 NPC 抢走，验证冷门单绝不被抢
+    local lightUid = oLight.uid
+    for _ = 1, 60 do
+        OrderGroup.TickReal(s, 0.25, true, GameEngine.rng)
+    end
+    local stillHasLight, stillHasCold = false, false
+    for _, o in ipairs(s.p1.boostDispatch.offers or {}) do
+        if o.uid == lightUid then stillHasLight = true end
+        if o.uid == oCold.uid then stillHasCold = true end
+    end
+    V.assert(not stillHasLight, "⚡秒抢肥单倒计时耗尽后未被NPC抢走")
+    V.assert(stillHasCold, "冷门无人抢单竟然被NPC抢走了!")
+
+    -- 验证游戏分钟推进亦绝不抢走冷门单
+    s.minute = s.minute + 15
+    OrderGroup.TickMinute(s, GameEngine.rng)
+    local coldAfterMin = false
+    for _, o in ipairs(s.p1.boostDispatch.offers or {}) do
+        if o.uid == oCold.uid then coldAfterMin = true end
+    end
+    V.assert(coldAfterMin, "冷门无人抢单在离线分钟推进后被误抢")
+
+    -- 玩家扣1抢下冷门捡漏单 + 群里喊单冷却验证
+    V.assert(Crew.ClaimQQOrder(s, oCold.uid) == true, "群内扣1接冷门单失败")
+    local ogState = OrderGroup.Ensure(s)
+    local hasClaimedMe = false
+    for _, msg in ipairs(ogState.messages or {}) do
+        if msg.kind == "order" and msg.orderUid == oCold.uid and msg.status == "claimed_me" then
+            hasClaimedMe = true
+        end
+    end
+    V.assert(hasClaimedMe, "玩家抢单后群内卡片未更新为「✓ 你已抢下」")
+    V.assert(OrderGroup.ShoutInGroup(s, GameEngine.rng, GameEngine.SpawnBoostOrder) == true, "群里喊单首次应成功")
+    V.assert(OrderGroup.ShoutInGroup(s, GameEngine.rng, GameEngine.SpawnBoostOrder) == false, "群里喊单60分钟内应进入冷却")
+
+    -- 重新派发1单以检测群聊界面全控件无裁字
+    GameEngine.SpawnBoostOrder("whale", "gold")
+    PhoneModal.OpenGroup()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(245, function()
+    local iGroup = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iGroup == 0, "企鹅QQ派单抢单群界面存在裁字: " .. table.concat(iGroup, "; "))
+    PhoneModal.Close()
     GameEngine.ReturnToTitle()
     if W.SyncScreens then W.SyncScreens() end
     TitleScreen.OpenIntroStory(1)
 end)
 
-V.atFrame(229, function()
+V.atFrame(250, function()
     local iIntro1 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iIntro1 == 0, "开局故事序幕第1幕存在裁字: " .. table.concat(iIntro1, "; "))
     TitleScreen.CloseIntroStory()

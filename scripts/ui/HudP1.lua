@@ -20,6 +20,7 @@ local Crew = require("phase1/Crew")
 local PrivateBoss = require("phase1/PrivateBoss")
 local Browser = require("phase1/Browser")
 local QQBus = require("phase1/QQBus")
+local OrderGroup = require("phase1/OrderGroup")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
 
@@ -51,15 +52,15 @@ function SmoothBar:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if l.w <= 0 or l.h <= 0 then return end
     local r = l.h * 0.5
-    -- 高透暗蓝玻璃轨道（对标《推币机的狂欢》NeoBar）
+    -- 温润浅透磨砂进度条轨道
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x, l.y + l.h, nvgRGBA(8, 12, 28, 215), nvgRGBA(18, 28, 56, 215)))
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 36))
     nvgFill(nvg)
     local fw = math.max(0, l.w * self._ratio)
     if fw > 1 then
         local c = self._barCol
-        local darkC = nvgRGBA(math.floor(c[1] * 0.45), math.floor(c[2] * 0.45), math.floor(c[3] * 0.55), 255)
+        local darkC = nvgRGBA(math.floor(c[1] * 0.68), math.floor(c[2] * 0.62), math.floor(c[3] * 0.56), 255)
         local midC  = nvgRGBA(c[1], c[2], c[3], 255)
         local drawW = math.min(l.w, math.max(l.h, fw))
         nvgBeginPath(nvg)
@@ -69,21 +70,21 @@ function SmoothBar:Render(nvg)
         -- 上半 42% 玻璃高光折射带
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, l.x + 1, l.y + 0.8, math.max(0, drawW - 2), l.h * 0.42, r)
-        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 72))
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 68))
         nvgFill(nvg)
     end
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, r)
-    nvgStrokeColor(nvg, nvgRGBA(86, 152, 232, 165))
-    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 56))
+    nvgStrokeWidth(nvg, 0.9)
     nvgStroke(nvg)
 end
 
 local function makeRightToolBtn(iconPath, labelText, hasDot, accent, onClickFn)
-    local bg = UITheme.NineSlice { preset = "btn_slate", accent = accent or "cyan" }
+    local bg = UITheme.NineSlice { preset = "btn_slate" }
     local dot = hasDot and UITheme.RedDot { right = -2, top = -2 } or nil
     local lbl = UI.Label {
-        text = labelText, fontSize = 11, fontWeight = "bold", color = UITheme.ButtonTextColor("slate"),
+        text = labelText, fontSize = 11.5, fontWeight = "normal", color = UITheme.ButtonTextColor("slate"),
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
         pointerEvents = "none",
     }
@@ -109,13 +110,12 @@ end
 
 local function makeNavBtn(iconPath, text, isPrimary, accent, onClickFn, hasDot)
     local bg = UITheme.NineSlice {
-        preset = isPrimary and "btn_gold" or "btn_slate",
-        accent = accent or "cyan",
+        preset = isPrimary and "nav_sel" or "btn_slate",
     }
     local dot = hasDot and UITheme.RedDot { right = 2, top = 2 } or nil
     local lbl = UI.Label {
-        text = text, fontSize = 11, fontWeight = "bold",
-        color = isPrimary and UITheme.ButtonTextColor("gold") or UITheme.ButtonTextColor("slate"),
+        text = text, fontSize = 11.5, fontWeight = isPrimary and "bold" or "normal",
+        color = isPrimary and UITheme.C.gold or UITheme.C.white,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
         pointerEvents = "none",
     }
@@ -480,18 +480,21 @@ function HudP1.Refresh()
     if not hasUnreadNpc and QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then
         hasUnreadNpc = true
     end
+    if not hasUnreadNpc and OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then
+        hasUnreadNpc = true
+    end
     local hasPhoneAlert = hasUnreadNpc or Browser.HasUnread(s)
     if refs.phoneDot then refs.phoneDot:SetVisible(hasPhoneAlert) end
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
     if refs.skillDot then refs.skillDot:SetVisible(Skills.HasNavAlert(s)) end
     if refs.ordersDot then refs.ordersDot:SetVisible(Crew.HasOrderAlert(s)) end
 
-    -- 网吧在场人员与小队按钮（有待发薪订单时金底+红点醒目提醒）
+    -- 网吧在场人员与小队按钮（有待发薪订单时琥珀金框+红点醒目提醒）
     local cr = p1.crew
     local hasPayAlert = (cr ~= nil) and (#(cr.pendingPayouts or {}) > 0)
     refs.studioBtn.lbl:SetText("网吧")
-    refs.studioBtn.bg:SetPreset(hasPayAlert and "btn_gold" or "btn_slate", nil, 1.0)
-    refs.studioBtn.lbl:SetFontColor(hasPayAlert and UITheme.ButtonTextColor("gold") or UITheme.ButtonTextColor("slate"))
+    refs.studioBtn.bg:SetPreset(hasPayAlert and "nav_sel" or "btn_slate", nil, 1.0)
+    refs.studioBtn.lbl:SetFontColor(hasPayAlert and UITheme.C.gold or UITheme.C.white)
     if refs.crewDot then refs.crewDot:SetVisible(hasPayAlert) end
 
     if p1.sleeping then

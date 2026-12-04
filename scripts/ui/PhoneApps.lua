@@ -15,70 +15,269 @@ local Browser = require("phase1/Browser")
 local Crew = require("phase1/Crew")
 local PrivateBoss = require("phase1/PrivateBoss")
 local QQBus = require("phase1/QQBus")
+local OrderGroup = require("phase1/OrderGroup")
 local Audio = require("core/AudioService")
 
 local PhoneApps = {}
 
 -- ---------------------------------------------------------------------------
--- 1. 手机主屏桌面（5 大功能 App 图标网格 + 后台状态条）
+-- 1. 写实智能手机主屏桌面（概念参考图 1:1 复刻：大时钟 + 毛玻璃实况组件 + 圆角App + Dock）
 -- ---------------------------------------------------------------------------
+local PhoneClockWidget = UI.Widget:Extend("PhoneClockWidgetV1")
+function PhoneClockWidget:Init(props)
+    props = props or {}
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._timeStr = "18:00"
+end
+function PhoneClockWidget:SetTimeText(txt)
+    local s = tostring(txt or "18:00")
+    if self._timeStr ~= s then self._timeStr = s end
+end
+function PhoneClockWidget:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 10 or l.h <= 10 then return end
+    local cx = l.x + l.w * 0.5
+    local cy = l.y + l.h * 0.5 + 2
+    nvgSave(nvg)
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgFontSize(nvg, 42)
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    nvgFillColor(nvg, nvgRGBA(0, 0, 0, 118))
+    nvgText(nvg, cx, cy + 2, self._timeStr)
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 244))
+    nvgText(nvg, cx, cy, self._timeStr)
+    nvgRestore(nvg)
+end
+
+local PhoneGlassCard = UI.Widget:Extend("PhoneGlassCardV1")
+function PhoneGlassCard:Init(props)
+    props = props or {}
+    local mode = props.mode or "widget"
+    local radius = props.radius or (mode == "dock" and 22 or 16)
+    props.mode = nil
+    props.radius = nil
+    props.position = "absolute"
+    props.left = 0
+    props.top = 0
+    props.width = "100%"
+    props.height = "100%"
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._mode = mode
+    self._r = radius
+end
+function PhoneGlassCard:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 6 or l.h <= 6 then return end
+    local x, y, w, h, r = l.x, l.y, l.w, l.h, self._r
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y + 2, w, h, r)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y, w, h, r, 10,
+        nvgRGBA(4, 8, 16, 110), nvgRGBA(4, 8, 16, 0)))
+    nvgFill(nvg)
+
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    if self._mode == "dock" then
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            nvgRGBA(48, 56, 74, 152), nvgRGBA(26, 32, 46, 168)))
+    else
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            nvgRGBA(34, 42, 60, 146), nvgRGBA(18, 24, 38, 164)))
+    end
+    nvgFill(nvg)
+
+    -- 顶部柔和白色毛玻璃高光线
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, x + r, y + 0.8)
+    nvgLineTo(nvg, x + w - r, y + 0.8)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, self._mode == "dock" and 92 or 76))
+    nvgStroke(nvg)
+
+    if self._mode == "widget" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, x + 12, y + h * 0.5)
+        nvgLineTo(nvg, x + w - 12, y + h * 0.5)
+        nvgStrokeWidth(nvg, 0.8)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 34))
+        nvgStroke(nvg)
+    end
+
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, self._mode == "dock" and 68 or 50))
+    nvgStroke(nvg)
+    nvgRestore(nvg)
+end
+
+local PhoneMiniGlyph = UI.Widget:Extend("PhoneMiniGlyphV1")
+function PhoneMiniGlyph:Init(props)
+    props = props or {}
+    local kind = props.kind or "wallet"
+    props.kind = nil
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._kind = kind
+end
+function PhoneMiniGlyph:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    local x, y, w, h = l.x, l.y, l.w, l.h
+    nvgSave(nvg)
+    if self._kind == "wallet" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 1, y + 3, w - 2, h - 5, 3.5)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            nvgRGBA(92, 186, 255, 255), nvgRGBA(36, 122, 232, 255)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, x + w - 4.5, y + h * 0.5 + 0.5, 2.1)
+        nvgFillColor(nvg, nvgRGBA(255, 214, 82, 255))
+        nvgFill(nvg)
+    else
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 1, y + 2, w - 2, h - 6, 2.5)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            nvgRGBA(86, 152, 255, 255), nvgRGBA(36, 86, 204, 255)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRect(nvg, x + w * 0.35, y + h - 4, w * 0.30, 2.4)
+        nvgRoundedRect(nvg, x + w * 0.22, y + h - 2.2, w * 0.56, 1.8, 0.9)
+        nvgFillColor(nvg, nvgRGBA(212, 226, 248, 235))
+        nvgFill(nvg)
+    end
+    nvgRestore(nvg)
+end
+
+local PhoneAppIconWidget = UI.Widget:Extend("PhoneAppIconWidgetV1")
+function PhoneAppIconWidget:Init(props)
+    props = props or {}
+    local src = props.src or ""
+    props.src = nil
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._src = UITheme.ResolvePath(src)
+end
+function PhoneAppIconWidget:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 6 or l.h <= 6 then return end
+    local x, y, w, h = l.x, l.y, l.w, l.h
+    local r = math.min(w, h) * 0.22
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 1, y + 3, w - 2, h - 2, r)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, x + 1, y + 2, w - 2, h - 2, r, 6,
+        nvgRGBA(0, 0, 0, 118), nvgRGBA(0, 0, 0, 0)))
+    nvgFill(nvg)
+    UITheme.DrawImageFit(nvg, self._src, x, y, w, h, 1.0, "contain")
+    nvgRestore(nvg)
+end
+
+local PhonePageDotsWidget = UI.Widget:Extend("PhonePageDotsWidgetV1")
+function PhonePageDotsWidget:Init(props)
+    props = props or {}
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+end
+function PhonePageDotsWidget:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 12 or l.h <= 4 then return end
+    local cx, cy = l.x + l.w * 0.5, l.y + l.h * 0.5
+    nvgSave(nvg)
+    for i = 1, 3 do
+        local dx = cx + (i - 2) * 10
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, dx, cy, i == 1 and 2.6 or 2.2)
+        nvgFillColor(nvg, i == 1 and nvgRGBA(255, 255, 255, 240) or nvgRGBA(255, 255, 255, 105))
+        nvgFill(nvg)
+    end
+    nvgRestore(nvg)
+end
+
 function PhoneApps.BuildHome(getStateFn, callbacks)
     callbacks = callbacks or {}
     local r = { appCards = {} }
 
-    r.dayTimeLbl = UI.Label { text = "第1天 · 18:00", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
-    r.walletLbl  = UI.Label { text = "现金 ¥68 · 卡 ¥0 · 仓 0.0万 · 精68", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    r.bigClock = PhoneClockWidget { width = "100%", height = 44, flexShrink = 0 }
+    r.dayTimeLbl = UI.Label {
+        text = "第1天 · 极速网吧专网",
+        fontSize = 11, fontWeight = "bold", color = { 246, 250, 255, 240 },
+        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+    }
 
-    local topStatusCard = UI.Panel {
-        width = "100%", height = 56, paddingHorizontal = 10, paddingVertical = 7, gap = 4, flexShrink = 0,
-        flexDirection = "column", justifyContent = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+    local clockHeader = UI.Column {
+        width = "100%", height = 64, gap = 2, alignItems = "center", justifyContent = "center",
+        flexShrink = 0, pointerEvents = "none",
+        children = { r.bigClock, r.dayTimeLbl },
+    }
+
+    r.walletLbl = UI.Label {
+        text = "现金 ¥68 · 卡 ¥0 · 仓 0.0万 · 精68",
+        fontSize = 10.5, fontWeight = "bold", color = { 255, 244, 210, 248 },
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    r.livePcLbl = UI.Label {
+        text = "电脑待机 · 订单0/3 · 打手0/6",
+        fontSize = 10.2, fontWeight = "bold", color = { 216, 236, 255, 240 },
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+
+    local liveWidget = UI.Panel {
+        width = "100%", height = 56, paddingHorizontal = 12, paddingVertical = 5,
+        flexDirection = "column", justifyContent = "space-between", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "cell_sel" },
+            PhoneGlassCard { mode = "widget", radius = 16 },
             UI.Row {
-                width = "100%", alignItems = "center", justifyContent = "space-between", gap = 6,
+                width = "100%", height = 20, gap = 7, alignItems = "center",
                 children = {
-                    UI.Label { text = "智能机 · 极速网吧专网", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" },
-                    r.dayTimeLbl,
+                    PhoneMiniGlyph { kind = "wallet", width = 16, height = 16, flexShrink = 0 },
+                    r.walletLbl,
                 },
             },
-            r.walletLbl,
+            UI.Row {
+                width = "100%", height = 20, gap = 7, alignItems = "center",
+                children = {
+                    PhoneMiniGlyph { kind = "pc", width = 16, height = 16, flexShrink = 0 },
+                    r.livePcLbl,
+                },
+            },
         },
     }
 
-    local appSpecs = {
-        { id = "qq",     title = "企鹅 QQ",  icon = "Textures/ui_hd/icons/phone.png",    sub = "派单·私客·打手", hasDot = true,  accent = "cyan" },
-        { id = "market", title = "行情出金", icon = "Textures/ui_hd/icons/nav_sell.png", sub = "汇价变现",        hasDot = false, accent = "gold" },
-        { id = "xianyu", title = "闲鱼淘货", icon = "Textures/ui_hd/icons/market.png",   sub = "外设·倒卖",      hasDot = true,  accent = "cyan" },
-        { id = "tieba",  title = "贴吧招单", icon = "Textures/ui_hd/icons/notice.png",   sub = "发帖引客·情报",  hasDot = true,  accent = "gold" },
-        { id = "ledger", title = "收支账本", icon = "Textures/ui_hd/icons/checkin.png",  sub = "今日流水",        hasDot = false, accent = "green" },
-    }
-
     local function makeAppTile(sp)
-        local bg = UITheme.NineSlice { preset = "cell" }
-        local dot = sp.hasDot and UITheme.RedDot { right = 5, top = 5, size = 10 } or nil
+        local dot = sp.hasDot and UITheme.RedDot { right = 0, top = -2, size = 11 } or nil
         if dot then dot:SetVisible(false) end
-        local titleL = UI.Label {
-            text = sp.title, fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text,
-            width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
+        local iconSize = sp.iconSize or 48
+        local iconBox = UI.Panel {
+            width = iconSize, height = iconSize, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            overflow = "visible", flexShrink = 0, pointerEvents = "none",
+            children = {
+                PhoneAppIconWidget { src = sp.icon, width = iconSize, height = iconSize },
+                dot,
+            },
         }
-        local subL = UI.Label {
-            text = sp.sub, fontSize = 9, color = UITheme.C.cyan,
+        local titleL = UI.Label {
+            text = sp.title, fontSize = 10.2, fontWeight = "bold", color = { 248, 252, 255, 248 },
             width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
         }
         local tile
         tile = UI.Panel {
-            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 96, paddingHorizontal = 4, paddingVertical = 8, gap = 4,
+            flexGrow = sp.fixedWidth and 0 or 1,
+            flexBasis = sp.fixedWidth and "auto" or 0,
+            width = sp.fixedWidth,
+            minWidth = 0,
+            height = sp.tileHeight or 66,
+            gap = 3,
             flexDirection = "column", alignItems = "center", justifyContent = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
             transition = "scale 0.1s easeOut",
-            children = {
-                bg,
-                UITheme.HDImage { src = sp.icon, width = 36, height = 36 },
-                titleL,
-                subL,
-                dot,
-            },
-            onPointerDown = function(_, w) w:SetStyle({ scale = 0.95 }) end,
+            children = { iconBox, titleL },
+            onPointerDown = function(_, w) w:SetStyle({ scale = 0.92 }) end,
             onPointerUp = function(_, w) w:SetStyle({ scale = 1.0 }) end,
             onPointerLeave = function(_, w) w:SetStyle({ scale = 1.0 }) end,
             onClick = function()
@@ -86,35 +285,37 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
                 if callbacks.onOpenApp then callbacks.onOpenApp(sp.id) end
             end,
         }
-        r.appCards[sp.id] = { tile = tile, subL = subL, dot = dot }
+        r.appCards[sp.id] = { tile = tile, titleL = titleL, dot = dot }
         return tile
     end
 
-    local row1 = UI.Row {
-        width = "100%", height = 96, gap = 7, flexShrink = 0, overflow = "visible",
-        children = { makeAppTile(appSpecs[1]), makeAppTile(appSpecs[2]), makeAppTile(appSpecs[3]) },
-    }
-    local row2 = UI.Row {
-        width = "100%", height = 96, gap = 7, flexShrink = 0, overflow = "visible",
-        children = { makeAppTile(appSpecs[4]), makeAppTile(appSpecs[5]) },
-    }
-
-    r.livePcLbl   = UI.Label { text = "电脑未开机 · 点底部「开机/看电脑」启动", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    r.crewInfoLbl = UI.Label { text = "我的订单 0/3 · 签约打手 0/6", fontSize = 10, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-
-    local liveCard = UI.Panel {
-        width = "100%", height = 74, paddingHorizontal = 10, paddingVertical = 7, gap = 3, flexShrink = 0,
-        flexDirection = "column", justifyContent = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+    -- 上排桌面应用（闲鱼淘货 + 贴吧招单，居中2枚对称留白保持美女壁纸面部/身姿完整透出）
+    local upperRow = UI.Row {
+        width = "100%", height = 70, gap = 24, justifyContent = "center", alignItems = "center",
+        flexShrink = 0, overflow = "visible",
         children = {
-            UITheme.NineSlice { preset = "cell" },
-            UI.Label { text = "当前后台挂机与业务概览（看手机不暂停电脑）", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.amber, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
-            r.livePcLbl,
-            r.crewInfoLbl,
+            makeAppTile({ id = "xianyu", title = "闲鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png", hasDot = true, fixedWidth = 76, iconSize = 48, tileHeight = 68 }),
+            makeAppTile({ id = "tieba",  title = "贴吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",  hasDot = true, fixedWidth = 76, iconSize = 48, tileHeight = 68 }),
         },
     }
 
-    local closeBtn = UITheme.Button {
-        text = "收起手机 ›", variant = "slate", width = "100%", height = 36, fontSize = 12, flexShrink = 0,
+    -- 底部毛玻璃 Dock 栏（3大高频核心 App：企鹅QQ / 行情出金 / 收支账本）
+    local dockBar = UI.Panel {
+        width = "100%", height = 78, paddingHorizontal = 18, paddingVertical = 6,
+        flexDirection = "row", alignItems = "center", justifyContent = "space-between", gap = 8,
+        flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
+        children = {
+            PhoneGlassCard { mode = "dock", radius = 22 },
+            makeAppTile({ id = "qq",     title = "企鹅QQ",   icon = "Textures/ui_hd/phone_apps/app_qq.png",     hasDot = true,  iconSize = 46, tileHeight = 64 }),
+            makeAppTile({ id = "market", title = "行情出金", icon = "Textures/ui_hd/phone_apps/app_market.png", hasDot = false, iconSize = 46, tileHeight = 64 }),
+            makeAppTile({ id = "ledger", title = "收支账本", icon = "Textures/ui_hd/phone_apps/app_ledger.png", hasDot = false, iconSize = 46, tileHeight = 64 }),
+        },
+    }
+
+    -- 底部点击白色横条区可顺手收起手机
+    local homeBarCloseZone = UI.Panel {
+        width = "100%", height = 10, flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function()
             Audio.Play("wb_click")
             if callbacks.onClose then callbacks.onClose() end
@@ -122,12 +323,18 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
     }
 
     local view = UI.Column {
-        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 8, justifyContent = "space-between",
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 4,
         children = {
-            topStatusCard,
-            UI.Column { width = "100%", gap = 8, flexShrink = 0, overflow = "visible", children = { row1, row2 } },
-            liveCard,
-            closeBtn,
+            clockHeader,
+            liveWidget,
+            UI.Panel {
+                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 40,
+                borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none",
+            },
+            upperRow,
+            PhonePageDotsWidget { width = "100%", height = 8, flexShrink = 0 },
+            dockBar,
+            homeBarCloseZone,
         },
     }
 
@@ -136,7 +343,10 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         if not s or not s.p1 then return end
         local p1 = s.p1
         Market.SyncGold(s)
-        r.dayTimeLbl:SetText(string.format("第%d天 · %s", math.floor(s.day or 1), Clock.FormatTime(s.minute or 0)))
+        local dayNum = math.max(1, math.floor(s.day or 1))
+        r.bigClock:SetTimeText(Clock.FormatTime(s.minute or 0))
+        r.dayTimeLbl:SetText(string.format("第%d天 · 极速网吧专网", dayNum))
+
         r.walletLbl:SetText(string.format("现金 ¥%.0f · 卡 ¥%.0f · 仓 %.1f万 · 精%d",
             s.cash or 0, p1.cardBalance or 0, p1.gold or 0, math.floor((p1.st and p1.st.en) or 0)))
 
@@ -151,58 +361,38 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
             end
         end
         if not hasQq and QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then hasQq = true end
-        if r.appCards.qq.dot then r.appCards.qq.dot:SetVisible(hasQq) end
+        if not hasQq and OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then hasQq = true end
+        if r.appCards.qq and r.appCards.qq.dot then r.appCards.qq.dot:SetVisible(hasQq) end
 
-        -- 2. 行情副标题
-        local bestK, bestP = Market.GetBestCurrency(s)
-        local totVal = Market.CalcValue(s, "all")
-        if totVal >= 1 then
-            r.appCards.market.subL:SetText(string.format("待出 ≈¥%.0f", totVal))
-        else
-            r.appCards.market.subL:SetText(string.format("%s ¥%.2f", Market.GetCurrencyName(bestK), bestP or 1.25))
+        -- 2. 闲鱼红点
+        local br = p1.browser
+        if r.appCards.xianyu and r.appCards.xianyu.dot then
+            r.appCards.xianyu.dot:SetVisible(br ~= nil and br.unreadOffers == true)
         end
 
-        -- 3. 闲鱼红点
-        local br = p1.browser
-        if r.appCards.xianyu.dot then r.appCards.xianyu.dot:SetVisible(br ~= nil and br.unreadOffers == true) end
-
-        -- 4. 贴吧红点 + 状态
+        -- 3. 贴吧红点
         local pbAlert = PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s)
-        if r.appCards.tieba.dot then
+        if r.appCards.tieba and r.appCards.tieba.dot then
             r.appCards.tieba.dot:SetVisible((br ~= nil and br.unreadIntel == true) or pbAlert == true)
         end
-        if PrivateBoss and PrivateBoss.HasActivePost and PrivateBoss.HasActivePost(s) then
-            r.appCards.tieba.subL:SetText("招单帖引流中")
-        else
-            r.appCards.tieba.subL:SetText("发帖引客·情报")
-        end
 
-        -- 5. 账本副标题
-        State.EnsureDailyLedger(s)
-        local snap = p1.dailyLedger or {}
-        local netVal = math.floor((snap.income or 0) - (snap.expense or 0))
-        r.appCards.ledger.subL:SetText(string.format("今日 %s¥%d", netVal >= 0 and "+" or "", netVal))
-
-        -- 后台电脑与小队摘要
+        -- 4. 实时后台状态与核心业务单行汇总
+        local cr = Crew.Ensure(s)
+        local accCnt = cr and #(cr.acceptedOrders or {}) or 0
+        local memCnt = cr and #(cr.members or {}) or 0
+        local payCnt = cr and #(cr.pendingPayouts or {}) or 0
         local wins = p1.windows or {}
         if #wins > 0 then
             local aw = Work.GetActiveWindow(s)
             local elM, totM = Work.GetWindowProgress(aw)
             local g = Games.Get(aw and aw.key or p1.activity)
-            r.livePcLbl:SetText(string.format("运行中(%d窗)：%s %d/%d分", #wins, g and g.short or "搬砖", elM, totM))
+            r.livePcLbl:SetText(string.format("电脑挂机(%d窗) · %s %d/%d分 · 打手%d/6",
+                #wins, g and g.short or "搬砖", elM, totM, memCnt))
             r.livePcLbl:SetFontColor(UITheme.C.green)
-        elseif p1.pcOnline then
-            r.livePcLbl:SetText("已开机待命中 · 可切「看电脑」启动游戏")
-            r.livePcLbl:SetFontColor(UITheme.C.cyan)
         else
-            r.livePcLbl:SetText("当前未开机 · 可先点底部「开机」上机")
-            r.livePcLbl:SetFontColor(UITheme.C.textSub)
+            r.livePcLbl:SetText(string.format("订单 %d/3 · 打手 %d/6 · 待结薪 %d", accCnt, memCnt, payCnt))
+            r.livePcLbl:SetFontColor({ 218, 238, 255, 245 })
         end
-        local cr = Crew.Ensure(s)
-        local accCnt = cr and #(cr.acceptedOrders or {}) or 0
-        local memCnt = cr and #(cr.members or {}) or 0
-        local payCnt = cr and #(cr.pendingPayouts or {}) or 0
-        r.crewInfoLbl:SetText(string.format("我的订单 %d/3 · 打手 %d/6 · 待结薪 %d", accCnt, memCnt, payCnt))
     end
 
     return { view = view, refresh = refresh }

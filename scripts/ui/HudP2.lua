@@ -92,12 +92,11 @@ end
 
 local function makeNavBtn(iconPath, text, isPrimary, accent, onClickFn)
     local bg = UITheme.NineSlice {
-        preset = isPrimary and "btn_gold" or "btn_slate",
-        accent = accent or "cyan",
+        preset = isPrimary and "nav_sel" or "btn_slate",
     }
     local lbl = UI.Label {
-        text = text, fontSize = 12, fontWeight = "bold",
-        color = isPrimary and UITheme.ButtonTextColor("gold") or UITheme.ButtonTextColor("slate"),
+        text = text, fontSize = 12, fontWeight = isPrimary and "bold" or "normal",
+        color = isPrimary and UITheme.C.gold or UITheme.C.white,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
     local btn = UI.Panel {

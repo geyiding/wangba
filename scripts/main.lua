@@ -15,6 +15,7 @@ local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
+local OrderGroup = require("phase1/OrderGroup")
 local CafeSim = require("phase2/CafeSim")
 local SceneView = require("ui/SceneView")
 local TitleScreen = require("ui/TitleScreen")
@@ -36,6 +37,8 @@ local TutorialGuide = require("ui/TutorialGuide")
 local ConsumeModal = require("ui/ConsumeModal")
 local DialogChatModal = require("ui/DialogChatModal")
 local CashFxOverlay = require("ui/CashFxOverlay")
+local CornerPopupOverlay = require("ui/CornerPopupOverlay")
+local InteractiveAlertModal = require("ui/InteractiveAlertModal")
 local Npcs = require("config/Npcs")
 local ModalRouter = require("ui/ModalRouter")
 
@@ -72,6 +75,7 @@ local function SyncScreens()
         SkillModal.Close()
         BrowserModal.Close()
         BrowserModal.CloseAlert()
+        CornerPopupOverlay.Dismiss(false)
         ConsumeModal.CancelSilent()
         DialogChatModal.Close()
         TitleScreen.SetVisible(true)
@@ -486,7 +490,11 @@ local function BuildRootUI()
         end,
         onOpenQQ = function(npcId)
             OrderModal.Close()
-            PhoneModal.Open(npcId or "feijie")
+            if npcId == "order_group" then
+                PhoneModal.OpenGroup()
+            else
+                PhoneModal.Open(npcId or "feijie")
+            end
             RefreshAllHud()
         end,
     })
@@ -558,11 +566,11 @@ local function BuildRootUI()
 
     -- 底部动作区上方轻提示 Toast（located above bottom dock zIndex=75，永不与顶部横幅重叠）
     toastLbl_ = UI.Label {
-        text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold,
+        text = "", fontSize = 12, fontWeight = "normal", color = UITheme.C.white,
         width = "100%", textAlign = "center", whiteSpace = "normal", pointerEvents = "none",
     }
     toastPanel_ = UI.Panel {
-        position = "absolute", left = "10%", width = "80%", bottom = 142, paddingHorizontal = 14, paddingVertical = 7,
+        position = "absolute", left = "12%", width = "76%", bottom = 142, paddingHorizontal = 12, paddingVertical = 5,
         pointerEvents = "none", zIndex = 75,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { UITheme.NineSlice { preset = "pill" }, toastLbl_ },
@@ -577,6 +585,7 @@ local function BuildRootUI()
     rootChildren[#rootChildren + 1] = consumeOverlay
     for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = toastPanel_
+    rootChildren[#rootChildren + 1] = CornerPopupOverlay.Build()
     rootChildren[#rootChildren + 1] = CashFxOverlay.Build(function() HudP1.PulseCash() end)
 
     return UI.Panel {
@@ -613,7 +622,31 @@ function Start()
     )
     GameEngine.SetHooks({
         onPhaseChanged = function() SyncScreens(); RefreshAllHud() end,
-        onOpenEvent = function(ev) NarrativeModals.OpenEvent(ev) end,
+        onOpenEvent = function(ev)
+            local sNow = GameEngine.state
+            if sNow and sNow.phase == 1 and not NarrativeModals.IsOpen() then
+                CornerPopupOverlay.Show({
+                    kind = "event",
+                    tag = "网吧动态 · 突发事件",
+                    title = ev.title or "突发事件",
+                    sub = ev.body or "点击查看详情与选择应对方式",
+                    icon = "Textures/" .. (ev.portrait or "ui_hd/portraits/avatar_p1.png"),
+                    openLabel = "过去看看",
+                    closeLabel = "不理会",
+                    duration = 24,
+                    onOpen = function()
+                        NarrativeModals.OpenEvent(ev)
+                        RefreshAllHud()
+                    end,
+                    onDismiss = function()
+                        GameEngine.DismissActiveEvent()
+                        RefreshAllHud()
+                    end,
+                })
+            else
+                NarrativeModals.OpenEvent(ev)
+            end
+        end,
         onEnding = function(ending) NarrativeModals.OpenEnding(ending) end,
     })
     ModalRouter.SetDirtyCallback(RefreshAllHud)
@@ -648,10 +681,13 @@ function Start()
         ConsumeModal = ConsumeModal,
         DialogChatModal = DialogChatModal,
         CashFxOverlay = CashFxOverlay,
+        CornerPopupOverlay = CornerPopupOverlay,
+        InteractiveAlertModal = InteractiveAlertModal,
         NarrativeModals = NarrativeModals,
         SystemModals = SystemModals,
         Npcs = Npcs,
         PrivateBoss = require("phase1/PrivateBoss"),
+        OrderGroup = OrderGroup,
         ModalRouter = ModalRouter,
         SyncScreens = SyncScreens,
         RefreshAllHud = RefreshAllHud,
@@ -710,6 +746,7 @@ function HandleUpdate(eventType, eventData)
     HudP1.Update(dt)
     local cx, cy = HudP1.GetCashTarget()
     CashFxOverlay.Update(dt, cx, cy)
+    CornerPopupOverlay.Update(dt, pauseSim)
 
     if signal == "order_result" and not NarrativeModals.IsOpen() then
         local res = State.runtime.pendingOrderResult
@@ -721,11 +758,55 @@ function HandleUpdate(eventType, eventData)
     elseif signal == "live_event" and not SidePlayModal.IsOpen() and not NarrativeModals.IsOpen() then
         local ev = State.runtime.pendingLiveEvent
         State.runtime.pendingLiveEvent = nil
-        if ev then SidePlayModal.OpenLiveEvent(ev) end
+        if ev then
+            CornerPopupOverlay.Show({
+                kind = "live",
+                tag = "实况突发 · 机位动态",
+                title = ev.title or "实况突发事件",
+                sub = ev.body or "游戏出现临场突发情况，点击立即处理",
+                openLabel = "立即处理",
+                closeLabel = "忽略",
+                duration = 22,
+                onOpen = function()
+                    SidePlayModal.OpenLiveEvent(ev)
+                    RefreshAllHud()
+                end,
+            })
+        end
     elseif signal == "desk_alert" and not BrowserModal.IsAlertOpen() and not NarrativeModals.IsOpen() then
         local al = State.runtime.pendingDeskAlert
         State.runtime.pendingDeskAlert = nil
-        if al then BrowserModal.OpenDeskAlert(al) end
+        if al then
+            local cKind = (al.kind == "taskmgr" and "sys") or (al.kind == "phone_push" and "phone") or "ad"
+            local openTxt = (al.kind == "taskmgr" and "打开排查") or (al.kind == "phone_push" and "打开查看") or "打开看看"
+            local closeTxt = (al.kind == "taskmgr" and "忽略") or "关闭"
+            CornerPopupOverlay.Show({
+                kind = cKind,
+                tag = al.cornerTag,
+                title = al.cornerTitle or al.title,
+                sub = al.cornerSub or al.subtitle,
+                openLabel = openTxt,
+                closeLabel = closeTxt,
+                duration = 24,
+                onOpen = function()
+                    InteractiveAlertModal.Open(al)
+                    RefreshAllHud()
+                end,
+                onDismiss = function()
+                    local stNow = GameEngine.state
+                    if stNow then
+                        if al.kind == "scam_ad" then
+                            Browser.ResolveDeskAlert(stNow, al, "dismiss")
+                        elseif al.kind == "taskmgr" then
+                            Browser.ResolveDeskAlert(stNow, al, "ignore")
+                        elseif al.kind == "phone_push" or al.kind == "flash_deal" then
+                            Browser.ResolveDeskAlert(stNow, al, "skip")
+                        end
+                    end
+                    RefreshAllHud()
+                end,
+            })
+        end
     elseif signal == "ask_night" and not modalBlocksPopup then
         ModalRouter.OpenNightAsk()
     elseif signal == "p1_daily_summary" and not modalBlocksPopup then
@@ -735,11 +816,39 @@ function HandleUpdate(eventType, eventData)
     end
 
     local rt = State.runtime
+    if rt.pendingGroupNotice then
+        local viewingGroup = PhoneModal.IsViewingGroup and PhoneModal.IsViewingGroup()
+        if viewingGroup then
+            rt.pendingGroupNotice = nil
+        elseif (not modalBlocksPopup) and (not CornerPopupOverlay.IsOpen()) then
+            local gn = rt.pendingGroupNotice
+            rt.pendingGroupNotice = nil
+            local isFlash = (gn.tier == "lightning")
+            CornerPopupOverlay.Show({
+                kind = "phone",
+                tag = isFlash and "企鹅派单群 · 手慢无" or "企鹅派单群 · 新派单",
+                title = string.format("[%s] %s", gn.gameShort or "代练", gn.title or "群内急单"),
+                sub = string.format("%s发群：赚¥%d · 押¥%d（%s）",
+                    gn.sender or "飞姐", gn.reward or 68, gn.deposit or 30,
+                    isFlash and "同伙盯着秒抢" or "进群拼手速扣1"),
+                openLabel = "进群抢单",
+                closeLabel = "忽略",
+                duration = 12,
+                onOpen = function()
+                    PhoneModal.OpenGroup()
+                    RefreshAllHud()
+                end,
+            })
+        end
+    end
+
     if rt.toast.t > 0 and rt.toast.text ~= "" then
-        local toastMode = anyModal and ((sNow and sNow.phase == 2) and "modal_p2" or "modal") or (TutorialGuide.IsVisible() and "guide" or "hud")
+        local toastMode = CornerPopupOverlay.IsOpen() and "corner"
+            or (anyModal and ((sNow and sNow.phase == 2) and "modal_p2" or "modal") or (TutorialGuide.IsVisible() and "guide" or "hud"))
         if lastToastModal ~= toastMode then
             lastToastModal = toastMode
-            local b = (toastMode == "modal") and 80 or ((toastMode == "modal_p2") and 18 or ((toastMode == "guide") and 212 or 142))
+            local b = (toastMode == "corner") and 212
+                or ((toastMode == "modal") and 80 or ((toastMode == "modal_p2") and 18 or ((toastMode == "guide") and 212 or 142)))
             toastPanel_:SetStyle({ bottom = b })
         end
         if lastToastText ~= rt.toast.text then
