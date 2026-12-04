@@ -9,6 +9,7 @@ local State = require("core/State")
 local Games = require("config/Games")
 local Market = require("phase1/Market")
 local Skills = require("phase1/Skills")
+local AuctionFlip = require("phase1/AuctionFlip")
 local Audio = require("core/AudioService")
 
 local Browser = {}
@@ -984,10 +985,11 @@ function Browser.AdoptIntel(s, postId)
             if post.isTrue then
                 if post.kind == "market" then
                     Market.SetPendingForecast(s, post.targetGame, post.dir)
+                    AuctionFlip.ApplyTiebaHint(s, post.targetGame, post.dir)
                     local g = Games.Get(post.targetGame)
                     Audio.Play("wb_upgrade")
                     State.Float("锁定明早风向!", "gold")
-                    State.Toast(string.format("已采纳情报！明早 08:00 《%s》将按预期%s",
+                    State.Toast(string.format("已采纳情报！明早 08:00 《%s》将按预期%s（拍卖行已同步实锤）",
                         g.short, post.dir == "up" and "强势走高" or "明显回落"))
                     State.AddLog(s, string.format("贴吧锁定《%s》明早行情风向", g.short))
                 elseif post.kind == "flip" then
@@ -1077,42 +1079,97 @@ function Browser.TryTriggerDeskAlert(s, rng)
         }
     elseif roll < 0.66 then
         local variant = (rng:Next() < 0.5) and "gold" or "box"
+        local isLegit = (rng:Next() < 0.42)
         if variant == "gold" then
-            alert = {
-                kind = "scam_ad",
-                variant = "gold",
-                cornerTag = "广告弹窗 · 限时高价",
-                cornerTitle = "¥3.90/万 秒收无色/摸金币！",
-                cornerSub = "【渠道直收】免手续费秒到微信，名额仅剩3位 ›",
-                title = "极速秒收宝 · 官方高价回收",
-                subtitle = "点击一键估价，高于市场价 220% 直接兑现",
-                fakeUrl = "http://vip-gold888.xyz/cash",
-                step1Headline = "全场最高 ¥3.90/万 通道已开启！",
-                step1Body = "系统检测到你仓库可兑换游戏币：本店承诺无视行情波动，¥3.90/万 秒打款至微信钱包！",
-                step1Btn = "立即一键高价估价 ›",
-                step2Headline = "恭喜匹配「秒到通道」！需先交验资保证金",
-                step2Clue = "红旗线索：浏览器地址栏显示【不安全 .xyz 域名】，底部小字写着「验资异常保证金不退」",
-                depositFee = 18,
-                realLucky = (rng:Next() < 0.14),
-            }
+            if isLegit then
+                alert = {
+                    kind = "scam_ad",
+                    variant = "gold",
+                    isLegit = true,
+                    badge = "渠道补贴",
+                    headline = "合作补贴 ¥2.15/万 收币",
+                    cornerTag = "活动推送 · 合作渠道",
+                    cornerTitle = "合作老渠道 ¥2.15/万 补贴收币",
+                    cornerSub = "官网核验通道 · 无押金零手续费 ›",
+                    title = "极速合作渠道 · 限时补贴",
+                    subtitle = "比平常高约 ¥0.30/万，名额有限",
+                    fakeUrl = "https://pay.jisu-gold.cn/vip",
+                    step1Headline = "老渠道冲量补贴 ¥2.15/万！",
+                    step1Body = "官方合作老渠道月末冲量，点进核验直连打款，无手续费无押金。",
+                    step1Btn = "立即查看渠道 ›",
+                    step2Headline = "合作老渠道 · 零押金秒结",
+                    step2Clue = "官网 .cn 域名 · 无手续费直达",
+                    depositFee = 0,
+                    rewardCash = 32,
+                    realLucky = true,
+                }
+            else
+                alert = {
+                    kind = "scam_ad",
+                    variant = "gold",
+                    isLegit = false,
+                    badge = "高价秒收",
+                    headline = "¥3.90/万 无视行情秒收",
+                    cornerTag = "广告弹窗 · 限时高价",
+                    cornerTitle = "¥3.90/万 秒收无色/摸金币！",
+                    cornerSub = "【渠道直收】免手续费秒到微信，名额仅剩3位 ›",
+                    title = "极速秒收宝 · 官方高价回收",
+                    subtitle = "点击一键估价，高于市场价 220% 直接兑现",
+                    fakeUrl = "http://vip-gold888.xyz/cash",
+                    step1Headline = "全场最高 ¥3.90/万 通道已开启！",
+                    step1Body = "系统检测到你仓库可兑换游戏币：本店承诺无视行情波动，¥3.90/万 秒打款至微信钱包！",
+                    step1Btn = "立即一键高价估价 ›",
+                    step2Headline = "先交 ¥18 验资保证金",
+                    step2Clue = "网址 vip-gold888.xyz · 异常押金不退",
+                    depositFee = 18,
+                    realLucky = false,
+                }
+            end
         else
-            alert = {
-                kind = "scam_ad",
-                variant = "box",
-                cornerTag = "弹窗推荐 · 外设盲盒",
-                cornerTitle = "9.9元起抢机械键盘+电竞鼠！",
-                cornerSub = "网吧清仓补贴盲盒！拆中率高达98% ›",
-                title = "幸运外设清仓 · 限时特惠页",
-                subtitle = "限时倒计时清仓，人人有份先到先得",
-                fakeUrl = "http://ta0ba0-box99.top/win",
-                step1Headline = "网吧联盟清仓！一折抽高刷鼠标+红轴键盘",
-                step1Body = "页面滚动播放「张先生刚中 4070 显卡」「李女士抽中降噪耳机」，点击免费试拆！",
-                step1Btn = "免费试拆一次盲盒 ›",
-                step2Headline = "哇！拆中【电竞外设大礼包】需先垫付邮费保价",
-                step2Clue = "红旗线索：网址把 taobao 拼成【ta0ba0】，领奖先索要 ¥18「保价押金」且无法货到付款",
-                depositFee = 18,
-                realLucky = (rng:Next() < 0.14),
-            }
+            if isLegit then
+                alert = {
+                    kind = "scam_ad",
+                    variant = "box",
+                    isLegit = true,
+                    badge = "联盟福利",
+                    headline = "¥9.9 网吧外设福袋",
+                    cornerTag = "网吧联盟 · 外设福袋",
+                    cornerTitle = "¥9.9 抢网吧联盟外设回血福袋",
+                    cornerSub = "正牌赞助清库存！网吧前台扫码可核销 ›",
+                    title = "网吧联盟 · 赞助商福袋",
+                    subtitle = "限时官方合作福袋，中奖返现可核销",
+                    fakeUrl = "https://mall.wangba-union.cn/box",
+                    step1Headline = "网吧联盟官方清仓！¥9.9 抽外设/返现券",
+                    step1Body = "合作网吧专属福利名额，核验 .cn 官网通道后可领 ¥38 返现补贴。",
+                    step1Btn = "拆开福袋看看 ›",
+                    step2Headline = "核验通过 · 领 ¥9.9 补贴福袋",
+                    step2Clue = "官网 .cn 域名 · 支持前台核销",
+                    depositFee = 10,
+                    rewardCash = 38,
+                    realLucky = true,
+                }
+            else
+                alert = {
+                    kind = "scam_ad",
+                    variant = "box",
+                    isLegit = false,
+                    badge = "限时盲盒",
+                    headline = "¥1 抢旗舰显卡盲盒",
+                    cornerTag = "弹窗推荐 · 外设盲盒",
+                    cornerTitle = "1元抢旗舰显卡+红轴键盘！",
+                    cornerSub = "网吧清仓补贴盲盒！拆中率高达98% ›",
+                    title = "幸运外设清仓 · 限时特惠页",
+                    subtitle = "限时倒计时清仓，人人有份先到先得",
+                    fakeUrl = "http://ta0ba0-box99.top/win",
+                    step1Headline = "网吧联盟清仓！一折抽高刷鼠标+红轴键盘",
+                    step1Body = "页面滚动播放「张先生刚中 4070 显卡」「李女士抽中降噪耳机」，点击免费试拆！",
+                    step1Btn = "免费试拆一次盲盒 ›",
+                    step2Headline = "先交 ¥18 保价押金发货",
+                    step2Clue = "网址 ta0ba0-box99.top · 不支持货到付款",
+                    depositFee = 18,
+                    realLucky = false,
+                }
+            end
         end
     elseif roll < 0.84 then
         alert = {
@@ -1318,19 +1375,38 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             end
         end
     else
-        -- scam_ad
+        -- scam_ad（真假博弈：可能是正规活动，也可能是高危钓鱼）
+        local isLegit = (alert.isLegit == true)
         if actionId == "dismiss" then
-            br.scamsDodged = (br.scamsDodged or 0) + 1
-            s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 2)
+            if not isLegit then
+                br.scamsDodged = (br.scamsDodged or 0) + 1
+            end
+            s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + (isLegit and 0 or 2))
             Audio.Play("wb_click")
-            State.Toast("随手关掉右下角可疑弹窗广告（心情 +2）")
+            State.Toast(isLegit and "随手关闭了活动弹窗" or "随手关掉右下角可疑弹窗广告（心情 +2）")
             State.Bump(s)
             return {
-                ok = true, badge = "防骗避坑", title = "未点击可疑弹窗广告",
-                detail = "天上不会掉 3.9 元收币的好事，随手关闭最为稳妥。",
-                fxText = "心情 +2 · 防骗避坑 +1",
+                ok = true,
+                badge = isLegit and "暂未参与" or "防骗避坑",
+                title = isLegit and "错过了合作补贴弹窗" or "未点击可疑弹窗广告",
+                detail = isLegit
+                    and "刚才那个 .cn 合作活动其实能顺手赚一笔小补贴。"
+                    or "天上不会掉离谱好价，随手关闭最为稳妥。",
+                fxText = isLegit and "错过真福利" or "心情 +2 · 防骗避坑 +1",
             }
         elseif actionId == "block" then
+            if isLegit then
+                s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 2)
+                Audio.Play("wb_click")
+                State.Float("误报真福利!", "red")
+                State.Toast("那是正规合作活动！误报错过补贴（心情 -2）")
+                State.Bump(s)
+                return {
+                    ok = false, badge = "误报错失", title = "那是正规补贴活动！",
+                    detail = string.format("核实 %s 为正规合作域名，白白错过了这波福利。", alert.fakeUrl or "合作通道"),
+                    fxText = "错失福利 · 心情 -2",
+                }
+            end
             br.scamsDodged = (br.scamsDodged or 0) + 1
             s.p1.crew = s.p1.crew or { rep = 10 }
             s.p1.crew.rep = math.min(100, (s.p1.crew.rep or 10) + 1)
@@ -1345,19 +1421,19 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
                 fxText = "网吧口碑 +1 · 心情 +3 · 保住本金",
             }
         else
-            if alert.realLucky then
-                local rew = 35
+            if isLegit or alert.realLucky then
+                local rew = alert.rewardCash or 35
                 s.cash = (s.cash or 0) + rew
                 s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + rew
-                State.RecordIncome(s, rew, "other", "+¥35 幸运返现到账!")
+                State.RecordIncome(s, rew, "other", string.format("+¥%d 正规福利到账!", rew))
                 s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 5)
                 Audio.Play("wb_bigdrop")
-                State.Float("居然是真补贴 +¥35!", "gold")
+                State.Float(string.format("真福利 +¥%d!", rew), "gold")
                 State.Bump(s)
                 return {
-                    ok = true, badge = "欧皇附体", title = "竟真是赞助商清仓返现 +¥35！",
-                    detail = "没想到正好赶上新游合作推广名额，返现现金居然真到账了！",
-                    fxText = "现金 +¥35 · 心情 +5",
+                    ok = true, badge = "真羊毛", title = string.format("正规福利到账 +¥%d！", rew),
+                    detail = "核验正规合作域名无误，补贴现金顺利转入钱包。",
+                    fxText = string.format("现金 +¥%d · 心情 +5", rew),
                 }
             else
                 local fine = math.min(math.floor(s.cash or 0), alert.depositFee or 15)
@@ -1371,7 +1447,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
                     ok = false, badge = "惨遭套路", title = fine > 0 and string.format("交完 ¥%d 保证金后页面直接 404！", fine) or "差点被假页面套走钱包！",
                     detail = fine > 0
                         and string.format("转账 ¥%d 验资后客服秒失联，高价回收全是钓鱼套路！", fine)
-                        or "好在兜里当时没带够现金才没被划走，下次一定认准地址栏红旗线索！",
+                        or "好在兜里当时没带够现金才没被划走，下次一定认准地址栏线索！",
                     fxText = fine > 0 and string.format("现金 -¥%d · 心情 -5", fine) or "虚惊一场 · 心情 -5",
                 }
             end

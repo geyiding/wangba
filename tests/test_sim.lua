@@ -20,8 +20,11 @@ local LiveEvents = W.LiveEvents or require("phase1/LiveEvents")
 local Skills = W.Skills or require("phase1/Skills")
 local Browser = W.Browser or require("phase1/Browser")
 local PrivateBoss = W.PrivateBoss or require("phase1/PrivateBoss")
+local NightShift = W.NightShift or require("phase1/NightShift")
+local IdSniper = W.IdSniper or require("phase1/IdSniper")
+local AuctionFlip = W.AuctionFlip or require("phase1/AuctionFlip")
 local CafeSim = W.CafeSim or require("phase2/CafeSim")
-local Expansion = require("phase2/Expansion")
+local Expansion = W.Expansion or require("phase2/Expansion")
 local UpdateNotes = require("data/UpdateNotes")
 local HudP1 = W.HudP1 or require("ui/HudP1")
 local HudP2 = W.HudP2 or require("ui/HudP2")
@@ -29,11 +32,14 @@ local TitleScreen = W.TitleScreen or require("ui/TitleScreen")
 local ModalGrid = W.ModalGrid or require("ui/ModalGrid")
 local NarrativeModals = W.NarrativeModals or require("ui/NarrativeModals")
 local SystemModals = W.SystemModals or require("ui/SystemModals")
+local ReceptionModal = W.ReceptionModal or require("ui/ReceptionModal")
 local SocialModal = W.SocialModal or require("ui/SocialModal")
 local PhoneModal = W.PhoneModal or require("ui/PhoneModal")
 local CrewModal = W.CrewModal or require("ui/CrewModal")
 local OrderModal = W.OrderModal or require("ui/OrderModal")
 local SidePlayModal = W.SidePlayModal or require("ui/SidePlayModal")
+local NightShiftModal = W.NightShiftModal or require("ui/NightShiftModal")
+local CornerPopupOverlay = W.CornerPopupOverlay or require("ui/CornerPopupOverlay")
 local SkillModal = W.SkillModal or require("ui/SkillModal")
 local BrowserModal = W.BrowserModal or require("ui/BrowserModal")
 local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
@@ -1900,6 +1906,227 @@ V.atFrame(250, function()
     local iIntro1 = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iIntro1 == 0, "开局故事序幕第1幕存在裁字: " .. table.concat(iIntro1, "; "))
     TitleScreen.CloseIntroStory()
+
+    -- ========================================================================
+    -- B8: 弹窗防撞队列、三大新玩法全链路、技能联动与 N=60 蒙特卡洛平衡对标
+    -- ========================================================================
+    -- 1) CornerPopupOverlay 防撞队列与去重/冷却测试
+    CornerPopupOverlay.ClearAll()
+    CornerPopupOverlay.Enqueue({ kind = "event", priority = 4, dedupeKey = "ev_1", title = "低优事件" }, false)
+    V.assert(CornerPopupOverlay.IsOpen() == true, "首个角标入队应立即展示")
+    V.assert(CornerPopupOverlay.GetQueueSize() == 0, "展示中队列应为0")
+    -- 在展示期间连续推入低优、重复、和高优角标
+    CornerPopupOverlay.Enqueue({ kind = "auction", priority = 3, dedupeKey = "auc", title = "拍卖旧" }, false)
+    CornerPopupOverlay.Enqueue({ kind = "auction", priority = 3, dedupeKey = "auc", title = "拍卖新" }, false)
+    CornerPopupOverlay.Enqueue({ kind = "sys", priority = 1, dedupeKey = "sys_1", title = "高优系统" }, false)
+    V.assert(CornerPopupOverlay.GetQueueSize() == 2, "同dedupeKey应去重合并为2条排队: " .. tostring(CornerPopupOverlay.GetQueueSize()))
+    -- 关闭当前角标后应进入6秒全局冷却，冷却未完前即使Update也不应直接顶出
+    CornerPopupOverlay.Dismiss(false)
+    V.assert(CornerPopupOverlay.IsOpen() == false and CornerPopupOverlay.GetCooldown() > 5.0, "关闭后未进入6秒全局冷却")
+    for _ = 1, 20 do CornerPopupOverlay.Update(0.1, false) end
+    V.assert(CornerPopupOverlay.IsOpen() == false, "全局冷却未结束就提前抢弹!")
+    -- 若处于阻塞模态 pauseSim=true，即便推进时间也不得弹出
+    for _ = 1, 80 do CornerPopupOverlay.Update(0.1, true) end
+    V.assert(CornerPopupOverlay.IsOpen() == false, "阻塞弹窗期间竟然弹出了角标!")
+    -- 解除阻塞再推进5秒，优先级最高的 sys_1 应出队
+    for _ = 1, 50 do CornerPopupOverlay.Update(0.1, false) end
+    local curPop = CornerPopupOverlay.GetCurrentPayload()
+    V.assert(CornerPopupOverlay.IsOpen() == true and curPop and curPop.dedupeKey == "sys_1", "冷却结束后未按最高优先级出队!")
+    CornerPopupOverlay.ClearByKey("auc")
+    V.assert(CornerPopupOverlay.GetQueueSize() == 0, "ClearByKey未能清理队列内待弹条目")
+    CornerPopupOverlay.ClearAll()
+
+    -- 2) 顶夜班网管 / 抢注靓号 / 拍卖倒爷 全链路 + 技能联动 + 存档往返
+    local s3 = GameEngine.StartNewGame("street")
+    s3.tutorialStep = 0
+    s3.day = 3
+    s3.minute = 21 * 60 + 30
+    s3.cash = 800
+    s3.p1.hasEverBooted = true
+    s3.p1.st.en = 90
+    s3.npcs.xiaoliu.trust = 25
+
+    -- 技能联动对比：未加点 vs 加点后概率/税率/仓位变化
+    local basePay0 = NightShift.PreviewPay(s3)
+    local baseProb0 = NightShift.GetChoiceWinRate(s3, NightShift.EVENTS[1].choices[1])
+    local baseTax0 = Skills.AuctionTaxRate(s3)
+    local _, baseCap0 = AuctionFlip.GetCapacity(s3)
+    local snOffer0 = IdSniper.Ensure(s3, GameEngine.rng).offers[1]
+    local snProb0 = IdSniper.CalcOfferWinRate(s3, snOffer0)
+
+    Skills.AddPoints(s3, 25)
+    V.assert(Skills.Upgrade(s3, "sweet_talk") and Skills.Upgrade(s3, "apm_master"), "技能加点失败")
+    V.assert(Skills.Upgrade(s3, "market_sense") and Skills.Upgrade(s3, "frugal_living"), "经济技能加点失败")
+    local basePay1 = NightShift.PreviewPay(s3)
+    local baseProb1 = NightShift.GetChoiceWinRate(s3, NightShift.EVENTS[1].choices[1])
+    local baseTax1 = Skills.AuctionTaxRate(s3)
+    local _, baseCap1 = AuctionFlip.GetCapacity(s3)
+    local snProb1 = IdSniper.CalcOfferWinRate(s3, snOffer0)
+    V.assert(basePay1 > basePay0, "顶夜班底薪未与社牛/精打细算联动")
+    V.assert(baseProb1 > baseProb0, "顶夜班修机胜率未与极速手速流联动")
+    V.assert(baseTax1 < baseTax0 and baseCap1 > baseCap0, "拍卖税率与仓位未与盘口嗅觉/精打细算联动")
+    V.assert(snProb1 > snProb0, "抢注成率未与极速手速流联动")
+
+    -- 执行一次完整 3 轮顶夜班
+    local actShift, errShift = NightShift.Start(s3, GameEngine.rng)
+    V.assert(actShift ~= nil, "符合条件却无法开始顶夜班: " .. tostring(errShift))
+    V.assert(s3.p1.nightPass == true and s3.p1.askedNight == true, "顶夜班未自动免包夜与防23点重复询问")
+    for _ = 1, 3 do
+        NightShift.ResolveRound(s3, 1, GameEngine.rng)
+    end
+    local cashBeforeShift = s3.cash
+    local shiftSummary = NightShift.Finish(s3, function(mins) GameEngine.AdvanceMinutes(mins) end, GameEngine.rng)
+    V.assert(shiftSummary and shiftSummary.cashTotal > 0 and s3.cash > cashBeforeShift, "顶夜班完结未入账")
+    V.assert(s3.p1.talents.stats.nightShiftsDone >= 1, "顶夜班统计未递增")
+    NightShift.ClearActive(s3)
+
+    -- 抢注靓号：包厢光纤高于大厅 -> 侦察 -> 强抢入库 -> 养号镀金 -> 存档往返 -> 卖出
+    s3.p1.seat = "hall"
+    local pHall = IdSniper.CalcOfferWinRate(s3, snOffer0)
+    s3.p1.seat = "booth"
+    local pBooth = IdSniper.CalcOfferWinRate(s3, snOffer0)
+    V.assert(pBooth > pHall, "包厢光纤未提升抢注胜率")
+    V.assert(IdSniper.ProbeOffer(s3, snOffer0.uid, GameEngine.rng), "抢注侦察失败")
+    snOffer0.baseProb = 1.0 -- 确定性入库验镀金与总资产守恒
+    local okSn, gotSn = IdSniper.AttemptSnipe(s3, snOffer0.uid, GameEngine.rng)
+    V.assert(okSn and gotSn and #s3.p1.idSniper.holdings == 1, "抢注成功未写入号库")
+    local hItem = s3.p1.idSniper.holdings[1]
+    local valBeforePolish = hItem.curVal
+    V.assert(IdSniper.PolishAccount(s3, hItem.uid) and hItem.curVal > valBeforePolish, "养号镀金未抬升估价")
+    local assetsWithHolding = State.TotalAssets(s3)
+    V.assert(assetsWithHolding >= s3.cash + hItem.curVal, "TotalAssets未计入号库持仓估值")
+
+    -- 拍卖倒爷 + 贴吧联动实锤 + 买入/卖出
+    local au = AuctionFlip.Ensure(s3, GameEngine.rng)
+    local hitHints = AuctionFlip.ApplyTiebaHint(s3, "gold", "up")
+    V.assert(hitHints >= 1 and au.rumors.mat_protect and au.rumors.mat_protect.verifiedBy == "tieba", "贴吧情报未联动至拍卖行实锤")
+    local okBuyMat = AuctionFlip.Buy(s3, "mat_protect", 4, GameEngine.rng)
+    V.assert(okBuyMat, "拍卖行买入材料失败")
+    local heldQty = AuctionFlip.GetHolding(s3, "mat_protect")
+    V.assert(heldQty == 4, "拍卖行持仓数量不符: " .. tostring(heldQty))
+
+    -- 存档 JSON 往返验证
+    local rawSer = State.Serialize(s3)
+    local mig = State.Deserialize(cjson.decode(cjson.encode(rawSer)))
+    V.assert(mig.p1.nightShift.totalDone == s3.p1.nightShift.totalDone, "夜班记录存档往返丢失")
+    V.assert(#mig.p1.idSniper.holdings == 1, "抢注号库存档往返丢失")
+    V.assert(mig.p1.auction.holdings.mat_protect.qty == 4, "拍卖持仓存档往返丢失")
+
+    V.assert(AuctionFlip.Sell(s3, "mat_protect", "all", GameEngine.rng), "拍卖行全清失败")
+    V.assert(IdSniper.SellHolding(s3, hItem.uid, GameEngine.rng), "号库卖出失败")
+
+    -- 3) N=60 蒙特卡洛数值平衡对标（验证不一边倒碾压、无0风险套利）
+    local mcRng = Rng.New(888777)
+    local shiftProfits, sniperProfits, sniperLosses = {}, {}, 0
+    local auctionProfits, auctionLosses = {}, 0
+
+    for i = 1, 60 do
+        local simS = State.New(Origins.Get("street"))
+        simS.day = 3; simS.minute = 21 * 60 + 15; simS.cash = 1000; simS.p1.st.en = 95
+        simS.npcs.xiaoliu.trust = 25
+        NightShift.Start(simS, mcRng)
+        for _ = 1, 3 do NightShift.ResolveRound(simS, 1, mcRng) end
+        local sm = NightShift.Finish(simS, nil, mcRng)
+        shiftProfits[i] = sm.cashTotal or 0
+
+        -- 抢注1单并持有2天后卖出（含失败沉没成本）
+        local snSim = State.New(Origins.Get("street"))
+        snSim.day = 2; snSim.cash = 500; snSim.p1.st.en = 90
+        local offs = IdSniper.Ensure(snSim, mcRng).offers
+        local pick = offs[((i - 1) % #offs) + 1]
+        local c0 = snSim.cash
+        IdSniper.AttemptSnipe(snSim, pick.uid, mcRng)
+        if #snSim.p1.idSniper.holdings > 0 then
+            IdSniper.OnNewDay(snSim, mcRng)
+            IdSniper.OnNewDay(snSim, mcRng)
+            IdSniper.SellHolding(snSim, snSim.p1.idSniper.holdings[1].uid, mcRng)
+        end
+        local sp = snSim.cash - c0
+        sniperProfits[i] = sp
+        if sp < 0 then sniperLosses = sniperLosses + 1 end
+
+        -- 拍卖行模拟：跟随风声买入5件等一次版本结算后清仓
+        local auSim = State.New(Origins.Get("street"))
+        auSim.day = 2; auSim.cash = 1500
+        local auData = AuctionFlip.Ensure(auSim, mcRng)
+        local targetId = "mat_protect"
+        for k, _ in pairs(auData.rumors or {}) do targetId = k; break end
+        local ac0 = auSim.cash
+        AuctionFlip.Buy(auSim, targetId, 5, mcRng)
+        auSim.day = auData.nextPatchDay
+        auSim.minute = 8 * 60
+        AuctionFlip.TickSlot(auSim, mcRng)
+        AuctionFlip.Sell(auSim, targetId, "all", mcRng)
+        local ap = auSim.cash - ac0
+        auctionProfits[i] = ap
+        if ap < 0 then auctionLosses = auctionLosses + 1 end
+    end
+
+    local function avgArr(arr)
+        local sum = 0
+        for _, v in ipairs(arr) do sum = sum + v end
+        return sum / math.max(1, #arr)
+    end
+    local avgShift = avgArr(shiftProfits)
+    local avgSniper = avgArr(sniperProfits)
+    local avgAuction = avgArr(auctionProfits)
+    print(string.format("[MC N=60] 夜班均赚¥%.1f(约¥%.1f/h) | 抢注均赚¥%.1f(亏率%.0f%%) | 拍卖5件均赚¥%.1f(亏率%.0f%%)",
+        avgShift, avgShift / 5.0, avgSniper, sniperLosses / 60 * 100, avgAuction, auctionLosses / 60 * 100))
+    V.assert(avgShift >= 75 and avgShift <= 185, "夜班5h收益偏离合理区间: " .. tostring(avgShift))
+    V.assert(sniperLosses >= 4, "抢注竟然毫无亏损风险!")
+    V.assert(auctionLosses >= 3, "拍卖倒爷盲买竟然毫无亏损风险!")
+    print("[PASS] B8 新玩法全链路 + 防撞队列 + 技能联动 + N=60平衡验证通过")
+
+    -- 准备进入实机 UI 打开与几何巡检（重切为游玩模式）
+    local sUi = GameEngine.StartNewGame("street")
+    sUi.tutorialStep = 0
+    sUi.day = 3
+    sUi.minute = 22 * 60
+    sUi.cash = 888
+    sUi.p1.hasEverBooted = true
+    sUi.p1.st.en = 90
+    sUi.npcs.xiaoliu.trust = 25
+    IdSniper.Ensure(sUi, GameEngine.rng)
+    AuctionFlip.Ensure(sUi, GameEngine.rng)
+    if W.SyncScreens then W.SyncScreens() end
+    ReceptionModal.OpenNightShiftEntry()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(254, function()
+    local iRec = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iRec == 0, "前台第4栏(晚晴/顶班)存在裁字: " .. table.concat(iRec, "; "))
+    ReceptionModal.Close()
+    NightShiftModal.Open()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(258, function()
+    local iNs = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iNs == 0, "顶夜班网管弹窗存在裁字: " .. table.concat(iNs, "; "))
+    NightShiftModal.Close()
+    PhoneModal.OpenHome()
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(262, function()
+    local iHome = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iHome == 0, "手机主屏4App桌面存在裁字: " .. table.concat(iHome, "; "))
+    PhoneModal.OpenApp("sniper")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(266, function()
+    local iSn = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iSn == 0, "手机「抢注靓号」App存在裁字: " .. table.concat(iSn, "; "))
+    PhoneModal.OpenApp("auction")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(270, function()
+    local iAu = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iAu == 0, "手机「拍卖倒爷」App存在裁字: " .. table.concat(iAu, "; "))
+    PhoneModal.Close()
     SaveService.SetMocks(nil, nil)
-    print("[PASS] B7 全界面几何防裁剪断言通过")
+    print("[PASS] B9 新玩法全界面几何防裁剪巡检通过")
 end)

@@ -422,11 +422,11 @@ end
 -- 网吧二手捡漏（选货 -> 花2精验机 -> 3档现场砍价 -> 闲鱼/熟人变现）
 -- ============================================================================
 LiveEvents.FLIP_TEMPLATES = {
-    { id = "mon144",  name = "九成新144Hz显示器", ask = 180, baseVal = 245, icon = "ui_hd/icons/nav_work.png",  desc = "隔壁桌哥们回老家急转的电竞屏" },
-    { id = "mechkb",  name = "客制化樱桃红轴键盘", ask = 85,  baseVal = 122, icon = "ui_hd/icons/gear_mouse.png",desc = "按键手感干脆，看着成色挺新" },
-    { id = "accbox",  name = "脱坑双开成品老号",   ask = 135, baseVal = 188, icon = "ui_hd/icons/cover_gold.png",desc = "附带半年历史交易记录的成品号" },
-    { id = "gpu2060", name = "拆机甜品级显卡",     ask = 260, baseVal = 355, icon = "ui_hd/icons/studio.png",    desc = "自用拆下未进矿场的二手显卡" },
-    { id = "mickit",  name = "主播声卡电容麦套装", ask = 110, baseVal = 158, icon = "ui_hd/icons/phone.png",     desc = "配齐悬臂架与声卡，适合连麦" },
+    { id = "mon144",  name = "九成新144Hz显示器", ask = 180, baseVal = 245, icon = "ui_hd/gear/gear_monitor.png",  desc = "隔壁桌哥们回老家急转的电竞屏" },
+    { id = "mechkb",  name = "客制化樱桃红轴键盘", ask = 85,  baseVal = 122, icon = "ui_hd/gear/gear_keyboard.png", desc = "按键手感干脆，看着成色挺新" },
+    { id = "accbox",  name = "脱坑双开成品老号",   ask = 135, baseVal = 188, icon = "ui_hd/icons/cover_account.png",desc = "附带半年历史交易记录的成品号" },
+    { id = "gpu2060", name = "拆机甜品级显卡",     ask = 260, baseVal = 355, icon = "ui_hd/gear/gear_gpu.png",      desc = "自用拆下未进矿场的二手显卡" },
+    { id = "mickit",  name = "主播声卡电容麦套装", ask = 110, baseVal = 158, icon = "ui_hd/gear/gear_mic.png",      desc = "配齐悬臂架与声卡，适合连麦" },
 }
 
 function LiveEvents.EnsureFlips(s)

@@ -66,14 +66,14 @@ local function buildNotesModal()
         end
 
         local cardChildren = {
-            UITheme.NineSlice { preset = isLatest and "cell_sel" or "cell" },
             UI.Row { width = "100%", minHeight = 24, alignItems = "center", gap = 6, children = headerChildren },
             UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
         }
         for _, r in ipairs(itemRows) do cardChildren[#cardChildren + 1] = r end
+        cardChildren[#cardChildren + 1] = UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider }
 
         cards[idx] = UI.Panel {
-            width = "100%", paddingHorizontal = 14, paddingVertical = 14, gap = 6, flexDirection = "column",
+            width = "100%", paddingHorizontal = 4, paddingVertical = 6, gap = 6, flexDirection = "column",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = cardChildren,
         }
@@ -91,8 +91,8 @@ local function buildNotesModal()
 
     notesOverlay = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
-        zIndex = 65,
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
+        zIndex = 68,
         onClick = function() notesOverlay:SetVisible(false) end,
         children = {
             UI.Panel {
@@ -105,6 +105,7 @@ local function buildNotesModal()
                     UI.Row {
                         width = "100%", height = 32, alignItems = "center", gap = 8,
                         children = {
+                            UITheme.HDImage { src = "Textures/ui_hd/icons/notice.png", width = 22, height = 22, flexShrink = 0 },
                             UI.Label { text = "更新公告", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0 },
                             UITheme.Button { text = "×", variant = "slate", accent = "cyan", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0, onClick = function() notesOverlay:SetVisible(false) end },
                         },
@@ -253,7 +254,7 @@ function SystemModals.BuildAll(onChanged)
 
     settingsOverlay = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
         zIndex = 66,
         onClick = function() settingsOverlay:SetVisible(false) end,
         children = {
@@ -267,6 +268,7 @@ function SystemModals.BuildAll(onChanged)
                     UI.Row {
                         width = "100%", height = 32, alignItems = "center", gap = 8,
                         children = {
+                            UITheme.HDImage { src = "Textures/ui_hd/icons/settings.png", width = 22, height = 22, flexShrink = 0 },
                             UI.Label { text = "总设置", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0 },
                             UITheme.Button { text = "×", variant = "slate", accent = "cyan", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0, onClick = function() settingsOverlay:SetVisible(false) end },
                         },
@@ -279,24 +281,30 @@ function SystemModals.BuildAll(onChanged)
                                 children = {
                                     -- 1. 声音偏好
                                     UI.Panel {
-                                        width = "100%", padding = 8, gap = 6, flexDirection = "column",
+                                        width = "100%", paddingHorizontal = 4, paddingVertical = 4, gap = 6, flexDirection = "column",
                                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                         children = {
-                                            UITheme.NineSlice { preset = "cell" },
-                                            UI.Label { text = "声音与交互", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan },
+                                            UI.Row {
+                                                width = "100%", gap = 5, alignItems = "center",
+                                                children = {
+                                                    UITheme.HDImage { src = "Textures/ui_hd/icons/settings.png", width = 16, height = 16, flexShrink = 0 },
+                                                    UI.Label { text = "声音与交互", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan },
+                                                },
+                                            },
                                             UI.Row { width = "100%", justifyContent = "space-between", alignItems = "center", children = { sRefs.togBgm, sRefs.togSfx } },
                                             UI.Row { width = "100%", alignItems = "center", children = { sRefs.togVib } },
                                         },
                                     },
+                                    UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
                                     -- 2. 双端存档
                                     UI.Panel {
-                                        width = "100%", padding = 8, gap = 5, flexDirection = "column",
+                                        width = "100%", paddingHorizontal = 4, paddingVertical = 4, gap = 5, flexDirection = "column",
                                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                         children = {
-                                            UITheme.NineSlice { preset = "cell" },
                                             UI.Row {
-                                                width = "100%", alignItems = "center",
+                                                width = "100%", gap = 5, alignItems = "center",
                                                 children = {
+                                                    UITheme.HDImage { src = "Textures/ui_hd/icons/star.png", width = 16, height = 16, flexShrink = 0 },
                                                     UI.Label { text = "游戏存档", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0 },
                                                     UI.Label { text = "自动：本地30秒 · 云120秒", fontSize = 10, color = UITheme.C.textDim },
                                                 },
@@ -306,17 +314,24 @@ function SystemModals.BuildAll(onChanged)
                                             UI.Row { width = "100%", gap = 6, children = { sRefs.saveBtn, sRefs.fetchBtn, sRefs.applyBtn } },
                                         },
                                     },
+                                    UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
                                     -- 3. 兑换码
                                     UI.Panel {
-                                        width = "100%", padding = 8, gap = 6, flexDirection = "column",
+                                        width = "100%", paddingHorizontal = 4, paddingVertical = 4, gap = 6, flexDirection = "column",
                                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                         children = {
-                                            UITheme.NineSlice { preset = "cell" },
-                                            UI.Label { text = "礼包兑换码", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan },
+                                            UI.Row {
+                                                width = "100%", gap = 5, alignItems = "center",
+                                                children = {
+                                                    UITheme.HDImage { src = "Textures/ui_hd/icons/checkin.png", width = 16, height = 16, flexShrink = 0 },
+                                                    UI.Label { text = "礼包兑换码", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan },
+                                                },
+                                            },
                                             UI.Row { width = "100%", gap = 6, alignItems = "center", children = { sRefs.codeInput, redeemBtn } },
                                             sRefs.codeFeedback,
                                         },
                                     },
+                                    UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
                                     -- 4. 更新公告 & 返回标题
                                     UI.Row { width = "100%", gap = 10, overflow = "visible", children = { notesBtnWrap, sRefs.returnTitleBtn } },
                                 },

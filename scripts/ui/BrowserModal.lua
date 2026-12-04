@@ -264,7 +264,8 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         end
     end
 
-    local titleIcon = UITheme.HDImage { src = "Textures/ui_hd/icons/nav_work.png", width = 18, height = 18, flexShrink = 0 }
+    local titleIcon = UITheme.HDImage { src = "Textures/ui_hd/phone_apps/app_xianyu.png", width = 18, height = 18, flexShrink = 0 }
+    refs.titleIcon = titleIcon
     local titleLbl = UI.Label {
         text = "闲鱼 · 贴吧", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold,
         flexShrink = 0, whiteSpace = "nowrap",
@@ -394,7 +395,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         children = { filterNodes[1], filterNodes[2], filterNodes[3], refs.subRightLbl, refs.subRightBtn },
     }
 
-    -- 主展示舞台 (height = 226 FIXED)：3×2 通透大图网格 + 翻页条 / 贴吧3卡情报流
+    -- 主展示舞台 (height = 226 FIXED)：3×2 纯大图主从网格（0行文字，详情全在下方底座呈现） + 翻页条
     local gridRows = {}
     for r = 1, 2 do
         local rowKids = {}
@@ -402,55 +403,20 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
             local idx = (r - 1) * 3 + c
             local bg = UITheme.NineSlice { preset = "cell" }
             local glow = SoftRadialGlow { color = { 80, 220, 255 } }
-            local img = UITheme.HDImage { src = "Textures/ui_hd/gear/gear_keyboard.png", width = 48, height = 48 }
-            local tagL = UI.Label {
-                text = "外设", fontSize = 8, fontWeight = "bold", color = UITheme.C.cyan,
-                whiteSpace = "nowrap",
-            }
-            local tagPill = UI.Panel {
-                position = "absolute", left = 3, top = 3, height = 13, paddingHorizontal = 4,
-                justifyContent = "center", alignItems = "center", borderRadius = 3,
-                backgroundColor = { 10, 18, 36, 220 },
-                children = { tagL },
-            }
-            local stateL = UI.Label {
-                text = "未验", fontSize = 8, fontWeight = "bold", color = UITheme.C.textSub,
-                whiteSpace = "nowrap",
-            }
-            local statePill = UI.Panel {
-                position = "absolute", right = 3, top = 3, height = 13, paddingHorizontal = 4,
-                justifyContent = "center", alignItems = "center", borderRadius = 3,
-                backgroundColor = { 10, 18, 36, 220 },
-                children = { stateL },
-            }
-            local nameL = UI.Label {
-                text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text,
-                width = "100%", height = 13, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
-            }
-            local priceL = UI.Label {
-                text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold,
-                width = "100%", height = 13, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
-            }
-            local nameplate = UI.Panel {
-                width = "100%", height = 28, paddingHorizontal = 3, paddingVertical = 1,
-                flexDirection = "column", justifyContent = "center", alignItems = "center",
-                borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                children = { UITheme.NineSlice { preset = "pill" }, nameL, priceL },
+            local img = UITheme.HDImage { src = "Textures/ui_hd/gear/gear_keyboard.png", width = 76, height = 76 }
+            local emptyL = UI.Label {
+                text = "暂无", fontSize = 11, color = UITheme.C.textDim,
+                width = "100%", textAlign = "center", whiteSpace = "nowrap", pointerEvents = "none",
             }
             local cell = UI.Panel {
-                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 98, padding = 3,
-                flexDirection = "column", alignItems = "center", justifyContent = "space-between",
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 98, padding = 4,
+                flexDirection = "column", alignItems = "center", justifyContent = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
                 children = {
                     bg,
-                    UI.Panel {
-                        width = "100%", height = 60, justifyContent = "center", alignItems = "center",
-                        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                        children = { glow, img },
-                    },
-                    tagPill,
-                    statePill,
-                    nameplate,
+                    glow,
+                    img,
+                    emptyL,
                 },
                 onClick = function()
                     local cellData = refs.cells[idx] and refs.cells[idx]._data
@@ -462,9 +428,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
                 end,
             }
             refs.cells[idx] = {
-                panel = cell, bg = bg, glow = glow, img = img,
-                tagPill = tagPill, tagL = tagL, statePill = statePill, stateL = stateL,
-                nameplate = nameplate, nameL = nameL, priceL = priceL, _data = nil,
+                panel = cell, bg = bg, glow = glow, img = img, emptyL = emptyL, _data = nil,
             }
             rowKids[c] = cell
         end
@@ -504,10 +468,11 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         children = { gridRows[1], gridRows[2], pageRow },
     }
 
-    -- 贴吧 3 张等高情报卡片 (3*72 + 2*5 = 226)
+    -- 贴吧 3 张等高图文情报卡片 (3*72 + 2*5 = 226)
     local tbNodes = {}
     for ti = 1, 3 do
         local bg = UITheme.NineSlice { preset = "cell" }
+        local tbIcon = UITheme.HDImage { src = "Textures/ui_hd/phone_apps/app_tieba.png", width = 38, height = 38, flexShrink = 0 }
         local boardL = UI.Label { text = "行情吧", fontSize = 9, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
         local boardPill = UI.Panel {
             height = 17, paddingHorizontal = 5, justifyContent = "center", alignItems = "center",
@@ -520,16 +485,22 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         }
         local stL = UI.Label { text = "待查", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.amber, whiteSpace = "nowrap", flexShrink = 0 }
         local bodyL = UI.Label {
-            text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 36,
-            lineHeight = 1.28, whiteSpace = "normal", overflow = "hidden",
+            text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 34,
+            lineHeight = 1.25, whiteSpace = "normal", overflow = "hidden",
         }
         local card = UI.Panel {
-            width = "100%", height = 72, flexShrink = 0, paddingHorizontal = 8, paddingVertical = 5, gap = 3,
-            flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
+            width = "100%", height = 72, flexShrink = 0, paddingHorizontal = 8, paddingVertical = 5, gap = 7,
+            flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
             children = {
                 bg,
-                UI.Row { width = "100%", height = 18, gap = 5, alignItems = "center", children = { boardPill, titleL, stL } },
-                bodyL,
+                tbIcon,
+                UI.Column {
+                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
+                    children = {
+                        UI.Row { width = "100%", height = 18, gap = 5, alignItems = "center", children = { boardPill, titleL, stL } },
+                        bodyL,
+                    },
+                },
             },
             onClick = function()
                 local td = refs.tiebaCards[ti] and refs.tiebaCards[ti]._data
@@ -539,7 +510,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
                 BrowserModal.Refresh()
             end,
         }
-        refs.tiebaCards[ti] = { panel = card, bg = bg, boardL = boardL, titleL = titleL, stL = stL, bodyL = bodyL, _data = nil }
+        refs.tiebaCards[ti] = { panel = card, bg = bg, tbIcon = tbIcon, boardL = boardL, titleL = titleL, stL = stL, bodyL = bodyL, _data = nil }
         tbNodes[ti] = card
     end
     refs.tiebaStage = UI.Column {
@@ -561,9 +532,9 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     local postStatusCard = UI.Panel {
-        width = "100%", height = 64, flexShrink = 0, paddingHorizontal = 9, paddingVertical = 4, gap = 1,
+        width = "100%", height = 64, flexShrink = 0, paddingHorizontal = 2, paddingVertical = 3, gap = 1,
         flexDirection = "column", justifyContent = "space-between", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
-        children = { UITheme.NineSlice { preset = "cell_sel" }, refs.tbPostStatusLbl, refs.tbPostMetricsLbl, refs.tbPostTimerLbl },
+        children = { refs.tbPostStatusLbl, refs.tbPostMetricsLbl, refs.tbPostTimerLbl, UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider } },
     }
 
     local gameKeys = Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }
@@ -574,17 +545,26 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
             local idx = (gr - 1) * 3 + gc
             local gk = gameKeys[idx] or "gold"
             local gCfg = Games.Get(gk)
-            local gb = UITheme.Button {
-                text = (gCfg and gCfg.short) or gk, variant = (gk == postGameKey_) and "cyan" or "slate",
-                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 31, fontSize = 10, paddingHorizontal = 2,
+            local gBg = UITheme.NineSlice { preset = (gk == postGameKey_) and "cell_sel" or "cell" }
+            local gIcon = UITheme.HDImage { src = UITheme.ResolvePath((gCfg and gCfg.icon) or "icons/game_dungeon.png"), width = 18, height = 18, flexShrink = 0 }
+            local gLbl = UI.Label {
+                text = (gCfg and gCfg.short) or gk, fontSize = 10, fontWeight = "bold",
+                color = (gk == postGameKey_) and UITheme.C.gold or UITheme.C.text,
+                flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+            }
+            local gBtnP = UI.Panel {
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 31, paddingHorizontal = 5, gap = 4,
+                flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
+                children = { gBg, gIcon, gLbl },
                 onClick = function()
+                    if refs.tbGameBtns[idx] and refs.tbGameBtns[idx]._disabled then return end
                     Audio.Play("wb_click")
                     postGameKey_ = gk
                     BrowserModal.Refresh()
                 end,
             }
-            refs.tbGameBtns[idx] = { key = gk, btn = gb }
-            rowBtns[gc] = gb
+            refs.tbGameBtns[idx] = { key = gk, panel = gBtnP, bg = gBg, lbl = gLbl, _disabled = false }
+            rowBtns[gc] = gBtnP
         end
         tbGameRows[gr] = UI.Row { width = "100%", height = 31, gap = 5, children = rowBtns }
     end
@@ -885,7 +865,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         end,
     }
     refs.tiebaPostHintLbl = UI.Label {
-        text = "", fontSize = 10, color = UITheme.C.textDim, width = "100%", height = 22, whiteSpace = "nowrap", overflow = "hidden",
+        text = "", fontSize = 9, color = UITheme.C.textDim, width = "100%", height = 22, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.actRows.tieba_post = UI.Column {
         width = "100%", height = 64, gap = 3, justifyContent = "space-between",
@@ -929,10 +909,9 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
     }
 
     local detailDock = UI.Panel {
-        width = "100%", height = 152, flexShrink = 0, padding = 7, gap = 7,
+        width = "100%", height = 152, flexShrink = 0, paddingHorizontal = 4, paddingVertical = 4, gap = 7,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
         children = {
-            UITheme.NineSlice { preset = "cell_sel" },
             leftPreview,
             UI.Column {
                 flexGrow = 1, flexBasis = 0, minWidth = 0, height = "100%", justifyContent = "space-between", gap = 1,
@@ -968,6 +947,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
             refs.gridStage,
             refs.tiebaStage,
             refs.tiebaPostStage,
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider, flexShrink = 0 },
             detailDock,
         },
     }
@@ -977,7 +957,6 @@ function BrowserModal.BuildEmbedded(getStateFn, callbacks)
     embeddedMode_ = true
     local contentCol = buildCoreWidgets(getStateFn, callbacks, true)
     embeddedRoot_ = contentCol
-    if not alertOverlay_ then buildAlertOverlay() end
 
     local function openMode(mode, subTab)
         local s = stateRef and stateRef()
@@ -1038,14 +1017,13 @@ function BrowserModal.Build(getStateFn, callbacks)
 
     overlay_ = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        zIndex = 62, backgroundColor = UITheme.C.backdrop,
+        zIndex = 62, backgroundColor = UITheme.C.backdropDeep,
         justifyContent = "center", alignItems = "center",
         onClick = function() BrowserModal.Close() end,
         children = { card },
     }
     overlay_:SetVisible(false)
-    if not alertOverlay_ then buildAlertOverlay() end
-    return { overlay_, alertOverlay_ }
+    return { overlay_ }
 end
 
 function BrowserModal.Open(tabId)
@@ -1140,31 +1118,20 @@ local function populateGrid(entries, emptyName)
             setVis(cell.panel, true)
             cell.img:SetVisible(true)
             cell.glow:SetVisible(true)
-            cell.tagPill:SetVisible(true)
-            cell.statePill:SetVisible(true)
-            if cell.nameplate then cell.nameplate:SetVisible(true) end
+            cell.emptyL:SetVisible(false)
             local isSel = (e.selectKey == selectedKey_)
             if isSel then selEntry = e end
             cell.bg:SetPreset(isSel and "cell_sel" or "cell")
             cell.glow:SetColor(isSel and { 255, 206, 80 } or (e.glowCol or { 80, 220, 255 }))
             cell.img:SetSource(e.icon or "Textures/ui_hd/gear/gear_keyboard.png", e.alpha or 1.0)
-            cell.tagL:SetText(e.tagText or "数码")
-            cell.tagL:SetFontColor(e.tagCol or UITheme.C.cyan)
-            cell.stateL:SetText(e.stateText or "")
-            cell.stateL:SetFontColor(e.stateCol or UITheme.C.textSub)
-            cell.nameL:SetText(e.shortName or "")
-            cell.priceL:SetText(e.priceText or "")
-            cell.priceL:SetFontColor(e.priceCol or UITheme.C.gold)
         else
             cell._data = nil
-            cell.bg:SetPreset("cell", nil, 0.12)
+            cell.bg:SetPreset("cell", nil, 0.0)
             cell.img:SetVisible(false)
             cell.glow:SetVisible(false)
-            cell.tagPill:SetVisible(false)
-            cell.statePill:SetVisible(false)
-            if cell.nameplate then cell.nameplate:SetVisible(slotIdx == 1 and total == 0) end
-            cell.nameL:SetText(slotIdx == 1 and total == 0 and (emptyName or "暂无") or "")
-            cell.priceL:SetText("")
+            local showEmpty = (slotIdx == 1 and total == 0)
+            cell.emptyL:SetVisible(showEmpty)
+            if showEmpty then cell.emptyL:SetText(emptyName or "暂无") end
             setVis(cell.panel, true)
         end
     end
@@ -1212,6 +1179,9 @@ function BrowserModal.Refresh()
     if refs.tabDots.xianyu then refs.tabDots.xianyu:SetVisible(br.unreadOffers == true and activeTab_ ~= "xianyu") end
     if refs.tabDots.tieba then refs.tabDots.tieba:SetVisible((br.unreadIntel == true or PrivateBoss.HasAlert(s)) and activeTab_ ~= "tieba") end
 
+    if refs.titleIcon then
+        refs.titleIcon:SetSource(activeTab_ == "tieba" and "Textures/ui_hd/phone_apps/app_tieba.png" or "Textures/ui_hd/phone_apps/app_xianyu.png")
+    end
     local isTiebaPost = (activeTab_ == "tieba" and tiebaSubMode_ == "post")
     local isTiebaIntel = (activeTab_ == "tieba" and tiebaSubMode_ ~= "post")
     setVis(refs.gridStage, (activeTab_ ~= "tieba"))
@@ -1468,9 +1438,15 @@ function BrowserModal.Refresh()
             for _, gb in ipairs(refs.tbGameBtns) do
                 local gCfg = Games.Get(gb.key)
                 local sk = (p1.skill and p1.skill[gb.key]) or 5
-                gb.btn:SetLabel(string.format("%s 熟%d", (gCfg and gCfg.short) or gb.key, math.floor(sk)))
-                gb.btn:SetVariant((gb.key == postGameKey_) and "cyan" or "slate")
-                gb.btn:SetBtnDisabled(isLive)
+                local isSelG = (gb.key == postGameKey_)
+                gb._disabled = isLive
+                if gb.lbl then
+                    gb.lbl:SetText(string.format("%s 熟%d", (gCfg and gCfg.short) or gb.key, math.floor(sk)))
+                    gb.lbl:SetFontColor(isSelG and UITheme.C.gold or (isLive and UITheme.C.textDim or UITheme.C.text))
+                end
+                if gb.bg then
+                    gb.bg:SetPreset(isSelG and "cell_sel" or "cell", nil, isLive and 0.65 or 1.0)
+                end
             end
 
             for _, sc in ipairs(refs.tbStyleCards) do
@@ -1533,7 +1509,7 @@ function BrowserModal.Refresh()
             local alertN = #pendingReqs + (activeInq and 1 or 0)
             refs.btnTiebaQQ:SetLabel(alertN > 0 and string.format("QQ私客(%d) ›", alertN) or "去QQ看私客")
             refs.btnTiebaQQ:SetVariant(alertN > 0 and "gold" or "cyan")
-            refs.tiebaPostHintLbl:SetText(string.format("已结识 %d 位私人老板 · 名气越高越容易刷出大预算金主", #addedBosses))
+            refs.tiebaPostHintLbl:SetText(string.format("已结识 %d 位私客 · 名气越高越易刷出高预算老板", #addedBosses))
         else
             showOnlyActionRow("tieba")
             local posts = {}
@@ -1560,6 +1536,12 @@ function BrowserModal.Refresh()
                 local isSel = (p.id == selectedKey_)
                 if isSel then selPost = p end
                 c.bg:SetPreset(isSel and "cell_sel" or "cell")
+                if c.tbIcon then
+                    local bStr = tostring(p.board or "")
+                    local iSrc = (p.kind == "market") and "Textures/ui_hd/icons/market.png"
+                        or ((bStr:find("硬件") or bStr:find("外设") or bStr:find("捡漏")) and "Textures/ui_hd/gear/gear_gpu.png" or "Textures/ui_hd/phone_apps/app_tieba.png")
+                    c.tbIcon:SetSource(iSrc)
+                end
                 c.boardL:SetText(p.board or "贴吧")
                 c.titleL:SetText(p.title or "")
                 c.bodyL:SetText(p.teaser or "")

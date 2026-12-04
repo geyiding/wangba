@@ -16,10 +16,10 @@ Items.BAR = {
 Items.STORE = {}
 
 Items.GEAR = {
-    { id = "mouse",    name = "二手游戏鼠标", price = 85,  icon = "icons/cover_raid.png",      minCh = 0, desc = "微动清脆！八宝粥行动撤离率+6%，农药峡谷胜率+5%。" },
-    { id = "headset",  name = "二手降噪耳机", price = 110, icon = "icons/cover_companion.png", minCh = 0, desc = "大厅屏蔽噪音不再额外扣心情，比心连麦红包概率+15%。" },
-    { id = "chairPad", name = "记忆棉护腰垫", price = 65,  icon = "icons/nav_seat.png",        minCh = 0, desc = "减缓久坐劳损累积 40%，久坐搬砖更稳。" },
-    { id = "dualBox",  name = "分屏多开盒子", price = 240, icon = "icons/studio.png",          minCh = 0, desc = "毒奶粉产出+12%，硬件隔离降低15%封号风险。" },
+    { id = "mouse",    name = "二手游戏鼠标", price = 85,  icon = "gear/gear_mouse.png",   minCh = 0, desc = "微动清脆！八宝粥行动撤离率+6%，农药峡谷胜率+5%。" },
+    { id = "headset",  name = "二手降噪耳机", price = 110, icon = "gear/gear_headset.png", minCh = 0, desc = "大厅屏蔽噪音不再额外扣心情，比心连麦红包概率+15%。" },
+    { id = "chairPad", name = "记忆棉护腰垫", price = 65,  icon = "icons/nav_seat.png",    minCh = 0, desc = "减缓久坐劳损累积 40%，久坐搬砖更稳。" },
+    { id = "dualBox",  name = "分屏多开盒子", price = 240, icon = "icons/studio.png",      minCh = 0, desc = "毒奶粉产出+12%，硬件隔离降低15%封号风险。" },
 }
 
 return Items

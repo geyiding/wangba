@@ -39,7 +39,7 @@ Npcs.DATA = {
     },
     bosslady = {
         id = "bosslady", name = "陪玩店老板娘", role = "《比心》派单中介",
-        portrait = "portraits/npc_mom.png",
+        portrait = "portraits/npc_bosslady.png",
         startAdded = false,
         unlockHint = "第3天或第2天体验《比心连麦》解锁",
         requestFrom = "比心公会派单管理推送",
@@ -75,7 +75,7 @@ Npcs.DATA = {
     },
     laoli = {
         id = "laoli", name = "挂壁哥老李", role = "住网吧三年的同行",
-        portrait = "portraits/npc_xiaoliu.png",
+        portrait = "portraits/npc_laoli.png",
         startAdded = false,
         unlockHint = "第4天且资产≥¥450 或第5天解锁",
         requestFrom = "大厅沙发附近的人",
@@ -93,7 +93,7 @@ Npcs.DATA = {
     },
     qiangge = {
         id = "qiangge", name = "强哥", role = "打金工作室老板",
-        portrait = "portraits/npc_abiao.png",
+        portrait = "portraits/npc_qiangge.png",
         startAdded = false,
         unlockHint = "第7天且资产≥¥2,600 或开启工作室解锁",
         requestFrom = "城中村招工信息联系人",
@@ -232,7 +232,7 @@ Npcs.BUDDIES = {
     },
     laoli = {
         id = "laoli", name = "老李", seatLabel = "大厅休息区", role = "全能老油条",
-        portrait = "portraits/npc_xiaoliu.png",
+        portrait = "portraits/npc_laoli.png",
         specialtyGames = { gold = true, raid = true, boost = true, companion = true },
         specialtyShort = "全能搭子", squadBonus = 0.16, bigRedBonus = 0,
     },

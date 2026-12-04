@@ -484,6 +484,8 @@ function HudP1.Refresh()
         hasUnreadNpc = true
     end
     local hasPhoneAlert = hasUnreadNpc or Browser.HasUnread(s)
+        or (s.p1 and s.p1.idSniper and s.p1.idSniper.unread == true)
+        or (s.p1 and s.p1.auction and s.p1.auction.unread == true)
     if refs.phoneDot then refs.phoneDot:SetVisible(hasPhoneAlert) end
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
     if refs.skillDot then refs.skillDot:SetVisible(Skills.HasNavAlert(s)) end

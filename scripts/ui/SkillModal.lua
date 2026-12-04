@@ -1,6 +1,6 @@
 -- ============================================================================
--- SkillModal: 单屏三系技能直点升级 + 成就里程碑领取（无二次弹窗）
---   * zIndex = 62，4 标签页（生活 / 搬砖 / 人脉 / 成就），单屏直接看简介与属性对比并点击升级
+-- SkillModal: 视觉图标优先技能养成与成就里程碑（图标+等级条+精简数值，去大段描述）
+--   * zIndex = 62，保留 Open / Close / IsOpen / Refresh 接口
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
@@ -16,6 +16,21 @@ local isOpen_ = false
 local activeCat_ = "life" -- "life" | "work" | "social" | "ach"
 local achPage_ = 1
 local ACH_PER_PAGE = 5
+
+local SKILL_ICONS = {
+    iron_body     = "Textures/ui_hd/icons/nav_sleep.png",
+    iron_stomach  = "Textures/ui_hd/icons/item_noodle_egg.png",
+    frugal_living = "Textures/ui_hd/icons/cash.png",
+    fast_recovery = "Textures/ui_hd/icons/item_redbull.png",
+    apm_master    = "Textures/ui_hd/gear/gear_mouse.png",
+    macro_ops     = "Textures/ui_hd/gear/gear_monitor.png",
+    rank_carry    = "Textures/ui_hd/icons/cover_boost.png",
+    market_sense  = "Textures/ui_hd/icons/market.png",
+    sweet_talk    = "Textures/ui_hd/icons/phone.png",
+    team_leader   = "Textures/ui_hd/icons/nav_staff.png",
+    boss_network  = "Textures/ui_hd/icons/gold.png",
+    abiao_shield  = "Textures/ui_hd/icons/complaint.png",
+}
 
 local refs = {
     card = nil,
@@ -43,6 +58,35 @@ local function notifyDirty()
     if onActionCb then onActionCb() end
 end
 
+local SkillIconBox = UI.Widget:Extend("SkillIconThumbV2")
+function SkillIconBox:Init(props)
+    props = props or {}
+    local src = props.src or "Textures/ui_hd/icons/star.png"
+    props.src = nil
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._src = UITheme.ResolvePath(src)
+end
+function SkillIconBox:SetSource(src)
+    self._src = UITheme.ResolvePath(src or "Textures/ui_hd/icons/star.png")
+end
+function SkillIconBox:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    local r = math.min(10, l.w * 0.22)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
+    nvgFillColor(nvg, nvgRGBA(38, 46, 66, 235))
+    nvgFill(nvg)
+    UITheme.DrawImageFit(nvg, self._src, l.x + 5, l.y + 5, l.w - 10, l.h - 10, 1.0, "contain")
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, r)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(146, 168, 208, 105))
+    nvgStroke(nvg)
+    nvgRestore(nvg)
+end
+
 local LevelBar = UI.Widget:Extend("SkillLevelBarV2")
 function LevelBar:Init(props)
     props = props or {}
@@ -59,17 +103,17 @@ function LevelBar:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 8 or l.h <= 2 then return end
     local n = math.max(1, self._maxLv or 5)
-    local gap = 3
+    local gap = 4
     local pipW = (l.w - gap * (n - 1)) / n
     for i = 1, n do
         local px = l.x + (i - 1) * (pipW + gap)
         local filled = i <= (self._lv or 0)
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, px, l.y, pipW, l.h, 2)
+        nvgRoundedRect(nvg, px, l.y, pipW, l.h, 2.5)
         if filled then
-            nvgFillColor(nvg, nvgRGBA(255, 206, 86, 240))
+            nvgFillColor(nvg, nvgRGBA(252, 206, 86, 248))
         else
-            nvgFillColor(nvg, nvgRGBA(38, 52, 86, 200))
+            nvgFillColor(nvg, nvgRGBA(46, 54, 72, 210))
         end
         nvgFill(nvg)
     end
@@ -80,24 +124,24 @@ function SkillModal.Build(getStateFn, onAction)
     onActionCb = onAction
 
     local titleLbl = UI.Label {
-        text = "技能养成", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold,
+        text = "技能养成", fontSize = 17, fontWeight = "bold", color = UITheme.C.gold,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.ptsLbl = UI.Label {
-        text = "技能点 0", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
+        text = "技能点 0", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold,
         whiteSpace = "nowrap", flexShrink = 0,
     }
     local closeBtn = UITheme.Button {
-        text = "×", variant = "slate", width = 30, height = 30, fontSize = 15, paddingHorizontal = 0,
+        text = "×", variant = "slate", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); SkillModal.Close() end,
     }
 
     refs.sumLbl = UI.Label {
-        text = "总等级 Lv.0/60 · 成就 0/24", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan,
+        text = "总等级 Lv.0/60 · 成就 0/24", fontSize = 11.5, color = UITheme.C.cyan,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
     local sumPill = UI.Panel {
-        width = "100%", height = 25, paddingHorizontal = 8, justifyContent = "center", alignItems = "center",
+        width = "100%", height = 26, paddingHorizontal = 8, justifyContent = "center", alignItems = "center",
         flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { UITheme.NineSlice { preset = "pill", accent = "cyan" }, refs.sumLbl },
     }
@@ -107,7 +151,7 @@ function SkillModal.Build(getStateFn, onAction)
         local dot = UITheme.RedDot { right = 2, top = 2 }
         local b = UITheme.Button {
             text = cat.name, variant = (ti == 1) and "gold" or "slate",
-            width = "100%", height = 30, fontSize = 11, paddingHorizontal = 2,
+            width = "100%", height = 32, fontSize = 11.5, paddingHorizontal = 2,
             onClick = function()
                 Audio.Play("wb_click")
                 activeCat_ = cat.id
@@ -115,7 +159,7 @@ function SkillModal.Build(getStateFn, onAction)
             end,
         }
         local wrap = UI.Panel {
-            flexGrow = 1, flexBasis = 0, height = 30, borderWidth = 0,
+            flexGrow = 1, flexBasis = 0, height = 32, borderWidth = 0,
             backgroundColor = UITheme.C.transparent, overflow = "visible",
             children = { b, dot },
         }
@@ -124,22 +168,20 @@ function SkillModal.Build(getStateFn, onAction)
         tabNodes[ti] = wrap
     end
     local tabBar = UI.Row {
-        width = "100%", height = 30, gap = 5, paddingHorizontal = 2, flexShrink = 0,
+        width = "100%", height = 32, gap = 6, paddingHorizontal = 2, flexShrink = 0,
         children = tabNodes,
     }
 
-    -- -----------------------------------------------------------------------
-    -- 1. 技能页（4 张高信息密度卡：名称+等级条+简介+当前/下级对比+直接用技能点升级）
-    -- -----------------------------------------------------------------------
+    -- 1. 技能卡片（48x48 图标 + 名称等级 + 进度格 + 1行核心属性 + 升级按钮）
     local cardNodes = {}
     for ci = 1, 4 do
-        local nm = UI.Label { text = "", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local lvL = UI.Label { text = "Lv.0/5", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
-        local bar = LevelBar { width = "100%", height = 5, flexShrink = 0 }
-        local descL = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local effL = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local iconBox = SkillIconBox { src = "Textures/ui_hd/icons/star.png", width = 48, height = 48, flexShrink = 0 }
+        local nm = UI.Label { text = "", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+        local lvL = UI.Label { text = "Lv.0/5", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
+        local bar = LevelBar { width = "100%", height = 6, flexShrink = 0 }
+        local effL = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.green, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
         local btn = UITheme.Button {
-            text = "升 1点", variant = "gold", width = 68, height = 34, fontSize = 11, paddingHorizontal = 3, flexShrink = 0,
+            text = "升 1点", variant = "gold", width = 72, height = 36, fontSize = 12, paddingHorizontal = 3, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 local list = Skills.GetByCategory(activeCat_)
@@ -151,41 +193,40 @@ function SkillModal.Build(getStateFn, onAction)
             end,
         }
         local box = UI.Panel {
-            width = "100%", height = 88, paddingHorizontal = 9, paddingVertical = 6, gap = 8,
+            width = "100%", height = 84, paddingHorizontal = 10, paddingVertical = 7, gap = 9,
             flexDirection = "row", alignItems = "center", flexShrink = 0,
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell" },
+                iconBox,
                 UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3,
+                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 5,
                     children = {
-                        UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { nm, lvL } },
+                        UI.Row { width = "100%", gap = 4, alignItems = "center", children = { nm, lvL } },
                         bar,
-                        descL,
                         effL,
                     },
                 },
                 btn,
             },
         }
-        refs.cards[ci] = { box = box, nm = nm, lvL = lvL, bar = bar, descL = descL, effL = effL, btn = btn }
+        refs.cards[ci] = { box = box, iconBox = iconBox, nm = nm, lvL = lvL, bar = bar, effL = effL, btn = btn }
         cardNodes[ci] = box
     end
     refs.skillsView = UI.ScrollView {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-        children = { UI.Column { width = "100%", gap = 6, children = cardNodes } },
+        children = { UI.Column { width = "100%", gap = 7, children = cardNodes } },
     }
 
-    -- -----------------------------------------------------------------------
-    -- 2. 成就里程碑页（5条/页 + 上下翻页，领取技能点）
-    -- -----------------------------------------------------------------------
+    -- 2. 成就里程碑卡片（40x40 奖杯/星标 + 标题进度 + 精简目标 + 领点钮）
     local achNodes = {}
     for ai = 1, ACH_PER_PAGE do
-        local aName = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local aProg = UI.Label { text = "0/1", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
-        local aDesc = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local aIcon = SkillIconBox { src = "Textures/ui_hd/icons/achieve.png", width = 40, height = 40, flexShrink = 0 }
+        local aName = UI.Label { text = "", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+        local aProg = UI.Label { text = "0/1", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
+        local aDesc = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local aBtn = UITheme.Button {
-            text = "领 +1点", variant = "gold", width = 70, height = 30, fontSize = 10.5, paddingHorizontal = 2, flexShrink = 0,
+            text = "领 +1点", variant = "gold", width = 72, height = 34, fontSize = 11.5, paddingHorizontal = 2, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 if not s then return end
@@ -199,38 +240,39 @@ function SkillModal.Build(getStateFn, onAction)
             end,
         }
         local box = UI.Panel {
-            width = "100%", height = 58, paddingHorizontal = 9, paddingVertical = 5, gap = 7,
+            width = "100%", height = 60, paddingHorizontal = 9, paddingVertical = 6, gap = 8,
             flexDirection = "row", alignItems = "center", flexShrink = 0,
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell" },
+                aIcon,
                 UI.Column {
                     flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3,
                     children = {
-                        UI.Row { width = "100%", paddingHorizontal = 2, gap = 4, alignItems = "center", children = { aName, aProg } },
+                        UI.Row { width = "100%", gap = 4, alignItems = "center", children = { aName, aProg } },
                         aDesc,
                     },
                 },
                 aBtn,
             },
         }
-        refs.achCards[ai] = { box = box, aName = aName, aProg = aProg, aDesc = aDesc, aBtn = aBtn }
+        refs.achCards[ai] = { box = box, aIcon = aIcon, aName = aName, aProg = aProg, aDesc = aDesc, aBtn = aBtn }
         achNodes[ai] = box
     end
 
     refs.achPrevBtn = UITheme.Button {
-        text = "‹ 上页", variant = "slate", width = 76, height = 28, fontSize = 11, paddingHorizontal = 4,
+        text = "上页", variant = "slate", width = 76, height = 30, fontSize = 12, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             if achPage_ > 1 then achPage_ = achPage_ - 1; SkillModal.Refresh() end
         end,
     }
     refs.achPageLbl = UI.Label {
-        text = "1 / 5", fontSize = 11, fontWeight = "bold", color = UITheme.C.textSub,
+        text = "1 / 5", fontSize = 12, color = UITheme.C.textSub,
         flexGrow = 1, flexBasis = 0, textAlign = "center", whiteSpace = "nowrap",
     }
     refs.achNextBtn = UITheme.Button {
-        text = "下页 ›", variant = "slate", width = 76, height = 28, fontSize = 11, paddingHorizontal = 4,
+        text = "下页", variant = "slate", width = 76, height = 30, fontSize = 12, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             local totalPages = math.max(1, math.ceil(#Skills.MILESTONES / ACH_PER_PAGE))
@@ -243,23 +285,23 @@ function SkillModal.Build(getStateFn, onAction)
         children = {
             UI.ScrollView {
                 width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-                children = { UI.Column { width = "100%", gap = 5, children = achNodes } },
+                children = { UI.Column { width = "100%", gap = 6, children = achNodes } },
             },
             UI.Row {
-                width = "100%", height = 28, gap = 6, paddingHorizontal = 2, alignItems = "center", flexShrink = 0,
+                width = "100%", height = 30, gap = 6, paddingHorizontal = 2, alignItems = "center", flexShrink = 0,
                 children = { refs.achPrevBtn, refs.achPageLbl, refs.achNextBtn },
             },
         },
     }
 
     local card = UI.Panel {
-        width = "92%", maxWidth = 358, height = 524, padding = 10, gap = 7,
+        width = "92%", maxWidth = 358, height = 516, padding = 12, gap = 8,
         flexDirection = "column", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
-            UI.Row { width = "100%", height = 30, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { titleLbl, refs.ptsLbl, closeBtn } },
+            UI.Row { width = "100%", height = 32, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { titleLbl, refs.ptsLbl, closeBtn } },
             sumPill,
             tabBar,
             refs.skillsView,
@@ -314,7 +356,7 @@ function SkillModal.Refresh()
     local readyAch, claimedAch = Skills.CountClaimableMilestones(s)
 
     refs.ptsLbl:SetText("技能点 " .. tostring(math.floor(tl.pts or 0)))
-    refs.sumLbl:SetText(string.format("总等级 Lv.%d/%d · 成就 %d/%d%s", totLv, totMax, claimedAch, #Skills.MILESTONES, readyAch > 0 and (" · 可领" .. readyAch) or ""))
+    refs.sumLbl:SetText(string.format("Lv.%d/%d · 成就 %d/%d%s", totLv, totMax, claimedAch, #Skills.MILESTONES, readyAch > 0 and (" · 可领" .. readyAch) or ""))
 
     for _, cat in ipairs(Skills.CATEGORIES) do
         local b = refs.tabBtns[cat.id]
@@ -352,15 +394,23 @@ function SkillModal.Refresh()
                 local maxLv = d.maxLv or 5
                 local canUp = Skills.CanUpgrade(s, d.id)
                 local needPts = Skills.GetUpgradeCost(s, d.id)
+                row.iconBox:SetSource(SKILL_ICONS[d.id] or "Textures/ui_hd/icons/star.png")
                 row.nm:SetText(d.name)
                 row.lvL:SetText(string.format("Lv.%d/%d", lv, maxLv))
                 row.lvL:SetFontColor(lv >= maxLv and UITheme.C.gold or UITheme.C.cyan)
                 row.bar:SetLevel(lv, maxLv)
-                row.descL:SetText(d.desc)
-                row.effL:SetText(Skills.FormatProgressLine(d, lv))
+                local curText = ""
+                if lv <= 0 then
+                    curText = "下级：" .. (d.effShort and d.effShort(1) or "")
+                elseif lv >= maxLv then
+                    curText = "已满：" .. (d.effShort and d.effShort(lv) or "")
+                else
+                    curText = string.format("当前：%s\n下级：%s", d.effShort and d.effShort(lv) or "", d.effShort and d.effShort(lv + 1) or "")
+                end
+                row.effL:SetText(curText)
                 row.effL:SetFontColor(lv > 0 and UITheme.C.green or UITheme.C.cyan)
                 if lv >= maxLv then
-                    row.btn:SetLabel("已满级")
+                    row.btn:SetLabel("满级")
                     row.btn:SetVariant("slate")
                     row.btn:SetBtnDisabled(true)
                 elseif canUp then
@@ -387,12 +437,13 @@ function SkillModal.Refresh()
             if st then
                 setVis(row.box, true)
                 local m = st.cfg
+                row.aIcon:SetSource((st.ready or st.claimed) and "Textures/ui_hd/icons/achieve.png" or "Textures/ui_hd/icons/star.png")
                 row.aName:SetText(m.name)
                 row.aProg:SetText(string.format("%d/%d", st.cur, st.target))
                 row.aProg:SetFontColor(st.ready and UITheme.C.green or (st.claimed and UITheme.C.textDim or UITheme.C.cyan))
-                row.aDesc:SetText(string.format("%s（奖+%d点）", m.desc, m.rewardPts))
+                row.aDesc:SetText(UITheme.Utf8Trunc(m.desc, 16))
                 if st.claimed then
-                    row.aBtn:SetLabel("已领取")
+                    row.aBtn:SetLabel("已领")
                     row.aBtn:SetVariant("slate")
                     row.aBtn:SetBtnDisabled(true)
                 elseif st.ready then
@@ -400,7 +451,7 @@ function SkillModal.Refresh()
                     row.aBtn:SetVariant("gold")
                     row.aBtn:SetBtnDisabled(false)
                 else
-                    row.aBtn:SetLabel("进行中")
+                    row.aBtn:SetLabel("+" .. m.rewardPts .. "点")
                     row.aBtn:SetVariant("slate")
                     row.aBtn:SetBtnDisabled(true)
                 end

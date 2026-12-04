@@ -43,10 +43,8 @@ end
 function CoverPortrait:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
-    UITheme.DrawNineSlice(nvg, "cell", l.x, l.y, l.w, l.h, nil, 1)
     nvgSave(nvg)
-    nvgIntersectScissor(nvg, l.x + 2, l.y + 2, l.w - 4, l.h - 4)
-    UITheme.DrawImageFit(nvg, self._src, l.x + 2, l.y + 2, l.w - 4, l.h - 4, 1.0, "cover")
+    UITheme.DrawImageRounded(nvg, self._src, l.x + 2, l.y + 2, l.w - 4, l.h - 4, 9, 1.0, "contain")
     nvgRestore(nvg)
 end
 
@@ -81,7 +79,7 @@ local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, foo
 
     local ov = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
         zIndex = zIndexVal or 63,
         onClick = function() if not noBackdropClose then closeAll() end end,
         children = {
@@ -175,6 +173,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
     evRefs.portrait = CoverPortrait { src = "Textures/ui_hd/portraits/npc_mom.png", width = 108, height = 108, flexShrink = 0 }
     evRefs.body = UI.Label { text = "", fontSize = 13.5, color = UITheme.C.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
     evRefs.choices = {}
+    evRefs.resStamp = UITheme.ResultStamp { kind = "ok", width = 40, height = 40, flexShrink = 0 }
     evRefs.resTitle = UI.Label { text = "事件处理结果", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     evRefs.resOutcome = UI.Label { text = "", fontSize = 12, color = UITheme.C.text, width = "100%", whiteSpace = "normal", lineHeight = 1.4 }
     evRefs.resBadges = UI.Label { text = "", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.green, width = "100%", whiteSpace = "normal", lineHeight = 1.3 }
@@ -182,9 +181,13 @@ function NarrativeModals.BuildAll(onActionRefresh)
         width = "100%", gap = 8,
         children = {
             UI.Panel {
-                width = "100%", padding = 10, gap = 5, flexDirection = "column",
+                width = "100%", padding = 10, gap = 8, flexDirection = "row", alignItems = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                children = { UITheme.NineSlice { preset = "cell_sel" }, evRefs.resTitle, evRefs.resOutcome, evRefs.resBadges },
+                children = {
+                    UITheme.NineSlice { preset = "cell_sel" },
+                    evRefs.resStamp,
+                    UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 4, children = { evRefs.resTitle, evRefs.resOutcome, evRefs.resBadges } },
+                },
             },
             UITheme.Button {
                 text = "我知道了", variant = "gold", width = "100%", height = 38, fontSize = 13,
@@ -222,16 +225,15 @@ function NarrativeModals.BuildAll(onActionRefresh)
         evRefs.choices[i] = choiceBtns[i]
     end
     evRefs.choiceBox = UI.Column { width = "100%", gap = 6, children = choiceBtns }
-    local evOv, evTitle = makeShell("event", "突发事件", "92%", 408, {
+    local evOv, evTitle = makeShell("event", "突发事件", "92%", nil, {
         UI.Row {
-            width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 8, alignItems = "stretch",
+            width = "100%", height = 122, flexShrink = 0, gap = 8, alignItems = "stretch",
             children = {
                 evRefs.portrait,
                 UI.Panel {
-                    flexGrow = 1, flexBasis = 0, height = "100%", padding = 8, flexDirection = "column",
+                    flexGrow = 1, flexBasis = 0, height = "100%", padding = 4, flexDirection = "column",
                     borderWidth = 0, backgroundColor = UITheme.C.transparent,
                     children = {
-                        UITheme.NineSlice { preset = "cell" },
                         UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { evRefs.body } },
                     },
                 },
@@ -316,9 +318,8 @@ function NarrativeModals.BuildAll(onActionRefresh)
         mktRefs.rateBanner,
         mktRefs.chart,
         UI.Panel {
-            width = "100%", height = 108, padding = 8, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            width = "100%", height = 108, padding = 4, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell" },
                 UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { mktRefs.info } },
             },
         },
@@ -361,7 +362,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
     }
     local nightOv = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
         zIndex = 63,
         onClick = dismissNightAsk,
         children = {
@@ -384,11 +385,10 @@ function NarrativeModals.BuildAll(onActionRefresh)
                         children = {
                             CoverPortrait { src = "Textures/ui_hd/portraits/npc_suwanqing.png", width = 148, height = 196, flexShrink = 0 },
                             UI.Panel {
-                                flexGrow = 1, flexBasis = 0, height = "100%", padding = 9, gap = 6,
+                                flexGrow = 1, flexBasis = 0, height = "100%", padding = 4, gap = 6,
                                 flexDirection = "column", justifyContent = "space-between",
                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                 children = {
-                                    UITheme.NineSlice { preset = "cell" },
                                     UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { nightRefs.desc } },
                                     UI.Panel {
                                         width = "100%", paddingHorizontal = 7, paddingVertical = 6,
@@ -409,18 +409,25 @@ function NarrativeModals.BuildAll(onActionRefresh)
     built[#built + 1] = nightOv
 
     -- C. Ch3 小工作室管理台
-    stuRefs.summary = UI.Label { text = "", fontSize = 13, color = UITheme.C.cyan, lineHeight = 1.35, width = "100%", whiteSpace = "normal" }
+    stuRefs.summary = UI.Label { text = "", fontSize = 12.5, color = UITheme.C.cyan, lineHeight = 1.35, width = "100%", whiteSpace = "normal" }
     stuRefs.workers = {}
+    local stuWorkerAvatars = {
+        "Textures/ui_hd/portraits/patron_01.png",
+        "Textures/ui_hd/portraits/patron_02.png",
+        "Textures/ui_hd/portraits/patron_03.png",
+        "Textures/ui_hd/portraits/patron_04.png",
+    }
     local wRows = {}
     for i = 1, 4 do
+        local av = UITheme.HDImage { src = stuWorkerAvatars[i], width = 26, height = 26, flexShrink = 0 }
         local nm = UI.Label { text = "空工位", fontSize = 12, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
         local st = UI.Label { text = "--", fontSize = 12, color = UITheme.C.gold, whiteSpace = "nowrap" }
         local row = UI.Panel {
-            width = "100%", height = 34, paddingHorizontal = 8, flexDirection = "row", alignItems = "center", gap = 8,
+            width = "100%", height = 36, paddingHorizontal = 8, flexDirection = "row", alignItems = "center", gap = 8,
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = { UITheme.NineSlice { preset = "cell" }, nm, st },
+            children = { UITheme.NineSlice { preset = "cell" }, av, nm, st },
         }
-        stuRefs.workers[i] = { row = row, nm = nm, st = st }
+        stuRefs.workers[i] = { row = row, av = av, nm = nm, st = st }
         wRows[i] = row
     end
     stuRefs.buyPcBtn = UITheme.Button { text = "买二手机¥2200", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12, variant = "gold",
@@ -431,14 +438,15 @@ function NarrativeModals.BuildAll(onActionRefresh)
         onClick = function() Studio.FeedWorkers(GameEngine.state); NarrativeModals.RefreshStudio(); if onActionRefresh then onActionRefresh() end end }
     stuRefs.spreadBtn = UITheme.Button { text = "分散号池¥300", flexGrow = 1, flexBasis = 0, height = 36, fontSize = 12, variant = "magenta",
         onClick = function() Studio.ToggleSpread(GameEngine.state); NarrativeModals.RefreshStudio(); if onActionRefresh then onActionRefresh() end end }
-    built[#built + 1] = makeShell("studio", "城中村小工作室", "92%", 436, {
+    built[#built + 1] = makeShell("studio", "城中村小工作室", "92%", 444, {
         UI.Panel {
-            width = "100%", height = 84, padding = 8, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            width = "100%", height = 80, padding = 4, gap = 8, flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell" },
-                UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { stuRefs.summary } },
+                UITheme.HDImage { src = "Textures/ui_hd/icons/studio.png", width = 34, height = 34, flexShrink = 0 },
+                UI.ScrollView { flexGrow = 1, flexBasis = 0, minWidth = 0, height = "100%", scrollY = true, children = { stuRefs.summary } },
             },
         },
+        UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
         UI.Column { width = "100%", gap = 6, children = wRows },
         UI.Row { width = "100%", gap = 8, children = { stuRefs.buyPcBtn, stuRefs.hireBtn } },
         UI.Row { width = "100%", gap = 8, children = { stuRefs.feedBtn, stuRefs.spreadBtn } },
@@ -485,9 +493,8 @@ function NarrativeModals.BuildAll(onActionRefresh)
             children = {
                 CoverPortrait { src = "Textures/ui_hd/portraits/npc_laowang.png", width = 108, height = 116, flexShrink = 0 },
                 UI.Panel {
-                    flexGrow = 1, flexBasis = 0, height = 116, padding = 10, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                    flexGrow = 1, flexBasis = 0, height = 116, padding = 4, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                     children = {
-                        UITheme.NineSlice { preset = "cell" },
                         UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { pdRefs.summary } },
                     },
                 },
@@ -501,9 +508,8 @@ function NarrativeModals.BuildAll(onActionRefresh)
     repRefs.body = UI.Label { text = "", fontSize = 13, color = UITheme.C.text, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
     built[#built + 1] = makeShell("report", "今日营业日报", "92%", 420, {
         UI.Panel {
-            width = "100%", flexGrow = 1, flexBasis = 0, padding = 10, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            width = "100%", flexGrow = 1, flexBasis = 0, padding = 4, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell" },
                 UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { repRefs.body } },
             },
         },
@@ -526,9 +532,9 @@ function NarrativeModals.BuildAll(onActionRefresh)
     -- F. 二阶段分区分时定价 + 经营政策弹窗
     prcRefs.rows = {}
     local priceZones = {
-        { key = "hall",    name = "大厅机位" },
-        { key = "esports", name = "电竞高刷区" },
-        { key = "booth",   name = "私密包厢" },
+        { key = "hall",    name = "大厅机位",   thumb = "Textures/ui_hd/pc/pc_desk_hall.jpg" },
+        { key = "esports", name = "电竞高刷区", thumb = "Textures/ui_hd/pc/pc_desk_esports.jpg" },
+        { key = "booth",   name = "私密包厢",   thumb = "Textures/ui_hd/pc/pc_desk_booth.jpg" },
     }
     local prcChildren = {}
     for i, pz in ipairs(priceZones) do
@@ -553,7 +559,13 @@ function NarrativeModals.BuildAll(onActionRefresh)
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell" },
-                UI.Label { text = pz.name, fontSize = 13, fontWeight = "bold", color = UITheme.C.text, width = "100%" },
+                UI.Row {
+                    width = "100%", gap = 6, alignItems = "center",
+                    children = {
+                        UITheme.HDImage { src = pz.thumb, width = 32, height = 24, flexShrink = 0 },
+                        UI.Label { text = pz.name, fontSize = 13, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0 },
+                    },
+                },
                 UI.Row {
                     width = "100%", alignItems = "center", justifyContent = "space-between",
                     children = {
@@ -580,14 +592,15 @@ function NarrativeModals.BuildAll(onActionRefresh)
     }, false)
 
     -- G. 结局 / 二周目弹窗
+    endRefs.banner = UITheme.HeroBanner { src = "Textures/ui_hd/pc/scene_boost.png", width = "100%", height = 96, radius = 10, scrim = true, flexShrink = 0 }
     endRefs.badge = UI.Label { text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", textAlign = "center" }
     endRefs.body  = UI.Label { text = "", fontSize = 14, color = UITheme.C.text, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
-    local endOv, endTitle = makeShell("ending", "传奇达成", "92%", 390, {
+    local endOv, endTitle = makeShell("ending", "传奇达成", "92%", 460, {
+        endRefs.banner,
         endRefs.badge,
         UI.Panel {
-            width = "100%", flexGrow = 1, flexBasis = 0, padding = 10, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            width = "100%", flexGrow = 1, flexBasis = 0, padding = 4, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell" },
                 UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { endRefs.body } },
             },
         },
@@ -644,7 +657,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
     sumRefs.expDetail = UI.Label { text = "", fontSize = 11, color = UITheme.C.textSub, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
     sumRefs.footNote = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.gold, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
 
-    local sumOv, sumTitle = makeShell("p1_summary", "每日收支总结", "92%", 444, {
+    local sumOv, sumTitle = makeShell("p1_summary", "每日收支总结", "92%", nil, {
         UI.Row { width = "100%", height = 30, gap = 8, children = { sumRefs.tabToday, sumRefs.tabYest } },
         sumRefs.subTitle,
         UI.Row {
@@ -656,10 +669,10 @@ function NarrativeModals.BuildAll(onActionRefresh)
             },
         },
         UI.Row {
-            width = "100%", height = 166, gap = 8,
+            width = "100%", flexShrink = 0, gap = 8, alignItems = "stretch",
             children = {
                 UI.Panel {
-                    flexGrow = 1, flexBasis = 0, height = "100%", padding = 8, gap = 4,
+                    flexGrow = 1, flexBasis = 0, minHeight = 76, padding = 9, gap = 4,
                     flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                     children = {
                         UITheme.NineSlice { preset = "cell" },
@@ -668,7 +681,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
                     },
                 },
                 UI.Panel {
-                    flexGrow = 1, flexBasis = 0, height = "100%", padding = 8, gap = 4,
+                    flexGrow = 1, flexBasis = 0, minHeight = 76, padding = 9, gap = 4,
                     flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                     children = {
                         UITheme.NineSlice { preset = "cell" },
@@ -679,10 +692,13 @@ function NarrativeModals.BuildAll(onActionRefresh)
             },
         },
         UI.Panel {
-            width = "100%", height = 56, paddingHorizontal = 9, paddingVertical = 6,
+            width = "100%", paddingHorizontal = 4, paddingVertical = 4, gap = 4, flexShrink = 0,
             flexDirection = "column", justifyContent = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = { UITheme.NineSlice { preset = "hud_panel" }, sumRefs.footNote },
+            children = {
+                UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
+                sumRefs.footNote,
+            },
         },
     }, {
         UITheme.Button { text = "合上账本", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
@@ -692,22 +708,22 @@ function NarrativeModals.BuildAll(onActionRefresh)
 
     -- I. 左上角五维状态条交互说明弹窗（点左状态条直弹，无滚动条）
     local STAT_GUIDE_META = {
-        { key = "en", name = "精力", col = UITheme.C.gold,
+        { key = "en", name = "精力", icon = "Textures/ui_hd/icons/item_redbull.png",   col = UITheme.C.gold,
           gain = "↑ 前台红牛(+25) / 免费红枣茶(+12) / 休息回满100",
           low  = "↓ ≥80(105%) <45(92%) <30(80%) <15(60%) 归0停工休息" },
-        { key = "fu", name = "饱腹", col = UITheme.C.amber,
+        { key = "fu", name = "饱腹", icon = "Textures/ui_hd/icons/item_pork_rice.png", col = UITheme.C.amber,
           gain = "↑ 前台泡面(+30) / 加肠面(+45) / 炒饭(+60) / 猪脚饭(+75)",
           low  = "↓ ≤5 饿晕无法开工；<15 每半小时持续掉健康" },
-        { key = "mo", name = "心情", col = UITheme.C.green,
+        { key = "mo", name = "心情", icon = "Textures/ui_hd/icons/item_cola.png",      col = UITheme.C.green,
           gain = "↑ 冰可乐 / 猪脚饭 / 电脑「听歌」缓降 / 聊熟人",
           low  = "↓ <45 接不了陪玩，且明显拉低打赏红包与搬砖效率" },
-        { key = "he", name = "健康", col = UITheme.C.neonPink,
+        { key = "he", name = "健康", icon = "Textures/ui_hd/icons/item_water.png",     col = UITheme.C.neonPink,
           gain = "↑ 洗浴或出租屋过夜 / 矿泉水 / 猪脚饭与红枣茶缓回",
           low  = "↓ <30 效率跌25%；<20 禁打工，过低高烧送诊所花¥65" },
-        { key = "hy", name = "卫生", col = UITheme.C.cyan,
+        { key = "hy", name = "卫生", icon = "Textures/ui_hd/icons/nav_sleep.png",      col = UITheme.C.cyan,
           gain = "↑ 电脑「清桌」(+8) / 洗浴过夜回满（高配机免清内存）",
           low  = "↓ <25 全游戏效率降8%，大厅老机卡顿未清内存效率-22%" },
-        { key = "fm", name = "名气", col = UITheme.C.neonPink,
+        { key = "fm", name = "名气", icon = "Textures/ui_hd/icons/star.png",           col = UITheme.C.neonPink,
           gain = "↑ 交付QQ高价单 / 熟练破20档 / 夺冠 / 连麦涨粉",
           low  = "★ 名气越高，QQ断单越短·大老板单越多·可收小弟" },
     }
@@ -717,15 +733,21 @@ function NarrativeModals.BuildAll(onActionRefresh)
         local vLbl = UI.Label { text = "68/100", fontSize = 12, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" }
         statRefs.rows[gm.key] = vLbl
         statGuideCards[idx] = UI.Panel {
-            width = "100%", height = 58, paddingHorizontal = 9, paddingVertical = 4, gap = 2,
+            width = "100%", height = 60, paddingHorizontal = 9, paddingVertical = 4, gap = 2,
             flexDirection = "column", justifyContent = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell" },
                 UI.Row {
-                    width = "100%", height = 16, alignItems = "center", justifyContent = "space-between",
+                    width = "100%", height = 18, alignItems = "center", justifyContent = "space-between",
                     children = {
-                        UI.Label { text = gm.name, fontSize = 12, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" },
+                        UI.Row {
+                            gap = 5, alignItems = "center",
+                            children = {
+                                UITheme.HDImage { src = gm.icon, width = 16, height = 16, flexShrink = 0 },
+                                UI.Label { text = gm.name, fontSize = 12, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" },
+                            },
+                        },
                         vLbl,
                     },
                 },
@@ -738,12 +760,13 @@ function NarrativeModals.BuildAll(onActionRefresh)
         UI.Label { text = "五维决定效率，名气联动QQ高价派单与小弟招募门槛", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
     }
     for _, c in ipairs(statGuideCards) do statListBody[#statListBody + 1] = c end
-    built[#built + 1] = makeShell("stat_guide", "身体状态与名气指南", "93%", 508, statListBody, {
+    built[#built + 1] = makeShell("stat_guide", "身体状态与名气指南", "93%", 520, statListBody, {
         UITheme.Button { text = "记住了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
     }, false)
 
     -- J. 《农药峡谷》代练结单结果弹窗（成功/失败明晰账目与押金规则）
-    ordRefs.icon = UITheme.VectorIcon { kind = "diamond", width = 18, height = 18, flexShrink = 0 }
+    ordRefs.icon = UITheme.HDImage { src = "Textures/ui_hd/icons/cover_boost.png", width = 28, height = 28, flexShrink = 0 }
+    ordRefs.stamp = UITheme.ResultStamp { kind = "ok", width = 34, height = 34, flexShrink = 0 }
     ordRefs.orderTitle = UI.Label {
         text = "星耀晋级加急单", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.white,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
@@ -762,22 +785,21 @@ function NarrativeModals.BuildAll(onActionRefresh)
         text = "成单率 90% · 押金规则：成退败赔", fontSize = 11, color = UITheme.C.textSub,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
-    local ordOv, ordTitle = makeShell("order_result", "代练完单成功", "88%", 286, {
+    local ordOv, ordTitle = makeShell("order_result", "代练完单成功", "88%", 294, {
         UI.Panel {
-            width = "100%", height = 38, paddingHorizontal = 10, gap = 6,
+            width = "100%", height = 44, paddingHorizontal = 10, gap = 7,
             flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell_sel" },
                 ordRefs.icon,
-                ordRefs.orderTitle,
-                ordRefs.tierTag,
+                UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1, children = { ordRefs.orderTitle, ordRefs.tierTag } },
+                ordRefs.stamp,
             },
         },
         UI.Panel {
-            width = "100%", flexGrow = 1, flexBasis = 0, paddingHorizontal = 12, paddingVertical = 8, gap = 6,
+            width = "100%", flexGrow = 1, flexBasis = 0, paddingHorizontal = 6, paddingVertical = 4, gap = 6,
             flexDirection = "column", justifyContent = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell" },
                 UI.Row { width = "100%", height = 22, paddingHorizontal = 2, alignItems = "center", children = { ordRefs.row1Lbl, ordRefs.row1Val } },
                 UI.Row { width = "100%", height = 22, paddingHorizontal = 2, alignItems = "center", children = { ordRefs.row2Lbl, ordRefs.row2Val } },
                 UI.Panel { width = "100%", height = 1, backgroundColor = { 88, 120, 178, 110 } },
@@ -810,8 +832,9 @@ function NarrativeModals.BuildAll(onActionRefresh)
     restRefs.btns = {}
     local restBtnsCol = {}
     for _, opt in ipairs(SleepCfg.OPTIONS) do
+        local optIcon = UITheme.HDImage { src = UITheme.ResolvePath(opt.icon or "icons/nav_sleep.png"), width = 28, height = 28, flexShrink = 0 }
         local b = UITheme.Button {
-            text = opt.name, width = "100%", height = 38, fontSize = 12,
+            text = opt.name, flexGrow = 1, flexBasis = 0, height = 38, fontSize = 11.5, paddingHorizontal = 6,
             variant = (opt.id == "seat") and "slate" or ((opt.id == "bath") and "gold" or "cyan"),
             onClick = function()
                 if GameEngine.RestAndAdvance(opt.id) then
@@ -820,14 +843,16 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 end
             end,
         }
-        restRefs.btns[opt.id] = { opt = opt, btn = b }
-        restBtnsCol[#restBtnsCol + 1] = b
+        local row = UI.Row { width = "100%", height = 38, gap = 8, alignItems = "center", children = { optIcon, b } }
+        restRefs.btns[opt.id] = { opt = opt, btn = b, row = row }
+        restBtnsCol[#restBtnsCol + 1] = row
     end
     local restOv, restTitle = makeShell("must_rest", "本周期结算 · 选休息", "90%", nil, {
         UI.Panel {
-            width = "100%", paddingHorizontal = 9, paddingVertical = 7, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = { UITheme.NineSlice { preset = "cell_sel" }, restRefs.cycleLbl },
+            width = "100%", paddingHorizontal = 4, paddingVertical = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = { restRefs.cycleLbl },
         },
+        UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
         restRefs.subLbl,
         UI.Column { width = "100%", gap = 6, children = restBtnsCol },
     }, {
@@ -1219,7 +1244,7 @@ function NarrativeModals.OpenOrderResult(res)
 
     ordRefs.title:SetText(isWin and "代练完单成功" or "代练冲分失败")
     ordRefs.title:SetFontColor(isWin and UITheme.C.gold or UITheme.C.red)
-    ordRefs.icon:SetKind(isWin and (res.tier == "whale" and "diamond" or "flame") or "warn")
+    if ordRefs.stamp then ordRefs.stamp:SetKind(isWin and "ok" or "warn") end
     ordRefs.orderTitle:SetText(res.title or "农药峡谷急单")
     ordRefs.tierTag:SetText(tierTag)
     ordRefs.tierTag:SetFontColor(isWin and UITheme.C.gold or UITheme.C.red)
@@ -1269,9 +1294,9 @@ function NarrativeModals.OpenRestPrompt()
         local opt = item.opt
         local isHome = (id == "home")
         if isHome and not p1.hasHome then
-            item.btn:SetVisible(false)
+            if item.row then setVis(item.row, false) else item.btn:SetVisible(false) end
         else
-            item.btn:SetVisible(true)
+            if item.row then setVis(item.row, true) else item.btn:SetVisible(true) end
             local costTxt = (opt.cost or 0) > 0 and ("¥" .. opt.cost) or "免费"
             local extra = (id == "bath") and "·饱腹卫生" or ((id == "hostel") and "·卫生+40" or ((id == "home") and "·心情+12" or "·省钱"))
             item.btn:SetLabel(string.format("%s · %s (%dh回满%s)", opt.name, costTxt, opt.hours or 6, extra))

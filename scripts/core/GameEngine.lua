@@ -27,6 +27,9 @@ local QQBus = require("phase1/QQBus")
 local OrderGroup = require("phase1/OrderGroup")
 local Browser = require("phase1/Browser")
 local PrivateBoss = require("phase1/PrivateBoss")
+local NightShift = require("phase1/NightShift")
+local IdSniper = require("phase1/IdSniper")
+local AuctionFlip = require("phase1/AuctionFlip")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
@@ -77,6 +80,8 @@ function GameEngine.StartNewGame(originId)
     Crew.InitRoster(s, GameEngine.rng)
     LiveEvents.RefreshFlips(s, GameEngine.rng, true)
     Browser.OnNewDay(s, GameEngine.rng)
+    IdSniper.RefreshDaily(s, GameEngine.rng, true)
+    AuctionFlip.Ensure(s, GameEngine.rng)
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
     State.Toast("欢迎来到极速网吧！先在前台找苏晚晴验证身份证开卡吧")
@@ -88,6 +93,11 @@ end
 function GameEngine.LoadStateIntoPlay(loadedState)
     if not loadedState then return false end
     GameEngine.state = loadedState
+    if loadedState.phase == 1 and loadedState.p1 then
+        NightShift.Ensure(loadedState)
+        IdSniper.Ensure(loadedState, GameEngine.rng)
+        AuctionFlip.Ensure(loadedState, GameEngine.rng)
+    end
     if SaveService.prefs.seenUpdateNoteId and SaveService.prefs.seenUpdateNoteId ~= "" then
         loadedState.seenUpdateNoteId = SaveService.prefs.seenUpdateNoteId
     end
@@ -861,6 +871,24 @@ function GameEngine.AdvanceMinutes(mins)
             s.p1.nightPass = false
             Market.RollDailyPrice(s, GameEngine.rng)
             Browser.OnNewDay(s, GameEngine.rng)
+            local hasHotId = IdSniper.OnNewDay(s, GameEngine.rng)
+            if hasHotId and s.p1.hasEverBooted then
+                State.runtime.pendingSniperNotice = { day = s.day or 1 }
+            end
+        end
+        if s.minute % 360 == 2 * 60 then
+            local patched, headline = AuctionFlip.TickSlot(s, GameEngine.rng)
+            if patched and s.p1.hasEverBooted then
+                State.runtime.pendingAuctionNotice = { headline = headline }
+            end
+        end
+        if s.minute == 21 * 60 + 30 and s.p1.hasEverBooted then
+            local okShift = NightShift.CanStart(s)
+            local ns = NightShift.Ensure(s)
+            if okShift and ns and (ns.remindedDay or 0) ~= (s.day or 1) then
+                ns.remindedDay = s.day or 1
+                State.runtime.pendingShiftNotice = { pay = NightShift.PreviewPay(s) }
+            end
         end
         Market.ProcessDuePayouts(s)
         if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
@@ -1652,8 +1680,9 @@ function GameEngine.Update(dt, isModalOpen)
             if rt.pendingDeskAlert then
                 return "desk_alert"
             end
-            -- 23点问包夜（仅已开机且未持包夜卡时）
-            if prevMin ~= 23 * 60 and s.minute == 23 * 60 and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass then
+            -- 23点问包夜（仅已开机、未持包夜卡且未在顶夜班时）
+            local inShift = s.p1.nightShift and s.p1.nightShift.active ~= nil
+            if prevMin ~= 23 * 60 and s.minute == 23 * 60 and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass and not inShift then
                 s.p1.askedNight = true
                 return "ask_night"
             end

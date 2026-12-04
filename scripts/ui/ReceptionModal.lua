@@ -11,6 +11,7 @@ local Games = require("config/Games")
 local SleepCfg = require("config/Sleep")
 local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
+local NightShift = require("phase1/NightShift")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 
@@ -55,34 +56,9 @@ function SuWanqingHeroBg:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 8 or l.h <= 8 then return end
     local x, y, w, h = l.x, l.y, l.w, l.h
-    local c = math.min(8, h * 0.18)
-
     nvgSave(nvg)
-    nvgBeginPath(nvg)
-    UITheme.TechPath(nvg, x + 1, y + 1, w - 2, h - 2, c)
-    local imgSize = h - 2
-    local img = UITheme.LoadHDImage(nvg, "Textures/ui_hd/portraits/npc_suwanqing.png")
-    if img then
-        local pat = nvgImagePattern(nvg, x + 1, y + 1, imgSize, imgSize, 0, img.handle, 0.98)
-        nvgFillPaint(nvg, pat)
-        nvgFill(nvg)
-    end
-
-    -- 从立绘右半边平滑过渡到右侧深蓝玻璃背景
-    local fadeX0 = x + imgSize * 0.62
-    local fadeX1 = x + imgSize + 6
-    nvgBeginPath(nvg)
-    UITheme.TechPath(nvg, x + 1, y + 1, w - 2, h - 2, c)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, fadeX0, y, fadeX1, y,
-        nvgRGBA(14, 19, 34, 0), nvgRGBA(14, 19, 34, 215)))
-    nvgFill(nvg)
-
-    -- 底部轻微压暗增强可读性
-    nvgBeginPath(nvg)
-    UITheme.TechPath(nvg, x + 1, y + 1, w - 2, h - 2, c)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h * 0.65, x, y + h,
-        nvgRGBA(10, 14, 28, 0), nvgRGBA(10, 14, 28, 125)))
-    nvgFill(nvg)
+    local imgSize = math.max(54, h - 4)
+    UITheme.DrawImageFit(nvg, "Textures/ui_hd/portraits/npc_suwanqing.png", x + 2, y + 2, imgSize, imgSize, 1.0, "contain")
     nvgRestore(nvg)
 end
 
@@ -126,6 +102,7 @@ function TrustBar:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 2 then return end
     local r = l.h * 0.5
+    nvgSave(nvg)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
     nvgFillColor(nvg, nvgRGBA(8, 12, 26, 220))
@@ -133,7 +110,7 @@ function TrustBar:Render(nvg)
     local fw = math.max(0, l.w * self._ratio)
     if fw > 1 then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, l.x, l.y, math.max(l.h, fw), l.h, r)
+        nvgRoundedRect(nvg, l.x, l.y, math.min(l.w, math.max(l.h, fw)), l.h, r)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x + fw, l.y,
             nvgRGBA(185, 58, 145, 255), nvgRGBA(255, 118, 206, 255)))
         nvgFill(nvg)
@@ -143,6 +120,7 @@ function TrustBar:Render(nvg)
     nvgStrokeWidth(nvg, 1)
     nvgStrokeColor(nvg, nvgRGBA(255, 120, 205, 165))
     nvgStroke(nvg)
+    nvgRestore(nvg)
 end
 
 local function buildTabItems(s)
@@ -168,11 +146,12 @@ local function buildTabItems(s)
         return out
     elseif curTab_ == 2 then
         local out = {}
-        for _, t in ipairs(Games.RECHARGE_TIERS or {}) do
+        local tierIcons = { "icons/cash.png", "icons/gold.png", "pc/pc_coin_pile.png" }
+        for ti, t in ipairs(Games.RECHARGE_TIERS or {}) do
             out[#out + 1] = {
                 kind = "recharge",
                 tierId = t.id,
-                icon = "icons/cash.png",
+                icon = tierIcons[ti] or "icons/cash.png",
                 name = string.format("充%d送%d", t.cost, t.bonus),
                 num = "得¥" .. t.total,
                 fx = string.format("当前卡余 ¥%.1f · %s", p1.cardBalance or 0, t.tag),
@@ -218,6 +197,8 @@ local function buildTabItems(s)
         local giftDone = (sq.giftedDay == s.day)
         local teaDone = (sq.teaDay == s.day)
         local teaLocked = (sq.trust or 0) < (Npcs.SUWANQING.teaTrust or 35)
+        local okShift, shiftReason = NightShift.CanStart(s)
+        local estPay = NightShift.PreviewPay(s)
         return {
             {
                 kind = "sq_chat",
@@ -242,13 +223,25 @@ local function buildTabItems(s)
             },
             {
                 kind = "sq_tea",
-                icon = "icons/item_noodle_egg.png",
+                icon = "icons/item_water.png",
                 name = "红枣热茶",
                 num = teaLocked and "需35" or (teaDone and "已饮" or "免费"),
                 fx = "精力+12 · 健康+3 · 心情+5",
                 desc = "熟客专属隐藏福利：晚晴半夜悄悄泡好的红枣枸杞热茶，帮你续命暖胃。",
                 action = teaLocked and "需好感35" or (teaDone and "今日已饮" or "喝免费热茶"),
                 disabled = teaLocked or teaDone,
+            },
+            {
+                kind = "night_shift",
+                icon = "icons/shift_badge.png",
+                name = "顶夜班网管",
+                num = okShift and ("¥" .. estPay .. "+") or "未开档",
+                fx = okShift and string.format("21:00-03:00 · 底薪¥%d+绩效+副机挂机(免包夜)", estPay) or (shiftReason or "条件未足"),
+                desc = okShift
+                    and "替小刘/晚晴看5小时吧台并处理3轮夜间突发，免包夜网费还能开吧台副机稳打币！"
+                    or string.format("暂不可顶班：%s。（每晚21:00-03:00开放，小刘/老王好感≥15或晚晴≥25）", shiftReason or "条件未满"),
+                action = okShift and ("上夜班顶班（保底¥" .. estPay .. "）") or (shiftReason or "暂不满足"),
+                disabled = not okShift,
             },
         }
     end
@@ -280,13 +273,12 @@ function ReceptionModal.Build(getStateFn, actions)
         whiteSpace = "normal",
     }
 
-    -- 顶部苏晚晴大立绘舞台 (height = 148)：左侧146px全高铺满高清立绘，右侧透明渐变承接身份与气泡
+    -- 顶部苏晚晴大立绘舞台 (height = 148)：左侧无框直接展示高清透明立绘，右侧直接承接身份与气泡
     local heroStage = UI.Panel {
         width = "100%", height = 148, flexShrink = 0,
-        paddingLeft = 144, paddingRight = 6, paddingVertical = 6, gap = 4,
+        paddingLeft = 144, paddingRight = 6, paddingVertical = 4, gap = 4,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "cell", accent = "magenta" },
             SuWanqingHeroBg {},
             UI.Row {
                 width = "100%", height = 22, flexShrink = 0, alignItems = "center", gap = 4,
@@ -303,17 +295,16 @@ function ReceptionModal.Build(getStateFn, actions)
             refs.trustBar,
             UI.Panel {
                 width = "100%", flexGrow = 1, flexShrink = 1, minHeight = 0,
-                paddingHorizontal = 7, paddingVertical = 4, justifyContent = "center",
+                paddingHorizontal = 2, paddingVertical = 4, justifyContent = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
-                    UITheme.NineSlice { preset = "hud_panel" },
                     refs.speechLbl,
                 },
             },
         },
     }
 
-    local tabNames = { "水吧点餐", "充卡/包夜", "过夜休息", "聊晚晴" }
+    local tabNames = { "水吧点餐", "充卡/包夜", "过夜休息", "晚晴/顶班" }
     local tabKids = {}
     for i = 1, 4 do
         local btn = UITheme.Button {
@@ -331,7 +322,7 @@ function ReceptionModal.Build(getStateFn, actions)
     end
     local tabRow = UI.Row { width = "100%", height = 28, flexShrink = 0, paddingHorizontal = 3, gap = 3, alignItems = "center", children = tabKids }
 
-    -- 3×3 大图商品格子 (3行×92 + 2×4 + 2 ≈ 286；单格 ~108×92，主图 78×78 占比 >61%，无任何内框！)
+    -- 3×3 纯大图商品格子 (3行×92 + 2×4 + 2 ≈ 286；单格只放最大化纯图片，0行文字，详情在下方展示！)
     local gridRows = {}
     for r = 1, 3 do
         local rowKids = {}
@@ -339,26 +330,12 @@ function ReceptionModal.Build(getStateFn, actions)
             local idx = (r - 1) * 3 + c
             local bg = UITheme.NineSlice { preset = "cell" }
             local art = CellArtWidget {
-                position = "absolute", left = 2, right = 2, top = 1, height = 78,
-            }
-            local nameL = UI.Label {
-                text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text,
-                height = 15, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
-            }
-            local numL = UI.Label {
-                text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold,
-                height = 15, whiteSpace = "nowrap",
-            }
-            local footer = UI.Row {
-                position = "absolute", left = 2, right = 2, bottom = 2, height = 18,
-                paddingHorizontal = 4, gap = 2, alignItems = "center",
-                backgroundColor = { 8, 12, 24, 200 }, borderRadius = 2,
-                children = { nameL, numL },
+                position = "absolute", left = 4, right = 4, top = 4, bottom = 4,
             }
             local cellPanel = UI.Panel {
                 flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 92,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                children = { bg, art, footer },
+                children = { bg, art },
                 onClick = function()
                     if not refs.cells[idx]._empty then
                         Audio.Play("wb_click")
@@ -367,7 +344,7 @@ function ReceptionModal.Build(getStateFn, actions)
                     end
                 end,
             }
-            refs.cells[idx] = { root = cellPanel, bg = bg, art = art, footer = footer, name = nameL, num = numL, _empty = false }
+            refs.cells[idx] = { root = cellPanel, bg = bg, art = art, _empty = false }
             rowKids[#rowKids + 1] = cellPanel
         end
         gridRows[#gridRows + 1] = UI.Row { width = "100%", height = 92, flexShrink = 0, paddingHorizontal = 2, gap = 4, children = rowKids }
@@ -387,10 +364,10 @@ function ReceptionModal.Build(getStateFn, actions)
         width = "100%", height = 28, whiteSpace = "normal",
     }
     local detailBox = UI.Panel {
-        width = "100%", height = 54, flexShrink = 0, paddingHorizontal = 8, paddingVertical = 4, gap = 2,
+        width = "100%", height = 54, flexShrink = 0, paddingHorizontal = 4, paddingVertical = 3, gap = 3,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "hud_panel" },
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider, flexShrink = 0 },
             UI.Row { width = "100%", height = 16, alignItems = "center", gap = 4, children = { refs.detailTitle, refs.detailFx } },
             refs.detailDesc,
         },
@@ -427,6 +404,12 @@ function ReceptionModal.Build(getStateFn, actions)
                 actionsRef.onInteractSq("gift")
             elseif sel.kind == "sq_tea" and actionsRef.onInteractSq then
                 actionsRef.onInteractSq("tea")
+            elseif sel.kind == "night_shift" then
+                ReceptionModal.Close()
+                if actionsRef.onOpenNightShift then
+                    actionsRef.onOpenNightShift()
+                end
+                return
             end
             ReceptionModal.Refresh()
         end,
@@ -449,7 +432,7 @@ function ReceptionModal.Build(getStateFn, actions)
     overlay_ = UI.Panel {
         position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
         zIndex = 60,
-        backgroundColor = UITheme.C.backdrop,
+        backgroundColor = UITheme.C.backdropDeep,
         justifyContent = "center", alignItems = "center",
         paddingHorizontal = 4, paddingVertical = 4,
         onClick = function()
@@ -462,14 +445,18 @@ function ReceptionModal.Build(getStateFn, actions)
     return overlay_
 end
 
-function ReceptionModal.Open(tabIdx)
+function ReceptionModal.Open(tabIdx, selIdx)
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
     curTab_ = math.max(1, math.min(4, math.floor(tabIdx or 1)))
-    curSel_ = 1
+    curSel_ = selIdx and math.max(1, math.floor(selIdx)) or 1
     isOpen_ = true
     if overlay_ then overlay_:SetVisible(true) end
     ReceptionModal.Refresh()
+end
+
+function ReceptionModal.OpenNightShiftEntry()
+    ReceptionModal.Open(4, 4)
 end
 
 function ReceptionModal.Close()
@@ -511,21 +498,15 @@ function ReceptionModal.Refresh()
             c.root:SetVisible(true)
             c.bg:SetVisible(true)
             c.art:SetVisible(true)
-            c.footer:SetVisible(true)
             local isSel = (i == curSel_)
             c.bg:SetPreset(isSel and "cell_sel" or "cell", nil, it.disabled and 0.62 or 1.0)
             c.art:SetArt(it.icon, it.disabled and 0.50 or 1.0, it.cover and "cover" or "contain")
-            c.name:SetText(UITheme.Utf8Trunc(it.name or "", 5))
-            c.name:SetFontColor(it.disabled and UITheme.C.textDim or UITheme.C.text)
-            c.num:SetText(it.num or "")
-            c.num:SetFontColor(it.disabled and UITheme.C.textDim or UITheme.C.gold)
         else
             -- 尾行透明占位对齐：保持 3 列固定宽度，严禁合并删格把前面拉成宽扁条！
             c._empty = true
             c.root:SetVisible(true)
             c.bg:SetVisible(false)
             c.art:SetVisible(false)
-            c.footer:SetVisible(false)
         end
     end
 

@@ -139,7 +139,7 @@ function State.New(originCfg, ngPlusMeta)
                 lastCycle = 0,
                 titlesWon = 0,
             },
-            talents = {             -- 技能养成（纯粹技能点升级 + 24项成就里程碑）
+            talents = {             -- 技能养成（纯粹技能点升级 + 30项成就里程碑）
                 pts = 0,
                 levels = {},
                 claimedMilestones = {},
@@ -154,7 +154,43 @@ function State.New(originCfg, ngPlusMeta)
                     tournWins = 0,
                     bigReds = 0,
                     liveEvents = 0,
+                    nightShiftsDone = 0,
+                    nightShiftsGood = 0,
+                    sniperWins = 0,
+                    sniperProfit = 0,
+                    auctionWins = 0,
+                    auctionProfit = 0,
                 },
+            },
+            nightShift = {          -- 极速网吧顶夜班网管记录与当前排班
+                doneDay = 0,
+                remindedDay = 0,
+                totalDone = 0,
+                sRankCount = 0,
+                profitTotal = 0,
+                active = nil,
+            },
+            idSniper = {            -- 新游抢注 · 靓号 / 热服短 ID / 初始号
+                lastRefreshDay = 0,
+                seq = 0,
+                offers = {},
+                holdings = {},
+                unread = true,
+                profitTotal = 0,
+                snipedCount = 0,
+                soldCount = 0,
+            },
+            auction = {             -- 拍卖行大宗倒爷（6种版本材料 + 风声 + 持仓）
+                lastTickSlot = 0,
+                lastPatchDay = 1,
+                nextPatchDay = 3,
+                items = {},
+                holdings = {},
+                rumors = {},
+                unread = true,
+                profitTotal = 0,
+                profitableTrades = 0,
+                notifiedPatchDay = 0,
             },
             peripherals = {},       -- 桌边外设槽位(仅限外设替换网吧配置，最多5槽: keyboard/mouse/headset/mic/cooler)
             privateBoss = {         -- 贴吧发帖引流 + 私人老板加QQ多轮谈单系统
@@ -561,9 +597,42 @@ function State.Migrate(raw)
         base.p1.talents.levels = base.p1.talents.levels or {}
         base.p1.talents.claimedMilestones = base.p1.talents.claimedMilestones or {}
         base.p1.talents.stats = base.p1.talents.stats or {}
-        for _, sk in ipairs({ "roundsDone", "ordersSelfDone", "ordersCrewDone", "memCleans", "flipsBought", "flipsSold", "intelVerified", "tournWins", "bigReds", "liveEvents" }) do
+        for _, sk in ipairs({
+            "roundsDone", "ordersSelfDone", "ordersCrewDone", "memCleans",
+            "flipsBought", "flipsSold", "intelVerified", "tournWins", "bigReds", "liveEvents",
+            "nightShiftsDone", "nightShiftsGood", "sniperWins", "sniperProfit", "auctionWins", "auctionProfit",
+        }) do
             base.p1.talents.stats[sk] = base.p1.talents.stats[sk] or 0
         end
+        base.p1.nightShift = base.p1.nightShift or {
+            doneDay = 0, remindedDay = 0, totalDone = 0, sRankCount = 0, profitTotal = 0, active = nil,
+        }
+        base.p1.nightShift.doneDay = base.p1.nightShift.doneDay or 0
+        base.p1.nightShift.remindedDay = base.p1.nightShift.remindedDay or 0
+        base.p1.nightShift.totalDone = base.p1.nightShift.totalDone or 0
+        base.p1.nightShift.sRankCount = base.p1.nightShift.sRankCount or 0
+        base.p1.nightShift.profitTotal = base.p1.nightShift.profitTotal or 0
+
+        base.p1.idSniper = base.p1.idSniper or {
+            lastRefreshDay = 0, seq = 0, offers = {}, holdings = {}, unread = true,
+            profitTotal = 0, snipedCount = 0, soldCount = 0,
+        }
+        base.p1.idSniper.offers = base.p1.idSniper.offers or {}
+        base.p1.idSniper.holdings = base.p1.idSniper.holdings or {}
+        base.p1.idSniper.profitTotal = base.p1.idSniper.profitTotal or 0
+        base.p1.idSniper.snipedCount = base.p1.idSniper.snipedCount or 0
+        base.p1.idSniper.soldCount = base.p1.idSniper.soldCount or 0
+
+        base.p1.auction = base.p1.auction or {
+            lastTickSlot = 0, lastPatchDay = 1, nextPatchDay = 3,
+            items = {}, holdings = {}, rumors = {}, unread = true,
+            profitTotal = 0, profitableTrades = 0, notifiedPatchDay = 0,
+        }
+        base.p1.auction.items = base.p1.auction.items or {}
+        base.p1.auction.holdings = base.p1.auction.holdings or {}
+        base.p1.auction.rumors = base.p1.auction.rumors or {}
+        base.p1.auction.profitTotal = base.p1.auction.profitTotal or 0
+        base.p1.auction.profitableTrades = base.p1.auction.profitableTrades or 0
         base.p1.peripherals = base.p1.peripherals or {}
         base.p1.privateBoss = base.p1.privateBoss or {
             seq = 0, activePost = nil, postHistoryCount = 0, lastPostAt = 0, bosses = {},
@@ -666,7 +735,23 @@ function State.TotalAssets(s)
     end
     local cardBal = (s.p1 and s.p1.cardBalance) or 0
     local loanOwed = (s.p1 and s.p1.loan and s.p1.loan.totalOwed) or 0
-    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal - loanOwed)
+    local holdingsVal = 0
+    if s.p1 and s.p1.idSniper and s.p1.idSniper.holdings then
+        for _, h in ipairs(s.p1.idSniper.holdings) do
+            holdingsVal = holdingsVal + (h.curVal or h.estVal or h.cost or 0)
+        end
+    end
+    if s.p1 and s.p1.auction and s.p1.auction.holdings and s.p1.auction.items then
+        for id, rec in pairs(s.p1.auction.holdings) do
+            local qty = (type(rec) == "table" and rec.qty) or 0
+            if qty > 0 then
+                local it = s.p1.auction.items[id]
+                local px = (it and it.price) or (type(rec) == "table" and rec.avgCost) or 0
+                holdingsVal = holdingsVal + qty * px
+            end
+        end
+    end
+    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal - loanOwed)
 end
 
 function State.EnsureDailyLedger(s)
@@ -828,6 +913,9 @@ State.runtime = {
     pendingLiveEvent = nil,
     pendingDeskAlert = nil,
     pendingGroupNotice = nil,
+    pendingShiftNotice = nil,
+    pendingSniperNotice = nil,
+    pendingAuctionNotice = nil,
     cashFxQueue = {},
     logs = {},
 }
@@ -842,6 +930,9 @@ function State.ClearRuntime()
     State.runtime.pendingLiveEvent = nil
     State.runtime.pendingDeskAlert = nil
     State.runtime.pendingGroupNotice = nil
+    State.runtime.pendingShiftNotice = nil
+    State.runtime.pendingSniperNotice = nil
+    State.runtime.pendingAuctionNotice = nil
     State.runtime.cashFxQueue = {}
     State.runtime.logs = {}
 end

@@ -57,7 +57,7 @@ local CORE = {
         },
     },
     {
-        id = "p1_laoli_borrow", title = "老李借钱", portrait = "portraits/npc_xiaoliu.png", minDay = 4, cd = 15,
+        id = "p1_laoli_borrow", title = "老李借钱", portrait = "portraits/npc_laoli.png", minDay = 4, cd = 15,
         body = "住网吧三年的老李搓着手蹭过来：“老弟，差 ¥100 凑包夜和晚饭，明天出金就还你！”",
         choices = {
             { label = "借他 ¥100", cost = 100, fx = { trust_laoli = 22, mo = 5 }, toast = "老李拍胸脯认你这个兄弟" },
@@ -131,7 +131,7 @@ local CORE = {
         },
     },
     {
-        id = "p1_qiangge_invite", title = "强哥招工进厂", portrait = "portraits/npc_abiao.png", minDay = 7, cd = 16,
+        id = "p1_qiangge_invite", title = "强哥招工进厂", portrait = "portraits/npc_qiangge.png", minDay = 7, cd = 16,
         body = "城中村工作室头子强哥抽着烟递来名片：“来我这干打金，保底 ¥120/天包吃住，就是金币归我。”",
         choices = {
             { label = "去干3天偷师多开", fx = { strongDays = 3, learnDual = true }, toast = "去强哥工作室干3天，学成「防封多开技巧」" },
@@ -155,7 +155,7 @@ local CORE = {
         },
     },
     {
-        id = "p1_bosslady_dispatch", title = "老板娘派加急单", portrait = "portraits/npc_mom.png", minDay = 5, cd = 12,
+        id = "p1_bosslady_dispatch", title = "老板娘派加急单", portrait = "portraits/npc_bosslady.png", minDay = 5, cd = 12,
         cond = function(s) return s.chapter >= 2 and s.p1.st.mo >= 45 end,
         body = "陪玩店老板娘消息秒弹：“有个老板车队缺个气氛组，打得好直接发大额打赏！”",
         choices = {

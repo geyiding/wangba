@@ -41,14 +41,13 @@ function GridCellArt:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
     nvgSave(nvg)
-    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
     if self._mode == "cover" then
-        UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, self._alpha, "cover")
+        UITheme.DrawImageRounded(nvg, self._src, l.x, l.y, l.w, l.h, 9, self._alpha, "cover")
     else
-        UITheme.DrawImageFit(nvg, self._src, l.x + 6, l.y + 3, l.w - 12, l.h - 10, self._alpha, "contain")
+        UITheme.DrawImageRounded(nvg, self._src, l.x + 6, l.y + 3, l.w - 12, l.h - 10, 6, self._alpha, "contain")
     end
     nvgBeginPath(nvg)
-    nvgRect(nvg, l.x, l.y + l.h - 22, l.w, 22)
+    nvgRoundedRectVarying(nvg, l.x, l.y + l.h - 22, l.w, 22, 0, 0, 9, 9)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y + l.h - 22, l.x, l.y + l.h,
         nvgRGBA(12, 16, 30, 0), nvgRGBA(12, 16, 30, 215)))
     nvgFill(nvg)
@@ -264,7 +263,7 @@ function ModalGrid.Build()
 
     overlay = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        backgroundColor = UITheme.C.backdrop, justifyContent = "center", alignItems = "center",
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
         zIndex = 60,
         onClick = function()
             if curSpec and not curSpec.noClose then ModalGrid.Close() end
@@ -284,11 +283,11 @@ function ModalGrid.Build()
                     end)(),
                     UI.Column { width = "100%", height = 300, gap = 6, flexShrink = 0, children = gridRows },
                     UI.Panel {
-                        width = "100%", height = 96, paddingHorizontal = 9, paddingVertical = 7, gap = 4,
+                        width = "100%", height = 96, paddingHorizontal = 4, paddingVertical = 4, gap = 4,
                         flexDirection = "column", flexShrink = 0,
                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = {
-                            UITheme.NineSlice { preset = "cell" },
+                            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider, flexShrink = 0 },
                             UI.Row { width = "100%", height = 26, flexShrink = 0, alignItems = "center", gap = 6, children = { refs.detIcon, refs.detTitle, refs.detTag } },
                             refs.detDesc,
                         },

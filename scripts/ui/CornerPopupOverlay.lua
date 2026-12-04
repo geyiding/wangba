@@ -1,8 +1,8 @@
 -- ============================================================================
--- CornerPopupOverlay: 电脑/手机右下角沉浸式角标弹窗（先弹出，再点开真实多步交互）
---   * zIndex = 70，外层 pointerEvents = "box-none"，绝不阻塞主画面或挂机
---   * 支持 5 种题材风格：ad(电脑弹窗广告) / sys(系统管家警报) / phone(手机推送)
---                       live(局内实况突发) / event(网吧日常动态)
+-- CornerPopupOverlay: 电脑/手机右下角沉浸式角标弹窗（带优先级防撞队列 + 全局冷却）
+--   * zIndex = 76，外层 pointerEvents = "box-none"，绝不阻塞主画面或挂机
+--   * 同一时刻最多 1 张角标；不同来源通过 Enqueue 按优先级排队 + dedupeKey 去重
+--   * 关闭/超时后强制 6 秒全局冷却，任意阻塞大弹窗打开期间暂停倒计时且不弹出新角标
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
@@ -16,6 +16,22 @@ local isOpen_ = false
 local payload_ = nil
 local timeLeft_ = 0
 local duration_ = 22
+local cooldown_ = 0
+local queue_ = {}
+local seqCounter_ = 0
+
+CornerPopupOverlay.COOLDOWN_SEC = 6.0
+
+local PRIORITY_BY_KIND = {
+    sys     = 1,
+    live    = 1,
+    phone   = 2,
+    sniper  = 2,
+    shift   = 3,
+    auction = 3,
+    event   = 4,
+    ad      = 4,
+}
 
 local refs = {
     tagPill = nil,
@@ -31,49 +47,92 @@ local refs = {
 
 local KIND_STYLE = {
     ad = {
-        defaultTag = "广告推荐 · 限时弹窗",
+        defaultTag = "弹窗广告",
+        defaultIcon = "Textures/ui_hd/alerts/alert_flash_deal.png",
+        accent = "gold",
         tagBg = { 160, 108, 18, 235 },
         tagCol = UITheme.C.gold,
-        openTxt = "打开看看",
+        openTxt = "打开",
         closeTxt = "关闭",
         openVar = "gold",
         fillCol = UITheme.C.gold,
     },
     sys = {
-        defaultTag = "电脑管家 · 安全预警",
+        defaultTag = "安全警报",
+        defaultIcon = "Textures/ui_hd/alerts/alert_trojan_cpu.png",
+        accent = "danger",
         tagBg = { 155, 36, 48, 235 },
         tagCol = UITheme.C.red,
-        openTxt = "打开排查",
+        openTxt = "排查",
         closeTxt = "忽略",
         openVar = "danger",
         fillCol = UITheme.C.red,
     },
     phone = {
-        defaultTag = "手机短信 · 新推送",
+        defaultTag = "短信推送",
+        defaultIcon = "Textures/ui_hd/phone_apps/app_qq.png",
+        accent = "cyan",
         tagBg = { 24, 118, 128, 235 },
         tagCol = UITheme.C.cyan,
-        openTxt = "打开查看",
+        openTxt = "查看",
         closeTxt = "关闭",
         openVar = "cyan",
         fillCol = UITheme.C.cyan,
     },
     live = {
-        defaultTag = "实况突发 · 机位动态",
+        defaultTag = "实况突发",
+        defaultIcon = "Textures/ui_hd/icons/cover_boost.png",
+        accent = "gold",
         tagBg = { 112, 54, 168, 235 },
         tagCol = UITheme.C.gold,
-        openTxt = "立即处理",
+        openTxt = "处理",
         closeTxt = "忽略",
         openVar = "gold",
         fillCol = UITheme.C.gold,
     },
     event = {
-        defaultTag = "网吧动态 · 突发事件",
+        defaultTag = "网吧动态",
+        defaultIcon = "Textures/ui_hd/icons/notice.png",
+        accent = "cyan",
         tagBg = { 26, 98, 152, 235 },
         tagCol = UITheme.C.cyan,
-        openTxt = "过去看看",
-        closeTxt = "不理会",
+        openTxt = "看看",
+        closeTxt = "算了",
         openVar = "cyan",
         fillCol = UITheme.C.cyan,
+    },
+    shift = {
+        defaultTag = "吧台顶班 · 21:00起",
+        defaultIcon = "Textures/ui_hd/icons/shift_badge.png",
+        accent = "gold",
+        tagBg = { 166, 96, 18, 235 },
+        tagCol = UITheme.C.gold,
+        openTxt = "去前台",
+        closeTxt = "今晚不去",
+        openVar = "gold",
+        fillCol = UITheme.C.gold,
+    },
+    sniper = {
+        defaultTag = "抢注风口 · 新游开服",
+        defaultIcon = "Textures/ui_hd/phone_apps/app_sniper.png",
+        accent = "cyan",
+        tagBg = { 26, 108, 186, 235 },
+        tagCol = UITheme.C.cyan,
+        openTxt = "去抢注",
+        closeTxt = "知道了",
+        openVar = "cyan",
+        fillCol = UITheme.C.cyan,
+    },
+    auction = {
+        defaultTag = "拍卖行 · 版本异动",
+        defaultIcon = "Textures/ui_hd/phone_apps/app_auction.png",
+        accent = "gold",
+        tagBg = { 142, 86, 24, 235 },
+        tagCol = UITheme.C.gold,
+        openTxt = "去盯盘",
+        closeTxt = "略过",
+        openVar = "gold",
+        fillCol = UITheme.C.gold,
     },
 }
 
@@ -106,30 +165,29 @@ function CornerPopupOverlay.Build()
     refs.thumbImg = UITheme.HDImage { src = "Textures/ui_hd/icons/market.png", width = 38, height = 38 }
     refs.thumbWrap = UI.Panel {
         width = 40, height = 40, padding = 1, flexShrink = 0,
-        borderRadius = 6, backgroundColor = { 18, 26, 46, 220 },
-        borderWidth = 1, borderColor = { 82, 130, 198, 160 },
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
         justifyContent = "center", alignItems = "center",
         children = { refs.thumbImg },
     }
 
     refs.titleLbl = UI.Label {
-        text = "热点提示", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "热点提示", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.subLbl = UI.Label {
-        text = "", fontSize = 10, color = UITheme.C.textSub,
-        width = "100%", whiteSpace = "normal", lineHeight = 1.28,
+        text = "", fontSize = 10.5, color = UITheme.C.textSub,
+        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
 
     refs.btnOpen = UITheme.Button {
-        text = "打开看看", variant = "gold", flexGrow = 1.25, flexBasis = 0, height = 28, fontSize = 11, paddingHorizontal = 4,
+        text = "打开", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 30, fontSize = 12, fontWeight = "bold", paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             CornerPopupOverlay.OpenCurrent()
         end,
     }
     refs.btnClose = UITheme.Button {
-        text = "关闭", variant = "slate", flexGrow = 0.85, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
+        text = "关闭", variant = "slate", flexGrow = 0.85, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             CornerPopupOverlay.Dismiss(true)
@@ -144,13 +202,14 @@ function CornerPopupOverlay.Build()
         children = { refs.timerFill },
     }
 
+    refs.cardBg = UITheme.NineSlice { preset = "panel", accent = "gold" }
     card_ = UI.Panel {
-        position = "absolute", right = 8, bottom = 78, width = 252,
+        position = "absolute", right = 8, bottom = 78, width = 248,
         padding = 9, gap = 5, flexDirection = "column",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
-            UITheme.NineSlice { preset = "panel" },
+            refs.cardBg,
             UI.Row { width = "100%", height = 20, gap = 5, alignItems = "center", children = { refs.tagPill, miniClose } },
             UI.Row {
                 width = "100%", gap = 7, alignItems = "center",
@@ -159,7 +218,7 @@ function CornerPopupOverlay.Build()
                     UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = { refs.titleLbl, refs.subLbl } },
                 },
             },
-            UI.Row { width = "100%", height = 28, gap = 6, children = { refs.btnOpen, refs.btnClose } },
+            UI.Row { width = "100%", height = 30, gap = 6, children = { refs.btnOpen, refs.btnClose } },
             timerTrack,
         },
     }
@@ -173,35 +232,129 @@ function CornerPopupOverlay.Build()
     return overlay_
 end
 
-function CornerPopupOverlay.Show(payload)
-    if not overlay_ or not payload then return false end
+local function presentPayload(payload)
+    if not payload then return false end
     local ks = KIND_STYLE[payload.kind] or KIND_STYLE.ad
     payload_ = payload
     duration_ = math.max(6, tonumber(payload.duration) or 22)
     timeLeft_ = duration_
     isOpen_ = true
 
-    refs.tagPill:SetStyle({ backgroundColor = ks.tagBg })
-    refs.tagLbl:SetText(payload.tag or ks.defaultTag)
-    refs.titleLbl:SetText(payload.title or "突发动态")
-    refs.titleLbl:SetFontColor(ks.tagCol)
-    refs.subLbl:SetText(payload.sub or "")
+    if overlay_ then
+        refs.tagPill:SetStyle({ backgroundColor = ks.tagBg })
+        refs.tagLbl:SetText(payload.tag or ks.defaultTag)
+        refs.titleLbl:SetText(payload.title or "突发动态")
+        refs.titleLbl:SetFontColor(ks.tagCol)
+        refs.subLbl:SetText(payload.sub or "")
 
-    if payload.icon and payload.icon ~= "" then
+        local iconSrc = (payload.icon and payload.icon ~= "") and payload.icon or ks.defaultIcon
         setVis(refs.thumbWrap, true)
-        refs.thumbImg:SetSource(payload.icon)
-    else
-        setVis(refs.thumbWrap, false)
+        refs.thumbImg:SetSource(iconSrc)
+        if refs.cardBg then
+            refs.cardBg:SetPreset("panel", nil, 1.0, ks.accent)
+        end
+
+        refs.btnOpen:SetLabel(payload.openLabel or ks.openTxt)
+        refs.btnOpen:SetVariant(ks.openVar)
+        refs.btnClose:SetLabel(payload.closeLabel or ks.closeTxt)
+        refs.timerFill:SetStyle({ width = "100%", backgroundColor = ks.fillCol })
+
+        overlay_:SetVisible(true)
+        Audio.Play(payload.kind == "sys" and "wb_alert" or "wb_phone")
     end
-
-    refs.btnOpen:SetLabel(payload.openLabel or ks.openTxt)
-    refs.btnOpen:SetVariant(ks.openVar)
-    refs.btnClose:SetLabel(payload.closeLabel or ks.closeTxt)
-    refs.timerFill:SetStyle({ width = "100%", backgroundColor = ks.fillCol })
-
-    overlay_:SetVisible(true)
-    Audio.Play(payload.kind == "sys" and "wb_alert" or "wb_phone")
     return true
+end
+
+local function normalizePayload(payload)
+    local p = {}
+    for k, v in pairs(payload) do p[k] = v end
+    p.priority = tonumber(p.priority) or PRIORITY_BY_KIND[p.kind] or 4
+    p.dedupeKey = p.dedupeKey or ((p.kind or "ad") .. ":" .. (p.title or ""))
+    seqCounter_ = seqCounter_ + 1
+    p._seq = seqCounter_
+    return p
+end
+
+local function insertQueueSorted(p)
+    -- 同 dedupeKey 去重替换（不重复叠加同类角标）
+    for i = #queue_, 1, -1 do
+        if queue_[i].dedupeKey == p.dedupeKey then
+            table.remove(queue_, i)
+        end
+    end
+    local inserted = false
+    for i = 1, #queue_ do
+        local q = queue_[i]
+        if p.priority < q.priority then
+            table.insert(queue_, i, p)
+            inserted = true
+            break
+        end
+    end
+    if not inserted then
+        queue_[#queue_ + 1] = p
+    end
+    while #queue_ > 8 do
+        table.remove(queue_)
+    end
+end
+
+function CornerPopupOverlay.Enqueue(payload, isPausedNow)
+    if not payload then return false end
+    local p = normalizePayload(payload)
+    -- 若当前正在展示同一 dedupeKey，直接原地刷新文本不重置队列顺序
+    if isOpen_ and payload_ and payload_.dedupeKey == p.dedupeKey then
+        return presentPayload(p)
+    end
+    if (not isOpen_) and cooldown_ <= 0 and (not isPausedNow) and #queue_ == 0 then
+        return presentPayload(p)
+    end
+    insertQueueSorted(p)
+    return true
+end
+
+function CornerPopupOverlay.Show(payload)
+    if not payload then return false end
+    local p = normalizePayload(payload)
+    cooldown_ = 0
+    return presentPayload(p)
+end
+
+function CornerPopupOverlay.ClearByKey(dedupeKey)
+    if not dedupeKey then return end
+    for i = #queue_, 1, -1 do
+        if queue_[i].dedupeKey == dedupeKey then
+            table.remove(queue_, i)
+        end
+    end
+    if isOpen_ and payload_ and payload_.dedupeKey == dedupeKey then
+        payload_ = nil
+        isOpen_ = false
+        timeLeft_ = 0
+        cooldown_ = 0
+        if overlay_ then overlay_:SetVisible(false) end
+    end
+end
+
+function CornerPopupOverlay.ClearAll()
+    queue_ = {}
+    payload_ = nil
+    isOpen_ = false
+    timeLeft_ = 0
+    cooldown_ = 0
+    if overlay_ then overlay_:SetVisible(false) end
+end
+
+function CornerPopupOverlay.GetQueueSize()
+    return #queue_
+end
+
+function CornerPopupOverlay.GetCurrentPayload()
+    return payload_
+end
+
+function CornerPopupOverlay.GetCooldown()
+    return cooldown_
 end
 
 function CornerPopupOverlay.Dismiss(runCallback)
@@ -209,6 +362,7 @@ function CornerPopupOverlay.Dismiss(runCallback)
     payload_ = nil
     isOpen_ = false
     timeLeft_ = 0
+    cooldown_ = CornerPopupOverlay.COOLDOWN_SEC
     if overlay_ then overlay_:SetVisible(false) end
     if runCallback and p and p.onDismiss then
         p.onDismiss()
@@ -220,6 +374,7 @@ function CornerPopupOverlay.OpenCurrent()
     payload_ = nil
     isOpen_ = false
     timeLeft_ = 0
+    cooldown_ = CornerPopupOverlay.COOLDOWN_SEC
     if overlay_ then overlay_:SetVisible(false) end
     if p and p.onOpen then
         p.onOpen()
@@ -231,9 +386,21 @@ function CornerPopupOverlay.IsOpen()
 end
 
 function CornerPopupOverlay.Update(dt, paused)
-    if not isOpen_ or not overlay_ then return end
+    local cdt = math.min(math.max(dt or 0, 0), 0.1)
     if paused then return end
-    timeLeft_ = timeLeft_ - math.min(math.max(dt or 0, 0), 0.1)
+    if not isOpen_ then
+        if cooldown_ > 0 then
+            cooldown_ = math.max(0, cooldown_ - cdt)
+        end
+        if cooldown_ <= 0 and #queue_ > 0 then
+            local nextP = table.remove(queue_, 1)
+            if nextP then
+                presentPayload(nextP)
+            end
+        end
+        return
+    end
+    timeLeft_ = timeLeft_ - cdt
     local pct = math.max(0, math.min(100, math.floor((timeLeft_ / math.max(1, duration_)) * 100 + 0.5)))
     if refs.timerFill then
         refs.timerFill:SetStyle({ width = tostring(pct) .. "%" })

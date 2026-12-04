@@ -152,14 +152,8 @@ function CrewPortrait:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
     nvgSave(nvg)
-    nvgIntersectScissor(nvg, l.x + 1, l.y + 1, l.w - 2, l.h - 2)
-    UITheme.DrawImageFit(nvg, self._src, l.x + 1, l.y + 1, l.w - 2, l.h - 2, 1.0, "cover")
+    UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, 1.0, "contain")
     nvgRestore(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, 6)
-    nvgStrokeWidth(nvg, 1.3)
-    nvgStrokeColor(nvg, self._borderCol)
-    nvgStroke(nvg)
 end
 
 local function setVis(w, v)
@@ -250,7 +244,7 @@ function CrewModal.Build(getStateFn, callbacks)
         children = zoneFilterBtns,
     }
 
-    -- 3x4 = 12 固定俯视机位卡槽 (height = 290 FIXED)
+    -- 3x4 = 12 固定俯视纯图机位卡槽 (height = 290 FIXED，上方只放最大化纯头像+区服微条，所有信息点选后在下详情区展示)
     local seatGridRows = {}
     for r = 1, 3 do
         local rowCards = {}
@@ -260,21 +254,13 @@ function CrewModal.Build(getStateFn, callbacks)
             local deskBar = UI.Panel {
                 width = "100%", height = 3, borderRadius = 2, backgroundColor = { 80, 215, 255, 200 }, flexShrink = 0,
             }
-            local pic = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 36, height = 36, flexShrink = 0 }
-            local nm = UI.Label {
-                text = "阿杰", fontSize = 10, fontWeight = "bold", color = UITheme.C.text,
-                width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
-            }
-            local tg = UI.Label {
-                text = "常客", fontSize = 8.5, color = UITheme.C.cyan,
-                width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
-            }
+            local pic = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = "100%", height = "100%" }
             local emptyLbl = UI.Label {
-                text = "空机位", fontSize = 9, color = UITheme.C.textDim,
-                width = "100%", textAlign = "center", whiteSpace = "normal", lineHeight = 1.25, pointerEvents = "none",
+                text = "空座", fontSize = 10, color = UITheme.C.textDim,
+                width = "100%", textAlign = "center", whiteSpace = "nowrap", pointerEvents = "none",
             }
             local cardCell = UI.Panel {
-                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 80, paddingHorizontal = 3, paddingVertical = 4, gap = 2,
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 80, paddingHorizontal = 4, paddingVertical = 4, gap = 2,
                 flexDirection = "column", alignItems = "center", justifyContent = "space-between",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
                 children = {
@@ -285,8 +271,6 @@ function CrewModal.Build(getStateFn, callbacks)
                         justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = { pic, emptyLbl },
                     },
-                    nm,
-                    tg,
                 },
                 onClick = function()
                     local s = stateRef and stateRef()
@@ -302,7 +286,7 @@ function CrewModal.Build(getStateFn, callbacks)
                 end,
             }
             refs.seatCells[idx] = {
-                panel = cardCell, ring = ring, deskBar = deskBar, pic = pic, nm = nm, tg = tg, emptyLbl = emptyLbl, _person = nil,
+                panel = cardCell, ring = ring, deskBar = deskBar, pic = pic, emptyLbl = emptyLbl, _person = nil,
             }
             rowCards[c] = cardCell
         end
@@ -337,13 +321,13 @@ function CrewModal.Build(getStateFn, callbacks)
     }
 
     local mapStage = UI.Panel {
-        width = "100%", height = 290, padding = 6, gap = 5,
+        width = "100%", height = 290, padding = 2, gap = 5,
         flexDirection = "column", justifyContent = "space-between", flexShrink = 0, overflow = "hidden",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { UITheme.NineSlice { preset = "cell" }, seatGridRows[1], seatGridRows[2], seatGridRows[3], pageRow },
+        children = { seatGridRows[1], seatGridRows[2], seatGridRows[3], pageRow },
     }
 
-    refs.selPortrait = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 54, height = 54, flexShrink = 0 }
+    refs.selPortrait = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 64, height = 64, flexShrink = 0 }
     refs.selName = UI.Label { text = "阿杰 · 大厅37号", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.selTag = UI.Label { text = "常驻", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
     refs.selSpec = UI.Label { text = "", fontSize = 10, color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
@@ -400,11 +384,11 @@ function CrewModal.Build(getStateFn, callbacks)
     }
 
     local detailBox = UI.Panel {
-        width = "100%", height = 152, flexShrink = 0, padding = 7, gap = 4,
+        width = "100%", height = 152, flexShrink = 0, paddingHorizontal = 4, paddingVertical = 4, gap = 4,
         flexDirection = "column", justifyContent = "space-between", overflow = "hidden",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "cell_sel" },
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider, flexShrink = 0 },
             UI.Row {
                 width = "100%", gap = 8, alignItems = "center",
                 children = {
@@ -449,7 +433,9 @@ function CrewModal.Build(getStateFn, callbacks)
         end,
     }
     local contractKids = {}
+    local contractIcons = { "Textures/ui_hd/icons/cash.png", "Textures/ui_hd/icons/gold.png", "Textures/ui_hd/icons/star.png" }
     for ci, ct in ipairs(Crew.CONTRACTS) do
+        local cIcon = UITheme.HDImage { src = contractIcons[ci] or "Textures/ui_hd/icons/cash.png", width = 26, height = 26, flexShrink = 0 }
         local cTitle = UI.Label { text = ct.name, fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
         local cTag = UI.Label { text = ct.tag, fontSize = 10, color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
         local cDesc = UI.Label { text = ct.desc, fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
@@ -472,6 +458,7 @@ function CrewModal.Build(getStateFn, callbacks)
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell" },
+                cIcon,
                 UI.Column {
                     flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
                     children = {
@@ -525,24 +512,20 @@ function CrewModal.Build(getStateFn, callbacks)
         for c = 1, 3 do
             local idx = (r - 1) * 3 + c
             local ring = UITheme.NineSlice { preset = "cell" }
-            local pic = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 32, height = 32, flexShrink = 0 }
-            local nm = UI.Label {
-                text = "空位", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.textDim,
-                width = "100%", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
-            }
-            local stLbl = UI.Label {
-                text = "未签约", fontSize = 8.5, color = UITheme.C.textSub,
-                width = "100%", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
+            local pic = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 40, height = 40, flexShrink = 0 }
+            local emptyLbl = UI.Label {
+                text = "+", fontSize = 14, color = UITheme.C.textDim,
+                width = "100%", textAlign = "center", pointerEvents = "none",
             }
             local slotPanel
             slotPanel = UI.Panel {
-                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 46, paddingHorizontal = 5, paddingVertical = 4,
-                gap = 5, flexDirection = "row", alignItems = "center", overflow = "hidden",
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 48, padding = 3,
+                flexDirection = "row", justifyContent = "center", alignItems = "center", overflow = "hidden",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
                     ring,
                     pic,
-                    UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1, children = { nm, stLbl } },
+                    emptyLbl,
                 },
                 onClick = function()
                     if slotPanel._memberId then
@@ -553,10 +536,10 @@ function CrewModal.Build(getStateFn, callbacks)
                     end
                 end,
             }
-            refs.payoutMemberSlots[idx] = { panel = slotPanel, ring = ring, pic = pic, nm = nm, stLbl = stLbl }
+            refs.payoutMemberSlots[idx] = { panel = slotPanel, ring = ring, pic = pic, emptyLbl = emptyLbl }
             rowCards[c] = slotPanel
         end
-        rosterRows[r] = UI.Row { width = "100%", height = 46, gap = 5, children = rowCards }
+        rosterRows[r] = UI.Row { width = "100%", height = 48, gap = 5, children = rowCards }
     end
 
     refs.payoutEmptyRosterLbl = UI.Label {
@@ -568,10 +551,10 @@ function CrewModal.Build(getStateFn, callbacks)
         children = { rosterRows[1], rosterRows[2] },
     }
     refs.payoutRosterBox = UI.Panel {
-        width = "100%", height = 104, padding = 4, gap = 4, flexShrink = 0,
+        width = "100%", height = 104, padding = 2, gap = 4, flexShrink = 0,
         flexDirection = "column", justifyContent = "center", overflow = "hidden",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { UITheme.NineSlice { preset = "cell" }, refs.payoutRosterGrid, refs.payoutEmptyRosterLbl },
+        children = { refs.payoutRosterGrid, refs.payoutEmptyRosterLbl },
     }
 
     refs.btnShowPayoutBill = UITheme.Button {
@@ -759,8 +742,8 @@ function CrewModal.Build(getStateFn, callbacks)
                 },
             },
             UI.Panel {
-                width = "100%", padding = 9, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                children = { UITheme.NineSlice { preset = "cell" }, refs.payoutDetail },
+                width = "100%", paddingHorizontal = 4, paddingVertical = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                children = { refs.payoutDetail },
             },
             refs.payoutWinBox,
             refs.payoutFailBox,
@@ -792,7 +775,7 @@ function CrewModal.Build(getStateFn, callbacks)
 
     overlay_ = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        zIndex = 60, backgroundColor = UITheme.C.backdrop,
+        zIndex = 60, backgroundColor = UITheme.C.backdropDeep,
         justifyContent = "center", alignItems = "center",
         onClick = function() Audio.Play("wb_click"); CrewModal.Close() end,
         children = { card },
@@ -942,40 +925,21 @@ function CrewModal.Refresh()
                 if pres then
                     local hired = Crew.GetMember(s, p.id) ~= nil
                     local isSel = (selectedPersonId_ == p.id)
-                    local vs = Crew.GetVisitorState(s, p.id)
                     cell.ring:SetPreset(isSel and "cell_sel" or "cell", nil, 1.0)
                     local bCol = hired and nvgRGBA(88, 232, 148, 220)
                         or (p.permanent and nvgRGBA(92, 206, 255, 200) or nvgRGBA(240, 128, 220, 210))
                     cell.pic:SetSource("Textures/" .. p.portrait, bCol)
-                    cell.nm:SetText(p.name)
-                    cell.nm:SetFontColor(isSel and UITheme.C.gold or UITheme.C.text)
-                    if hired then
-                        cell.tg:SetText("已签约")
-                        cell.tg:SetFontColor(UITheme.C.green)
-                    elseif p.permanent then
-                        cell.tg:SetText("常·情" .. math.floor(Crew.GetCandidateTrust(s, p)))
-                        cell.tg:SetFontColor(zm.tagCol or UITheme.C.cyan)
-                    else
-                        cell.tg:SetText("剩" .. math.max(1, (vs and vs.stayLeft) or 1) .. "天")
-                        cell.tg:SetFontColor(UITheme.C.neonPink)
-                    end
                 else
                     cell.ring:SetPreset("cell", nil, 0.35)
                     cell.emptyLbl:SetText("空座")
-                    cell.nm:SetText(p.seatLabel)
-                    cell.nm:SetFontColor(UITheme.C.textDim)
-                    cell.tg:SetText(zm.short)
-                    cell.tg:SetFontColor(UITheme.C.textDim)
                 end
             else
                 cell._person = nil
                 setVis(cell.panel, true)
-                cell.deskBar:SetStyle({ backgroundColor = { 40, 50, 72, 60 } })
-                cell.ring:SetPreset("cell", nil, 0.10)
+                cell.deskBar:SetStyle({ backgroundColor = UITheme.C.transparent })
+                cell.ring:SetPreset("cell", nil, 0.0)
                 setVis(cell.pic, false)
                 setVis(cell.emptyLbl, false)
-                cell.nm:SetText("")
-                cell.tg:SetText("")
             end
         end
 
@@ -1046,33 +1010,18 @@ function CrewModal.Refresh()
                 local m = members[slotIdx]
                 if m then
                     local isSel = (selM and selM.id == m.id)
-                    local stVal = math.floor((m.stamina or 100) + 0.5)
                     slot.panel._memberId = m.id
                     slot.ring:SetPreset(isSel and "cell_sel" or "cell", nil, 1.0)
                     setVis(slot.pic, true)
+                    if slot.emptyLbl then setVis(slot.emptyLbl, false) end
                     local bCol = m.strike and nvgRGBA(255, 92, 108, 225)
                         or (m.activeOrder and nvgRGBA(80, 215, 255, 225) or nvgRGBA(88, 232, 148, 215))
                     slot.pic:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"), bCol)
-                    slot.nm:SetText(m.name)
-                    slot.nm:SetFontColor(isSel and UITheme.C.gold or UITheme.C.text)
-                    if m.strike then
-                        slot.stLbl:SetText("罢工!")
-                        slot.stLbl:SetFontColor(UITheme.C.red)
-                    elseif m.activeOrder then
-                        slot.stLbl:SetText("打单·体" .. stVal)
-                        slot.stLbl:SetFontColor(UITheme.C.cyan)
-                    else
-                        slot.stLbl:SetText("空闲·体" .. stVal)
-                        slot.stLbl:SetFontColor((stVal < 35) and UITheme.C.red or UITheme.C.green)
-                    end
                 else
                     slot.panel._memberId = nil
                     slot.ring:SetPreset("cell", nil, 0.25)
                     setVis(slot.pic, false)
-                    slot.nm:SetText("空位")
-                    slot.nm:SetFontColor(UITheme.C.textDim)
-                    slot.stLbl:SetText("待招募")
-                    slot.stLbl:SetFontColor(UITheme.C.textDim)
+                    if slot.emptyLbl then setVis(slot.emptyLbl, true) end
                 end
             end
         end

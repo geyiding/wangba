@@ -16,6 +16,9 @@ local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
 local OrderGroup = require("phase1/OrderGroup")
+local NightShift = require("phase1/NightShift")
+local IdSniper = require("phase1/IdSniper")
+local AuctionFlip = require("phase1/AuctionFlip")
 local CafeSim = require("phase2/CafeSim")
 local SceneView = require("ui/SceneView")
 local TitleScreen = require("ui/TitleScreen")
@@ -31,6 +34,7 @@ local PhoneModal = require("ui/PhoneModal")
 local CrewModal = require("ui/CrewModal")
 local OrderModal = require("ui/OrderModal")
 local SidePlayModal = require("ui/SidePlayModal")
+local NightShiftModal = require("ui/NightShiftModal")
 local SkillModal = require("ui/SkillModal")
 local BrowserModal = require("ui/BrowserModal")
 local TutorialGuide = require("ui/TutorialGuide")
@@ -72,10 +76,11 @@ local function SyncScreens()
         CrewModal.Close()
         OrderModal.Close()
         SidePlayModal.Close()
+        NightShiftModal.Close()
         SkillModal.Close()
         BrowserModal.Close()
         BrowserModal.CloseAlert()
-        CornerPopupOverlay.Dismiss(false)
+        CornerPopupOverlay.ClearAll()
         ConsumeModal.CancelSilent()
         DialogChatModal.Close()
         TitleScreen.SetVisible(true)
@@ -94,6 +99,7 @@ local function SyncScreens()
             CrewModal.Close()
             OrderModal.Close()
             SidePlayModal.Close()
+            NightShiftModal.Close()
             SkillModal.Close()
             BrowserModal.Close()
             BrowserModal.CloseAlert()
@@ -109,7 +115,8 @@ local function IsAnyModalOpen()
     return ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
-        or SkillModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen() or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
+        or NightShiftModal.IsOpen() or SkillModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
+        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
         or TutorialGuide.IsBlockingModalOpen()
 end
 
@@ -126,6 +133,7 @@ local function RefreshAllHud()
     if CrewModal.IsOpen() then CrewModal.Refresh() end
     if OrderModal.IsOpen() then OrderModal.Refresh() end
     if SidePlayModal.IsOpen() then SidePlayModal.Refresh() end
+    if NightShiftModal.IsOpen() then NightShiftModal.Refresh() end
     if SkillModal.IsOpen() then SkillModal.Refresh() end
     if BrowserModal.IsOpen() then BrowserModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
@@ -133,7 +141,8 @@ local function RefreshAllHud()
         ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
-        or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen() or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
+        or NightShiftModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
+        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
     )
 end
 
@@ -399,6 +408,10 @@ local function BuildRootUI()
             GameEngine.InteractSuWanqing(action)
             RefreshAllHud()
         end,
+        onOpenNightShift = function()
+            NightShiftModal.Open()
+            RefreshAllHud()
+        end,
     })
     local socialOverlay = SocialModal.Build(function() return GameEngine.state end, {
         onOpenBuddyChat = function(buddyId)
@@ -501,6 +514,11 @@ local function BuildRootUI()
     local sidePlayOverlay = SidePlayModal.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
+    local nightShiftOverlay = NightShiftModal.Build(function() return GameEngine.state end, {
+        onAction = function() RefreshAllHud() end,
+        getRng = function() return GameEngine.rng end,
+        advanceMinutes = function(mins) GameEngine.AdvanceMinutes(mins) end,
+    })
     local skillOverlay = SkillModal.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
@@ -516,6 +534,7 @@ local function BuildRootUI()
             CrewModal.Close()
             OrderModal.Close()
             SidePlayModal.Close()
+            NightShiftModal.Close()
             SkillModal.Close()
             BrowserModal.Close()
             BrowserModal.CloseAlert()
@@ -541,6 +560,7 @@ local function BuildRootUI()
             CrewModal.Close()
             OrderModal.Close()
             SidePlayModal.Close()
+            NightShiftModal.Close()
             SkillModal.Close()
             BrowserModal.Close()
             BrowserModal.CloseAlert()
@@ -578,7 +598,7 @@ local function BuildRootUI()
     toastPanel_:SetVisible(false)
 
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay, nightShiftOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -625,8 +645,10 @@ function Start()
         onOpenEvent = function(ev)
             local sNow = GameEngine.state
             if sNow and sNow.phase == 1 and not NarrativeModals.IsOpen() then
-                CornerPopupOverlay.Show({
+                CornerPopupOverlay.Enqueue({
                     kind = "event",
+                    priority = 4,
+                    dedupeKey = "event:" .. tostring(ev.id or ev.title or "rand"),
                     tag = "网吧动态 · 突发事件",
                     title = ev.title or "突发事件",
                     sub = ev.body or "点击查看详情与选择应对方式",
@@ -673,6 +695,10 @@ function Start()
         OrderModal = OrderModal,
         LiveEvents = LiveEvents,
         SidePlayModal = SidePlayModal,
+        NightShift = NightShift,
+        NightShiftModal = NightShiftModal,
+        IdSniper = IdSniper,
+        AuctionFlip = AuctionFlip,
         Skills = Skills,
         SkillModal = SkillModal,
         Browser = Browser,
@@ -728,7 +754,7 @@ function HandleUpdate(eventType, eventData)
     local hasRunningWins = sNow and sNow.p1 and (#(sNow.p1.windows or {}) > 0 or sNow.p1.activity ~= nil)
     local phoneBlocking = PhoneModal.IsOpen() and (not PhoneModal.IsNonBlockingMode())
     local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or phoneBlocking
-        or CrewModal.IsOpen() or SidePlayModal.IsOpen()
+        or CrewModal.IsOpen() or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
@@ -746,7 +772,7 @@ function HandleUpdate(eventType, eventData)
     HudP1.Update(dt)
     local cx, cy = HudP1.GetCashTarget()
     CashFxOverlay.Update(dt, cx, cy)
-    CornerPopupOverlay.Update(dt, pauseSim)
+    CornerPopupOverlay.Update(dt, modalBlocksPopup)
 
     if signal == "order_result" and not NarrativeModals.IsOpen() then
         local res = State.runtime.pendingOrderResult
@@ -759,9 +785,12 @@ function HandleUpdate(eventType, eventData)
         local ev = State.runtime.pendingLiveEvent
         State.runtime.pendingLiveEvent = nil
         if ev then
-            CornerPopupOverlay.Show({
+            CornerPopupOverlay.Enqueue({
                 kind = "live",
+                priority = 1,
+                dedupeKey = "live_event",
                 tag = "实况突发 · 机位动态",
+                icon = "Textures/ui_hd/icons/cover_" .. (ev.gameKey or "boost") .. ".png",
                 title = ev.title or "实况突发事件",
                 sub = ev.body or "游戏出现临场突发情况，点击立即处理",
                 openLabel = "立即处理",
@@ -771,18 +800,25 @@ function HandleUpdate(eventType, eventData)
                     SidePlayModal.OpenLiveEvent(ev)
                     RefreshAllHud()
                 end,
-            })
+            }, modalBlocksPopup)
         end
     elseif signal == "desk_alert" and not BrowserModal.IsAlertOpen() and not NarrativeModals.IsOpen() then
         local al = State.runtime.pendingDeskAlert
         State.runtime.pendingDeskAlert = nil
         if al then
             local cKind = (al.kind == "taskmgr" and "sys") or (al.kind == "phone_push" and "phone") or "ad"
+            local cIcon = (al.kind == "taskmgr" and "Textures/ui_hd/alerts/alert_trojan_cpu.png")
+                or (al.kind == "flash_deal" and "Textures/ui_hd/alerts/alert_flash_deal.png")
+                or (al.kind == "phone_push" and "Textures/ui_hd/phone_apps/app_qq.png")
+                or "Textures/ui_hd/alerts/alert_scam_box.png"
             local openTxt = (al.kind == "taskmgr" and "打开排查") or (al.kind == "phone_push" and "打开查看") or "打开看看"
             local closeTxt = (al.kind == "taskmgr" and "忽略") or "关闭"
-            CornerPopupOverlay.Show({
+            CornerPopupOverlay.Enqueue({
                 kind = cKind,
+                priority = (cKind == "sys" and 1) or (cKind == "phone" and 2) or 4,
+                dedupeKey = "desk_" .. tostring(al.kind or "ad"),
                 tag = al.cornerTag,
+                icon = cIcon,
                 title = al.cornerTitle or al.title,
                 sub = al.cornerSub or al.subtitle,
                 openLabel = openTxt,
@@ -805,7 +841,7 @@ function HandleUpdate(eventType, eventData)
                     end
                     RefreshAllHud()
                 end,
-            })
+            }, modalBlocksPopup)
         end
     elseif signal == "ask_night" and not modalBlocksPopup then
         ModalRouter.OpenNightAsk()
@@ -818,15 +854,16 @@ function HandleUpdate(eventType, eventData)
     local rt = State.runtime
     if rt.pendingGroupNotice then
         local viewingGroup = PhoneModal.IsViewingGroup and PhoneModal.IsViewingGroup()
-        if viewingGroup then
-            rt.pendingGroupNotice = nil
-        elseif (not modalBlocksPopup) and (not CornerPopupOverlay.IsOpen()) then
-            local gn = rt.pendingGroupNotice
-            rt.pendingGroupNotice = nil
+        local gn = rt.pendingGroupNotice
+        rt.pendingGroupNotice = nil
+        if not viewingGroup then
             local isFlash = (gn.tier == "lightning")
-            CornerPopupOverlay.Show({
+            CornerPopupOverlay.Enqueue({
                 kind = "phone",
+                priority = 2,
+                dedupeKey = "qq_group",
                 tag = isFlash and "企鹅派单群 · 手慢无" or "企鹅派单群 · 新派单",
+                icon = "Textures/ui_hd/portraits/npc_feijie.png",
                 title = string.format("[%s] %s", gn.gameShort or "代练", gn.title or "群内急单"),
                 sub = string.format("%s发群：赚¥%d · 押¥%d（%s）",
                     gn.sender or "飞姐", gn.reward or 68, gn.deposit or 30,
@@ -838,7 +875,72 @@ function HandleUpdate(eventType, eventData)
                     PhoneModal.OpenGroup()
                     RefreshAllHud()
                 end,
-            })
+            }, modalBlocksPopup)
+        end
+    end
+    if rt.pendingShiftNotice then
+        local snN = rt.pendingShiftNotice
+        rt.pendingShiftNotice = nil
+        if not NightShiftModal.IsOpen() then
+            CornerPopupOverlay.Enqueue({
+                kind = "shift",
+                priority = 3,
+                dedupeKey = "night_shift",
+                tag = "吧台招顶班 · 21:00起",
+                icon = "Textures/ui_hd/icons/shift_badge.png",
+                title = string.format("今晚顶夜班网管（保底¥%d+）", snN.pay or 75),
+                sub = "免今晚包夜网费 · 兼开吧台副机稳打币",
+                openLabel = "去前台顶班",
+                closeLabel = "今晚不去",
+                duration = 16,
+                onOpen = function()
+                    ReceptionModal.OpenNightShiftEntry()
+                    RefreshAllHud()
+                end,
+            }, modalBlocksPopup)
+        end
+    end
+    if rt.pendingSniperNotice then
+        rt.pendingSniperNotice = nil
+        if not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "sniper") then
+            CornerPopupOverlay.Enqueue({
+                kind = "sniper",
+                priority = 2,
+                dedupeKey = "id_sniper",
+                tag = "开服风口 · 08:00新榜",
+                icon = "Textures/ui_hd/phone_apps/app_sniper.png",
+                title = "爆款新游今日开服抢注！",
+                sub = "短ID/靓号/初始号已上新，手快直接翻倍出",
+                openLabel = "进手机抢注",
+                closeLabel = "稍后看",
+                duration = 14,
+                onOpen = function()
+                    PhoneModal.OpenApp("sniper")
+                    RefreshAllHud()
+                end,
+            }, modalBlocksPopup)
+        end
+    end
+    if rt.pendingAuctionNotice then
+        local anN = rt.pendingAuctionNotice
+        rt.pendingAuctionNotice = nil
+        if not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "auction") then
+            CornerPopupOverlay.Enqueue({
+                kind = "auction",
+                priority = 3,
+                dedupeKey = "auction_flip",
+                tag = "拍卖行 · 版本更新落地",
+                icon = "Textures/ui_hd/phone_apps/app_auction.png",
+                title = "版本大更新！大宗材料洗牌",
+                sub = (anN.headline and anN.headline ~= "") and anN.headline or "多款版本材料暴涨暴跌，速进拍卖行出货/抄底",
+                openLabel = "进拍卖行",
+                closeLabel = "略过",
+                duration = 14,
+                onOpen = function()
+                    PhoneModal.OpenApp("auction")
+                    RefreshAllHud()
+                end,
+            }, modalBlocksPopup)
         end
     end
 

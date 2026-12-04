@@ -24,6 +24,7 @@ local Games = require("config/Games")
 local PhoneApps = require("ui/PhoneApps")
 local BrowserModal = require("ui/BrowserModal")
 local OrderGroupChatView = require("ui/OrderGroupChatView")
+local CornerPopupOverlay = require("ui/CornerPopupOverlay")
 local Audio = require("core/AudioService")
 
 local PhoneModal = {}
@@ -49,6 +50,8 @@ local homeAppApi_ = nil
 local marketAppApi_ = nil
 local ledgerAppApi_ = nil
 local browserAppApi_ = nil
+local sniperAppApi_ = nil
+local auctionAppApi_ = nil
 local groupChatApi_ = nil
 
 local vcActive_ = false
@@ -70,6 +73,7 @@ local MAX_PATRON_CHAT_SLOTS = 8
 local refs = {
     appTopBar = nil,
     appBackBtn = nil,
+    appCloseBtn = nil,
     appTitleLbl = nil,
     qqRootView = nil,
     listView = nil,
@@ -85,18 +89,17 @@ local refs = {
     reqEmptyLbl = nil,
     lockedHeaderLbl = nil,
     crewGroupHdr = nil,
-    crewGroupEmptyLbl = nil,
     pbGroupHdr = nil,
     patronGroupHdr = nil,
     npcGroupHdr = nil,
-    crewFriendRows = {},
-    contactRows = {},
-    pbFriendRows = {},
-    patronFriendRows = {},
+    crewGrid = nil,
+    pbGrid = nil,
+    patronGrid = nil,
+    npcGrid = nil,
+    lockedGrid = nil,
     reqCards = {},
     pbReqCards = {},
     patronReqCards = {},
-    lockedCards = {},
 
     crewChatTitle = nil,
     crewChatStatus = nil,
@@ -182,8 +185,10 @@ function PhoneChassisBg:Init(props)
     props = props or {}
     local getState = props.getState
     local isHome = props.isHome
+    local isLightApp = props.isLightApp
     props.getState = nil
     props.isHome = nil
+    props.isLightApp = nil
     props.position = "absolute"
     props.left = 0
     props.top = 0
@@ -193,6 +198,7 @@ function PhoneChassisBg:Init(props)
     UI.Widget.Init(self, props)
     self.getState = getState
     self.isHome = isHome
+    self.isLightApp = isLightApp
 end
 function PhoneChassisBg:Render(nvg)
     local l = self:GetAbsoluteLayout()
@@ -201,6 +207,7 @@ function PhoneChassisBg:Render(nvg)
     local r = 30
     local s = self.getState and self.getState()
     local homeMode = self.isHome and self.isHome()
+    local lightMode = (not homeMode) and (self.isLightApp and self.isLightApp())
     local day = (s and s.day) or 1
     local wpPath = UITheme.GetPhoneWallpaperPath(day)
     local clk = s and Clock.FormatTime(s.minute or 0) or "18:30"
@@ -262,21 +269,45 @@ function PhoneChassisBg:Render(nvg)
         UITheme.DrawImageRounded(nvg, wpPath, sx, sy, sw, sh, sr, 1.0, "cover")
         -- 顶部极轻渐隐暗层（护住白色时钟与状态栏可读性，绝不遮挡画面中心）
         nvgBeginPath(nvg)
-        nvgRect(nvg, sx, sy, sw, 145)
+        nvgRoundedRectVarying(nvg, sx, sy, sw, 145, sr, sr, 0, 0)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + 145,
             nvgRGBA(6, 9, 18, 138), nvgRGBA(6, 9, 18, 0)))
         nvgFill(nvg)
         -- 底部柔和渐隐暗层（护住桌面图标名称与毛玻璃Dock，保持中部人像清晰透亮）
         nvgBeginPath(nvg)
-        nvgRect(nvg, sx, sy + sh - 190, sw, 190)
+        nvgRoundedRectVarying(nvg, sx, sy + sh - 190, sw, 190, 0, 0, sr, sr)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy + sh - 190, sx, sy + sh,
             nvgRGBA(6, 9, 18, 0), nvgRGBA(6, 9, 18, 178)))
         nvgFill(nvg)
-    else
-        UITheme.DrawImageRounded(nvg, wpPath, sx, sy, sw, sh, sr, 0.20, "cover")
+    elseif lightMode then
+        -- 真实手机亮白冰蓝内屏底色：通透冰蓝->瓷白渐变 + 白色顶栏导航区
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, sx, sy, sw, sh, sr)
-        nvgFillColor(nvg, nvgRGBA(11, 15, 26, 224))
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + sh,
+            nvgRGBA(224, 238, 255, 255), nvgRGBA(244, 248, 254, 255)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRectVarying(nvg, sx, sy, sw, 68, sr, sr, 0, 0)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + 68,
+            nvgRGBA(255, 255, 255, 242), nvgRGBA(246, 250, 255, 232)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, sx, sy + 68)
+        nvgLineTo(nvg, sx + sw, sy + 68)
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(192, 210, 234, 220))
+        nvgStroke(nvg)
+    else
+        -- 视频通话 / 闲鱼贴吧仍维持深色干净微光底
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, sx, sy, sw, sh, sr)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + sh,
+            nvgRGBA(34, 42, 62, 255), nvgRGBA(24, 30, 46, 255)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRectVarying(nvg, sx, sy, sw, sh * 0.55, sr, sr, 0, 0)
+        nvgFillPaint(nvg, nvgRadialGradient(nvg, sx + sw * 0.5, sy + 56, 18, sw * 0.72,
+            nvgRGBA(92, 134, 210, 34), nvgRGBA(92, 134, 210, 0)))
         nvgFill(nvg)
     end
     nvgRestore(nvg)
@@ -285,7 +316,7 @@ function PhoneChassisBg:Render(nvg)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, sx + 0.5, sy + 0.5, sw - 1, sh - 1, sr)
     nvgStrokeWidth(nvg, 0.9)
-    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, homeMode and 48 or 34))
+    nvgStrokeColor(nvg, lightMode and nvgRGBA(255, 255, 255, 190) or nvgRGBA(255, 255, 255, homeMode and 48 or 34))
     nvgStroke(nvg)
 
     -- 灵动岛胶囊 + 摄像头蓝光镜片 + 后台挂机绿点
@@ -315,14 +346,17 @@ function PhoneChassisBg:Render(nvg)
         nvgFill(nvg)
     end
 
-    -- 顶部真实状态栏：左上时间（带轻阴影）
+    -- 顶部真实状态栏：左上时间（浅色内屏切换为深墨色字）
     local cy = ny + nh * 0.5
+    local inkCol = lightMode and nvgRGBA(24, 34, 52, 238) or nvgRGBA(250, 252, 255, 250)
     nvgFontFace(nvg, UITheme.fontFace or "sans")
     nvgFontSize(nvg, 10.5)
     nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFillColor(nvg, nvgRGBA(0, 0, 0, 130))
-    nvgText(nvg, sx + 17, cy + 1.3, clk)
-    nvgFillColor(nvg, nvgRGBA(250, 252, 255, 250))
+    if not lightMode then
+        nvgFillColor(nvg, nvgRGBA(0, 0, 0, 130))
+        nvgText(nvg, sx + 17, cy + 1.3, clk)
+    end
+    nvgFillColor(nvg, inkCol)
     nvgText(nvg, sx + 16, cy + 0.5, clk)
 
     -- 顶部右侧：4格信号 + 5G + 实心绿色电池
@@ -330,22 +364,24 @@ function PhoneChassisBg:Render(nvg)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, rx - 19, cy - 5, 17, 10, 2.4)
     nvgStrokeWidth(nvg, 1.1)
-    nvgStrokeColor(nvg, nvgRGBA(244, 248, 255, 230))
+    nvgStrokeColor(nvg, lightMode and nvgRGBA(24, 34, 52, 210) or nvgRGBA(244, 248, 255, 230))
     nvgStroke(nvg)
     nvgBeginPath(nvg)
     nvgRect(nvg, rx - 1.5, cy - 2.1, 1.8, 4.2)
-    nvgFillColor(nvg, nvgRGBA(244, 248, 255, 200))
+    nvgFillColor(nvg, lightMode and nvgRGBA(24, 34, 52, 200) or nvgRGBA(244, 248, 255, 200))
     nvgFill(nvg)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, rx - 17, cy - 3.1, 12.5, 6.2, 1.2)
-    nvgFillColor(nvg, nvgRGBA(88, 236, 148, 250))
+    nvgFillColor(nvg, lightMode and nvgRGBA(34, 188, 102, 250) or nvgRGBA(88, 236, 148, 250))
     nvgFill(nvg)
 
     nvgFontSize(nvg, 9.2)
     nvgTextAlign(nvg, (NVG_ALIGN_RIGHT or 4) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFillColor(nvg, nvgRGBA(0, 0, 0, 120))
-    nvgText(nvg, rx - 22.5, cy + 1.2, "5G")
-    nvgFillColor(nvg, nvgRGBA(246, 250, 255, 245))
+    if not lightMode then
+        nvgFillColor(nvg, nvgRGBA(0, 0, 0, 120))
+        nvgText(nvg, rx - 22.5, cy + 1.2, "5G")
+    end
+    nvgFillColor(nvg, inkCol)
     nvgText(nvg, rx - 23, cy + 0.5, "5G")
 
     local sigX = rx - 49
@@ -353,42 +389,106 @@ function PhoneChassisBg:Render(nvg)
         local bh = 2.5 + bi * 1.6
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, sigX + (bi - 1) * 3.1, cy + 4.2 - bh, 2.1, bh, 0.6)
-        nvgFillColor(nvg, nvgRGBA(246, 250, 255, 238))
+        nvgFillColor(nvg, inkCol)
         nvgFill(nvg)
     end
 
-    -- 底部白色圆角手势横条 (Home Indicator)
+    -- 底部圆角手势横条 (Home Indicator)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + (w - 106) * 0.5, y + h - 13, 106, 4, 2)
-    nvgFillColor(nvg, nvgRGBA(246, 250, 255, homeMode and 220 or 180))
+    nvgFillColor(nvg, lightMode and nvgRGBA(24, 34, 52, 165) or nvgRGBA(246, 250, 255, homeMode and 220 or 180))
     nvgFill(nvg)
 
     nvgRestore(nvg)
+end
+
+local SHORT_NPC_NAMES = {
+    mom = "老家妈妈",
+    baoge = "豹哥",
+    xiaoliu = "网管小刘",
+    abiao = "收金阿彪",
+    laowang = "老板老王",
+    bosslady = "老板娘",
+    haoge = "榜一豪哥",
+    feijie = "派单飞姐",
+    kshen = "摸金K神",
+    laoli = "挂壁老李",
+    laozhao = "号商老赵",
+    qiangge = "强哥",
+}
+
+local function shortContactName(nid, raw)
+    return SHORT_NPC_NAMES[nid] or UITheme.Utf8Trunc(raw or "", 5)
 end
 
 local PhoneAvatar = UI.Widget:Extend("PhoneAvatarWidget")
 function PhoneAvatar:Init(props)
     props = props or {}
     local src = props.src or ""
+    local alpha = props.alpha or 1.0
+    local locked = props.locked or false
+    local urgent = props.urgent or false
     props.src = nil
+    props.alpha = nil
+    props.locked = nil
+    props.urgent = nil
     props.pointerEvents = "none"
     UI.Widget.Init(self, props)
     self._src = UITheme.ResolvePath(src)
+    self._alpha = alpha
+    self._locked = locked
+    self._urgent = urgent
 end
-function PhoneAvatar:SetSource(src)
+function PhoneAvatar:SetSource(src, alpha, locked, urgent)
     self._src = UITheme.ResolvePath(src or "")
+    if alpha ~= nil then self._alpha = alpha end
+    if locked ~= nil then self._locked = locked end
+    if urgent ~= nil then self._urgent = urgent end
 end
 function PhoneAvatar:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
+    local r = math.min(12, l.w * 0.22)
     nvgSave(nvg)
-    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
-    UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, 1.0, "cover")
+    -- 柔和浅蓝灰阴影
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y + 1.5, l.w, l.h, r)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, l.x, l.y, l.w, l.h, r, 6,
+        nvgRGBA(36, 66, 118, 42), nvgRGBA(36, 66, 118, 0)))
+    nvgFill(nvg)
+
+    -- 清晰明亮的彩色柔光圆角底托，完美衬托日系透明二次元立绘
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
+    if self._locked then
+        nvgFillColor(nvg, nvgRGBA(222, 230, 242, 230))
+    elseif self._urgent then
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x, l.y + l.h,
+            nvgRGBA(255, 244, 212, 255), nvgRGBA(255, 230, 178, 255)))
+    else
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x, l.y + l.h,
+            nvgRGBA(208, 228, 255, 255), nvgRGBA(236, 245, 255, 255)))
+    end
+    nvgFill(nvg)
+
+    UITheme.DrawImageRounded(nvg, self._src, l.x + 1, l.y + 1, l.w - 2, l.h - 2, math.max(2, r - 1), self._alpha or 1.0, "contain")
+    if self._locked then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
+        nvgFillColor(nvg, nvgRGBA(212, 222, 238, 128))
+        nvgFill(nvg)
+    end
     nvgRestore(nvg)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, 6)
-    nvgStrokeWidth(nvg, 1.1)
-    nvgStrokeColor(nvg, nvgRGBA(255, 206, 98, 175))
+    nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, r)
+    nvgStrokeWidth(nvg, 1.5)
+    if self._locked then
+        nvgStrokeColor(nvg, nvgRGBA(178, 192, 214, 215))
+    elseif self._urgent then
+        nvgStrokeColor(nvg, nvgRGBA(236, 162, 28, 255))
+    else
+        nvgStrokeColor(nvg, nvgRGBA(140, 176, 226, 248))
+    end
     nvgStroke(nvg)
 end
 
@@ -415,13 +515,10 @@ function VideoFrameWidget:Render(nvg)
     if not l or l.w <= 6 or l.h <= 6 then return end
     local x, y, w, h, r = l.x, l.y, l.w, l.h, self._r
     nvgSave(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x, y, w, h, r)
-    nvgIntersectScissor(nvg, x, y, w, h)
-    UITheme.DrawImageFit(nvg, self._src, x, y, w, h, 1.0, "cover")
+    UITheme.DrawImageRounded(nvg, self._src, x, y, w, h, r, 1.0, "cover")
     if self._warm then
         nvgBeginPath(nvg)
-        nvgRect(nvg, x, y, w, h)
+        nvgRoundedRect(nvg, x, y, w, h, r)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
             nvgRGBA(255, 198, 128, 22), nvgRGBA(16, 12, 8, 118)))
         nvgFill(nvg)
@@ -621,12 +718,12 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     refs.tabFriendsBtn = UITheme.Button {
-        text = "好友 (4)", variant = "gold", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 4,
+        text = "好友 (4)", variant = "light_blue", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 4,
         onClick = function() Audio.Play("wb_click"); listTab_ = "friends"; PhoneModal.Refresh() end,
     }
     refs.tabReqDot = UITheme.RedDot { right = 4, top = 2 }
     refs.tabReqBtn = UITheme.Button {
-        text = "新朋友", variant = "slate", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 4,
+        text = "新朋友", variant = "light_slate", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 4,
         onClick = function() Audio.Play("wb_click"); listTab_ = "requests"; PhoneModal.Refresh() end,
     }
     local reqBtnWrap = UI.Panel {
@@ -644,44 +741,34 @@ function PhoneModal.Build(getStateFn, callbacks)
 
     local function makeGroupHdr(txt, col)
         return UI.Label {
-            text = txt, fontSize = 10.5, fontWeight = "bold", color = col or UITheme.C.cyan,
+            text = txt, fontSize = 11, fontWeight = "bold", color = col or UITheme.PL.blue,
             width = "100%", paddingHorizontal = 4, paddingTop = 4, paddingBottom = 1, whiteSpace = "nowrap", overflow = "hidden",
         }
     end
 
-    -- 分组 0（置顶）：活跃群聊 · 极速搬砖派单群
-    refs.activeGroupHdr = makeGroupHdr("▼ 活跃群聊 (1)", UITheme.C.cyan)
+    -- 分组 0（置顶）：活跃群聊 · 极速搬砖派单群（浅色白卡+醒目金边）
+    refs.activeGroupHdr = makeGroupHdr("▼ 活跃群聊 (1)", UITheme.PL.blue)
     friendNodes[#friendNodes + 1] = refs.activeGroupHdr
     refs.groupEntryDot = UITheme.RedDot { right = -3, top = -3 }
-    refs.groupEntryTag = UI.Label { text = "286人·蹲单", fontSize = 10, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap" }
-    refs.groupEntryPreview = UI.Label { text = "群内实时派单 · 肥单拼手速", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.groupEntryTag = UI.Label { text = "286人", fontSize = 11, fontWeight = "bold", color = UITheme.PL.green, whiteSpace = "nowrap", flexShrink = 0 }
     local groupEntryRow = UI.Panel {
-        width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 4, gap = 8,
+        width = "100%", height = 52, paddingHorizontal = 10, paddingVertical = 4, gap = 9,
         flexDirection = "row", alignItems = "center", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "cell_sel" },
+            UITheme.NineSlice { preset = "light_card_sel" },
             UI.Panel {
-                width = 44, height = 44, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
+                width = 40, height = 40, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
                 children = {
-                    PhoneAvatar { src = "Textures/ui_hd/portraits/npc_feijie.png", width = 44, height = 44 },
+                    PhoneAvatar { src = "Textures/ui_hd/portraits/npc_feijie.png", width = 40, height = 40, urgent = true },
                     refs.groupEntryDot,
                 },
             },
-            UI.Column {
-                flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, justifyContent = "center",
-                children = {
-                    UI.Row {
-                        width = "100%", alignItems = "center", justifyContent = "space-between", gap = 4,
-                        children = {
-                            UI.Label { text = "极速搬砖·派单群", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" },
-                            refs.groupEntryTag,
-                        },
-                    },
-                    UI.Label { text = "肥单秒抢 · 急单拼手速 · 冷门无人抢", fontSize = 9.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
-                    refs.groupEntryPreview,
-                },
+            UI.Label {
+                text = "极速搬砖·派单群", fontSize = 13, fontWeight = "bold", color = UITheme.PL.text,
+                flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
             },
+            refs.groupEntryTag,
         },
         onClick = function()
             Audio.Play("wb_click")
@@ -694,112 +781,129 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
     friendNodes[#friendNodes + 1] = groupEntryRow
 
-    -- 分组 1：打手小弟（点击进入对话与直接派单/喂面）
-    refs.crewGroupHdr = makeGroupHdr("▼ 打手小弟 (0/6)", UITheme.C.gold)
+    -- 4列无边框极简头像网格（仅头像 + 1行短名 + 红点/角标，点进聊天才看详情）
+    local function buildAvatarGrid(maxSlots, onSlotClick, opts)
+        local rowCount = math.max(1, math.ceil(maxSlots / 4))
+        local rows, slots = {}, {}
+        for r = 1, rowCount do
+            local cols = {}
+            for c = 1, 4 do
+                local idx = (r - 1) * 4 + c
+                local avatar = PhoneAvatar {
+                    src = "Textures/ui_hd/portraits/npc_mom.png",
+                    width = 56, height = 56,
+                    alpha = (opts and opts.locked) and 0.44 or 1.0,
+                    locked = (opts and opts.locked) or false,
+                }
+                local dot = UITheme.RedDot { right = -2, top = -2, size = 11 }
+                dot:SetVisible(false)
+                local tagLbl = UI.Label { text = "", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" }
+                local tagPill = UI.Panel {
+                    position = "absolute", left = 2, bottom = 2, height = 13, paddingHorizontal = 4, borderRadius = 4,
+                    backgroundColor = { 188, 48, 52, 234 }, justifyContent = "center", alignItems = "center",
+                    children = { tagLbl },
+                }
+                tagPill:SetVisible(false)
+                local avatarWrap = UI.Panel {
+                    width = 56, height = 56, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                    overflow = "visible", flexShrink = 0, pointerEvents = "none",
+                    children = { avatar, dot, tagPill },
+                }
+                local nameLbl = UI.Label {
+                    text = "", fontSize = 11, fontWeight = "normal",
+                    color = (opts and opts.locked) and UITheme.PL.textDim or UITheme.PL.text,
+                    width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden", pointerEvents = "none",
+                }
+                local slot = { _empty = true, avatar = avatar, dot = dot, tagPill = tagPill, tagLbl = tagLbl, nameLbl = nameLbl }
+                local cell = UI.Panel {
+                    flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 78,
+                    paddingTop = 2, paddingBottom = 2, paddingHorizontal = 2, gap = 4,
+                    flexDirection = "column", alignItems = "center", justifyContent = "flex-start",
+                    borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                    children = { avatarWrap, nameLbl },
+                    onClick = function()
+                        if slot._empty or not onSlotClick then return end
+                        onSlotClick(slot)
+                    end,
+                }
+                slot.cell = cell
+                cols[c] = cell
+                slots[idx] = slot
+            end
+            local rowPanel = UI.Row { width = "100%", height = 78, gap = 6, flexShrink = 0, children = cols }
+            rows[r] = rowPanel
+        end
+        return { rows = rows, slots = slots }
+    end
+
+    -- 分组 1：打手小弟（4列纯头像格）
+    refs.crewGroupHdr = makeGroupHdr("▼ 打手小弟 (0/6)", UITheme.PL.gold)
     friendNodes[#friendNodes + 1] = refs.crewGroupHdr
-    for ci = 1, MAX_CREW_SLOTS do
-        local avatar = PhoneAvatar { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 44, height = 44, flexShrink = 0 }
-        local dot = UITheme.RedDot { right = -3, top = -3 }
-        local avatarWrap = UI.Panel {
-            width = 44, height = 44, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
-            children = { avatar, dot },
-        }
-        local nameLbl = UI.Label { text = "打手", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local statTag = UI.Label { text = "空闲·体100", fontSize = 10, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap" }
-        local roleLbl = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local previewLbl = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local row = UI.Panel {
-            width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 4, gap = 8,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell_sel" },
-                avatarWrap,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1, justifyContent = "center",
-                    children = {
-                        UI.Row { width = "100%", alignItems = "center", justifyContent = "space-between", gap = 4, children = { nameLbl, statTag } },
-                        roleLbl,
-                        previewLbl,
-                    },
-                },
-            },
-            onClick = function()
-                local slot = refs.crewFriendRows[ci]
-                if not slot or not slot._memberId then return end
-                Audio.Play("wb_click")
-                selectedCrewId_ = slot._memberId
-                viewMode_ = "crew_chat"
-                PhoneModal.Refresh()
-            end,
-        }
-        refs.crewFriendRows[ci] = { row = row, avatar = avatar, dot = dot, nameLbl = nameLbl, statTag = statTag, roleLbl = roleLbl, previewLbl = previewLbl, _memberId = nil }
-        friendNodes[#friendNodes + 1] = row
-    end
-    refs.crewGroupEmptyLbl = UI.Label {
-        text = "暂未签约小弟（可在「网吧」提升好感签约，入队后可在此直接派单）",
-        fontSize = 10, color = UITheme.C.textDim, width = "100%", paddingHorizontal = 6, paddingVertical = 4,
-        whiteSpace = "normal", lineHeight = 1.3,
-    }
-    friendNodes[#friendNodes + 1] = refs.crewGroupEmptyLbl
+    refs.crewGrid = buildAvatarGrid(8, function(slot)
+        if not slot._memberId then return end
+        Audio.Play("wb_click")
+        selectedCrewId_ = slot._memberId
+        viewMode_ = "crew_chat"
+        PhoneModal.Refresh()
+    end)
+    for _, rp in ipairs(refs.crewGrid.rows) do friendNodes[#friendNodes + 1] = rp end
 
-    -- 分组 2：贴吧私人老板
-    refs.pbGroupHdr = makeGroupHdr("▼ 贴吧私客 (0)", UITheme.C.neonPink)
+    -- 分组 2：贴吧私人老板（4列纯头像格）
+    refs.pbGroupHdr = makeGroupHdr("▼ 贴吧私客 (0)", UITheme.PL.pink)
     friendNodes[#friendNodes + 1] = refs.pbGroupHdr
+    refs.pbGrid = buildAvatarGrid(8, function(slot)
+        if not slot._bossId then return end
+        Audio.Play("wb_click")
+        selectedNpcId_ = slot._bossId
+        pickingTopic_ = false
+        loanPanelOpen_ = false
+        local s = stateRef and stateRef()
+        local b = s and PrivateBoss.GetBoss(s, selectedNpcId_)
+        if b then b.unread = false end
+        viewMode_ = "chat"
+        PhoneModal.Refresh()
+    end)
+    for _, rp in ipairs(refs.pbGrid.rows) do friendNodes[#friendNodes + 1] = rp end
 
-    -- 私人老板动态卡槽（预分配，绝不重建）
-    for pi = 1, MAX_PB_SLOTS do
-        local avatar = PhoneAvatar { src = "Textures/ui_hd/portraits/boss_01.png", width = 44, height = 44, flexShrink = 0 }
-        local dot = UITheme.RedDot { right = -3, top = -3 }
-        local avatarWrap = UI.Panel {
-            width = 44, height = 44, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
-            children = { avatar, dot },
-        }
-        local nameLbl = UI.Label { text = "私人老板", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local trustLbl = UI.Label { text = "私客·信12", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
-        local roleLbl = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.amber, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local previewLbl = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local row = UI.Panel {
-            width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 4, gap = 8,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell_sel" },
-                avatarWrap,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1, justifyContent = "center",
-                    children = {
-                        UI.Row { width = "100%", alignItems = "center", justifyContent = "space-between", gap = 4, children = { nameLbl, trustLbl } },
-                        roleLbl,
-                        previewLbl,
-                    },
-                },
-            },
-            onClick = function()
-                local slotData = refs.pbFriendRows[pi]
-                if not slotData or not slotData._bossId then return end
-                Audio.Play("wb_click")
-                selectedNpcId_ = slotData._bossId
-                pickingTopic_ = false
-                loanPanelOpen_ = false
-                local s = stateRef and stateRef()
-                local b = s and PrivateBoss.GetBoss(s, selectedNpcId_)
-                if b then b.unread = false end
-                viewMode_ = "chat"
-                PhoneModal.Refresh()
-            end,
-        }
-        refs.pbFriendRows[pi] = { row = row, avatar = avatar, dot = dot, nameLbl = nameLbl, trustLbl = trustLbl, roleLbl = roleLbl, previewLbl = previewLbl, _bossId = nil }
-        friendNodes[#friendNodes + 1] = row
-    end
+    -- 分组 3：网吧熟人（4列纯头像格）
+    refs.patronGroupHdr = makeGroupHdr("▼ 网吧熟人 (0)", UITheme.PL.green)
+    friendNodes[#friendNodes + 1] = refs.patronGroupHdr
+    refs.patronGrid = buildAvatarGrid(12, function(slot)
+        if not slot._patronId then return end
+        Audio.Play("wb_click")
+        selectedPatronId_ = slot._patronId
+        local s = stateRef and stateRef()
+        if s then QQBus.MarkPatronRead(s, selectedPatronId_) end
+        viewMode_ = "patron_chat"
+        PhoneModal.Refresh()
+    end)
+    for _, rp in ipairs(refs.patronGrid.rows) do friendNodes[#friendNodes + 1] = rp end
 
+    -- 分组 4：常用联系人（4列纯头像格）
+    refs.npcGroupHdr = makeGroupHdr("▼ 常用联系人 (0)", UITheme.PL.blue)
+    friendNodes[#friendNodes + 1] = refs.npcGroupHdr
+    local npcGridCap = math.max(12, math.ceil(#(Npcs.ORDER or {}) / 4) * 4)
+    refs.npcGrid = buildAvatarGrid(npcGridCap, function(slot)
+        local nid = slot._npcId
+        if not nid then return end
+        Audio.Play("wb_click")
+        selectedNpcId_ = nid
+        pickingTopic_ = false
+        loanPanelOpen_ = (nid == "baoge")
+        local s = stateRef and stateRef()
+        if s and s.npcs and s.npcs[nid] then s.npcs[nid].unread = false end
+        viewMode_ = "chat"
+        PhoneModal.Refresh()
+    end)
+    for _, rp in ipairs(refs.npcGrid.rows) do friendNodes[#friendNodes + 1] = rp end
+
+    -- 新朋友标签页：精简白卡申请 + 待解锁4列头像图鉴
     for ri = 1, MAX_PB_REQ_SLOTS do
-        local rAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/boss_01.png", width = 42, height = 42, flexShrink = 0 }
-        local rName = UI.Label { text = "私人老板", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local rFrom = UI.Label { text = "来自贴吧招单帖", fontSize = 9.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local rMsg = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
+        local rAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/boss_01.png", width = 44, height = 44, flexShrink = 0 }
+        local rName = UI.Label { text = "私人老板", fontSize = 13, fontWeight = "bold", color = UITheme.PL.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local rFrom = UI.Label { text = "贴吧私客申请", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local accBtn = UITheme.Button {
-            text = "通过", variant = "green", width = 52, height = 26, fontSize = 10.5, paddingHorizontal = 2, flexShrink = 0,
+            text = "通过", variant = "light_blue", width = 58, height = 30, fontSize = 12, fontWeight = "bold", paddingHorizontal = 4, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 local card = refs.pbReqCards[ri]
@@ -814,7 +918,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             end,
         }
         local ignBtn = UITheme.Button {
-            text = "拒绝", variant = "slate", width = 52, height = 22, fontSize = 9.5, paddingHorizontal = 2, flexShrink = 0,
+            text = "忽略", variant = "light_slate", width = 48, height = 30, fontSize = 11, paddingHorizontal = 2, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 local card = refs.pbReqCards[ri]
@@ -826,31 +930,26 @@ function PhoneModal.Build(getStateFn, callbacks)
             end,
         }
         local reqCard = UI.Panel {
-            width = "100%", paddingHorizontal = 8, paddingVertical = 7, gap = 7,
+            width = "100%", height = 60, paddingHorizontal = 8, paddingVertical = 6, gap = 8,
             flexDirection = "row", alignItems = "center", flexShrink = 0,
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell_sel" },
+                UITheme.NineSlice { preset = "light_card" },
                 rAvatar,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
-                    children = { rName, rFrom, rMsg },
-                },
-                UI.Column { width = 52, gap = 4, flexShrink = 0, children = { accBtn, ignBtn } },
+                UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = { rName, rFrom } },
+                UI.Row { gap = 4, flexShrink = 0, children = { accBtn, ignBtn } },
             },
         }
-        refs.pbReqCards[ri] = { card = reqCard, rAvatar = rAvatar, rName = rName, rFrom = rFrom, rMsg = rMsg, _bossId = nil }
+        refs.pbReqCards[ri] = { card = reqCard, rAvatar = rAvatar, rName = rName, rFrom = rFrom, _bossId = nil }
         reqNodes[#reqNodes + 1] = reqCard
     end
 
-    -- 亲密度达标解锁的网吧熟人/前台好友申请（苏晚晴 & 24位网吧常客）
     for pi = 1, MAX_PATRON_REQ_SLOTS do
-        local rAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/npc_suwanqing.png", width = 42, height = 42, flexShrink = 0 }
-        local rName = UI.Label { text = "网吧熟人", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local rFrom = UI.Label { text = "极速网吧 · 亲密度达标", fontSize = 9.5, color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local rMsg = UI.Label { text = "请求加你为QQ好友", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
+        local rAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/npc_suwanqing.png", width = 44, height = 44, flexShrink = 0 }
+        local rName = UI.Label { text = "网吧熟人", fontSize = 13, fontWeight = "bold", color = UITheme.PL.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local rFrom = UI.Label { text = "亲密度达标", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local accBtn = UITheme.Button {
-            text = "通过", variant = "green", width = 56, height = 28, fontSize = 11, paddingHorizontal = 4, flexShrink = 0,
+            text = "通过", variant = "light_blue", width = 62, height = 32, fontSize = 12, fontWeight = "bold", paddingHorizontal = 4, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 local slot = refs.patronReqCards[pi]
@@ -865,118 +964,27 @@ function PhoneModal.Build(getStateFn, callbacks)
             end,
         }
         local reqCard = UI.Panel {
-            width = "100%", paddingHorizontal = 8, paddingVertical = 7, gap = 7,
+            width = "100%", height = 60, paddingHorizontal = 8, paddingVertical = 6, gap = 8,
             flexDirection = "row", alignItems = "center", flexShrink = 0,
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell_sel" },
+                UITheme.NineSlice { preset = "light_card" },
                 rAvatar,
-                UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = { rName, rFrom, rMsg } },
+                UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = { rName, rFrom } },
                 accBtn,
             },
         }
-        refs.patronReqCards[pi] = { card = reqCard, rAvatar = rAvatar, rName = rName, rFrom = rFrom, rMsg = rMsg, _patronId = nil }
+        refs.patronReqCards[pi] = { card = reqCard, rAvatar = rAvatar, rName = rName, rFrom = rFrom, _patronId = nil }
         reqNodes[#reqNodes + 1] = reqCard
     end
 
-    -- 分组 3：网吧熟人（亲密度>=25 解锁加好友：苏晚晴 + 24位常客/访客）
-    refs.patronGroupHdr = makeGroupHdr("▼ 网吧熟人 (0)", UITheme.C.green)
-    friendNodes[#friendNodes + 1] = refs.patronGroupHdr
-    for pi = 1, MAX_PATRON_SLOTS do
-        local avatar = PhoneAvatar { src = "Textures/ui_hd/portraits/npc_suwanqing.png", width = 44, height = 44, flexShrink = 0 }
-        local dot = UITheme.RedDot { right = -3, top = -3 }
-        local avatarWrap = UI.Panel {
-            width = 44, height = 44, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
-            children = { avatar, dot },
-        }
-        local nameLbl = UI.Label { text = "熟人", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.text, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local trustLbl = UI.Label { text = "好感25", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
-        local roleLbl = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.amber, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local previewLbl = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local row = UI.Panel {
-            width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 4, gap = 8,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell" },
-                avatarWrap,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1, justifyContent = "center",
-                    children = {
-                        UI.Row { width = "100%", alignItems = "center", justifyContent = "space-between", gap = 4, children = { nameLbl, trustLbl } },
-                        roleLbl,
-                        previewLbl,
-                    },
-                },
-            },
-            onClick = function()
-                local slot = refs.patronFriendRows[pi]
-                if not slot or not slot._patronId then return end
-                Audio.Play("wb_click")
-                selectedPatronId_ = slot._patronId
-                local s = stateRef and stateRef()
-                if s then QQBus.MarkPatronRead(s, selectedPatronId_) end
-                viewMode_ = "patron_chat"
-                PhoneModal.Refresh()
-            end,
-        }
-        refs.patronFriendRows[pi] = { row = row, avatar = avatar, dot = dot, nameLbl = nameLbl, trustLbl = trustLbl, roleLbl = roleLbl, previewLbl = previewLbl, _patronId = nil }
-        friendNodes[#friendNodes + 1] = row
-    end
-
-    refs.npcGroupHdr = makeGroupHdr("▼ 常用联系人 (0)", UITheme.C.cyan)
-    friendNodes[#friendNodes + 1] = refs.npcGroupHdr
     for _, nid in ipairs(Npcs.ORDER or {}) do
         local cfg = Npcs.Get(nid)
-        -- 好友行
-        local avatar = PhoneAvatar { src = "Textures/ui_hd/" .. cfg.portrait, width = 44, height = 44, flexShrink = 0 }
-        local dot = UITheme.RedDot { right = -3, top = -3 }
-        local avatarWrap = UI.Panel {
-            width = 44, height = 44, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
-            children = { avatar, dot },
-        }
-        local nameLbl = UI.Label { text = cfg.name, fontSize = 12.5, fontWeight = "bold", color = UITheme.C.text, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local trustLbl = UI.Label { text = "好感15", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
-        local roleLbl = UI.Label { text = cfg.role, fontSize = 9.5, color = UITheme.C.amber, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local previewLbl = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-
-        local row = UI.Panel {
-            width = "100%", height = 56, paddingHorizontal = 8, paddingVertical = 4, gap = 8,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell" },
-                avatarWrap,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1, justifyContent = "center",
-                    children = {
-                        UI.Row { width = "100%", alignItems = "center", justifyContent = "space-between", gap = 4, children = { nameLbl, trustLbl } },
-                        roleLbl,
-                        previewLbl,
-                    },
-                },
-            },
-            onClick = function()
-                Audio.Play("wb_click")
-                selectedNpcId_ = nid
-                pickingTopic_ = false
-                loanPanelOpen_ = (nid == "baoge")
-                local s = stateRef and stateRef()
-                if s and s.npcs and s.npcs[nid] then s.npcs[nid].unread = false end
-                viewMode_ = "chat"
-                PhoneModal.Refresh()
-            end,
-        }
-        refs.contactRows[nid] = { row = row, avatar = avatar, dot = dot, trustLbl = trustLbl, previewLbl = previewLbl }
-        friendNodes[#friendNodes + 1] = row
-
-        -- 好友申请行（仅待通过的显示）
-        local rAvatar = PhoneAvatar { src = "Textures/ui_hd/" .. cfg.portrait, width = 42, height = 42, flexShrink = 0 }
-        local rName = UI.Label { text = cfg.name, fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local rFrom = UI.Label { text = cfg.requestFrom or "网吧附近的人", fontSize = 9.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local rMsg = UI.Label { text = cfg.requestMsg or "请求加你为QQ好友", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
+        local rAvatar = PhoneAvatar { src = "Textures/ui_hd/" .. cfg.portrait, width = 44, height = 44, flexShrink = 0 }
+        local rName = UI.Label { text = cfg.name, fontSize = 13, fontWeight = "bold", color = UITheme.PL.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local rFrom = UI.Label { text = cfg.role or "行业人脉", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local acceptBtn = UITheme.Button {
-            text = "通过", variant = "green", width = 58, height = 28, fontSize = 11, paddingHorizontal = 4, flexShrink = 0,
+            text = "通过", variant = "light_blue", width = 62, height = 32, fontSize = 12, fontWeight = "bold", paddingHorizontal = 4, flexShrink = 0,
             onClick = function()
                 if ge().AcceptFriend(nid) then
                     selectedNpcId_ = nid
@@ -989,55 +997,38 @@ function PhoneModal.Build(getStateFn, callbacks)
             end,
         }
         local reqCard = UI.Panel {
-            width = "100%", paddingHorizontal = 8, paddingVertical = 7, gap = 7,
+            width = "100%", height = 60, paddingHorizontal = 8, paddingVertical = 6, gap = 8,
             flexDirection = "row", alignItems = "center", flexShrink = 0,
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell_sel" },
+                UITheme.NineSlice { preset = "light_card" },
                 rAvatar,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
-                    children = { rName, rFrom, rMsg },
-                },
+                UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = { rName, rFrom } },
                 acceptBtn,
             },
         }
         refs.reqCards[nid] = reqCard
         reqNodes[#reqNodes + 1] = reqCard
-
-        -- 待解锁人脉线索行
-        local lCard = UI.Panel {
-            width = "100%", paddingHorizontal = 8, paddingVertical = 6, gap = 2,
-            flexDirection = "column", flexShrink = 0,
-            borderRadius = 6, backgroundColor = { 16, 22, 38, 195 },
-            borderWidth = 1, borderColor = { 56, 74, 112, 135 },
-            children = {
-                UI.Row {
-                    width = "100%", justifyContent = "space-between", alignItems = "center", gap = 4,
-                    children = {
-                        UI.Label { text = "[未解锁] " .. cfg.name, fontSize = 11, fontWeight = "bold", color = UITheme.C.textDim, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" },
-                        UI.Label { text = cfg.role, fontSize = 9.5, color = UITheme.C.amber, whiteSpace = "nowrap" },
-                    },
-                },
-                UI.Label { text = "解锁条件：" .. (cfg.unlockHint or "随着天数与资产自动相遇"), fontSize = 10, color = UITheme.C.cyan, width = "100%", whiteSpace = "normal", lineHeight = 1.25 },
-            },
-        }
-        refs.lockedCards[nid] = lCard
-        lockedNodes[#lockedNodes + 1] = lCard
     end
+
+    refs.lockedGrid = buildAvatarGrid(npcGridCap, function(slot)
+        if not slot._unlockHint then return end
+        State.Toast(slot._npcName .. "：" .. slot._unlockHint)
+    end, { locked = true })
+    for _, rp in ipairs(refs.lockedGrid.rows) do lockedNodes[#lockedNodes + 1] = rp end
 
     refs.friendsScroll = UI.ScrollView {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-        children = { UI.Column { width = "100%", gap = 5, children = friendNodes } },
+        children = { UI.Column { width = "100%", gap = 6, children = friendNodes } },
     }
 
     refs.reqEmptyLbl = UI.Label {
-        text = "暂无待通过的新好友申请；多玩对应游戏或提升天数后会自动推送给你！",
-        fontSize = 10.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.35, paddingVertical = 4,
+        text = "暂无新申请",
+        fontSize = 11.5, color = UITheme.PL.textSub, width = "100%", textAlign = "center", paddingVertical = 6,
     }
     refs.lockedHeaderLbl = UI.Label {
-        text = "── 待解锁行业人脉线索 ──",
-        fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", paddingTop = 4,
+        text = "▼ 未解锁人脉（点头像看条件）",
+        fontSize = 11, fontWeight = "bold", color = UITheme.PL.gold, width = "100%", paddingHorizontal = 4, paddingTop = 4,
     }
     local reqScrollKids = {}
     for _, c in ipairs(reqNodes) do reqScrollKids[#reqScrollKids + 1] = c end
@@ -1050,10 +1041,10 @@ function PhoneModal.Build(getStateFn, callbacks)
         children = {
             UI.ScrollView {
                 width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-                children = { UI.Column { width = "100%", gap = 5, children = reqScrollKids } },
+                children = { UI.Column { width = "100%", gap = 6, children = reqScrollKids } },
             },
             UITheme.Button {
-                text = "逛网吧QQ群扩列（每日1次）", variant = "cyan", width = "100%", height = 34, fontSize = 11.5, flexShrink = 0,
+                text = "QQ群扩列（每日1次）", variant = "light_blue", width = "100%", height = 38, fontSize = 13, fontWeight = "bold", flexShrink = 0,
                 onClick = function()
                     ge().ShakeForNewFriend()
                     if callbacksRef.onAction then callbacksRef.onAction() end
@@ -1075,17 +1066,18 @@ function PhoneModal.Build(getStateFn, callbacks)
     -- -----------------------------------------------------------------------
     -- 2. 真实时间线多气泡对话子界面 + 豹哥高利贷面板 (viewMode_ = "chat")
     -- -----------------------------------------------------------------------
-    refs.chatTitle = UI.Label { text = "老家妈妈", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.chatTrust = UI.Label { text = "好感50", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap" }
+    refs.chatTitle = UI.Label { text = "老家妈妈", fontSize = 13.5, fontWeight = "bold", color = UITheme.PL.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.chatTrust = UI.Label { text = "好感50", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.green, whiteSpace = "nowrap" }
     refs.chatAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/npc_mom.png", width = 44, height = 44, flexShrink = 0 }
-    refs.chatRole = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
+    refs.chatRole = UI.Label { text = "", fontSize = 9.5, color = UITheme.PL.textSub, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
 
     local chatSlotRows = {}
     for si = 1, MAX_CHAT_SLOTS do
-        local lbl = UI.Label { text = "", fontSize = 11, color = UITheme.C.text, width = "100%", whiteSpace = "normal", lineHeight = 1.32 }
+        local lbl = UI.Label { text = "", fontSize = 11, color = UITheme.PL.text, width = "100%", whiteSpace = "normal", lineHeight = 1.32 }
         local bubble = UI.Panel {
-            width = "92%", maxWidth = "92%", paddingHorizontal = 8, paddingVertical = 6, borderWidth = 0,
-            borderRadius = 8, backgroundColor = { 24, 34, 56, 235 },
+            width = "92%", maxWidth = "92%", paddingHorizontal = 9, paddingVertical = 6,
+            borderWidth = 1, borderColor = UITheme.PL.bubbleBorder,
+            borderRadius = 10, backgroundColor = UITheme.PL.bubbleOtherBg,
             children = { lbl },
         }
         local row = UI.Row {
@@ -1098,19 +1090,19 @@ function PhoneModal.Build(getStateFn, callbacks)
 
     refs.chatScroll = UI.ScrollView {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-        borderRadius = 8, backgroundColor = { 8, 12, 22, 225 },
+        borderRadius = 10, backgroundColor = UITheme.PL.chatBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder,
         children = { UI.Column { width = "100%", padding = 6, gap = 6, children = chatSlotRows } },
     }
 
     -- 豹哥高利贷欠款提示条 / 飞姐派单横幅
     refs.loanBannerIcon = UITheme.VectorIcon { kind = "warn", width = 13, height = 13, flexShrink = 0 }
     refs.loanBannerLbl = UI.Label {
-        text = "无欠款 · 砍头息10% 日息12%", fontSize = 10, fontWeight = "bold", color = UITheme.C.amber,
+        text = "无欠款 · 砍头息10% 日息12%", fontSize = 10, fontWeight = "bold", color = UITheme.PL.red,
         flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.loanBanner = UI.Panel {
         width = "100%", height = 24, paddingHorizontal = 6, gap = 5, flexDirection = "row", justifyContent = "center", alignItems = "center", flexShrink = 0,
-        borderRadius = 5, borderWidth = 1, borderColor = { 235, 86, 98, 165 }, backgroundColor = { 46, 14, 22, 210 },
+        borderRadius = 6, borderWidth = 1, borderColor = { 226, 98, 108, 210 }, backgroundColor = { 255, 236, 238, 250 },
         children = { refs.loanBannerIcon, refs.loanBannerLbl },
     }
 
@@ -1134,7 +1126,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         borrowRowBtns[bi] = btn
     end
     refs.loanRepayPartBtn = UITheme.Button {
-        text = "还 ¥300", variant = "cyan", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
+        text = "还 ¥300", variant = "light_blue", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
         onClick = function()
             if ge().RepayLoan(300) then
                 if callbacksRef.onAction then callbacksRef.onAction() end
@@ -1143,7 +1135,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         end,
     }
     refs.loanRepayAllBtn = UITheme.Button {
-        text = "全额结清欠款", variant = "green", flexGrow = 1.2, flexBasis = 0, minWidth = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
+        text = "全额结清欠款", variant = "light_green", flexGrow = 1.2, flexBasis = 0, minWidth = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
         onClick = function()
             local s = stateRef and stateRef()
             local owed = s and s.p1 and s.p1.loan and s.p1.loan.totalOwed or 0
@@ -1155,7 +1147,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
     refs.loanPanel = UI.Column {
         width = "100%", gap = 4, padding = 5, flexShrink = 0,
-        borderRadius = 6, backgroundColor = { 24, 14, 24, 232 }, borderWidth = 1, borderColor = { 235, 90, 105, 165 },
+        borderRadius = 8, backgroundColor = { 255, 245, 247, 252 }, borderWidth = 1, borderColor = { 226, 98, 108, 210 },
         children = {
             UI.Row { width = "100%", gap = 4, children = borrowRowBtns },
             UI.Row { width = "100%", gap = 5, children = { refs.loanRepayPartBtn, refs.loanRepayAllBtn } },
@@ -1165,7 +1157,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     for ti = 1, 2 do
         local idx = ti
         refs.topicBtns[idx] = UITheme.Button {
-            text = "话题" .. idx, variant = (idx == 1) and "cyan" or "gold", width = "100%", height = 30, fontSize = 10.5, paddingHorizontal = 6,
+            text = "话题" .. idx, variant = (idx == 1) and "light_blue" or "gold", width = "100%", height = 30, fontSize = 10.5, paddingHorizontal = 6,
             onClick = function()
                 local s = stateRef and stateRef()
                 if not s then return end
@@ -1199,7 +1191,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     refs.topicBox = UI.Column { width = "100%", gap = 4, flexShrink = 0, children = refs.topicBtns }
 
     refs.btnSecondary = UITheme.Button {
-        text = "发消息聊聊", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
+        text = "发消息聊聊", variant = "light_blue", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
         onClick = function()
             local s = stateRef and stateRef()
             if not s then return end
@@ -1462,17 +1454,17 @@ function PhoneModal.Build(getStateFn, callbacks)
                 id = "phone_chat_header", width = "100%", height = 28, paddingHorizontal = 2, alignItems = "center", gap = 4, flexShrink = 0,
                 children = {
                     UITheme.Button {
-                        text = "◀ 返回", variant = "slate", accent = "cyan", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
+                        text = "◀ 返回", variant = "light_slate", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
                         onClick = function() Audio.Play("wb_click"); pickingTopic_ = false; loanPanelOpen_ = false; viewMode_ = "list"; PhoneModal.Refresh() end,
                     },
                     refs.chatTitle,
                     refs.chatTrust,
                     UITheme.Button {
-                        text = "桌面", variant = "slate", accent = "cyan", width = 38, height = 26, fontSize = 10, paddingHorizontal = 2,
+                        text = "桌面", variant = "light_slate", width = 38, height = 26, fontSize = 10, paddingHorizontal = 2,
                         onClick = function() Audio.Play("wb_click"); PhoneModal.OpenHome() end,
                     },
                     UITheme.Button {
-                        text = "×", variant = "slate", accent = "cyan", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
+                        text = "×", variant = "light_slate", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
                         onClick = function() Audio.Play("wb_click"); PhoneModal.Close() end,
                     },
                 },
@@ -1481,7 +1473,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 width = "100%", height = 58, padding = 5, gap = 8, flexDirection = "row", alignItems = "center", flexShrink = 0,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
-                    UITheme.NineSlice { preset = "cell" },
+                    UITheme.NineSlice { preset = "light_card" },
                     refs.chatAvatar,
                     UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, height = "100%", scrollY = true, children = { refs.chatRole } },
                 },
@@ -1580,28 +1572,28 @@ function PhoneModal.Build(getStateFn, callbacks)
     -- 打手小弟专属聊单与直接派单视图 (crewChatView)
     -- -----------------------------------------------------------------------
     refs.crewChatTitle = UI.Label {
-        text = "打手小弟", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "打手小弟", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.crewChatStatus = UI.Label {
-        text = "空闲待命", fontSize = 10, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap",
+        text = "空闲待命", fontSize = 10, fontWeight = "bold", color = UITheme.PL.green, whiteSpace = "nowrap",
     }
     refs.crewChatAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 44, height = 44, flexShrink = 0 }
     refs.crewChatSub = UI.Label {
-        text = "专精 · 契约", fontSize = 10, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+        text = "专精 · 契约", fontSize = 10, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.crewChatStats = UI.Label {
-        text = "专精80 · 技术80 · 素质80 · 体力100", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold,
+        text = "专精80 · 技术80 · 素质80 · 体力100", fontSize = 10, fontWeight = "bold", color = UITheme.PL.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
 
     local crewChatSlotsNodes = {}
     for ci = 1, MAX_CREW_CHAT_SLOTS do
-        local lbl = UI.Label { text = "", fontSize = 11, color = UITheme.C.text, width = "100%", whiteSpace = "normal", lineHeight = 1.32 }
+        local lbl = UI.Label { text = "", fontSize = 11, color = UITheme.PL.text, width = "100%", whiteSpace = "normal", lineHeight = 1.32 }
         local bubble = UI.Panel {
             maxWidth = "92%", paddingHorizontal = 9, paddingVertical = 6,
-            borderRadius = 8, backgroundColor = { 24, 34, 56, 238 },
-            borderWidth = 1, borderColor = { 56, 78, 120, 175 },
+            borderRadius = 10, backgroundColor = UITheme.PL.bubbleOtherBg,
+            borderWidth = 1, borderColor = UITheme.PL.bubbleBorder,
             children = { lbl },
         }
         local row = UI.Row { width = "100%", justifyContent = "flex-start", children = { bubble } }
@@ -1612,20 +1604,21 @@ function PhoneModal.Build(getStateFn, callbacks)
 
     local crewChatScroll = UI.ScrollView {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 56, scrollY = true,
-        paddingHorizontal = 2, paddingVertical = 2,
+        paddingHorizontal = 5, paddingVertical = 5, borderRadius = 10,
+        backgroundColor = UITheme.PL.chatBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder,
         children = { UI.Column { width = "100%", gap = 5, children = crewChatSlotsNodes } },
     }
 
     refs.crewDispatchHdr = UI.Label {
-        text = "直接派单（待派订单）", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "直接派单（待派订单）", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.crewWorkingLbl = UI.Label {
-        text = "", fontSize = 10.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
+        text = "", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
     }
     refs.crewNoOrderLbl = UI.Label {
         text = "当前暂无空闲待派订单，可先在 QQ 抢单后再派给小弟",
-        fontSize = 10, color = UITheme.C.textDim, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
+        fontSize = 10, color = UITheme.PL.textDim, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
     }
     refs.crewPayAlertBtn = UITheme.Button {
         text = "立即补清欠薪", variant = "danger", width = "100%", height = 28, fontSize = 11,
@@ -1640,13 +1633,13 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     refs.crewPayoutTitle = UI.Label {
-        text = "待结账单据", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "待结账单据", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     local payoutBtns = {}
     for bi = 1, 3 do
         local b = UITheme.Button {
-            text = "结账", variant = (bi == 1) and "gold" or ((bi == 2) and "green" or "slate"),
+            text = "结账", variant = (bi == 1) and "gold" or ((bi == 2) and "light_green" or "light_slate"),
             flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10, paddingHorizontal = 2,
             onClick = function()
                 local s = stateRef and stateRef()
@@ -1667,7 +1660,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         flexDirection = "column", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "cell" },
+            UITheme.NineSlice { preset = "light_card" },
             refs.crewPayoutTitle,
             UI.Row { width = "100%", height = 28, gap = 4, children = payoutBtns },
         },
@@ -1675,10 +1668,10 @@ function PhoneModal.Build(getStateFn, callbacks)
 
     local crewDispatchNodes = { refs.crewDispatchHdr, refs.crewPayoutCard, refs.crewWorkingLbl, refs.crewNoOrderLbl }
     for di = 1, MAX_CREW_DISPATCH_SLOTS do
-        local oTitle = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local oSub = UI.Label { text = "", fontSize = 9.5, color = UITheme.C.amber, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local oTitle = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local oSub = UI.Label { text = "", fontSize = 9.5, color = UITheme.PL.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local oBtn = UITheme.Button {
-            text = "直接派单", variant = "gold", width = 66, height = 26, fontSize = 10, paddingHorizontal = 2, flexShrink = 0,
+            text = "直接派单", variant = "light_blue", width = 66, height = 26, fontSize = 10, paddingHorizontal = 2, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 local slot = refs.crewDispatchRows[di]
@@ -1702,7 +1695,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             width = "100%", height = 36, paddingHorizontal = 6, paddingVertical = 3, gap = 6,
             flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell" },
+                UITheme.NineSlice { preset = "light_card" },
                 UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1, justifyContent = "center", children = { oTitle, oSub } },
                 oBtn,
             },
@@ -1716,13 +1709,13 @@ function PhoneModal.Build(getStateFn, callbacks)
         width = "100%", paddingHorizontal = 8, paddingVertical = 6, gap = 4, flexDirection = "column", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "cell_sel" },
+            UITheme.NineSlice { preset = "light_card_sel" },
             table.unpack(crewDispatchNodes),
         },
     }
 
     refs.btnCrewCare = UITheme.Button {
-        text = "送热泡面 ¥8", variant = "green", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
+        text = "送热泡面 ¥8", variant = "light_green", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
         onClick = function()
             local s = stateRef and stateRef()
             if not s or not selectedCrewId_ then return end
@@ -1741,7 +1734,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         end,
     }
     refs.btnCrewAlt = UITheme.Button {
-        text = "订单中心 ›", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
+        text = "订单中心 ›", variant = "light_blue", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
         onClick = function()
             Audio.Play("wb_click")
             if callbacksRef.onOpenOrders then callbacksRef.onOpenOrders() end
@@ -1755,17 +1748,17 @@ function PhoneModal.Build(getStateFn, callbacks)
                 id = "phone_crew_header", width = "100%", height = 28, paddingHorizontal = 2, alignItems = "center", gap = 4, flexShrink = 0,
                 children = {
                     UITheme.Button {
-                        text = "◀ 返回", variant = "slate", accent = "cyan", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
+                        text = "◀ 返回", variant = "light_slate", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
                         onClick = function() Audio.Play("wb_click"); viewMode_ = "list"; PhoneModal.Refresh() end,
                     },
                     refs.crewChatTitle,
                     refs.crewChatStatus,
                     UITheme.Button {
-                        text = "桌面", variant = "slate", accent = "cyan", width = 38, height = 26, fontSize = 10, paddingHorizontal = 2,
+                        text = "桌面", variant = "light_slate", width = 38, height = 26, fontSize = 10, paddingHorizontal = 2,
                         onClick = function() Audio.Play("wb_click"); PhoneModal.OpenHome() end,
                     },
                     UITheme.Button {
-                        text = "×", variant = "slate", accent = "cyan", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
+                        text = "×", variant = "light_slate", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
                         onClick = function() Audio.Play("wb_click"); PhoneModal.Close() end,
                     },
                 },
@@ -1775,7 +1768,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 flexDirection = "row", alignItems = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
-                    UITheme.NineSlice { preset = "cell" },
+                    UITheme.NineSlice { preset = "light_card" },
                     refs.crewChatAvatar,
                     UI.Column {
                         flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2,
@@ -1796,27 +1789,27 @@ function PhoneModal.Build(getStateFn, callbacks)
     -- 网吧熟人 / 前台苏晚晴 QQ 对话视图 (patronChatView)
     -- -----------------------------------------------------------------------
     refs.patronChatTitle = UI.Label {
-        text = "苏晚晴", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "苏晚晴", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.patronChatTrust = UI.Label {
-        text = "好感25", fontSize = 10, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap",
+        text = "好感25", fontSize = 10, fontWeight = "bold", color = UITheme.PL.green, whiteSpace = "nowrap",
     }
     refs.patronChatAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/npc_suwanqing.png", width = 44, height = 44, flexShrink = 0 }
     refs.patronChatSub = UI.Label {
-        text = "", fontSize = 10, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+        text = "", fontSize = 10, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.patronChatStats = UI.Label {
-        text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+        text = "", fontSize = 10, fontWeight = "bold", color = UITheme.PL.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
 
     local patronSlotNodes = {}
     for ci = 1, MAX_PATRON_CHAT_SLOTS do
-        local lbl = UI.Label { text = "", fontSize = 11, color = UITheme.C.text, width = "100%", whiteSpace = "normal", lineHeight = 1.32 }
+        local lbl = UI.Label { text = "", fontSize = 11, color = UITheme.PL.text, width = "100%", whiteSpace = "normal", lineHeight = 1.32 }
         local bubble = UI.Panel {
             maxWidth = "92%", paddingHorizontal = 9, paddingVertical = 6,
-            borderRadius = 8, backgroundColor = { 24, 34, 56, 238 },
-            borderWidth = 1, borderColor = { 56, 78, 120, 175 },
+            borderRadius = 10, backgroundColor = UITheme.PL.bubbleOtherBg,
+            borderWidth = 1, borderColor = UITheme.PL.bubbleBorder,
             children = { lbl },
         }
         local row = UI.Row { width = "100%", justifyContent = "flex-start", children = { bubble } }
@@ -1826,7 +1819,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     end
 
     refs.btnPatronChat = UITheme.Button {
-        text = "QQ聊几句", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
+        text = "QQ聊几句", variant = "light_blue", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
         onClick = function()
             local s = stateRef and stateRef()
             if not s or not selectedPatronId_ then return end
@@ -1905,17 +1898,17 @@ function PhoneModal.Build(getStateFn, callbacks)
                 id = "phone_patron_header", width = "100%", height = 28, paddingHorizontal = 2, alignItems = "center", gap = 4, flexShrink = 0,
                 children = {
                     UITheme.Button {
-                        text = "◀ 返回", variant = "slate", accent = "cyan", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
+                        text = "◀ 返回", variant = "light_slate", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
                         onClick = function() Audio.Play("wb_click"); viewMode_ = "list"; PhoneModal.Refresh() end,
                     },
                     refs.patronChatTitle,
                     refs.patronChatTrust,
                     UITheme.Button {
-                        text = "桌面", variant = "slate", accent = "cyan", width = 38, height = 26, fontSize = 10, paddingHorizontal = 2,
+                        text = "桌面", variant = "light_slate", width = 38, height = 26, fontSize = 10, paddingHorizontal = 2,
                         onClick = function() Audio.Play("wb_click"); PhoneModal.OpenHome() end,
                     },
                     UITheme.Button {
-                        text = "×", variant = "slate", accent = "cyan", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
+                        text = "×", variant = "light_slate", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
                         onClick = function() Audio.Play("wb_click"); PhoneModal.Close() end,
                     },
                 },
@@ -1925,14 +1918,15 @@ function PhoneModal.Build(getStateFn, callbacks)
                 flexDirection = "row", alignItems = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
-                    UITheme.NineSlice { preset = "cell" },
+                    UITheme.NineSlice { preset = "light_card" },
                     refs.patronChatAvatar,
                     UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = { refs.patronChatSub, refs.patronChatStats } },
                 },
             },
             UI.ScrollView {
                 width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 56, scrollY = true,
-                paddingHorizontal = 2, paddingVertical = 2,
+                paddingHorizontal = 5, paddingVertical = 5, borderRadius = 10,
+                backgroundColor = UITheme.PL.chatBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder,
                 children = { UI.Column { width = "100%", gap = 5, children = patronSlotNodes } },
             },
             UI.Row {
@@ -1956,6 +1950,20 @@ function PhoneModal.Build(getStateFn, callbacks)
         end,
     })
     ledgerAppApi_ = PhoneApps.BuildLedgerApp(stateRef)
+    sniperAppApi_ = PhoneApps.BuildSniperApp(stateRef, {
+        onAction = function()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+            PhoneModal.Refresh()
+        end,
+        getRng = callbacksRef.getRng,
+    })
+    auctionAppApi_ = PhoneApps.BuildAuctionApp(stateRef, {
+        onAction = function()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+            PhoneModal.Refresh()
+        end,
+        getRng = callbacksRef.getRng,
+    })
     browserAppApi_ = BrowserModal.BuildEmbedded(stateRef, {
         onAction = function()
             if callbacksRef.onAction then callbacksRef.onAction() end
@@ -1987,22 +1995,23 @@ function PhoneModal.Build(getStateFn, callbacks)
     })
 
     refs.appBackBtn = UITheme.Button {
-        text = "◀ 桌面", variant = "slate", accent = "cyan", width = 58, height = 26, fontSize = 10.5, paddingHorizontal = 4,
+        text = "◀ 桌面", variant = "light_slate", width = 58, height = 26, fontSize = 10.5, paddingHorizontal = 4,
         onClick = function() Audio.Play("wb_click"); PhoneModal.OpenHome() end,
     }
     refs.appTitleLbl = UI.Label {
-        text = "企鹅 QQ · 联系人", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "企鹅 QQ · 联系人", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.appCloseBtn = UITheme.Button {
+        text = "×", variant = "light_slate", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
+        onClick = function() Audio.Play("wb_click"); PhoneModal.Close() end,
     }
     refs.appTopBar = UI.Row {
         width = "100%", height = 28, alignItems = "center", gap = 5, paddingHorizontal = 2, flexShrink = 0,
         children = {
             refs.appBackBtn,
             refs.appTitleLbl,
-            UITheme.Button {
-                text = "×", variant = "slate", accent = "cyan", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
-                onClick = function() Audio.Play("wb_click"); PhoneModal.Close() end,
-            },
+            refs.appCloseBtn,
         },
     }
 
@@ -2043,13 +2052,19 @@ function PhoneModal.Build(getStateFn, callbacks)
         flexDirection = "column", gap = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
-            PhoneChassisBg { getState = stateRef, isHome = function() return activeApp_ == "home" end },
+            PhoneChassisBg {
+                getState = stateRef,
+                isHome = function() return activeApp_ == "home" end,
+                isLightApp = function() return (activeApp_ == "qq" and viewMode_ ~= "videocall") or activeApp_ == "market" or activeApp_ == "ledger" or activeApp_ == "sniper" or activeApp_ == "auction" end,
+            },
             refs.appTopBar,
             homeAppApi_.view,
             refs.qqRootView,
             marketAppApi_.view,
             ledgerAppApi_.view,
             browserAppApi_.view,
+            sniperAppApi_.view,
+            auctionAppApi_.view,
         },
     }
 
@@ -2184,6 +2199,14 @@ function PhoneModal.OpenApp(appId, arg1, arg2)
     elseif appId == "tieba" then
         activeApp_ = "tieba"
         if browserAppApi_ and browserAppApi_.openMode then browserAppApi_.openMode("tieba", arg1) end
+    elseif appId == "sniper" then
+        activeApp_ = "sniper"
+        CornerPopupOverlay.ClearByKey("id_sniper")
+        if sniperAppApi_ and sniperAppApi_.markRead then sniperAppApi_.markRead() end
+    elseif appId == "auction" then
+        activeApp_ = "auction"
+        CornerPopupOverlay.ClearByKey("auction_flip")
+        if auctionAppApi_ and auctionAppApi_.markRead then auctionAppApi_.markRead() end
     else
         PhoneModal.OpenHome()
         return
@@ -2315,6 +2338,8 @@ function PhoneModal.HasAnyAppAlert(s)
     if not s then return false end
     if PhoneModal.HasAlert(s) then return true end
     if Browser and Browser.HasUnread and Browser.HasUnread(s) then return true end
+    if s.p1 and s.p1.idSniper and s.p1.idSniper.unread then return true end
+    if s.p1 and s.p1.auction and s.p1.auction.unread then return true end
     return false
 end
 
@@ -2338,16 +2363,16 @@ local function refreshCrewChatView(s)
     refs.crewChatTitle:SetText(string.format("%s · %s", m.name, m.contractName or "全职打手"))
     if m.strike then
         refs.crewChatStatus:SetText("欠薪罢工")
-        refs.crewChatStatus:SetFontColor(UITheme.C.red)
+        refs.crewChatStatus:SetFontColor(UITheme.PL.red)
     elseif pendPo then
         refs.crewChatStatus:SetText(pendPo.win and "待结薪" or "待复盘")
-        refs.crewChatStatus:SetFontColor(UITheme.C.gold)
+        refs.crewChatStatus:SetFontColor(UITheme.PL.gold)
     elseif m.activeOrder then
         refs.crewChatStatus:SetText("打单中")
-        refs.crewChatStatus:SetFontColor(UITheme.C.gold)
+        refs.crewChatStatus:SetFontColor(UITheme.PL.gold)
     else
         refs.crewChatStatus:SetText("空闲待命")
-        refs.crewChatStatus:SetFontColor(UITheme.C.green)
+        refs.crewChatStatus:SetFontColor(UITheme.PL.green)
     end
     refs.crewChatAvatar:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"))
     refs.crewChatSub:SetText(string.format("%s · 忠%d 士%d · 已成%d单", m.specialtyName or "全能打手", math.floor(m.loyalty or 65), math.floor(m.morale or 75), m.doneCount or m.completedOrders or 0))
@@ -2362,18 +2387,18 @@ local function refreshCrewChatView(s)
             slot.lbl:SetText(entry.text or "")
             if entry.from == "me" then
                 slot.row:SetStyle({ justifyContent = "flex-end" })
-                slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = { 20, 96, 68, 232 }, paddingHorizontal = 9, paddingVertical = 6 })
-                slot.lbl:SetFontColor({ 220, 255, 234, 255 })
+                slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = UITheme.PL.bubbleMeBg, borderWidth = 0, paddingHorizontal = 9, paddingVertical = 6 })
+                slot.lbl:SetFontColor(UITheme.PL.white)
                 slot.lbl:SetStyle({ textAlign = "left" })
             elseif entry.from == "sys" then
                 slot.row:SetStyle({ justifyContent = "center" })
-                slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = { 30, 38, 56, 175 }, paddingHorizontal = 8, paddingVertical = 3 })
-                slot.lbl:SetFontColor(UITheme.C.textDim)
+                slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = UITheme.PL.sysPillBg, borderWidth = 0, paddingHorizontal = 8, paddingVertical = 3 })
+                slot.lbl:SetFontColor(UITheme.PL.textSub)
                 slot.lbl:SetStyle({ textAlign = "center" })
             else
                 slot.row:SetStyle({ justifyContent = "flex-start" })
-                slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = { 24, 34, 56, 238 }, paddingHorizontal = 9, paddingVertical = 6 })
-                slot.lbl:SetFontColor(UITheme.C.text)
+                slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = UITheme.PL.bubbleOtherBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder, paddingHorizontal = 9, paddingVertical = 6 })
+                slot.lbl:SetFontColor(UITheme.PL.text)
                 slot.lbl:SetStyle({ textAlign = "left" })
             end
         elseif slot then
@@ -2390,19 +2415,19 @@ local function refreshCrewChatView(s)
         if pendPo.win then
             local w = math.floor(pendPo.contractWage or 28)
             refs.crewDispatchHdr:SetText("订单完工待结账 · 在QQ直接发薪")
-            refs.crewDispatchHdr:SetFontColor(UITheme.C.gold)
+            refs.crewDispatchHdr:SetFontColor(UITheme.PL.gold)
             refs.crewPayoutTitle:SetText(string.format("已回款退押¥%d+¥%d · 工钱¥%d", pendPo.deposit or 0, pendPo.bossPay or 0, w))
             refs.crewPayoutChoices = { "full", "bonus", "owe" }
             refs.crewPayoutBtns[1]:SetLabel("全额 ¥" .. w); refs.crewPayoutBtns[1]:SetVariant("gold"); refs.crewPayoutBtns[1]:SetBtnDisabled((s.cash or 0) < w)
-            refs.crewPayoutBtns[2]:SetLabel("+10红包"); refs.crewPayoutBtns[2]:SetVariant("green"); refs.crewPayoutBtns[2]:SetBtnDisabled((s.cash or 0) < (w + 10))
-            refs.crewPayoutBtns[3]:SetLabel("先欠着"); refs.crewPayoutBtns[3]:SetVariant("slate"); refs.crewPayoutBtns[3]:SetBtnDisabled(false)
+            refs.crewPayoutBtns[2]:SetLabel("+10红包"); refs.crewPayoutBtns[2]:SetVariant("light_green"); refs.crewPayoutBtns[2]:SetBtnDisabled((s.cash or 0) < (w + 10))
+            refs.crewPayoutBtns[3]:SetLabel("先欠着"); refs.crewPayoutBtns[3]:SetVariant("light_slate"); refs.crewPayoutBtns[3]:SetBtnDisabled(false)
         else
             local loss = math.floor(pendPo.lossAmt or 20)
             refs.crewDispatchHdr:SetText("冲单翻车待复盘 · 在QQ决定处置")
-            refs.crewDispatchHdr:SetFontColor(UITheme.C.red)
+            refs.crewDispatchHdr:SetFontColor(UITheme.PL.red)
             refs.crewPayoutTitle:SetText(string.format("【%s】失败损失¥%d", pendPo.orderTitle or "代练单", loss))
             refs.crewPayoutChoices = { "cover", "deduct", "fire" }
-            refs.crewPayoutBtns[1]:SetLabel("我兜底"); refs.crewPayoutBtns[1]:SetVariant("green"); refs.crewPayoutBtns[1]:SetBtnDisabled(false)
+            refs.crewPayoutBtns[1]:SetLabel("我兜底"); refs.crewPayoutBtns[1]:SetVariant("light_green"); refs.crewPayoutBtns[1]:SetBtnDisabled(false)
             refs.crewPayoutBtns[2]:SetLabel("扣他分成"); refs.crewPayoutBtns[2]:SetVariant("gold"); refs.crewPayoutBtns[2]:SetBtnDisabled(false)
             refs.crewPayoutBtns[3]:SetLabel("辞退"); refs.crewPayoutBtns[3]:SetVariant("danger"); refs.crewPayoutBtns[3]:SetBtnDisabled(false)
         end
@@ -2410,7 +2435,7 @@ local function refreshCrewChatView(s)
         setVis(refs.crewPayoutCard, false)
         refs.crewPayoutUid = nil
         refs.crewDispatchHdr:SetText("停工告警 · 需结清欠薪后派单")
-        refs.crewDispatchHdr:SetFontColor(UITheme.C.red)
+        refs.crewDispatchHdr:SetFontColor(UITheme.PL.red)
         setVis(refs.crewWorkingLbl, true)
         refs.crewWorkingLbl:SetText(string.format("当前累计欠薪 ¥%d，补清工资后%s才会重新上号。", owed, m.name))
         setVis(refs.crewNoOrderLbl, false)
@@ -2421,7 +2446,7 @@ local function refreshCrewChatView(s)
         local ao = m.activeOrder
         local pct = math.floor(math.min(1, (ao.elapsed or 0) / math.max(1, ao.duration or 60)) * 100 + 0.5)
         refs.crewDispatchHdr:SetText("当前接单进度（打手忙碌中）")
-        refs.crewDispatchHdr:SetFontColor(UITheme.C.gold)
+        refs.crewDispatchHdr:SetFontColor(UITheme.PL.gold)
         setVis(refs.crewWorkingLbl, true)
         refs.crewWorkingLbl:SetText(string.format("正在打【%s】· 进度 %d%% · 完工他拿¥%d", ao.title or "代练单", pct, ao.contractWage or 0))
         setVis(refs.crewNoOrderLbl, false)
@@ -2431,7 +2456,7 @@ local function refreshCrewChatView(s)
         refs.crewPayoutUid = nil
         setVis(refs.crewWorkingLbl, false)
         refs.crewDispatchHdr:SetText(string.format("直接派单（待派 %d 单）", #waiting))
-        refs.crewDispatchHdr:SetFontColor(UITheme.C.gold)
+        refs.crewDispatchHdr:SetFontColor(UITheme.PL.gold)
         setVis(refs.crewNoOrderLbl, #waiting == 0)
         for di = 1, MAX_CREW_DISPATCH_SLOTS do
             local dRow = refs.crewDispatchRows[di]
@@ -2508,18 +2533,18 @@ local function refreshPatronChatView(s)
             slot.lbl:SetText(entry.text or "")
             if entry.from == "me" then
                 slot.row:SetStyle({ justifyContent = "flex-end" })
-                slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = { 20, 96, 68, 232 }, paddingHorizontal = 9, paddingVertical = 6 })
-                slot.lbl:SetFontColor({ 220, 255, 234, 255 })
+                slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = UITheme.PL.bubbleMeBg, borderWidth = 0, paddingHorizontal = 9, paddingVertical = 6 })
+                slot.lbl:SetFontColor(UITheme.PL.white)
                 slot.lbl:SetStyle({ textAlign = "left" })
             elseif entry.from == "sys" then
                 slot.row:SetStyle({ justifyContent = "center" })
-                slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = { 30, 38, 56, 175 }, paddingHorizontal = 8, paddingVertical = 3 })
-                slot.lbl:SetFontColor(UITheme.C.textDim)
+                slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = UITheme.PL.sysPillBg, borderWidth = 0, paddingHorizontal = 8, paddingVertical = 3 })
+                slot.lbl:SetFontColor(UITheme.PL.textSub)
                 slot.lbl:SetStyle({ textAlign = "center" })
             else
                 slot.row:SetStyle({ justifyContent = "flex-start" })
-                slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = { 24, 34, 56, 238 }, paddingHorizontal = 9, paddingVertical = 6 })
-                slot.lbl:SetFontColor(UITheme.C.text)
+                slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = UITheme.PL.bubbleOtherBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder, paddingHorizontal = 9, paddingVertical = 6 })
+                slot.lbl:SetFontColor(UITheme.PL.text)
                 slot.lbl:SetStyle({ textAlign = "left" })
             end
         elseif slot then
@@ -2538,22 +2563,34 @@ function PhoneModal.Refresh()
     local isMarket = (activeApp_ == "market")
     local isLedger = (activeApp_ == "ledger")
     local isBrowser = (activeApp_ == "xianyu" or activeApp_ == "tieba")
+    local isSniper = (activeApp_ == "sniper")
+    local isAuction = (activeApp_ == "auction")
 
     setVis(homeAppApi_ and homeAppApi_.view, isHome)
     setVis(refs.qqRootView, isQQ)
     setVis(marketAppApi_ and marketAppApi_.view, isMarket)
     setVis(ledgerAppApi_ and ledgerAppApi_.view, isLedger)
     setVis(browserAppApi_ and browserAppApi_.view, isBrowser)
+    setVis(sniperAppApi_ and sniperAppApi_.view, isSniper)
+    setVis(auctionAppApi_ and auctionAppApi_.view, isAuction)
 
-    local showTopBar = isMarket or isLedger or isBrowser or (isQQ and viewMode_ == "list")
+    local showTopBar = isMarket or isLedger or isBrowser or isSniper or isAuction or (isQQ and viewMode_ == "list")
     setVis(refs.appTopBar, showTopBar)
     if showTopBar then
+        local lightBar = not isBrowser
+        if refs.appBackBtn and refs.appBackBtn.SetVariant then refs.appBackBtn:SetVariant(lightBar and "light_slate" or "slate") end
+        if refs.appCloseBtn and refs.appCloseBtn.SetVariant then refs.appCloseBtn:SetVariant(lightBar and "light_slate" or "slate") end
+        refs.appTitleLbl:SetFontColor(lightBar and UITheme.PL.text or UITheme.C.gold)
         if isQQ then
             refs.appTitleLbl:SetText("企鹅 QQ · 联系人与打手")
         elseif isMarket then
             refs.appTitleLbl:SetText("行情出金 · 实时盘口")
         elseif isLedger then
             refs.appTitleLbl:SetText("收支账本 · 流水复盘")
+        elseif isSniper then
+            refs.appTitleLbl:SetText("抢注靓号 · 开服狙击")
+        elseif isAuction then
+            refs.appTitleLbl:SetText("拍卖倒爷 · 版本材料")
         elseif activeApp_ == "xianyu" then
             refs.appTitleLbl:SetText("闲鱼淘货 · 二手数码")
         else
@@ -2569,6 +2606,12 @@ function PhoneModal.Refresh()
         return
     elseif isLedger then
         if ledgerAppApi_ and ledgerAppApi_.refresh then ledgerAppApi_.refresh() end
+        return
+    elseif isSniper then
+        if sniperAppApi_ and sniperAppApi_.refresh then sniperAppApi_.refresh() end
+        return
+    elseif isAuction then
+        if auctionAppApi_ and auctionAppApi_.refresh then auctionAppApi_.refresh() end
         return
     elseif isBrowser then
         if browserAppApi_ and browserAppApi_.refresh then browserAppApi_.refresh() end
@@ -2608,21 +2651,46 @@ function PhoneModal.Refresh()
     if isList then
         local friendCount = 1
         local reqCount = 0
-        local lockedCount = 0
-        local npcAddedCount = 0
 
         local openGroupCnt = OrderGroup.CountOpenOffers(s)
         local groupUnread = OrderGroup.HasUnread(s)
         if refs.groupEntryDot then refs.groupEntryDot:SetVisible(groupUnread or openGroupCnt > 0) end
         if refs.groupEntryTag then
-            refs.groupEntryTag:SetText(openGroupCnt > 0 and (openGroupCnt .. "单待抢") or "286人·蹲单")
-            refs.groupEntryTag:SetFontColor(openGroupCnt > 0 and UITheme.C.gold or UITheme.C.green)
-        end
-        if refs.groupEntryPreview then
-            refs.groupEntryPreview:SetText(OrderGroup.GetLatestPreview(s))
+            refs.groupEntryTag:SetText(openGroupCnt > 0 and (openGroupCnt .. "单待抢") or "286人")
+            refs.groupEntryTag:SetFontColor(openGroupCnt > 0 and UITheme.PL.gold or UITheme.PL.green)
         end
 
-        -- 分组 1：打手小弟
+        local function fillAvatarGrid(gridObj, items, bindFn)
+            if not gridObj then return end
+            local count = #items
+            local usedRows = (count > 0) and math.ceil(count / 4) or 0
+            for ri, rowPanel in ipairs(gridObj.rows or {}) do
+                setVis(rowPanel, ri <= usedRows)
+            end
+            local maxCells = usedRows * 4
+            for si, slot in ipairs(gridObj.slots or {}) do
+                local item = items[si]
+                if item then
+                    slot._empty = false
+                    slot.avatar:SetVisible(true)
+                    slot.nameLbl:SetVisible(true)
+                    bindFn(slot, item)
+                elseif si <= maxCells then
+                    slot._empty = true
+                    slot._memberId = nil
+                    slot._bossId = nil
+                    slot._patronId = nil
+                    slot._npcId = nil
+                    slot._unlockHint = nil
+                    slot.avatar:SetVisible(false)
+                    slot.nameLbl:SetVisible(false)
+                    slot.dot:SetVisible(false)
+                    slot.tagPill:SetVisible(false)
+                end
+            end
+        end
+
+        -- 分组 1：打手小弟（4列无框纯头像）
         local crewMembers = Crew.GetMembers(s)
         local waitingCnt = #getWaitingOrders(s)
         local cr = Crew.Ensure(s)
@@ -2632,89 +2700,59 @@ function PhoneModal.Refresh()
                 crewPendMap[poItem.memberId] = poItem
             end
         end
+        setVis(refs.crewGroupHdr, #crewMembers > 0)
         refs.crewGroupHdr:SetText(string.format("▼ 打手小弟 (%d/%d)", #crewMembers, Crew.MAX_MEMBERS or 6))
-        setVis(refs.crewGroupEmptyLbl, #crewMembers == 0)
-        for ci = 1, MAX_CREW_SLOTS do
-            local slot = refs.crewFriendRows[ci]
-            local m = crewMembers[ci]
-            if slot and m then
-                slot._memberId = m.id
-                setVis(slot.row, true)
-                friendCount = friendCount + 1
-                local st = Crew.GetPersonStats(m)
-                local po = crewPendMap[m.id]
-                local unreadQq = QQBus.IsCrewUnread(s, m.id)
-                slot.avatar:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"))
-                slot.dot:SetVisible(unreadQq or (po ~= nil) or (m.owedWage or 0) > 0 or m.strike == true or (not m.activeOrder and waitingCnt > 0))
-                slot.nameLbl:SetText(string.format("%s（%s）", m.name, m.contractName or "打手"))
-                if m.strike then
-                    slot.statTag:SetText("欠薪罢工")
-                    slot.statTag:SetFontColor(UITheme.C.red)
-                elseif po then
-                    slot.statTag:SetText(po.win and "待结薪" or "待复盘")
-                    slot.statTag:SetFontColor(UITheme.C.gold)
-                elseif m.activeOrder then
-                    slot.statTag:SetText("打单中")
-                    slot.statTag:SetFontColor(UITheme.C.gold)
-                else
-                    slot.statTag:SetText("空闲·体" .. st.stamina)
-                    slot.statTag:SetFontColor(UITheme.C.green)
-                end
-                slot.roleLbl:SetText(string.format("%s · 专%d 技%d 素%d", m.specialtyName or "全能", st.specScore, st.tech, st.quality))
-                local cLogs = s.p1 and s.p1.phoneLogs and s.p1.phoneLogs["crew_" .. tostring(m.id)]
-                local lastCLog = (cLogs and #cLogs > 0) and cLogs[#cLogs] or nil
-                if unreadQq and lastCLog and lastCLog.text then
-                    slot.previewLbl:SetText(lastCLog.text:gsub("「", ""):gsub("」", ""))
-                elseif po then
-                    slot.previewLbl:SetText(po.win and string.format("完工待结薪 ¥%d · 点头像在QQ直接发薪", math.floor(po.contractWage or 28)) or "冲单翻车待复盘 · 点头像处理")
-                elseif m.strike then
-                    slot.previewLbl:SetText(string.format("累计欠薪 ¥%d · 点击结清或沟通", math.floor(m.owedWage or 0)))
-                elseif m.activeOrder then
-                    slot.previewLbl:SetText("正在打：" .. (m.activeOrder.title or "代练单") .. " · 点击喂面提胜率")
-                elseif waitingCnt > 0 then
-                    slot.previewLbl:SetText(string.format("当前有 %d 个待派单 · 点击头像直接派单", waitingCnt))
-                else
-                    slot.previewLbl:SetText("空闲待命 · 点击头像查看四维或投喂")
-                end
-            elseif slot then
-                slot._memberId = nil
-                setVis(slot.row, false)
+        friendCount = friendCount + #crewMembers
+        fillAvatarGrid(refs.crewGrid, crewMembers, function(slot, m)
+            slot._memberId = m.id
+            local po = crewPendMap[m.id]
+            local unreadQq = QQBus.IsCrewUnread(s, m.id)
+            local urgent = unreadQq or (po ~= nil) or (m.owedWage or 0) > 0 or m.strike == true or (not m.activeOrder and waitingCnt > 0)
+            slot.avatar:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"), 1.0, false, urgent)
+            slot.dot:SetVisible(urgent)
+            slot.nameLbl:SetText(UITheme.Utf8Trunc(m.name or "打手", 5))
+            slot.nameLbl:SetFontColor(UITheme.PL.gold)
+            if m.strike then
+                slot.tagPill:SetVisible(true)
+                slot.tagPill:SetStyle({ backgroundColor = { 188, 44, 50, 238 } })
+                slot.tagLbl:SetText("罢工")
+            elseif po then
+                slot.tagPill:SetVisible(true)
+                slot.tagPill:SetStyle({ backgroundColor = { 176, 120, 22, 238 } })
+                slot.tagLbl:SetText(po.win and "结薪" or "复盘")
+            elseif m.activeOrder then
+                slot.tagPill:SetVisible(true)
+                slot.tagPill:SetStyle({ backgroundColor = { 34, 126, 86, 234 } })
+                slot.tagLbl:SetText("打单")
+            else
+                slot.tagPill:SetVisible(false)
             end
-        end
+        end)
 
-        -- 私人老板动态好友列表（贴吧引流添加的私人老板）
+        -- 分组 2：贴吧私客（4列无框纯头像）
         local pbAdded = PrivateBoss.GetAddedBosses(s)
         setVis(refs.pbGroupHdr, #pbAdded > 0)
         refs.pbGroupHdr:SetText(string.format("▼ 贴吧私客 (%d)", #pbAdded))
-        for pi = 1, MAX_PB_SLOTS do
-            local slot = refs.pbFriendRows[pi]
-            local boss = pbAdded[pi]
-            if slot and boss then
-                slot._bossId = boss.id
-                setVis(slot.row, true)
-                friendCount = friendCount + 1
-                slot.avatar:SetSource("Textures/" .. boss.portrait)
-                local inq = boss.inquiry
-                local activeStage = inq and (inq.stage == "ask_take" or inq.stage == "ask_price" or inq.stage == "haggle")
-                slot.dot:SetVisible(boss.unread == true or activeStage == true)
-                slot.nameLbl:SetText(boss.name)
-                slot.trustLbl:SetText(string.format("私客·信%d", math.floor(boss.trust or 12)))
-                if activeStage and inq then
-                    slot.roleLbl:SetText(string.format("[谈单中] 《%s》%s", inq.gameShort, inq.title))
-                else
-                    slot.roleLbl:SetText(boss.role or "贴吧私客")
-                end
-                local logs = boss.chatLogs or {}
-                local lastLog = (#logs > 0) and logs[#logs] or nil
-                local prev = (lastLog and lastLog.text and lastLog.text:gsub("「", ""):gsub("」", "")) or "点击进入聊单"
-                slot.previewLbl:SetText(prev)
-            elseif slot then
-                slot._bossId = nil
-                setVis(slot.row, false)
+        friendCount = friendCount + #pbAdded
+        fillAvatarGrid(refs.pbGrid, pbAdded, function(slot, boss)
+            slot._bossId = boss.id
+            local inq = boss.inquiry
+            local activeStage = inq and (inq.stage == "ask_take" or inq.stage == "ask_price" or inq.stage == "haggle")
+            local urgent = (boss.unread == true) or (activeStage == true)
+            slot.avatar:SetSource("Textures/" .. boss.portrait, 1.0, false, urgent)
+            slot.dot:SetVisible(urgent)
+            slot.nameLbl:SetText(UITheme.Utf8Trunc(boss.name or "私客", 5))
+            slot.nameLbl:SetFontColor(UITheme.PL.gold)
+            if activeStage then
+                slot.tagPill:SetVisible(true)
+                slot.tagPill:SetStyle({ backgroundColor = { 166, 62, 138, 238 } })
+                slot.tagLbl:SetText("谈单")
+            else
+                slot.tagPill:SetVisible(false)
             end
-        end
+        end)
 
-        -- 私人老板动态好友申请（来自贴吧定时招单命中）
+        -- 新朋友申请：贴吧私客 + 网吧熟人
         local pbReqs = PrivateBoss.GetPendingRequests(s)
         for ri = 1, MAX_PB_REQ_SLOTS do
             local card = refs.pbReqCards[ri]
@@ -2723,17 +2761,15 @@ function PhoneModal.Refresh()
                 card._bossId = boss.id
                 setVis(card.card, true)
                 reqCount = reqCount + 1
-                card.rAvatar:SetSource("Textures/" .. boss.portrait)
-                card.rName:SetText("【贴吧私客】" .. boss.name)
-                card.rFrom:SetText(boss.requestFrom or "来自贴吧招单帖")
-                card.rMsg:SetText(boss.requestMsg or "请求加你为QQ好友")
+                card.rAvatar:SetSource("Textures/" .. boss.portrait, 1.0, false, true)
+                card.rName:SetText(boss.name)
+                card.rFrom:SetText("贴吧私客")
             elseif card then
                 card._bossId = nil
                 setVis(card.card, false)
             end
         end
 
-        -- 亲密度达标解锁的网吧熟人/前台好友申请与已加列表
         local patronReqs = QQBus.GetPendingPatrons(s, Crew, Npcs)
         for pi = 1, MAX_PATRON_REQ_SLOTS do
             local card = refs.patronReqCards[pi]
@@ -2742,92 +2778,92 @@ function PhoneModal.Refresh()
                 card._patronId = req.id
                 setVis(card.card, true)
                 reqCount = reqCount + 1
-                card.rAvatar:SetSource("Textures/" .. (req.portrait or "ui_hd/portraits/npc_suwanqing.png"))
-                card.rName:SetText(string.format("【好感%d】%s", math.floor(req.trust or 25), req.name))
-                card.rFrom:SetText(req.requestFrom or "极速网吧熟人")
-                card.rMsg:SetText(req.requestMsg or "请求加你为QQ好友")
+                card.rAvatar:SetSource("Textures/" .. (req.portrait or "ui_hd/portraits/npc_suwanqing.png"), 1.0, false, true)
+                card.rName:SetText(req.name)
+                card.rFrom:SetText(string.format("好感 %d", math.floor(req.trust or 25)))
             elseif card then
                 card._patronId = nil
                 setVis(card.card, false)
             end
         end
 
+        -- 分组 3：网吧熟人（4列无框纯头像）
         local patronAdded = QQBus.GetAddedPatrons(s, Crew, Npcs)
         setVis(refs.patronGroupHdr, #patronAdded > 0)
         refs.patronGroupHdr:SetText(string.format("▼ 网吧熟人 (%d)", #patronAdded))
-        for pi = 1, MAX_PATRON_SLOTS do
-            local slot = refs.patronFriendRows[pi]
-            local item = patronAdded[pi]
-            if slot and item then
-                slot._patronId = item.id
-                setVis(slot.row, true)
-                friendCount = friendCount + 1
-                slot.avatar:SetSource("Textures/" .. (item.portrait or "ui_hd/portraits/npc_suwanqing.png"))
-                slot.dot:SetVisible(item.unread == true)
-                slot.nameLbl:SetText(item.name)
-                slot.trustLbl:SetText("好感" .. tostring(math.floor(item.trust or 25)))
-                slot.roleLbl:SetText(item.role or "网吧熟人")
-                local pLogs = s.p1 and s.p1.phoneLogs and s.p1.phoneLogs["patron_" .. tostring(item.id)]
-                local lastPLog = (pLogs and #pLogs > 0) and pLogs[#pLogs] or nil
-                local prevTxt = (lastPLog and lastPLog.text and lastPLog.text:gsub("「", ""):gsub("」", "")) or "点击在QQ聊近况或请喝饮品"
-                slot.previewLbl:SetText(prevTxt)
-            elseif slot then
-                slot._patronId = nil
-                setVis(slot.row, false)
-            end
-        end
+        friendCount = friendCount + #patronAdded
+        fillAvatarGrid(refs.patronGrid, patronAdded, function(slot, item)
+            slot._patronId = item.id
+            slot.avatar:SetSource("Textures/" .. (item.portrait or "ui_hd/portraits/npc_suwanqing.png"), 1.0, false, item.unread == true)
+            slot.dot:SetVisible(item.unread == true)
+            slot.tagPill:SetVisible(false)
+            slot.nameLbl:SetText(UITheme.Utf8Trunc(item.name or "熟人", 5))
+            slot.nameLbl:SetFontColor(UITheme.PL.text)
+        end)
 
+        -- 分组 4：常用联系人（4列无框纯头像）+ 新朋友页（待通过/未解锁头像图鉴）
+        local addedNpcs = {}
+        local lockedNpcs = {}
         for _, nid in ipairs(Npcs.ORDER or {}) do
+            local cfg = Npcs.Get(nid)
             local st = (s.npcs and s.npcs[nid]) or { trust = 10, unread = false, added = false, requestPending = false }
-            local rn = refs.contactRows[nid]
-            if rn then
-                setVis(rn.row, st.added == true)
-                if st.added then
-                    friendCount = friendCount + 1
-                    npcAddedCount = npcAddedCount + 1
-                    rn.dot:SetVisible(st.unread == true or findOfferForNpc(s, nid) ~= nil)
-                    rn.trustLbl:SetText("好感" .. tostring(math.floor(st.trust or 10)))
-                    local logs = s.p1 and s.p1.phoneLogs and s.p1.phoneLogs[nid]
-                    local prev = getContactPreviewAndDefaultOpener(s, nid)
-                    if nid == "baoge" and s.p1 and s.p1.loan and (s.p1.loan.totalOwed or 0) > 0 then
-                        -- 保持欠款醒目提示
-                    elseif logs and #logs > 0 then
-                        local last = logs[#logs]
-                        if last and last.text and last.text ~= "" then
-                            prev = last.text:gsub("「", ""):gsub("」", "")
-                        end
-                    end
-                    rn.previewLbl:SetText(prev)
-                end
-            end
-
             local reqC = refs.reqCards[nid]
-            local lckC = refs.lockedCards[nid]
             if st.added then
+                addedNpcs[#addedNpcs + 1] = { nid = nid, cfg = cfg, st = st }
                 setVis(reqC, false)
-                setVis(lckC, false)
             elseif st.requestPending then
                 reqCount = reqCount + 1
                 setVis(reqC, true)
-                setVis(lckC, false)
             else
-                lockedCount = lockedCount + 1
+                lockedNpcs[#lockedNpcs + 1] = { nid = nid, cfg = cfg }
                 setVis(reqC, false)
-                setVis(lckC, true)
             end
         end
 
-        refs.npcGroupHdr:SetText(string.format("▼ 常用联系人 (%d)", npcAddedCount))
+        friendCount = friendCount + #addedNpcs
+        setVis(refs.npcGroupHdr, #addedNpcs > 0)
+        refs.npcGroupHdr:SetText(string.format("▼ 常用联系人 (%d)", #addedNpcs))
+        fillAvatarGrid(refs.npcGrid, addedNpcs, function(slot, rec)
+            local nid, cfg, st = rec.nid, rec.cfg, rec.st
+            slot._npcId = nid
+            local urgent = (st.unread == true) or (findOfferForNpc(s, nid) ~= nil)
+            local owes = (nid == "baoge" and s.p1 and s.p1.loan and (s.p1.loan.totalOwed or 0) > 0)
+            slot.avatar:SetSource("Textures/ui_hd/" .. cfg.portrait, 1.0, false, urgent or owes)
+            slot.dot:SetVisible(urgent)
+            slot.nameLbl:SetText(shortContactName(nid, cfg.name or nid))
+            slot.nameLbl:SetFontColor(owes and UITheme.PL.red or UITheme.PL.text)
+            if owes then
+                slot.tagPill:SetVisible(true)
+                slot.tagPill:SetStyle({ backgroundColor = { 188, 44, 50, 238 } })
+                slot.tagLbl:SetText("欠款")
+            else
+                slot.tagPill:SetVisible(false)
+            end
+        end)
+
+        fillAvatarGrid(refs.lockedGrid, lockedNpcs, function(slot, rec)
+            local cfg = rec.cfg
+            slot._npcName = cfg.name
+            slot._unlockHint = cfg.unlockHint or "继续经营后自动相遇"
+            slot.avatar:SetSource("Textures/ui_hd/" .. cfg.portrait, 0.48, true, false)
+            slot.dot:SetVisible(false)
+            slot.tagPill:SetVisible(true)
+            slot.tagPill:SetStyle({ backgroundColor = { 112, 128, 156, 232 } })
+            slot.tagLbl:SetText("未解锁")
+            slot.nameLbl:SetText(shortContactName(cfg.id, cfg.name or ""))
+            slot.nameLbl:SetFontColor(UITheme.PL.textDim)
+        end)
+
         refs.tabFriendsBtn:SetLabel(string.format("好友 (%d)", friendCount))
-        refs.tabFriendsBtn:SetVariant(listTab_ == "friends" and "gold" or "slate")
+        refs.tabFriendsBtn:SetVariant(listTab_ == "friends" and "light_blue" or "light_slate")
         refs.tabReqBtn:SetLabel(reqCount > 0 and string.format("新朋友 (%d)", reqCount) or "新朋友")
-        refs.tabReqBtn:SetVariant(listTab_ == "requests" and "gold" or "slate")
+        refs.tabReqBtn:SetVariant(listTab_ == "requests" and "light_blue" or "light_slate")
         if refs.tabReqDot then refs.tabReqDot:SetVisible(reqCount > 0) end
 
         setVis(refs.friendsScroll, listTab_ == "friends")
         setVis(refs.requestsPanel, listTab_ == "requests")
         setVis(refs.reqEmptyLbl, reqCount == 0)
-        setVis(refs.lockedHeaderLbl, lockedCount > 0)
+        setVis(refs.lockedHeaderLbl, #lockedNpcs > 0)
     else
         local pbBoss = PrivateBoss.GetBoss(s, selectedNpcId_)
         if pbBoss then
@@ -2846,18 +2882,18 @@ function PhoneModal.Refresh()
                     slot.lbl:SetText(entry.text)
                     if entry.from == "me" then
                         slot.row:SetStyle({ justifyContent = "flex-end" })
-                        slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = { 20, 96, 68, 232 }, paddingHorizontal = 9, paddingVertical = 6 })
-                        slot.lbl:SetFontColor({ 220, 255, 234, 255 })
+                        slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = UITheme.PL.bubbleMeBg, borderWidth = 0, paddingHorizontal = 9, paddingVertical = 6 })
+                        slot.lbl:SetFontColor(UITheme.PL.white)
                         slot.lbl:SetStyle({ textAlign = "left" })
                     elseif entry.from == "sys" then
                         slot.row:SetStyle({ justifyContent = "center" })
-                        slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = { 30, 38, 56, 175 }, paddingHorizontal = 8, paddingVertical = 3 })
-                        slot.lbl:SetFontColor(UITheme.C.textDim)
+                        slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = UITheme.PL.sysPillBg, borderWidth = 0, paddingHorizontal = 8, paddingVertical = 3 })
+                        slot.lbl:SetFontColor(UITheme.PL.textSub)
                         slot.lbl:SetStyle({ textAlign = "center" })
                     else
                         slot.row:SetStyle({ justifyContent = "flex-start" })
-                        slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = { 24, 34, 56, 238 }, paddingHorizontal = 9, paddingVertical = 6 })
-                        slot.lbl:SetFontColor(UITheme.C.text)
+                        slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = UITheme.PL.bubbleOtherBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder, paddingHorizontal = 9, paddingVertical = 6 })
+                        slot.lbl:SetFontColor(UITheme.PL.text)
                         slot.lbl:SetStyle({ textAlign = "left" })
                     end
                 else
@@ -2879,13 +2915,13 @@ function PhoneModal.Refresh()
                 local depTxt = inq.depositFree and "免押" or ("押¥" .. math.floor(inq.fairPrice * 0.15))
                 if stage == "agreed" then
                     refs.loanBannerLbl:SetText(string.format("已成交·%s %s ¥%d", inq.gameShort, inq.title, inq.agreedPrice or inq.qMid))
-                    refs.loanBannerLbl:SetFontColor(UITheme.C.green)
+                    refs.loanBannerLbl:SetFontColor(UITheme.PL.green)
                 elseif stage == "haggle" then
                     refs.loanBannerLbl:SetText(string.format("%s·%s 还价¥%d (%s)", inq.gameShort, inq.title, inq.counterPrice or inq.qMid, depTxt))
-                    refs.loanBannerLbl:SetFontColor(UITheme.C.gold)
+                    refs.loanBannerLbl:SetFontColor(UITheme.PL.gold)
                 else
                     refs.loanBannerLbl:SetText(string.format("%s·%s 约%d分 (%s)", inq.gameShort, inq.title, inq.duration or 60, depTxt))
-                    refs.loanBannerLbl:SetFontColor(UITheme.C.cyan)
+                    refs.loanBannerLbl:SetFontColor(UITheme.PL.blue)
                 end
             end
 
@@ -2893,11 +2929,11 @@ function PhoneModal.Refresh()
             if stage == "ask_take" then
                 setVis(b1, true); setVis(b2, true); setVis(b3, false)
                 b1:SetLabel("接！我来报价"); b1:SetVariant("gold")
-                b2:SetLabel("暂不接此单"); b2:SetVariant("slate")
+                b2:SetLabel("暂不接此单"); b2:SetVariant("light_slate")
             elseif stage == "ask_price" and inq then
                 setVis(b1, true); setVis(b2, true); setVis(b3, true)
-                b1:SetLabel("稳价 ¥" .. (inq.qLow or 50));  b1:SetVariant("green")
-                b2:SetLabel("公道 ¥" .. (inq.qMid or 65));  b2:SetVariant("cyan")
+                b1:SetLabel("稳价 ¥" .. (inq.qLow or 50));  b1:SetVariant("light_green")
+                b2:SetLabel("公道 ¥" .. (inq.qMid or 65));  b2:SetVariant("light_blue")
                 b3:SetLabel("高报 ¥" .. (inq.qHigh or 85)); b3:SetVariant("gold")
             elseif stage == "haggle" and inq then
                 setVis(b1, true); setVis(b2, true); setVis(b3, false)
@@ -2908,7 +2944,7 @@ function PhoneModal.Refresh()
                 b1:SetLabel("去「订单」开打/派单 ›"); b1:SetVariant("gold")
             else
                 setVis(b1, true); setVis(b2, false); setVis(b3, false)
-                b1:SetLabel("返回联系人列表"); b1:SetVariant("slate")
+                b1:SetLabel("返回联系人列表"); b1:SetVariant("light_slate")
             end
             return
         end
@@ -2935,23 +2971,23 @@ function PhoneModal.Refresh()
                 if entry.from == "me" then
                     slot.row:SetStyle({ justifyContent = "flex-end" })
                     slot.bubble:SetStyle({
-                        width = "90%", maxWidth = "90%", backgroundColor = { 20, 96, 68, 232 }, paddingHorizontal = 9, paddingVertical = 6,
+                        width = "90%", maxWidth = "90%", backgroundColor = UITheme.PL.bubbleMeBg, borderWidth = 0, paddingHorizontal = 9, paddingVertical = 6,
                     })
-                    slot.lbl:SetFontColor({ 220, 255, 234, 255 })
+                    slot.lbl:SetFontColor(UITheme.PL.white)
                     slot.lbl:SetStyle({ textAlign = "left" })
                 elseif entry.from == "sys" then
                     slot.row:SetStyle({ justifyContent = "center" })
                     slot.bubble:SetStyle({
-                        width = "96%", maxWidth = "96%", backgroundColor = { 30, 38, 56, 175 }, paddingHorizontal = 8, paddingVertical = 3,
+                        width = "96%", maxWidth = "96%", backgroundColor = UITheme.PL.sysPillBg, borderWidth = 0, paddingHorizontal = 8, paddingVertical = 3,
                     })
-                    slot.lbl:SetFontColor(UITheme.C.textDim)
+                    slot.lbl:SetFontColor(UITheme.PL.textSub)
                     slot.lbl:SetStyle({ textAlign = "center" })
                 else
                     slot.row:SetStyle({ justifyContent = "flex-start" })
                     slot.bubble:SetStyle({
-                        width = "92%", maxWidth = "92%", backgroundColor = { 24, 34, 56, 238 }, paddingHorizontal = 9, paddingVertical = 6,
+                        width = "92%", maxWidth = "92%", backgroundColor = UITheme.PL.bubbleOtherBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder, paddingHorizontal = 9, paddingVertical = 6,
                     })
-                    slot.lbl:SetFontColor(UITheme.C.text)
+                    slot.lbl:SetFontColor(UITheme.PL.text)
                     slot.lbl:SetStyle({ textAlign = "left" })
                 end
             else
@@ -2972,18 +3008,18 @@ function PhoneModal.Refresh()
             if owed <= 0 then
                 refs.loanBannerIcon:SetVisible(false)
                 refs.loanBannerLbl:SetText("无欠款 · 砍头息10% 日息12%")
-                refs.loanBannerLbl:SetFontColor(UITheme.C.amber)
+                refs.loanBannerLbl:SetFontColor(UITheme.PL.gold)
             elseif (loan.overdueDays or 0) > 0 then
                 refs.loanBannerIcon:SetKind("warn")
                 refs.loanBannerIcon:SetVisible(true)
                 refs.loanBannerLbl:SetText(string.format("逾期%d天 · 欠¥%d", loan.overdueDays, owed))
-                refs.loanBannerLbl:SetFontColor(UITheme.C.red)
+                refs.loanBannerLbl:SetFontColor(UITheme.PL.red)
             else
                 local leftDays = math.max(0, (loan.dueDay or s.day) - (s.day or 1))
                 refs.loanBannerIcon:SetKind("warn")
                 refs.loanBannerIcon:SetVisible(true)
                 refs.loanBannerLbl:SetText(string.format("欠¥%d · 日息%.0f%% · 剩%d天", owed, (loan.dailyRate or 0.12) * 100, leftDays))
-                refs.loanBannerLbl:SetFontColor(UITheme.C.red)
+                refs.loanBannerLbl:SetFontColor(UITheme.PL.red)
             end
             for _, bb in ipairs(refs.loanBorrowBtns) do
                 local blocked = owed >= 4500 or ((loan.overdueDays or 0) > 0)
@@ -3004,29 +3040,29 @@ function PhoneModal.Refresh()
                     refs.loanBannerIcon:SetKind("shield")
                     refs.loanBannerIcon:SetVisible(true)
                     refs.loanBannerLbl:SetText(string.format("%s·包赔 押¥%d 赚¥%d %d%% %d分", gTag, ord.deposit, ord.reward, winPct, rem))
-                    refs.loanBannerLbl:SetFontColor(UITheme.C.red)
+                    refs.loanBannerLbl:SetFontColor(UITheme.PL.red)
                 elseif ord.tier == "whale" then
                     refs.loanBannerIcon:SetKind("diamond")
                     refs.loanBannerIcon:SetVisible(true)
                     refs.loanBannerLbl:SetText(string.format("%s·肥单 押¥%d 赚¥%d %d%% %d分", gTag, ord.deposit, ord.reward, winPct, rem))
-                    refs.loanBannerLbl:SetFontColor(UITheme.C.gold)
+                    refs.loanBannerLbl:SetFontColor(UITheme.PL.gold)
                 else
                     refs.loanBannerIcon:SetKind("flame")
                     refs.loanBannerIcon:SetVisible(true)
                     refs.loanBannerLbl:SetText(string.format("%s·急单 押¥%d 赚¥%d %d%% %d分", gTag, ord.deposit, ord.reward, winPct, rem))
-                    refs.loanBannerLbl:SetFontColor(UITheme.C.gold)
+                    refs.loanBannerLbl:SetFontColor(UITheme.PL.gold)
                 end
             else
                 refs.loanBannerIcon:SetKind("clock")
                 refs.loanBannerIcon:SetVisible(true)
                 refs.loanBannerLbl:SetText("QQ断单中 · 暂无新单，升名气可增频")
-                refs.loanBannerLbl:SetFontColor(UITheme.C.cyan)
+                refs.loanBannerLbl:SetFontColor(UITheme.PL.blue)
             end
         end
 
         local chatDone = (rec.chatDay == s.day)
         refs.btnSecondary:SetLabel(chatDone and "已聊" or (pickingTopic_ and "收起" or "发消息"))
-        refs.btnSecondary:SetVariant(chatDone and "slate" or "cyan")
+        refs.btnSecondary:SetVariant(chatDone and "light_slate" or "light_blue")
         refs.btnSecondary:SetBtnDisabled(chatDone)
 
         local script = Npcs.PHONE_CHATS and Npcs.PHONE_CHATS[selectedNpcId_]
@@ -3056,12 +3092,12 @@ function PhoneModal.Refresh()
             else
                 local vDone = (rec.videoDay == s.day)
                 refs.btnPrimary:SetLabel(vDone and "今日已视频" or "视频报平安")
-                refs.btnPrimary:SetVariant(vDone and "slate" or "green")
+                refs.btnPrimary:SetVariant(vDone and "light_slate" or "light_green")
                 refs.btnPrimary:SetBtnDisabled(vDone)
             end
         elseif selectedNpcId_ == "baoge" then
             refs.btnPrimary:SetLabel(loanPanelOpen_ and "收起借贷面板" or "借钱/还款")
-            refs.btnPrimary:SetVariant(loanPanelOpen_ and "slate" or "gold")
+            refs.btnPrimary:SetVariant(loanPanelOpen_ and "light_slate" or "gold")
             refs.btnPrimary:SetBtnDisabled(false)
         elseif selectedNpcId_ == "abiao" then
             refs.btnPrimary:SetLabel("去「出金」卖币")
@@ -3075,23 +3111,23 @@ function PhoneModal.Refresh()
             else
                 local aDone = (rec.actDay == s.day)
                 refs.btnPrimary:SetLabel(aDone and "今日已请教" or "请教管店(+4)")
-                refs.btnPrimary:SetVariant(aDone and "slate" or "green")
+                refs.btnPrimary:SetVariant(aDone and "light_slate" or "light_green")
                 refs.btnPrimary:SetBtnDisabled(aDone)
             end
         elseif selectedNpcId_ == "xiaoliu" then
             local aDone = (rec.actDay == s.day)
             refs.btnPrimary:SetLabel(aDone and "已享提速" or "专线提速+8%")
-            refs.btnPrimary:SetVariant(aDone and "slate" or "green")
+            refs.btnPrimary:SetVariant(aDone and "light_slate" or "light_green")
             refs.btnPrimary:SetBtnDisabled(aDone)
         elseif selectedNpcId_ == "bosslady" then
             local aDone = (rec.actDay == s.day)
             refs.btnPrimary:SetLabel(aDone and "引流推流中" or "比心引流+40%")
-            refs.btnPrimary:SetVariant(aDone and "slate" or "gold")
+            refs.btnPrimary:SetVariant(aDone and "light_slate" or "gold")
             refs.btnPrimary:SetBtnDisabled(aDone)
         elseif selectedNpcId_ == "haoge" then
             local aDone = (rec.actDay == s.day)
             refs.btnPrimary:SetLabel(aDone and "豪哥已在房" or "摇豪哥刷火箭")
-            refs.btnPrimary:SetVariant(aDone and "slate" or "gold")
+            refs.btnPrimary:SetVariant(aDone and "light_slate" or "gold")
             refs.btnPrimary:SetBtnDisabled(aDone)
         elseif selectedNpcId_ == "feijie" then
             local ord = s.p1 and s.p1.boostDispatch and s.p1.boostDispatch.active
@@ -3111,30 +3147,30 @@ function PhoneModal.Refresh()
                 local aDone = (rec.actDay == s.day)
                 local hasOrder = s.p1.phoneBuffs and s.p1.phoneBuffs.feijieBoostOrder
                 refs.btnPrimary:SetLabel(hasOrder and "加价待用" or (aDone and "今日已领" or "要+30%单"))
-                refs.btnPrimary:SetVariant((hasOrder or aDone) and "slate" or "gold")
+                refs.btnPrimary:SetVariant((hasOrder or aDone) and "light_slate" or "gold")
                 refs.btnPrimary:SetBtnDisabled(hasOrder or aDone)
             end
         elseif selectedNpcId_ == "kshen" then
             local aDone = (rec.actDay == s.day)
             refs.btnPrimary:SetLabel(aDone and "点位生效中" or "要大红保险位")
-            refs.btnPrimary:SetVariant(aDone and "slate" or "gold")
+            refs.btnPrimary:SetVariant(aDone and "light_slate" or "gold")
             refs.btnPrimary:SetBtnDisabled(aDone)
         elseif selectedNpcId_ == "laoli" then
             local lowT = (st.trust or 0) < 25
             local aDone = (rec.actDay == s.day)
             refs.btnPrimary:SetLabel(lowT and "需好感25" or (aDone and "今日已领" or "外设85折券"))
-            refs.btnPrimary:SetVariant((lowT or aDone) and "slate" or "gold")
+            refs.btnPrimary:SetVariant((lowT or aDone) and "light_slate" or "gold")
             refs.btnPrimary:SetBtnDisabled(lowT or aDone)
         elseif selectedNpcId_ == "laozhao" then
             local hasD = s.p1.phoneBuffs and s.p1.phoneBuffs.laozhaoDiscount
             local aDone = (rec.actDay == s.day)
             refs.btnPrimary:SetLabel(hasD and "88折券待用" or (aDone and "今日已领" or "五开88折券"))
-            refs.btnPrimary:SetVariant((hasD or aDone) and "slate" or "gold")
+            refs.btnPrimary:SetVariant((hasD or aDone) and "light_slate" or "gold")
             refs.btnPrimary:SetBtnDisabled(hasD or aDone)
         elseif selectedNpcId_ == "qiangge" then
             local aDone = (rec.actDay == s.day)
             refs.btnPrimary:SetLabel(aDone and "今日已问" or "学防封经验")
-            refs.btnPrimary:SetVariant(aDone and "slate" or "green")
+            refs.btnPrimary:SetVariant(aDone and "light_slate" or "light_green")
             refs.btnPrimary:SetBtnDisabled(aDone)
         end
     end

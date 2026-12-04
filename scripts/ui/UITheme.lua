@@ -9,7 +9,8 @@ local UITheme = {}
 
 UITheme.C = {
     transparent   = { 0, 0, 0, 0 },
-    backdrop      = { 10, 12, 18, 128 },     -- 通透柔暗背景遮罩
+    backdrop      = { 4, 6, 12, 186 },     -- 强分离暗底遮罩，让前景弹窗与底层画面泾渭分明
+    backdropDeep  = { 2, 4, 10, 214 },     -- 叠层弹窗（手机/桌面之上）加深遮罩，彻底隔绝底字干扰
     text          = { 246, 245, 242, 255 },  -- 柔暖象牙白（告别刺眼冷白）
     textSub       = { 212, 214, 222, 255 },  -- 高可读暖银灰
     textDim       = { 168, 172, 184, 255 },  -- 柔中灰
@@ -25,16 +26,38 @@ UITheme.C = {
     white         = { 246, 245, 242, 255 },
 }
 
--- 按钮/主题语义变体（温润透亮烟灰磨砂 + 唯一实心暖金焦点）
+-- 真实手机亮白冰蓝浅色系统调色板（QQ / 微信 / 行情 / 账本手机内屏专属）
+UITheme.PL = {
+    text          = { 24, 34, 52, 255 },
+    textSub       = { 84, 100, 126, 255 },
+    textDim       = { 128, 142, 166, 255 },
+    blue          = { 26, 114, 232, 255 },
+    blueSoft      = { 226, 240, 255, 255 },
+    gold          = { 192, 122, 12, 255 },
+    green         = { 20, 144, 84, 255 },
+    red           = { 210, 50, 62, 255 },
+    pink          = { 184, 56, 132, 255 },
+    white         = { 255, 255, 255, 255 },
+    chatBg        = { 232, 240, 252, 255 },
+    bubbleMeBg    = { 40, 138, 248, 255 },
+    bubbleOtherBg = { 255, 255, 255, 255 },
+    bubbleBorder  = { 196, 212, 234, 235 },
+    sysPillBg     = { 216, 228, 244, 230 },
+}
+
+-- 按钮/主题语义变体（温润透亮烟灰磨砂 + 唯一实心暖金焦点 + 手机浅色系按钮）
 UITheme.VARIANTS = {
-    gold    = { line = { 255, 232, 156 }, tint = { 246, 206, 98 }, glow = { 246, 194, 68 }, text = { 42, 22, 6, 255 } },
-    primary = { line = { 255, 232, 156 }, tint = { 246, 206, 98 }, glow = { 246, 194, 68 }, text = { 42, 22, 6, 255 } },
-    cyan    = { line = { 132, 214, 246 }, tint = { 54, 78, 96 },   glow = { 122, 212, 246 }, text = { 232, 246, 255, 255 } },
-    magenta = { line = { 232, 146, 196 }, tint = { 82, 54, 76 },   glow = { 232, 146, 196 }, text = { 248, 234, 244, 255 } },
-    green   = { line = { 122, 224, 162 }, tint = { 44, 82, 66 },   glow = { 116, 226, 158 }, text = { 228, 252, 236, 255 } },
-    danger  = { line = { 246, 126, 128 }, tint = { 96, 48, 52 },   glow = { 246, 114, 118 }, text = { 255, 234, 234, 255 } },
-    slate   = { line = { 255, 255, 255 }, tint = { 66, 68, 76 },   glow = { 255, 255, 255 }, text = { 242, 241, 238, 255 } },
-    dark    = { line = { 255, 255, 255 }, tint = { 66, 68, 76 },   glow = { 255, 255, 255 }, text = { 242, 241, 238, 255 } },
+    gold        = { line = { 255, 232, 156 }, tint = { 246, 206, 98 }, glow = { 246, 194, 68 }, text = { 42, 22, 6, 255 } },
+    primary     = { line = { 255, 232, 156 }, tint = { 246, 206, 98 }, glow = { 246, 194, 68 }, text = { 42, 22, 6, 255 } },
+    cyan        = { line = { 132, 214, 246 }, tint = { 54, 78, 96 },   glow = { 122, 212, 246 }, text = { 232, 246, 255, 255 } },
+    magenta     = { line = { 232, 146, 196 }, tint = { 82, 54, 76 },   glow = { 232, 146, 196 }, text = { 248, 234, 244, 255 } },
+    green       = { line = { 122, 224, 162 }, tint = { 44, 82, 66 },   glow = { 116, 226, 158 }, text = { 228, 252, 236, 255 } },
+    danger      = { line = { 246, 126, 128 }, tint = { 96, 48, 52 },   glow = { 246, 114, 118 }, text = { 255, 234, 234, 255 } },
+    slate       = { line = { 255, 255, 255 }, tint = { 66, 68, 76 },   glow = { 255, 255, 255 }, text = { 242, 241, 238, 255 } },
+    dark        = { line = { 255, 255, 255 }, tint = { 66, 68, 76 },   glow = { 255, 255, 255 }, text = { 242, 241, 238, 255 } },
+    light_slate = { line = { 176, 196, 224 }, tint = { 255, 255, 255 }, glow = { 210, 226, 248 }, text = { 32, 46, 70, 255 } },
+    light_blue  = { line = { 108, 178, 255 }, tint = { 36, 132, 246 },  glow = { 56, 152, 255 },  text = { 255, 255, 255, 255 } },
+    light_green = { line = { 94, 206, 146 },  tint = { 30, 166, 98 },   glow = { 46, 186, 114 },  text = { 255, 255, 255, 255 } },
 }
 
 function UITheme.ButtonTextColor(variant)
@@ -105,22 +128,63 @@ end
 UITheme.LightLine = LightLine
 
 local PRESET_TO_BTN_VARIANT = {
-    btn_gold    = "gold",
-    btn_cyan    = "cyan",
-    btn_magenta = "magenta",
-    btn_green   = "green",
-    btn_danger  = "danger",
-    btn_slate   = "slate",
+    btn_gold        = "gold",
+    btn_cyan        = "cyan",
+    btn_magenta     = "magenta",
+    btn_green       = "green",
+    btn_danger      = "danger",
+    btn_slate       = "slate",
+    btn_light_slate = "light_slate",
+    btn_light_blue  = "light_blue",
+    btn_light_green = "light_green",
 }
 
 local function drawGlassButton(nvg, x, y, w, h, variant, opt, op)
     local v = UITheme.VARIANTS[variant or "gold"] or UITheme.VARIANTS.gold
     local isGold = (variant == "gold" or variant == "primary")
     local isDark = (variant == "slate" or variant == "dark")
+    local isLightSurface = (variant == "light_slate" or variant == "light_blue" or variant == "light_green")
     local r = math.min(10, h * 0.28)
     local yOff = opt.pressed and 1.2 or 0
     local by = y + yOff
     local bh = math.max(4, h - yOff)
+
+    if isLightSurface then
+        if not opt.disabled and variant ~= "light_slate" then
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, x, by + 1.5, w, bh, r)
+            nvgFillPaint(nvg, nvgBoxGradient(nvg, x, by, w, bh, r, 6,
+                rgba(v.glow, 48, op), rgba(v.glow, 0, op)))
+            nvgFill(nvg)
+        end
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, by, w, bh, r)
+        if opt.disabled then
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+                nvgRGBA(224, 232, 244, clampAlpha(246, op)),
+                nvgRGBA(212, 222, 236, clampAlpha(246, op))))
+        elseif variant == "light_slate" then
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+                nvgRGBA(255, 255, 255, clampAlpha(252, op)),
+                nvgRGBA(236, 243, 252, clampAlpha(252, op))))
+        elseif variant == "light_blue" then
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+                nvgRGBA(48, 148, 255, clampAlpha(255, op)),
+                nvgRGBA(24, 112, 232, clampAlpha(255, op))))
+        else
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+                nvgRGBA(40, 180, 108, clampAlpha(255, op)),
+                nvgRGBA(22, 146, 84, clampAlpha(255, op))))
+        end
+        nvgFill(nvg)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.5, by + 0.5, w - 1, bh - 1, r)
+        nvgStrokeColor(nvg, rgba(v.line, opt.disabled and 130 or 240, op))
+        nvgStrokeWidth(nvg, 1.1)
+        nvgStroke(nvg)
+        return
+    end
 
     if isGold and not opt.disabled then
         Additive(nvg, true)
@@ -257,6 +321,48 @@ function UITheme.DrawGlass(nvg, presetName, x, y, w, h, opt)
         return
     end
 
+    if presetName == "light_card" or presetName == "light_card_sel" then
+        local isSel = (presetName == "light_card_sel")
+        local r = math.min(12, h * 0.22)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, y + 1.5, w, h, r)
+        nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y, w, h, r, 7,
+            nvgRGBA(40, 72, 124, clampAlpha(34, op)), nvgRGBA(40, 72, 124, 0)))
+        nvgFill(nvg)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, y, w, h, r)
+        if isSel then
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+                nvgRGBA(255, 253, 244, clampAlpha(255, op)),
+                nvgRGBA(255, 246, 222, clampAlpha(255, op))))
+        else
+            nvgFillColor(nvg, nvgRGBA(255, 255, 255, clampAlpha(252, op)))
+        end
+        nvgFill(nvg)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+        nvgStrokeColor(nvg, isSel and nvgRGBA(232, 162, 32, clampAlpha(248, op)) or nvgRGBA(186, 204, 230, clampAlpha(245, op)))
+        nvgStrokeWidth(nvg, isSel and 1.5 or 1.2)
+        nvgStroke(nvg)
+        return
+    end
+
+    if presetName == "light_pill" then
+        local r = math.min(14, h * 0.48)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, y, w, h, r)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, clampAlpha(252, op)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+        nvgStrokeColor(nvg, nvgRGBA(178, 198, 226, clampAlpha(245, op)))
+        nvgStrokeWidth(nvg, 1.2)
+        nvgStroke(nvg)
+        return
+    end
+
     if presetName == "cell" or presetName == "cell_sel" then
         local isSel = (presetName == "cell_sel")
         local r = math.min(11, h * 0.22)
@@ -294,34 +400,74 @@ function UITheme.DrawGlass(nvg, presetName, x, y, w, h, opt)
         return
     end
 
-    -- 弹窗 / 浮空 HUD 容器（温润平滑圆角烟灰磨砂 + 顶部玻璃高光）
+    -- 弹窗 / 浮空 HUD 容器（普通 HUD 保持通透；弹窗采用高不透厚实底面+重投影+亮高光外框与背景强分离）
     local isHud = (presetName == "hud_panel")
-    local r = isHud and 11 or 14
+    local r = isHud and 11 or 15
 
+    if isHud then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, y + 3, w, h, r)
+        nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y + 2, w, h, r, 12,
+            rgba(SHADOW_COL, 95, op), rgba(SHADOW_COL, 0, op)))
+        nvgFill(nvg)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, y, w, h, r)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            rgba(PANEL_TOP, 182, op), rgba(PANEL_BOT, 200, op)))
+        nvgFill(nvg)
+
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, x + r, y + 0.8)
+        nvgLineTo(nvg, x + w - r, y + 0.8)
+        nvgStrokeColor(nvg, rgba(WHITE_RGB, 125, op))
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStroke(nvg)
+
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+        nvgStrokeColor(nvg, rgba(PANEL_LINE, 88, op))
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStroke(nvg)
+        return
+    end
+
+    -- 弹窗：宽幅深外投影
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x, y + 3, w, h, r)
-    nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y + 2, w, h, r, 12,
-        rgba(SHADOW_COL, isHud and 95 or 145, op), rgba(SHADOW_COL, 0, op)))
+    nvgRoundedRect(nvg, x - 5, y + 4, w + 10, h + 12, r + 4)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y + 4, w, h, r, 22,
+        rgba(SHADOW_COL, 220, op), rgba(SHADOW_COL, 0, op)))
     nvgFill(nvg)
 
+    -- 外侧极细深黑割线（防浅底发糊）
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x - 0.6, y - 0.6, w + 1.2, h + 1.2, r + 0.5)
+    nvgStrokeColor(nvg, nvgRGBA(0, 0, 0, clampAlpha(205, op)))
+    nvgStrokeWidth(nvg, 1.2)
+    nvgStroke(nvg)
+
+    -- 高不透厚实深灰蓝玻璃底面（隔绝底层手机/网吧场景文字干扰）
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
-        rgba(PANEL_TOP, isHud and 182 or 224, op),
-        rgba(PANEL_BOT, isHud and 200 or 236, op)))
+        nvgRGBA(52, 56, 68, clampAlpha(248, op)),
+        nvgRGBA(28, 32, 42, clampAlpha(252, op))))
     nvgFill(nvg)
 
+    -- 顶部锐利亮白高光边
     nvgBeginPath(nvg)
-    nvgMoveTo(nvg, x + r, y + 0.8)
-    nvgLineTo(nvg, x + w - r, y + 0.8)
-    nvgStrokeColor(nvg, rgba(WHITE_RGB, 125, op))
-    nvgStrokeWidth(nvg, 1.0)
+    nvgMoveTo(nvg, x + r, y + 1.0)
+    nvgLineTo(nvg, x + w - r, y + 1.0)
+    nvgStrokeColor(nvg, rgba(WHITE_RGB, 195, op))
+    nvgStrokeWidth(nvg, 1.3)
     nvgStroke(nvg)
 
+    -- 清晰高亮外轮廓描边
+    local acc = opt.accent and UITheme.VARIANTS[opt.accent] and UITheme.VARIANTS[opt.accent].line
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
-    nvgStrokeColor(nvg, rgba(PANEL_LINE, isHud and 88 or 96, op))
-    nvgStrokeWidth(nvg, 1.0)
+    nvgRoundedRect(nvg, x + 0.75, y + 0.75, w - 1.5, h - 1.5, r)
+    nvgStrokeColor(nvg, acc and rgba(acc, 205, op) or nvgRGBA(255, 246, 224, clampAlpha(165, op)))
+    nvgStrokeWidth(nvg, 1.5)
     nvgStroke(nvg)
 end
 
@@ -536,6 +682,167 @@ end
 UITheme.HDImage = HDImage
 
 -- ---------------------------------------------------------------------------
+-- 戏剧化圆角大图横幅（HeroBanner：cover 全幅铺满 + 可选底部可读暗渐隐 + 玻璃亮边）
+-- ---------------------------------------------------------------------------
+local HeroBanner = UI.Widget:Extend("UIThemeHeroBanner")
+
+function HeroBanner:Init(props)
+    props = props or {}
+    local src = UITheme.ResolvePath(props.src or "")
+    local radius = props.radius or 10
+    local scrim = (props.scrim ~= false)
+    local fit = props.fit or "cover"
+    local alpha = props.alpha or 1.0
+    props.src = nil
+    props.radius = nil
+    props.scrim = nil
+    props.fit = nil
+    props.alpha = nil
+    props.pointerEvents = props.pointerEvents or "none"
+    UI.Widget.Init(self, props)
+    self._src = src
+    self._radius = radius
+    self._scrim = scrim
+    self._fit = fit
+    self._alpha = alpha
+end
+
+function HeroBanner:SetSource(src, alpha)
+    self._src = UITheme.ResolvePath(src or "")
+    if alpha ~= nil then self._alpha = alpha end
+end
+
+function HeroBanner:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 8 or l.h <= 8 then return end
+    local x, y, w, h, r = l.x, l.y, l.w, l.h, self._radius
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    nvgFillColor(nvg, nvgRGBA(16, 20, 32, 245))
+    nvgFill(nvg)
+
+    if self._src ~= "" then
+        UITheme.DrawImageRounded(nvg, self._src, x, y, w, h, r, self._alpha, self._fit)
+    end
+
+    if self._scrim then
+        local sh = h * 0.56
+        nvgBeginPath(nvg)
+        nvgRoundedRectVarying(nvg, x, y + h - sh, w, sh, 0, 0, r, r)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h - sh, x, y + h,
+            nvgRGBA(12, 16, 26, 0), nvgRGBA(10, 14, 24, 232)))
+        nvgFill(nvg)
+    end
+
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, x + r, y + 0.8)
+    nvgLineTo(nvg, x + w - r, y + 0.8)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 130))
+    nvgStroke(nvg)
+
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+    nvgStrokeWidth(nvg, 1.1)
+    nvgStrokeColor(nvg, nvgRGBA(255, 242, 204, 128))
+    nvgStroke(nvg)
+    nvgRestore(nvg)
+end
+UITheme.HeroBanner = HeroBanner
+
+-- ---------------------------------------------------------------------------
+-- 弹窗结果戏剧化大徽章（ok 翠绿盾勾 / warn 红警三角 / gold 鎏金奖杯星芒）
+-- ---------------------------------------------------------------------------
+local ResultStamp = UI.Widget:Extend("UIThemeResultStamp")
+
+function ResultStamp:Init(props)
+    props = props or {}
+    local kind = props.kind or "ok"
+    props.kind = nil
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._kind = kind
+end
+
+function ResultStamp:SetKind(kind)
+    self._kind = kind or "ok"
+end
+
+function ResultStamp:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 12 or l.h <= 12 then return end
+    local cx, cy = l.x + l.w * 0.5, l.y + l.h * 0.5
+    local rad = math.min(l.w, l.h) * 0.42
+    local k = self._kind
+
+    local glowCol = (k == "warn") and nvgRGBA(246, 86, 92, 95)
+        or ((k == "gold") and nvgRGBA(252, 206, 86, 98) or nvgRGBA(86, 226, 152, 95))
+    local ringCol = (k == "warn") and nvgRGBA(246, 114, 118, 240)
+        or ((k == "gold") and nvgRGBA(252, 206, 86, 245) or nvgRGBA(116, 226, 158, 245))
+    local fillTop = (k == "warn") and nvgRGBA(146, 44, 52, 245)
+        or ((k == "gold") and nvgRGBA(148, 108, 32, 245) or nvgRGBA(36, 112, 76, 245))
+    local fillBot = (k == "warn") and nvgRGBA(88, 24, 30, 250)
+        or ((k == "gold") and nvgRGBA(92, 62, 16, 250) or nvgRGBA(20, 68, 46, 250))
+
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx, cy, rad * 1.45)
+    nvgFillPaint(nvg, nvgRadialGradient(nvg, cx, cy, rad * 0.25, rad * 1.45, glowCol, nvgRGBA(0, 0, 0, 0)))
+    nvgFill(nvg)
+
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx, cy, rad)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - rad, cx, cy + rad, fillTop, fillBot))
+    nvgFill(nvg)
+    nvgStrokeWidth(nvg, 2.2)
+    nvgStrokeColor(nvg, ringCol)
+    nvgStroke(nvg)
+
+    if k == "warn" then
+        local s = rad * 0.56
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx, cy - s * 0.92)
+        nvgLineTo(nvg, cx + s * 0.92, cy + s * 0.74)
+        nvgLineTo(nvg, cx - s * 0.92, cy + s * 0.74)
+        nvgClosePath(nvg)
+        nvgFillColor(nvg, nvgRGBA(255, 212, 92, 245))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.11, cy - s * 0.34, s * 0.22, s * 0.54, 2)
+        nvgCircle(nvg, cx, cy + s * 0.42, s * 0.13)
+        nvgFillColor(nvg, nvgRGBA(58, 16, 18, 255))
+        nvgFill(nvg)
+    elseif k == "gold" then
+        local rOut, rIn = rad * 0.62, rad * 0.28
+        nvgBeginPath(nvg)
+        for i = 0, 9 do
+            local ang = -math.pi * 0.5 + i * math.pi / 5
+            local rr = (i % 2 == 0) and rOut or rIn
+            local px = cx + math.cos(ang) * rr
+            local py = cy + math.sin(ang) * rr
+            if i == 0 then nvgMoveTo(nvg, px, py) else nvgLineTo(nvg, px, py) end
+        end
+        nvgClosePath(nvg)
+        nvgFillColor(nvg, nvgRGBA(255, 232, 128, 255))
+        nvgFill(nvg)
+    else
+        local s = rad * 0.52
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.75, cy + s * 0.04)
+        nvgLineTo(nvg, cx - s * 0.16, cy + s * 0.62)
+        nvgLineTo(nvg, cx + s * 0.82, cy - s * 0.54)
+        nvgStrokeWidth(nvg, 4.0)
+        nvgLineCap(nvg, NVG_ROUND or 1)
+        nvgLineJoin(nvg, NVG_ROUND or 1)
+        nvgStrokeColor(nvg, nvgRGBA(236, 255, 244, 255))
+        nvgStroke(nvg)
+    end
+    nvgRestore(nvg)
+end
+UITheme.ResultStamp = ResultStamp
+
+-- ---------------------------------------------------------------------------
 -- 精致 NanoVG 程序化矢量图标（替代 Emoji，零缺字/高锐度霓虹科技质感）
 -- ---------------------------------------------------------------------------
 local VectorIcon = UI.Widget:Extend("VectorIcon")
@@ -725,7 +1032,14 @@ local function variantToPreset(v)
     if v == "magenta" then return "btn_magenta" end
     if v == "green" then return "btn_green" end
     if v == "danger" then return "btn_danger" end
+    if v == "light_slate" then return "btn_light_slate" end
+    if v == "light_blue" then return "btn_light_blue" end
+    if v == "light_green" then return "btn_light_green" end
     return "btn_slate"
+end
+
+local function isLightVariant(v)
+    return v == "light_slate" or v == "light_blue" or v == "light_green"
 end
 
 function UITheme.Button(opts)
@@ -787,14 +1101,18 @@ function UITheme.Button(opts)
     btn._label = lbl
     btn._disabled = false
     btn._variant = variant
+    btn._isLight = opts.lightSurface or isLightVariant(variant)
     function btn:SetLabel(txt)
         lbl:SetText(txt)
     end
     function btn:SetVariant(v)
         btn._variant = v or "slate"
+        local lightMode = btn._isLight or isLightVariant(btn._variant)
+        local disPreset = lightMode and "btn_light_slate" or "btn_slate"
+        local disTxt = lightMode and { 88, 104, 130, 255 } or UITheme.C.textDim
         if btn._disabled then
-            frameBg:SetPreset("btn_slate", nil, 0.50)
-            lbl:SetFontColor(UITheme.C.textDim)
+            frameBg:SetPreset(disPreset, nil, lightMode and 0.96 or 0.72)
+            lbl:SetFontColor(disTxt)
         else
             frameBg:SetPreset(variantToPreset(btn._variant), nil, 1.0)
             lbl:SetFontColor(UITheme.ButtonTextColor(btn._variant))
@@ -803,8 +1121,11 @@ function UITheme.Button(opts)
     function btn:SetBtnDisabled(dis)
         btn._disabled = not not dis
         frameBg._disabled = btn._disabled
-        frameBg:SetPreset(btn._disabled and "btn_slate" or variantToPreset(btn._variant), nil, btn._disabled and 0.50 or 1.0)
-        lbl:SetFontColor(btn._disabled and UITheme.C.textDim or UITheme.ButtonTextColor(btn._variant))
+        local lightMode = btn._isLight or isLightVariant(btn._variant)
+        local disPreset = lightMode and "btn_light_slate" or "btn_slate"
+        local disTxt = lightMode and { 88, 104, 130, 255 } or UITheme.C.textDim
+        frameBg:SetPreset(btn._disabled and disPreset or variantToPreset(btn._variant), nil, btn._disabled and (lightMode and 0.96 or 0.72) or 1.0)
+        lbl:SetFontColor(btn._disabled and disTxt or UITheme.ButtonTextColor(btn._variant))
     end
     return btn
 end

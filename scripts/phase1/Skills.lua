@@ -40,16 +40,16 @@ Skills.DEFS = {
         cat = "life",
         name = "精打细算",
         maxLv = 5,
-        desc = "吧台吃喝与闲鱼采购打折，桌面更耐脏。",
-        effShort = function(lv) return string.format("采购-%d%%·耐脏+%d%%", lv * 4, lv * 8) end,
+        desc = "吧台闲鱼打折，且扩大拍卖仓库与顶班底薪。",
+        effShort = function(lv) return string.format("折-%d%%·仓+%d·顶+%d%%", lv * 4, lv * 10, lv * 4) end,
     },
     {
         id = "fast_recovery",
         cat = "life",
         name = "深度回血术",
         maxLv = 5,
-        desc = "睡醒多回健康与心情，减轻大厅吵闹烦躁。",
-        effShort = function(lv) return string.format("醒+健%d心%d·隔音%d%%", lv * 3, lv * 4, lv * 12) end,
+        desc = "睡醒多回健康心情，减轻吵闹并稳住夜班奇葩客。",
+        effShort = function(lv) return string.format("醒+健%d心%d·夜稳+%d%%", lv * 3, lv * 4, lv * 4) end,
     },
 
     -- ---------------- 搬砖技艺 (work) ----------------
@@ -58,16 +58,16 @@ Skills.DEFS = {
         cat = "work",
         name = "极速手速流",
         maxLv = 5,
-        desc = "抬高毒奶粉与八宝粥出货，减轻老机卡顿。",
-        effShort = function(lv) return string.format("刷金+%d%%·减卡%d%%", lv * 6, lv * 8) end,
+        desc = "抬高刷金、秒抢短ID胜率与夜班秒修机台速度。",
+        effShort = function(lv) return string.format("刷金+%d%%·抢修+%d%%", lv * 6, lv * 6) end,
     },
     {
         id = "macro_ops",
         cat = "work",
         name = "多开控场术",
         maxLv = 5,
-        desc = "压低多开官方检测风险，加速熟练度成长。",
-        effShort = function(lv) return string.format("防封+%d%%·涨熟+%d%%", lv * 10, lv * 12) end,
+        desc = "压低多开防封，提升靓号/初始号批抢与养号溢价。",
+        effShort = function(lv) return string.format("防封+%d%%·养号+%d%%", lv * 10, lv * 5) end,
     },
     {
         id = "rank_carry",
@@ -82,8 +82,8 @@ Skills.DEFS = {
         cat = "work",
         name = "盘口嗅觉",
         maxLv = 5,
-        desc = "减易金阁手续费与买币成本，砍价更稳。",
-        effShort = function(lv) return string.format("抽水-%d%%·砍价+%d%%", lv * 1, lv * 4) end,
+        desc = "减易金阁与拍卖行交易税，抬高拆包验盘识真率。",
+        effShort = function(lv) return string.format("抽水-%d%%·验盘+%d%%", lv * 1, lv * 10) end,
     },
 
     -- ---------------- 人脉经营 (social) ----------------
@@ -92,8 +92,8 @@ Skills.DEFS = {
         cat = "social",
         name = "网吧社牛话术",
         maxLv = 5,
-        desc = "聊天请客好感暴涨，同时加速连麦吸粉。",
-        effShort = function(lv) return string.format("好感+%d%%·涨粉+%d%%", lv * 15, lv * 8) end,
+        desc = "聊天请客涨好感，并大幅提升夜班调解与底薪。",
+        effShort = function(lv) return string.format("好感+%d%%·夜调+%d%%", lv * 15, lv * 7) end,
     },
     {
         id = "team_leader",
@@ -108,16 +108,16 @@ Skills.DEFS = {
         cat = "social",
         name = "大老板客源网",
         maxLv = 5,
-        desc = "打入阔佬圈，缩短QQ断单空窗，抬高大老板肥单权重与赏金。",
-        effShort = function(lv) return string.format("断单-%d%%·肥单赏+%d%%", lv * 6, lv * 6) end,
+        desc = "缩短断单空窗，抬高肥单与靓号/拍卖包圆溢价。",
+        effShort = function(lv) return string.format("断单-%d%%·包圆+%d%%", lv * 6, lv * 6) end,
     },
     {
         id = "abiao_shield",
         cat = "social",
         name = "江湖防坑眼光",
         maxLv = 5,
-        desc = "大幅减低阿彪被骗与冻卡，收价再提一截。",
-        effShort = function(lv) return string.format("避坑+%d%%·收价+%.1f%%", lv * 15, lv * 1.5) end,
+        desc = "防阿彪冻卡、辨新游水军、看穿拍卖假消息与逃单。",
+        effShort = function(lv) return string.format("避坑+%d%%·辨假+%d%%", lv * 15, lv * 12) end,
     },
 }
 
@@ -177,6 +177,12 @@ Skills.MILESTONES = {
     { id = "m_crew_3",     name = "四人核心班底", desc = "小队同时拥有 3 名签约小弟",   rewardPts = 5, target = 3,     get = function(s) return (s.p1 and s.p1.crew and #(s.p1.crew.members or {})) or 0 end },
     { id = "m_crew_ord20", name = "王牌派单工头", desc = "小弟累计完单交付 20 次",      rewardPts = 5, target = 20,    get = function(s) return statVal(s, "ordersCrewDone") end },
     { id = "m_cash_15000", name = "万元盘店大鳄", desc = "一阶段累计赚取 ¥15,000",      rewardPts = 6, target = 15000, get = function(s) return math.floor((s.p1 and s.p1.totalEarnedP1) or 0) end },
+    { id = "m_shift_1",    name = "夜班代班小哥", desc = "在前台成功顶完 1 次夜班网管", rewardPts = 2, target = 1,     get = function(s) return statVal(s, "nightShiftsDone") end },
+    { id = "m_shift_5",    name = "吧台定海神针", desc = "累计获得 3 次夜班 A/S 级好评", rewardPts = 4, target = 3,     get = function(s) return statVal(s, "nightShiftsGood") end },
+    { id = "m_sniper_3",   name = "开服零秒手速", desc = "成功抢注 3 个短ID/靓号/初始号", rewardPts = 2, target = 3,    get = function(s) return statVal(s, "sniperWins") end },
+    { id = "m_sniper_profit", name = "顶级号贩子", desc = "抢注转手累计净赚 ¥800",       rewardPts = 4, target = 800,   get = function(s) return math.floor(statVal(s, "sniperProfit")) end },
+    { id = "m_auction_5",  name = "版本材料倒爷", desc = "拍卖行盈利出货完成 5 笔",     rewardPts = 2, target = 5,     get = function(s) return statVal(s, "auctionWins") end },
+    { id = "m_auction_profit", name = "跨服黑市庄家", desc = "拍卖倒爷累计净赚 ¥1,200",   rewardPts = 5, target = 1200,  get = function(s) return math.floor(statVal(s, "auctionProfit")) end },
 }
 
 local MILESTONE_MAP = {}
@@ -507,6 +513,57 @@ end
 
 function Skills.AbiaoRiskMul(s)
     return math.max(0.20, 1.0 - Skills.GetLevel(s, "abiao_shield") * 0.15)
+end
+
+-- ----------------------------------------------------------------------------
+-- 顶夜班网管 / 抢注靓号 / 拍卖倒爷 专属技能联动读取接口
+-- ----------------------------------------------------------------------------
+function Skills.NightShiftPayMul(s)
+    return 1.0 + Skills.GetLevel(s, "sweet_talk") * 0.05 + Skills.GetLevel(s, "frugal_living") * 0.04
+end
+
+function Skills.NightShiftRepairBonus(s)
+    return Skills.GetLevel(s, "apm_master") * 0.06 + Skills.GetLevel(s, "macro_ops") * 0.05
+end
+
+function Skills.NightShiftCalmBonus(s)
+    return Skills.GetLevel(s, "sweet_talk") * 0.07 + Skills.GetLevel(s, "fast_recovery") * 0.04
+end
+
+function Skills.NightShiftAuditBonus(s)
+    return Skills.GetLevel(s, "abiao_shield") * 0.07 + Skills.GetLevel(s, "frugal_living") * 0.05
+end
+
+function Skills.SniperSpeedBonus(s)
+    return Skills.GetLevel(s, "apm_master") * 0.06
+end
+
+function Skills.SniperMultiBonus(s)
+    return Skills.GetLevel(s, "macro_ops") * 0.05
+end
+
+function Skills.SniperScamSense(s)
+    return Skills.GetLevel(s, "abiao_shield") * 0.12
+end
+
+function Skills.SniperWhaleBonus(s)
+    return Skills.GetLevel(s, "boss_network") * 0.06
+end
+
+function Skills.AuctionTaxRate(s)
+    return math.max(0.01, 0.06 - Skills.GetLevel(s, "market_sense") * 0.01)
+end
+
+function Skills.AuctionInspectBonus(s)
+    return Skills.GetLevel(s, "market_sense") * 0.10 + Skills.GetLevel(s, "abiao_shield") * 0.08
+end
+
+function Skills.AuctionCapMax(s)
+    return 30 + Skills.GetLevel(s, "frugal_living") * 10
+end
+
+function Skills.AuctionWhaleBonus(s)
+    return Skills.GetLevel(s, "boss_network") * 0.04
 end
 
 return Skills

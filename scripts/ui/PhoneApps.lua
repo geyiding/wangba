@@ -16,6 +16,9 @@ local Crew = require("phase1/Crew")
 local PrivateBoss = require("phase1/PrivateBoss")
 local QQBus = require("phase1/QQBus")
 local OrderGroup = require("phase1/OrderGroup")
+local IdSniper = require("phase1/IdSniper")
+local AuctionFlip = require("phase1/AuctionFlip")
+local Skills = require("phase1/Skills")
 local Audio = require("core/AudioService")
 
 local PhoneApps = {}
@@ -289,13 +292,15 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         return tile
     end
 
-    -- 上排桌面应用（闲鱼淘货 + 贴吧招单，居中2枚对称留白保持美女壁纸面部/身姿完整透出）
+    -- 上排桌面应用（4枚对称图标：闲鱼淘货 / 贴吧招单 / 抢注靓号 / 拍卖倒爷，保持上方壁纸人像视野通透）
     local upperRow = UI.Row {
-        width = "100%", height = 70, gap = 24, justifyContent = "center", alignItems = "center",
+        width = "100%", height = 66, gap = 6, paddingHorizontal = 4, justifyContent = "space-between", alignItems = "center",
         flexShrink = 0, overflow = "visible",
         children = {
-            makeAppTile({ id = "xianyu", title = "闲鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png", hasDot = true, fixedWidth = 76, iconSize = 48, tileHeight = 68 }),
-            makeAppTile({ id = "tieba",  title = "贴吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",  hasDot = true, fixedWidth = 76, iconSize = 48, tileHeight = 68 }),
+            makeAppTile({ id = "xianyu",  title = "闲鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png",  hasDot = true, iconSize = 44, tileHeight = 64 }),
+            makeAppTile({ id = "tieba",   title = "贴吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",   hasDot = true, iconSize = 44, tileHeight = 64 }),
+            makeAppTile({ id = "sniper",  title = "抢注靓号", icon = "Textures/ui_hd/phone_apps/app_sniper.png",  hasDot = true, iconSize = 44, tileHeight = 64 }),
+            makeAppTile({ id = "auction", title = "拍卖倒爷", icon = "Textures/ui_hd/phone_apps/app_auction.png", hasDot = true, iconSize = 44, tileHeight = 64 }),
         },
     }
 
@@ -370,10 +375,16 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
             r.appCards.xianyu.dot:SetVisible(br ~= nil and br.unreadOffers == true)
         end
 
-        -- 3. 贴吧红点
+        -- 3. 贴吧 / 抢注靓号 / 拍卖倒爷 红点
         local pbAlert = PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s)
         if r.appCards.tieba and r.appCards.tieba.dot then
             r.appCards.tieba.dot:SetVisible((br ~= nil and br.unreadIntel == true) or pbAlert == true)
+        end
+        if r.appCards.sniper and r.appCards.sniper.dot then
+            r.appCards.sniper.dot:SetVisible(p1.idSniper ~= nil and p1.idSniper.unread == true)
+        end
+        if r.appCards.auction and r.appCards.auction.dot then
+            r.appCards.auction.dot:SetVisible(p1.auction ~= nil and p1.auction.unread == true)
         end
 
         -- 4. 实时后台状态与核心业务单行汇总
@@ -406,20 +417,27 @@ function PhoneMarketChart:Init(props)
     props = props or {}
     UI.Widget.Init(self, props)
     self._history = { 1.18, 1.22, 1.15, 1.20, 1.28, 1.24, 1.25 }
+    self._minP = 0.5
+    self._maxP = 2.3
+    self._fmt = "%.2f"
 end
-function PhoneMarketChart:SetHistory(h)
+function PhoneMarketChart:SetHistory(h, minP, maxP, fmt)
     if type(h) == "table" and #h > 0 then self._history = h end
+    self._minP = minP or 0.5
+    self._maxP = maxP or 2.3
+    self._fmt = fmt or "%.2f"
 end
 function PhoneMarketChart:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 8 or l.h <= 8 then return end
-    UITheme.DrawNineSlice(nvg, "cell", l.x, l.y, l.w, l.h, nil, 1)
+    UITheme.DrawNineSlice(nvg, "light_card", l.x, l.y, l.w, l.h, nil, 1)
     local h = self._history
     local n = #h
     if n < 2 then return end
     nvgSave(nvg)
     nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
-    local minP, maxP = 0.5, 2.3
+    local minP = self._minP or 0.5
+    local maxP = math.max(minP + 0.1, self._maxP or 2.3)
     local padX, padY = 16, 15
     local cw, ch = l.w - padX * 2, l.h - padY * 2
 
@@ -428,7 +446,7 @@ function PhoneMarketChart:Render(nvg)
         nvgBeginPath(nvg)
         nvgMoveTo(nvg, l.x + padX, gy)
         nvgLineTo(nvg, l.x + l.w - padX, gy)
-        nvgStrokeColor(nvg, nvgRGBA(88, 108, 158, 70))
+        nvgStrokeColor(nvg, nvgRGBA(198, 214, 236, 160))
         nvgStrokeWidth(nvg, 1)
         nvgStroke(nvg)
     end
@@ -439,8 +457,8 @@ function PhoneMarketChart:Render(nvg)
         local y = l.y + padY + (1 - (h[i] - minP) / (maxP - minP)) * ch
         if i == 1 then nvgMoveTo(nvg, x, y) else nvgLineTo(nvg, x, y) end
     end
-    nvgStrokeColor(nvg, nvgRGBA(82, 226, 216, 240))
-    nvgStrokeWidth(nvg, 2.1)
+    nvgStrokeColor(nvg, nvgRGBA(26, 134, 236, 250))
+    nvgStrokeWidth(nvg, 2.2)
     nvgStroke(nvg)
 
     nvgFontFace(nvg, UITheme.fontFace or "sans")
@@ -451,11 +469,11 @@ function PhoneMarketChart:Render(nvg)
         local y = l.y + padY + (1 - (h[i] - minP) / (maxP - minP)) * ch
         nvgBeginPath(nvg)
         nvgCircle(nvg, x, y, i == n and 4.2 or 2.8)
-        nvgFillColor(nvg, i == n and nvgRGBA(255, 210, 96, 255) or nvgRGBA(82, 226, 216, 255))
+        nvgFillColor(nvg, i == n and nvgRGBA(232, 152, 20, 255) or nvgRGBA(26, 134, 236, 255))
         nvgFill(nvg)
         if i == 1 or i == n or i == 4 then
-            nvgFillColor(nvg, nvgRGBA(240, 243, 255, 220))
-            nvgText(nvg, x, y - 4, string.format("%.2f", h[i]))
+            nvgFillColor(nvg, nvgRGBA(28, 42, 68, 235))
+            nvgText(nvg, x, y - 4, string.format(self._fmt or "%.2f", h[i]))
         end
     end
     nvgRestore(nvg)
@@ -487,12 +505,12 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
         tabBtns[idx] = tb
     end
 
-    mktRefs.rateBanner = UI.Label { text = "", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, width = "100%", height = 16, whiteSpace = "nowrap", overflow = "hidden" }
+    mktRefs.rateBanner = UI.Label { text = "", fontSize = 11, fontWeight = "bold", color = UITheme.PL.gold, width = "100%", height = 16, whiteSpace = "nowrap", overflow = "hidden" }
     mktRefs.chart = PhoneMarketChart { width = "100%", height = 94, flexShrink = 0 }
-    mktRefs.info = UI.Label { text = "", fontSize = 11, color = UITheme.C.textSub, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
+    mktRefs.info = UI.Label { text = "", fontSize = 11, color = UITheme.PL.text, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
 
     mktRefs.btnBuy5 = UITheme.Button {
-        text = "抄底买5万", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, variant = "cyan", paddingHorizontal = 4,
+        text = "抄底买5万", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, variant = "light_blue", lightSurface = true, paddingHorizontal = 4,
         onClick = function()
             local s = getStateFn and getStateFn()
             if s and Market.BuyCurrency(s, curKey, 5) then
@@ -502,7 +520,7 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
         end,
     }
     mktRefs.btnBuy10 = UITheme.Button {
-        text = "抄底买10万", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, variant = "gold", paddingHorizontal = 4,
+        text = "抄底买10万", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, variant = "gold", lightSurface = true, paddingHorizontal = 4,
         onClick = function()
             local s = getStateFn and getStateFn()
             if s and Market.BuyCurrency(s, curKey, 10) then
@@ -512,7 +530,7 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
         end,
     }
     mktRefs.btnPlat = UITheme.Button {
-        text = "易金阁挂单(安全)", width = "100%", height = 31, fontSize = 11.5, variant = "cyan",
+        text = "易金阁挂单(安全)", width = "100%", height = 31, fontSize = 11.5, variant = "light_blue", lightSurface = true,
         onClick = function()
             if GameEngine.SellGold("plat", curKey) then
                 refresh()
@@ -521,7 +539,7 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
         end,
     }
     mktRefs.btnAfter = UITheme.Button {
-        text = "阿彪·先货后款", flexGrow = 1, flexBasis = 0, height = 31, fontSize = 11, variant = "gold", paddingHorizontal = 2,
+        text = "阿彪·先货后款", flexGrow = 1, flexBasis = 0, height = 31, fontSize = 11, variant = "gold", lightSurface = true, paddingHorizontal = 2,
         onClick = function()
             if GameEngine.SellGold("offline_after", curKey) then
                 refresh()
@@ -530,7 +548,7 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
         end,
     }
     mktRefs.btnFirst = UITheme.Button {
-        text = "阿彪·先款后货", flexGrow = 1, flexBasis = 0, height = 31, fontSize = 11, variant = "magenta", paddingHorizontal = 2,
+        text = "阿彪·先款后货", flexGrow = 1, flexBasis = 0, height = 31, fontSize = 11, variant = "magenta", lightSurface = true, paddingHorizontal = 2,
         onClick = function()
             if GameEngine.SellGold("offline_first", curKey) then
                 refresh()
@@ -539,7 +557,7 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
         end,
     }
     mktRefs.btnAll = UITheme.Button {
-        text = "一键阿彪全卖", width = "100%", height = 31, fontSize = 11.5, variant = "green",
+        text = "一键阿彪全卖", width = "100%", height = 31, fontSize = 11.5, variant = "light_green", lightSurface = true,
         onClick = function()
             if GameEngine.SellGold("offline_after", "all") then
                 refresh()
@@ -549,17 +567,17 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
     }
 
     local view = UI.Column {
-        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 5, justifyContent = "space-between",
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
         children = {
             UI.Row { width = "100%", height = 28, gap = 4, flexShrink = 0, children = tabBtns },
             mktRefs.rateBanner,
             mktRefs.chart,
             UI.Panel {
-                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 76, padding = 7, flexDirection = "column",
+                width = "100%", padding = 9, flexShrink = 0, flexDirection = "column",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
-                    UITheme.NineSlice { preset = "cell" },
-                    UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { mktRefs.info } },
+                    UITheme.NineSlice { preset = "light_card" },
+                    mktRefs.info,
                 },
             },
             UI.Row { width = "100%", height = 28, gap = 5, flexShrink = 0, children = { mktRefs.btnBuy5, mktRefs.btnBuy10 } },
@@ -585,7 +603,7 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
             local isSel = (t.key == curKey)
             local tp = Market.GetPrice(s, t.key)
             t.btn:SetLabel(string.format("%s %.2f", Market.GetMeta(t.key).short, tp))
-            t.btn:SetVariant(isSel and "gold" or "slate")
+            t.btn:SetVariant(isSel and "light_blue" or "light_slate")
         end
 
         local bestK, bestP = Market.GetBestCurrency(s)
@@ -660,10 +678,10 @@ function PhoneApps.BuildLedgerApp(getStateFn)
         text = "昨日结算总结", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 11,
         onClick = function() Audio.Play("wb_click"); curMode = "yesterday"; refresh() end,
     }
-    sumRefs.subTitle = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.cyan, width = "100%", height = 16, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
-    sumRefs.kpiInc = UI.Label { text = "+¥0", fontSize = 14, fontWeight = "bold", color = UITheme.C.green, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
-    sumRefs.kpiExp = UI.Label { text = "-¥0", fontSize = 14, fontWeight = "bold", color = UITheme.C.red, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
-    sumRefs.kpiNet = UI.Label { text = "¥0", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.subTitle = UI.Label { text = "", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", height = 16, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
+    sumRefs.kpiInc = UI.Label { text = "+¥0", fontSize = 14, fontWeight = "bold", color = UITheme.PL.green, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.kpiExp = UI.Label { text = "-¥0", fontSize = 14, fontWeight = "bold", color = UITheme.PL.red, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.kpiNet = UI.Label { text = "¥0", fontSize = 14, fontWeight = "bold", color = UITheme.PL.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
 
     local function kpiCard(titleTxt, valLbl)
         return UI.Panel {
@@ -671,16 +689,16 @@ function PhoneApps.BuildLedgerApp(getStateFn)
             flexDirection = "column", justifyContent = "center", alignItems = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
-                UITheme.NineSlice { preset = "cell" },
-                UI.Label { text = titleTxt, fontSize = 10, color = UITheme.C.textSub, whiteSpace = "nowrap" },
+                UITheme.NineSlice { preset = "light_card" },
+                UI.Label { text = titleTxt, fontSize = 10, color = UITheme.PL.textSub, whiteSpace = "nowrap" },
                 valLbl,
             },
         }
     end
 
-    sumRefs.incDetail = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
-    sumRefs.expDetail = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
-    sumRefs.footNote  = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.amber, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
+    sumRefs.incDetail = UI.Label { text = "", fontSize = 10.5, color = UITheme.PL.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
+    sumRefs.expDetail = UI.Label { text = "", fontSize = 10.5, color = UITheme.PL.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
+    sumRefs.footNote  = UI.Label { text = "", fontSize = 10.5, color = UITheme.PL.gold, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
 
     local view = UI.Column {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
@@ -692,32 +710,32 @@ function PhoneApps.BuildLedgerApp(getStateFn)
                 children = { kpiCard("收入", sumRefs.kpiInc), kpiCard("支出", sumRefs.kpiExp), kpiCard("净结余", sumRefs.kpiNet) },
             },
             UI.Row {
-                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
+                width = "100%", flexShrink = 0, gap = 6, alignItems = "stretch",
                 children = {
                     UI.Panel {
-                        flexGrow = 1, flexBasis = 0, height = "100%", padding = 7, gap = 4,
+                        flexGrow = 1, flexBasis = 0, padding = 9, gap = 4, minHeight = 74,
                         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = {
-                            UITheme.NineSlice { preset = "cell" },
-                            UI.Label { text = "收入明细", fontSize = 11, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap" },
-                            UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { sumRefs.incDetail } },
+                            UITheme.NineSlice { preset = "light_card" },
+                            UI.Label { text = "收入明细", fontSize = 11, fontWeight = "bold", color = UITheme.PL.green, whiteSpace = "nowrap" },
+                            sumRefs.incDetail,
                         },
                     },
                     UI.Panel {
-                        flexGrow = 1, flexBasis = 0, height = "100%", padding = 7, gap = 4,
+                        flexGrow = 1, flexBasis = 0, padding = 9, gap = 4, minHeight = 74,
                         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = {
-                            UITheme.NineSlice { preset = "cell" },
-                            UI.Label { text = "支出明细", fontSize = 11, fontWeight = "bold", color = UITheme.C.red, whiteSpace = "nowrap" },
-                            UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { sumRefs.expDetail } },
+                            UITheme.NineSlice { preset = "light_card" },
+                            UI.Label { text = "支出明细", fontSize = 11, fontWeight = "bold", color = UITheme.PL.red, whiteSpace = "nowrap" },
+                            sumRefs.expDetail,
                         },
                     },
                 },
             },
             UI.Panel {
-                width = "100%", height = 50, paddingHorizontal = 8, paddingVertical = 5, flexShrink = 0, justifyContent = "center",
+                width = "100%", paddingHorizontal = 10, paddingVertical = 8, flexShrink = 0, justifyContent = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                children = { UITheme.NineSlice { preset = "cell" }, sumRefs.footNote },
+                children = { UITheme.NineSlice { preset = "light_card" }, sumRefs.footNote },
             },
         },
     }
@@ -730,8 +748,8 @@ function PhoneApps.BuildLedgerApp(getStateFn)
         local snap = isToday and s.p1.dailyLedger or s.p1.lastDailySummary
         local hasYest = (s.p1.lastDailySummary ~= nil)
 
-        sumRefs.tabToday:SetVariant(isToday and "gold" or "slate")
-        sumRefs.tabYest:SetVariant((not isToday) and "gold" or "slate")
+        sumRefs.tabToday:SetVariant(isToday and "light_blue" or "light_slate")
+        sumRefs.tabYest:SetVariant((not isToday) and "light_blue" or "light_slate")
         sumRefs.tabYest:SetBtnDisabled(not hasYest)
         sumRefs.tabYest:SetLabel(hasYest and string.format("第%d天总结", s.p1.lastDailySummary.day or 1) or "暂无昨日账单")
 
@@ -744,7 +762,7 @@ function PhoneApps.BuildLedgerApp(getStateFn)
         sumRefs.kpiInc:SetText(string.format("+¥%d", incTotal))
         sumRefs.kpiExp:SetText(string.format("-¥%d", expTotal))
         sumRefs.kpiNet:SetText((netVal >= 0 and "+" or "") .. string.format("¥%d", netVal))
-        sumRefs.kpiNet:SetFontColor(netVal >= 0 and UITheme.C.gold or UITheme.C.red)
+        sumRefs.kpiNet:SetFontColor(netVal >= 0 and UITheme.PL.gold or UITheme.PL.red)
 
         local incMap = (snap and snap.inc) or {}
         local expMap = (snap and snap.exp) or {}
@@ -753,6 +771,9 @@ function PhoneApps.BuildLedgerApp(getStateFn)
             { label = "梦幻东游",   val = math.floor((incMap.account or 0) + 0.5) },
             { label = "代练订单",   val = math.floor((incMap.boost or 0) + 0.5) },
             { label = "比心连麦",   val = math.floor((incMap.companion or 0) + 0.5) },
+            { label = "夜班顶班",   val = math.floor((incMap.shift or 0) + 0.5) },
+            { label = "靓号转手",   val = math.floor((incMap.sniper or 0) + 0.5) },
+            { label = "拍卖倒爷",   val = math.floor((incMap.auction or 0) + 0.5) },
             { label = "日结零工",   val = math.floor((incMap.job or 0) + 0.5) },
             { label = "借款入账",   val = math.floor((incMap.loan or 0) + 0.5) },
             { label = "其他收入",   val = math.floor(((incMap.studio or 0) + (incMap.other or 0)) + 0.5) },
@@ -800,6 +821,512 @@ function PhoneApps.BuildLedgerApp(getStateFn)
     end
 
     return { view = view, refresh = refresh, setMode = setMode }
+end
+
+-- ---------------------------------------------------------------------------
+-- 4. 手机内置 App：新游抢注（极品短ID / 热服靓号 / 初始号）
+--    * 3x2 主从纯图网格（0行格内文字 + 顶部3px热度/分类细色条）+ 底部1px线分详情
+-- ---------------------------------------------------------------------------
+local AppCellArtWidget = UI.Widget:Extend("PhoneAppCellArtV1")
+function AppCellArtWidget:Init(props)
+    props = props or {}
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._src = ""
+    self._alpha = 1.0
+end
+function AppCellArtWidget:SetArt(src, alpha)
+    self._src = UITheme.ResolvePath(src or "")
+    self._alpha = alpha or 1.0
+end
+function AppCellArtWidget:Render(nvg)
+    if self._src == "" then return end
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
+    UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, self._alpha, "contain")
+    nvgRestore(nvg)
+end
+
+local AppCellBgWidget = UI.Widget:Extend("PhoneAppCellBgV1")
+function AppCellBgWidget:Init(props)
+    props = props or {}
+    props.position = "absolute"
+    props.left = 0
+    props.top = 0
+    props.width = "100%"
+    props.height = "100%"
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._selected = false
+    self._stripe = nil
+end
+function AppCellBgWidget:SetStateStyle(selected, stripeCol)
+    self._selected = not not selected
+    self._stripe = stripeCol
+end
+function AppCellBgWidget:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    local x, y, w, h = l.x, l.y, l.w, l.h
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, 10)
+    if self._selected then
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            nvgRGBA(255, 246, 214, 248), nvgRGBA(248, 232, 184, 248)))
+    else
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            nvgRGBA(246, 250, 255, 235), nvgRGBA(228, 238, 252, 235)))
+    end
+    nvgFill(nvg)
+
+    if self._stripe then
+        local sc = self._stripe
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 12, y + 3, math.max(8, w - 24), 3, 1.5)
+        nvgFillColor(nvg, nvgRGBA(sc[1], sc[2], sc[3], 235))
+        nvgFill(nvg)
+    end
+
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.8, y + 0.8, w - 1.6, h - 1.6, 10)
+    nvgStrokeWidth(nvg, self._selected and 2.2 or 1.0)
+    nvgStrokeColor(nvg, self._selected and nvgRGBA(232, 166, 24, 255) or nvgRGBA(168, 194, 228, 200))
+    nvgStroke(nvg)
+    nvgRestore(nvg)
+end
+
+function PhoneApps.BuildSniperApp(getStateFn, callbacks)
+    callbacks = callbacks or {}
+    local curTab = "offers" -- "offers" | "holdings"
+    local selIdx = 1
+    local sr = { cells = {} }
+    local refresh
+
+    sr.tabOffers = UITheme.Button {
+        text = "开服狙击 (6)", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 11, lightSurface = true,
+        onClick = function() Audio.Play("wb_click"); curTab = "offers"; selIdx = 1; refresh() end,
+    }
+    sr.tabVault = UITheme.Button {
+        text = "我的号库 (0/8)", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 11, lightSurface = true,
+        onClick = function() Audio.Play("wb_click"); curTab = "holdings"; selIdx = 1; refresh() end,
+    }
+    sr.fiberLbl = UI.Label {
+        text = "当前机位光纤 +0% · 技能已联动", fontSize = 10, fontWeight = "bold", color = UITheme.PL.blue,
+        width = "100%", height = 16, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+    }
+
+    -- 3x2 纯大图网格（0 行格内文字，彻底防拥挤）
+    local gridRows = {}
+    for row = 1, 2 do
+        local kids = {}
+        for col = 1, 3 do
+            local idx = (row - 1) * 3 + col
+            local bg = AppCellBgWidget {}
+            local art = AppCellArtWidget { position = "absolute", left = 8, right = 8, top = 8, bottom = 6 }
+            local cell = UI.Panel {
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 98,
+                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                children = { bg, art },
+                onClick = function()
+                    if not sr.cells[idx]._empty then
+                        Audio.Play("wb_click")
+                        selIdx = idx
+                        refresh()
+                    end
+                end,
+            }
+            sr.cells[idx] = { root = cell, bg = bg, art = art, _empty = true }
+            kids[col] = cell
+        end
+        gridRows[row] = UI.Row { width = "100%", height = 98, gap = 6, flexShrink = 0, children = kids }
+    end
+    local gridBox = UI.Column { width = "100%", height = 202, gap = 6, flexShrink = 0, children = gridRows }
+
+    -- 底部无框详情底座（左图右文 + 1px 细线）
+    sr.detArt = AppCellArtWidget { width = 62, height = 62, flexShrink = 0 }
+    sr.detTitle = UI.Label {
+        text = "选择目标", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    sr.detBadge = UI.Label {
+        text = "", fontSize = 11, fontWeight = "bold", color = UITheme.PL.gold, whiteSpace = "nowrap",
+    }
+    sr.detSub = UI.Label {
+        text = "", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    sr.detDesc = UI.Label {
+        text = "", fontSize = 10, color = UITheme.PL.textSub, width = "100%", height = 28, whiteSpace = "normal",
+    }
+
+    sr.btnLeft = UITheme.Button {
+        text = "查热度 2精", flexGrow = 0.9, flexBasis = 0, height = 34, fontSize = 11.5, variant = "light_blue", lightSurface = true,
+        onClick = function()
+            local s = getStateFn and getStateFn()
+            if not s then return end
+            local sn = IdSniper.Ensure(s, callbacks.getRng and callbacks.getRng())
+            if curTab == "offers" then
+                local o = sn and sn.offers and sn.offers[selIdx]
+                if o then IdSniper.ProbeOffer(s, o.uid, callbacks.getRng and callbacks.getRng()) end
+            else
+                local h = sn and sn.holdings and sn.holdings[selIdx]
+                if h then IdSniper.PolishAccount(s, h.uid) end
+            end
+            refresh()
+            if callbacks.onAction then callbacks.onAction() end
+        end,
+    }
+    sr.btnRight = UITheme.Button {
+        text = "立即抢注", flexGrow = 1.2, flexBasis = 0, height = 34, fontSize = 12, variant = "gold", lightSurface = true,
+        onClick = function()
+            local s = getStateFn and getStateFn()
+            if not s then return end
+            local rng = callbacks.getRng and callbacks.getRng()
+            local sn = IdSniper.Ensure(s, rng)
+            if curTab == "offers" then
+                local o = sn and sn.offers and sn.offers[selIdx]
+                if o then IdSniper.AttemptSnipe(s, o.uid, rng) end
+            else
+                local h = sn and sn.holdings and sn.holdings[selIdx]
+                if h then IdSniper.SellHolding(s, h.uid, rng) end
+            end
+            refresh()
+            if callbacks.onAction then callbacks.onAction() end
+        end,
+    }
+
+    local view = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
+        children = {
+            UI.Row { width = "100%", height = 28, gap = 6, flexShrink = 0, children = { sr.tabOffers, sr.tabVault } },
+            sr.fiberLbl,
+            gridBox,
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.PL.divider, flexShrink = 0 },
+            UI.Row {
+                width = "100%", height = 74, gap = 8, alignItems = "center", flexShrink = 0, paddingHorizontal = 2,
+                children = {
+                    sr.detArt,
+                    UI.Column {
+                        flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3,
+                        children = {
+                            UI.Row { width = "100%", height = 18, alignItems = "center", gap = 6, children = { sr.detTitle, sr.detBadge } },
+                            sr.detSub,
+                            sr.detDesc,
+                        },
+                    },
+                },
+            },
+            UI.Row { width = "100%", height = 34, gap = 8, flexShrink = 0, children = { sr.btnLeft, sr.btnRight } },
+        },
+    }
+
+    refresh = function()
+        local s = getStateFn and getStateFn()
+        if not s then return end
+        local sn = IdSniper.Ensure(s, callbacks.getRng and callbacks.getRng())
+        local offers = sn.offers or {}
+        local holdings = sn.holdings or {}
+
+        sr.tabOffers:SetVariant(curTab == "offers" and "light_blue" or "light_slate")
+        sr.tabVault:SetVariant(curTab == "holdings" and "light_blue" or "light_slate")
+        sr.tabOffers:SetLabel(string.format("开服狙击 (%d)", #offers))
+        sr.tabVault:SetLabel(string.format("我的号库 (%d/%d)", #holdings, IdSniper.MAX_HOLDINGS))
+
+        local fiber = math.floor(IdSniper.GetSeatFiberBonus(s) * 100 + 0.5)
+        local apmLv = Skills.GetLevel(s, "apm_master")
+        local shieldLv = Skills.GetLevel(s, "abiao_shield")
+        sr.fiberLbl:SetText(string.format("机位光纤+%d%% · 手速Lv%d · 防坑Lv%d · 净赚¥%d",
+            fiber, apmLv, shieldLv, math.floor(sn.profitTotal or 0)))
+
+        local list = (curTab == "offers") and offers or holdings
+        if selIdx > #list then selIdx = math.max(1, #list) end
+
+        for i = 1, 6 do
+            local c = sr.cells[i]
+            local it = list[i]
+            if it then
+                c._empty = false
+                c.root:SetVisible(true)
+                c.bg:SetVisible(true)
+                c.art:SetVisible(true)
+                local stripe
+                if curTab == "offers" then
+                    if it.sniped then
+                        stripe = { 130, 142, 160 }
+                    elseif it.probed and not it.probeFailed then
+                        stripe = (it.hype == "hot") and { 235, 162, 22 } or ((it.hype == "cold") and { 220, 66, 72 } or { 46, 178, 96 })
+                    else
+                        stripe = { 72, 148, 232 }
+                    end
+                    c.art:SetArt(it.icon, it.sniped and 0.42 or 1.0)
+                else
+                    stripe = (it.hype == "hot") and { 235, 162, 22 } or ((it.hype == "cold") and { 220, 66, 72 } or { 46, 178, 96 })
+                    c.art:SetArt(it.icon, 1.0)
+                end
+                c.bg:SetStateStyle(i == selIdx, stripe)
+            else
+                c._empty = true
+                c.root:SetVisible(true)
+                c.bg:SetVisible(false)
+                c.art:SetVisible(false)
+            end
+        end
+
+        local sel = list[selIdx]
+        if not sel then
+            sr.detArt:SetArt("", 0)
+            sr.detTitle:SetText(curTab == "holdings" and "号库空空 · 先抢新游席位" or "今日目标已刷空")
+            sr.detBadge:SetText("")
+            sr.detSub:SetText("去「开服狙击」挑高热度短ID或靓号抢注")
+            sr.detDesc:SetText("提示：爆款号囤第2-3天往往能翻倍溢价出手！")
+            sr.btnLeft:SetLabel("暂无操作"); sr.btnLeft:SetBtnDisabled(true)
+            sr.btnRight:SetLabel("暂无账号"); sr.btnRight:SetBtnDisabled(true)
+            return
+        end
+
+        sr.detArt:SetArt(sel.icon, 1.0)
+        if curTab == "offers" then
+            local prob, note = IdSniper.CalcOfferWinRate(s, sel)
+            sr.detTitle:SetText(sel.title or "")
+            sr.detBadge:SetText(string.format("费¥%d · 估¥%d", sel.cost or 0, sel.estVal or 0))
+            sr.detSub:SetText(string.format("%s · 成率%d%%（%s）", sel.catLabel or "抢注", math.floor(prob * 100 + 0.5), note))
+            local hypeMsg = sel.probed and ("侦察：" .. (sel.probeNote or "已查")) or ("表象：" .. (sel.surfaceHint or "待查"))
+            sr.detDesc:SetText(sel.sniped and "本席位今日已抢注处理完毕。" or (hypeMsg .. "（未抢到退40%款）"))
+
+            sr.btnLeft:SetLabel(sel.probed and "已侦察" or "查热度(2精)")
+            sr.btnLeft:SetBtnDisabled(sel.probed or sel.sniped)
+            sr.btnRight:SetLabel(sel.sniped and "已处理" or ("立即抢注 ¥" .. (sel.cost or 0)))
+            sr.btnRight:SetBtnDisabled(sel.sniped or (s.cash or 0) < (sel.cost or 0))
+        else
+            local netSell, tax, freeTax = IdSniper.CalcSellBreakdown(s, sel)
+            local diff = netSell - (sel.cost or 0)
+            sr.detTitle:SetText(sel.title or "")
+            sr.detBadge:SetText(string.format("现估 ¥%d", netSell))
+            sr.detSub:SetText(string.format("持有第%d天 · 成本¥%d · %s · %s",
+                sel.ageDays or 1, sel.cost or 0, sel.hypeLabel or "热度发酵", freeTax and "老赵免税" or ("扣税¥" .. tax)))
+            sr.detDesc:SetText(string.format("此刻卖出预计%s ¥%d。%s",
+                diff >= 0 and "净赚" or "净亏", math.abs(diff),
+                sel.polished and "已完成养号镀金！" or "可花¥10+5精「养号镀金」抬估价。"))
+
+            sr.btnLeft:SetLabel(sel.polished and "已镀金" or "养号镀金 ¥10")
+            sr.btnLeft:SetBtnDisabled(sel.polished or (s.cash or 0) < 10)
+            sr.btnRight:SetLabel(string.format("卖出 +¥%d", netSell))
+            sr.btnRight:SetBtnDisabled(false)
+        end
+    end
+
+    local function markRead()
+        local s = getStateFn and getStateFn()
+        if s and s.p1 and s.p1.idSniper then s.p1.idSniper.unread = false end
+        refresh()
+    end
+
+    return { view = view, refresh = refresh, markRead = markRead }
+end
+
+-- ---------------------------------------------------------------------------
+-- 5. 手机内置 App：拍卖行大宗材料倒爷
+--    * 3x2 纯图网格（6种材料，0行格内文字）+ 底部左迷你K线右信息 + 两行快捷钮
+-- ---------------------------------------------------------------------------
+function PhoneApps.BuildAuctionApp(getStateFn, callbacks)
+    callbacks = callbacks or {}
+    local selIdx = 1
+    local ar = { cells = {} }
+    local refresh
+
+    ar.statusLbl = UI.Label {
+        text = "仓位 0/30 · 交易税 6% · 距更新 2天", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.blue,
+        width = "100%", height = 18, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+    }
+
+    local gridRows = {}
+    for row = 1, 2 do
+        local kids = {}
+        for col = 1, 3 do
+            local idx = (row - 1) * 3 + col
+            local bg = AppCellBgWidget {}
+            local art = AppCellArtWidget { position = "absolute", left = 8, right = 8, top = 8, bottom = 6 }
+            local cell = UI.Panel {
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = 90,
+                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                children = { bg, art },
+                onClick = function()
+                    Audio.Play("wb_click")
+                    selIdx = idx
+                    refresh()
+                end,
+            }
+            ar.cells[idx] = { root = cell, bg = bg, art = art }
+            kids[col] = cell
+        end
+        gridRows[row] = UI.Row { width = "100%", height = 90, gap = 6, flexShrink = 0, children = kids }
+    end
+    local gridBox = UI.Column { width = "100%", height = 186, gap = 6, flexShrink = 0, children = gridRows }
+
+    ar.chart = PhoneMarketChart { width = 128, height = 84, flexShrink = 0 }
+    ar.detName = UI.Label { text = "", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    ar.detPrice = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.PL.gold, whiteSpace = "nowrap" }
+    ar.detHold = UI.Label { text = "", fontSize = 10, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    ar.detRumor = UI.Label { text = "", fontSize = 10, color = UITheme.PL.textSub, width = "100%", height = 40, whiteSpace = "normal" }
+
+    local function doBuy(qty)
+        local s = getStateFn and getStateFn()
+        local cfg = AuctionFlip.CATALOG[selIdx]
+        if s and cfg then
+            AuctionFlip.Buy(s, cfg.id, qty, callbacks.getRng and callbacks.getRng())
+            refresh()
+            if callbacks.onAction then callbacks.onAction() end
+        end
+    end
+    local function doSell(mode)
+        local s = getStateFn and getStateFn()
+        local cfg = AuctionFlip.CATALOG[selIdx]
+        if s and cfg then
+            AuctionFlip.Sell(s, cfg.id, mode, callbacks.getRng and callbacks.getRng())
+            refresh()
+            if callbacks.onAction then callbacks.onAction() end
+        end
+    end
+
+    ar.btnInspect = UITheme.Button {
+        text = "验盘2精", flexGrow = 1.1, flexBasis = 0, height = 30, fontSize = 10.5, variant = "light_blue", lightSurface = true, paddingHorizontal = 2,
+        onClick = function()
+            local s = getStateFn and getStateFn()
+            local cfg = AuctionFlip.CATALOG[selIdx]
+            if s and cfg then
+                AuctionFlip.InspectRumor(s, cfg.id, callbacks.getRng and callbacks.getRng())
+                refresh()
+                if callbacks.onAction then callbacks.onAction() end
+            end
+        end,
+    }
+    ar.btnBuy1 = UITheme.Button { text = "买1", flexGrow = 0.85, flexBasis = 0, height = 30, fontSize = 10.5, variant = "light_green", lightSurface = true, paddingHorizontal = 2, onClick = function() doBuy(1) end }
+    ar.btnBuy5 = UITheme.Button { text = "买5", flexGrow = 0.85, flexBasis = 0, height = 30, fontSize = 10.5, variant = "light_green", lightSurface = true, paddingHorizontal = 2, onClick = function() doBuy(5) end }
+    ar.btnBuy10 = UITheme.Button { text = "买10", flexGrow = 0.9, flexBasis = 0, height = 30, fontSize = 10.5, variant = "light_green", lightSurface = true, paddingHorizontal = 2, onClick = function() doBuy(10) end }
+
+    ar.btnSell1 = UITheme.Button { text = "卖1", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11, variant = "gold", lightSurface = true, paddingHorizontal = 2, onClick = function() doSell(1) end }
+    ar.btnSellHalf = UITheme.Button { text = "卖半仓", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11, variant = "gold", lightSurface = true, paddingHorizontal = 2, onClick = function() doSell("half") end }
+    ar.btnSellAll = UITheme.Button { text = "全清仓", flexGrow = 1.1, flexBasis = 0, height = 30, fontSize = 11, variant = "gold", lightSurface = true, paddingHorizontal = 2, onClick = function() doSell("all") end }
+
+    local view = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
+        children = {
+            ar.statusLbl,
+            gridBox,
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.PL.divider, flexShrink = 0 },
+            UI.Row {
+                width = "100%", height = 86, gap = 8, alignItems = "center", flexShrink = 0,
+                children = {
+                    ar.chart,
+                    UI.Column {
+                        flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3,
+                        children = {
+                            UI.Row { width = "100%", height = 18, alignItems = "center", gap = 4, children = { ar.detName, ar.detPrice } },
+                            ar.detHold,
+                            ar.detRumor,
+                        },
+                    },
+                },
+            },
+            UI.Row { width = "100%", height = 30, gap = 5, flexShrink = 0, children = { ar.btnInspect, ar.btnBuy1, ar.btnBuy5, ar.btnBuy10 } },
+            UI.Row { width = "100%", height = 30, gap = 6, flexShrink = 0, children = { ar.btnSell1, ar.btnSellHalf, ar.btnSellAll } },
+        },
+    }
+
+    refresh = function()
+        local s = getStateFn and getStateFn()
+        if not s then return end
+        local au = AuctionFlip.Ensure(s, callbacks.getRng and callbacks.getRng())
+        local used, capMax = AuctionFlip.GetCapacity(s)
+        local taxPct = math.floor(Skills.AuctionTaxRate(s) * 100 + 0.5)
+        local daysLeft = math.max(1, (au.nextPatchDay or 3) - (s.day or 1))
+        ar.statusLbl:SetText(string.format("仓位 %d/%d · 税 %d%% · 版本落地剩%d天 · 累计赚¥%d",
+            used, capMax, taxPct, daysLeft, math.floor(au.profitTotal or 0)))
+
+        for i = 1, 6 do
+            local cfg = AuctionFlip.CATALOG[i]
+            local c = ar.cells[i]
+            if cfg and c then
+                local held = AuctionFlip.GetHolding(s, cfg.id)
+                local rum = au.rumors and au.rumors[cfg.id]
+                local stItem = au.items[cfg.id]
+                local stripe
+                if rum and rum.verified and not rum.verifyFailed then
+                    local realUp = (rum.isTrue and rum.dir == "up") or ((not rum.isTrue) and rum.dir == "down")
+                    stripe = realUp and { 235, 162, 22 } or { 220, 66, 72 }
+                elseif held > 0 then
+                    stripe = { 46, 178, 96 }
+                elseif rum then
+                    stripe = { 164, 98, 232 }
+                elseif stItem and (stItem.price or 0) > (stItem.prevPrice or 0) then
+                    stripe = { 56, 152, 236 }
+                end
+                c.art:SetArt(cfg.icon, 1.0)
+                c.bg:SetStateStyle(i == selIdx, stripe)
+            end
+        end
+
+        local cfg = AuctionFlip.CATALOG[selIdx] or AuctionFlip.CATALOG[1]
+        local stItem = au.items[cfg.id]
+        local px = (stItem and stItem.price) or cfg.basePrice
+        local held, avg = AuctionFlip.GetHolding(s, cfg.id)
+        local rum = au.rumors and au.rumors[cfg.id]
+
+        ar.detName:SetText(string.format("%s·%s", cfg.gameShort, cfg.short))
+        ar.detPrice:SetText(string.format("¥%d", px))
+        ar.detHold:SetText(string.format("%s · %s",
+            (stItem and stItem.trend) or "平稳",
+            held > 0 and string.format("持%d件(均¥%.1f)", held, avg) or "空仓未持有"))
+        if rum then
+            local rawTxt = rum.text or ""
+            if rum.verified and not rum.verifyFailed then
+                if rum.verifiedBy == "tieba" then
+                    ar.detRumor:SetText(rawTxt:find("贴吧实锤") and rawTxt or ("【贴吧实锤】" .. rawTxt))
+                else
+                    local realUp = (rum.isTrue and rum.dir == "up") or ((not rum.isTrue) and rum.dir == "down")
+                    ar.detRumor:SetText(string.format("【%s】%s", realUp and "实锤利好" or "实锤利空", rawTxt))
+                end
+            elseif rum.verified then
+                ar.detRumor:SetText("【验盘未明】" .. rawTxt)
+            else
+                ar.detRumor:SetText("【风声】" .. rawTxt)
+            end
+        else
+            ar.detRumor:SetText(cfg.desc or "")
+        end
+
+        -- 迷你 K 线图自动适配区间并显示真实整数单价
+        local hist = (stItem and stItem.history) or { px, px }
+        local minV, maxV = px, px
+        for _, v in ipairs(hist) do
+            if v < minV then minV = v end
+            if v > maxV then maxV = v end
+        end
+        local pad = math.max(4, math.floor((maxV - minV) * 0.25))
+        ar.chart:SetHistory(hist, math.max(1, minV - pad), maxV + pad, "¥%.0f")
+
+        local insPct = math.floor(AuctionFlip.GetInspectRate(s, cfg.id) * 100 + 0.5)
+        ar.btnInspect:SetLabel((rum and not rum.verified) and ("验盘" .. insPct .. "%") or (rum and "已验盘" or "无风声"))
+        ar.btnInspect:SetBtnDisabled((not rum) or rum.verified)
+
+        local canBuy = (used < capMax) and ((s.cash or 0) >= px)
+        ar.btnBuy1:SetBtnDisabled(not canBuy)
+        ar.btnBuy5:SetBtnDisabled(not canBuy)
+        ar.btnBuy10:SetBtnDisabled(not canBuy)
+        ar.btnSell1:SetBtnDisabled(held <= 0)
+        ar.btnSellHalf:SetBtnDisabled(held <= 0)
+        ar.btnSellAll:SetBtnDisabled(held <= 0)
+    end
+
+    local function markRead()
+        local s = getStateFn and getStateFn()
+        if s and s.p1 and s.p1.auction then s.p1.auction.unread = false end
+        refresh()
+    end
+
+    return { view = view, refresh = refresh, markRead = markRead }
 end
 
 return PhoneApps

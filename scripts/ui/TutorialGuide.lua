@@ -203,7 +203,6 @@ function TutorialGuide.Build(onChanged)
                 width = "100%", height = 196, flexShrink = 0,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
-                    UITheme.NineSlice { preset = "cell", accent = "magenta" },
                     SuHeroStage { width = "100%", height = "100%" },
                     UI.Row {
                         position = "absolute", left = 10, right = 10, bottom = 8,
@@ -225,13 +224,13 @@ function TutorialGuide.Build(onChanged)
                     },
                 },
             },
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
             -- 中部宽敞高对比对话框
             UI.Panel {
-                width = "100%", minHeight = 96, padding = 12,
+                width = "100%", minHeight = 86, paddingHorizontal = 6, paddingVertical = 4,
                 flexDirection = "column", justifyContent = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
-                    UITheme.NineSlice { preset = "hud_panel" },
                     refs.dialogTxt,
                 },
             },

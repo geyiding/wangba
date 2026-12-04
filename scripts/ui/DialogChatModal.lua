@@ -42,26 +42,10 @@ function DialogHero:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 8 or l.h <= 8 then return end
     local x, y, w, h = l.x, l.y, l.w, l.h
-    local c = math.min(8, h * 0.14)
     nvgSave(nvg)
-    nvgBeginPath(nvg)
-    UITheme.TechPath(nvg, x + 1, y + 1, w - 2, h - 2, c)
-    local img = self._src ~= "" and UITheme.LoadHDImage(nvg, self._src) or nil
-    if img then
-        local sz = math.max(h - 2, 132)
-        local pat = nvgImagePattern(nvg, x + 1, y + 1, sz, sz, 0, img.handle, 0.98)
-        nvgFillPaint(nvg, pat)
-        nvgFill(nvg)
-        local fx0 = x + sz * 0.72
-        local fx1 = x + sz + 14
-        nvgBeginPath(nvg)
-        UITheme.TechPath(nvg, x + 1, y + 1, w - 2, h - 2, c)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, fx0, y, fx1, y,
-            nvgRGBA(12, 18, 34, 0), nvgRGBA(12, 18, 34, 200)))
-        nvgFill(nvg)
-    else
-        nvgFillColor(nvg, nvgRGBA(16, 22, 42, 235))
-        nvgFill(nvg)
+    if self._src ~= "" then
+        local sz = math.max(96, h - 4)
+        UITheme.DrawImageFit(nvg, self._src, x + 2, y + 2, sz, sz, 1.0, "contain")
     end
     nvgRestore(nvg)
 end
@@ -84,12 +68,12 @@ function DialogChatModal.Build()
 
     refs.meBubbleWrap = UI.Panel {
         width = "92%", alignSelf = "flex-end", padding = 9, borderRadius = 8,
-        borderWidth = 0, backgroundColor = { 22, 88, 66, 232 },
+        borderWidth = 1, borderColor = { 76, 196, 148, 140 }, backgroundColor = { 22, 88, 66, 232 },
         children = { refs.meBubble },
     }
     refs.replyBubbleWrap = UI.Panel {
         width = "92%", alignSelf = "flex-start", padding = 9, borderRadius = 8,
-        borderWidth = 0, backgroundColor = { 24, 34, 58, 238 },
+        borderWidth = 1, borderColor = { 96, 138, 198, 130 }, backgroundColor = { 24, 34, 58, 238 },
         children = { refs.replyBubble },
     }
 
@@ -143,7 +127,6 @@ function DialogChatModal.Build()
             UI.Panel {
                 width = "100%", height = 148, borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
-                    UITheme.NineSlice { preset = "cell", accent = "cyan" },
                     refs.portrait,
                     UI.Column {
                         position = "absolute", left = 136, right = 8, top = 12, bottom = 10,
@@ -166,9 +149,10 @@ function DialogChatModal.Build()
                     },
                 },
             },
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
             UI.Panel {
                 width = "92%", alignSelf = "flex-start", padding = 9, borderRadius = 8,
-                borderWidth = 0, backgroundColor = { 24, 34, 58, 238 },
+                borderWidth = 1, borderColor = { 96, 138, 198, 130 }, backgroundColor = { 24, 34, 58, 238 },
                 children = { refs.npcBubble },
             },
             refs.meBubbleWrap,
@@ -181,7 +165,7 @@ function DialogChatModal.Build()
 
     overlay_ = UI.Panel {
         position = "absolute", left = 0, top = 0, right = 0, bottom = 0, zIndex = 62,
-        backgroundColor = UITheme.C.backdrop,
+        backgroundColor = UITheme.C.backdropDeep,
         justifyContent = "center", alignItems = "center",
         onClick = function()
             if replied_ then DialogChatModal.Close() end

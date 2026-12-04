@@ -48,11 +48,10 @@ function BuddyPortraitBg:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
     nvgSave(nvg)
-    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
-    UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, 0.98, "cover")
+    UITheme.DrawImageRounded(nvg, self._src, l.x, l.y, l.w, l.h, 9, 0.98, "cover")
     -- 底部渐隐衔接好感条与名字
     nvgBeginPath(nvg)
-    nvgRect(nvg, l.x, l.y + l.h - 40, l.w, 40)
+    nvgRoundedRectVarying(nvg, l.x, l.y + l.h - 40, l.w, 40, 0, 0, 9, 9)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y + l.h - 40, l.x, l.y + l.h,
         nvgRGBA(12, 16, 28, 0), nvgRGBA(12, 16, 28, 238)))
     nvgFill(nvg)
@@ -73,6 +72,7 @@ function BuddyBar:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 2 then return end
     local r = l.h * 0.5
+    nvgSave(nvg)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
     nvgFillColor(nvg, nvgRGBA(8, 12, 26, 220))
@@ -80,7 +80,7 @@ function BuddyBar:Render(nvg)
     local fw = math.max(0, l.w * self._ratio)
     if fw > 1 then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, l.x, l.y, math.max(l.h, fw), l.h, r)
+        nvgRoundedRect(nvg, l.x, l.y, math.min(l.w, math.max(l.h, fw)), l.h, r)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x + fw, l.y,
             nvgRGBA(42, 165, 225, 255), nvgRGBA(96, 240, 175, 255)))
         nvgFill(nvg)
@@ -90,6 +90,7 @@ function BuddyBar:Render(nvg)
     nvgStrokeWidth(nvg, 1)
     nvgStrokeColor(nvg, nvgRGBA(80, 210, 255, 165))
     nvgStroke(nvg)
+    nvgRestore(nvg)
 end
 
 function SocialModal.Build(getStateFn, actions)
@@ -204,10 +205,10 @@ function SocialModal.Build(getStateFn, actions)
     }
 
     local detailBox = UI.Panel {
-        width = "100%", height = 128, flexShrink = 0, padding = 8, gap = 4,
+        width = "100%", height = 128, flexShrink = 0, paddingHorizontal = 4, paddingVertical = 4, gap = 4,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "hud_panel" },
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider, flexShrink = 0 },
             UI.Row { width = "100%", height = 17, flexShrink = 0, alignItems = "center", gap = 4, children = { refs.detTitle, refs.detStatus } },
             refs.detAct,
             refs.detDesc,
@@ -251,7 +252,7 @@ function SocialModal.Build(getStateFn, actions)
     overlay_ = UI.Panel {
         position = "absolute", top = 0, left = 0, right = 0, bottom = 0,
         zIndex = 60,
-        backgroundColor = UITheme.C.backdrop,
+        backgroundColor = UITheme.C.backdropDeep,
         justifyContent = "center", alignItems = "center",
         paddingHorizontal = 4, paddingVertical = 6,
         onClick = function()

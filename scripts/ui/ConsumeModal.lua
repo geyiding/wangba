@@ -39,17 +39,18 @@ end
 function ConsumeHeroBg:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 8 or l.h <= 8 then return end
-    UITheme.DrawNineSlice(nvg, "cell", l.x, l.y, l.w, l.h, nil, 1)
+    nvgSave(nvg)
     local cx, cy = l.x + l.w * 0.5, l.y + l.h * 0.5
-    local g = nvgRadialGradient(nvg, cx, cy, 4, l.w * 0.52,
+    local g = nvgRadialGradient(nvg, cx, cy, 4, l.w * 0.48,
         nvgRGBA(255, 200, 96, 78), nvgRGBA(255, 160, 40, 0))
     nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, l.w * 0.52)
+    nvgRoundedRect(nvg, l.x + 1, l.y + 1, l.w - 2, l.h - 2, 10)
     nvgFillPaint(nvg, g)
     nvgFill(nvg)
     if self._src ~= "" then
-        UITheme.DrawImageFit(nvg, self._src, l.x + 12, l.y + 10, l.w - 24, l.h - 20, 1.0, "contain")
+        UITheme.DrawImageRounded(nvg, self._src, l.x + 10, l.y + 8, l.w - 20, l.h - 16, 8, 1.0, "contain")
     end
+    nvgRestore(nvg)
 end
 
 -- 平滑霓虹倒计时进度条
@@ -67,6 +68,7 @@ function ConsumeBar:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 6 or l.h <= 4 then return end
     local r = l.h * 0.5
+    nvgSave(nvg)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
     nvgFillColor(nvg, nvgRGBA(8, 13, 28, 235))
@@ -89,6 +91,7 @@ function ConsumeBar:Render(nvg)
     nvgStrokeWidth(nvg, 1.2)
     nvgStrokeColor(nvg, nvgRGBA(98, 212, 255, 190))
     nvgStroke(nvg)
+    nvgRestore(nvg)
 end
 
 local function refreshText()
@@ -154,7 +157,7 @@ function ConsumeModal.Build(getStateFn, cb)
 
     overlay_ = UI.Panel {
         position = "absolute", left = 0, top = 0, right = 0, bottom = 0, zIndex = 66,
-        backgroundColor = UITheme.C.backdrop,
+        backgroundColor = UITheme.C.backdropDeep,
         justifyContent = "center", alignItems = "center",
         onClick = function() end,
         children = { card },

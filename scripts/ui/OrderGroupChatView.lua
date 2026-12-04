@@ -64,15 +64,15 @@ function GroupAvatarWidget:Render(nvg)
     nvgSave(nvg)
     nvgBeginPath(nvg)
     nvgCircle(nvg, l.x + l.w * 0.5, l.y + l.h * 0.5, r)
-    nvgFillColor(nvg, nvgRGBA(42, 46, 56, 255))
+    nvgFillColor(nvg, self._ringGold and nvgRGBA(255, 240, 200, 255) or nvgRGBA(216, 234, 255, 255))
     nvgFill(nvg)
-    UITheme.DrawImageRounded(nvg, self._src, l.x, l.y, l.w, l.h, r, 1.0, "cover")
+    UITheme.DrawImageRounded(nvg, self._src, l.x + 1, l.y + 1, l.w - 2, l.h - 2, math.max(2, r - 1), 1.0, "contain")
+    nvgRestore(nvg)
     nvgBeginPath(nvg)
     nvgCircle(nvg, l.x + l.w * 0.5, l.y + l.h * 0.5, r - 0.5)
-    nvgStrokeWidth(nvg, self._ringGold and 1.4 or 1.0)
-    nvgStrokeColor(nvg, self._ringGold and nvgRGBA(252, 206, 92, 240) or nvgRGBA(255, 255, 255, 130))
+    nvgStrokeWidth(nvg, self._ringGold and 1.5 or 1.2)
+    nvgStrokeColor(nvg, self._ringGold and nvgRGBA(232, 162, 32, 250) or nvgRGBA(140, 176, 226, 235))
     nvgStroke(nvg)
-    nvgRestore(nvg)
 end
 
 -- 卡片左侧高清游戏封面缩略图
@@ -98,31 +98,29 @@ function GameCoverThumb:Render(nvg)
     local x, y, w, h = l.x, l.y, l.w, l.h
     local r = 8
     nvgSave(nvg)
-    nvgIntersectScissor(nvg, x, y, w, h)
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
-    nvgFillColor(nvg, nvgRGBA(26, 30, 40, 255))
+    nvgFillColor(nvg, nvgRGBA(224, 238, 255, 255))
     nvgFill(nvg)
 
-    UITheme.DrawImageRounded(nvg, self._src, x, y, w, h, r, self._alpha, "cover")
+    UITheme.DrawImageRounded(nvg, self._src, x + 2, y + 2, w - 4, h - 16, math.max(2, r - 2), self._alpha, "contain")
 
-    -- 底部柔和暗渐隐条 + 短游戏标签
+    -- 底部清晰标签条
     nvgBeginPath(nvg)
-    nvgRect(nvg, x, y + h - 16, w, 16)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h - 16, x, y + h,
-        nvgRGBA(10, 12, 18, 0), nvgRGBA(10, 12, 18, 215)))
+    nvgRoundedRectVarying(nvg, x, y + h - 16, w, 16, 0, 0, r, r)
+    nvgFillColor(nvg, nvgRGBA(28, 42, 68, 205))
     nvgFill(nvg)
 
     nvgFontFace(nvg, UITheme.fontFace or "sans")
     nvgFontSize(nvg, 9.5)
     nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFillColor(nvg, nvgRGBA(246, 245, 242, math.floor(240 * (0.4 + 0.6 * self._alpha))))
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, math.floor(245 * (0.4 + 0.6 * self._alpha))))
     nvgText(nvg, x + w * 0.5, y + h - 7.5, self._tag or "", nil)
 
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
-    nvgStrokeWidth(nvg, 1.0)
-    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, math.floor(110 * self._alpha)))
+    nvgStrokeWidth(nvg, 1.1)
+    nvgStrokeColor(nvg, nvgRGBA(166, 194, 232, math.floor(235 * (0.4 + 0.6 * self._alpha))))
     nvgStroke(nvg)
     nvgRestore(nvg)
 end
@@ -211,7 +209,7 @@ function OrderStampOverlay:Render(nvg)
     local sw, sh = 98, 28
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, -sw * 0.5, -sh * 0.5, sw, sh, 4)
-    nvgFillColor(nvg, nvgRGBA(28, 24, 28, 175))
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 228))
     nvgFill(nvg)
     nvgStrokeWidth(nvg, 1.8)
     nvgStrokeColor(nvg, nvgRGBA(c[1], c[2], c[3], 235))
@@ -274,29 +272,29 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
     local tickSecAccum = 0
 
     local backBtn = UITheme.Button {
-        text = "◀ 返回", variant = "slate", width = 50, height = 26, fontSize = 10.5, paddingHorizontal = 3,
+        text = "◀ 返回", variant = "light_slate", width = 50, height = 26, fontSize = 10.5, paddingHorizontal = 3,
         onClick = function()
             Audio.Play("wb_click")
             if callbacks.onBack then callbacks.onBack() end
         end,
     }
     local titleLbl = UI.Label {
-        text = "极速搬砖·派单群(286)", fontSize = 12, fontWeight = "bold", color = UITheme.C.white,
+        text = "极速搬砖·派单群(286)", fontSize = 12, fontWeight = "bold", color = UITheme.PL.text,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     local openCntLbl = UI.Label {
-        text = "蹲单中", fontSize = 10.5, fontWeight = "normal", color = UITheme.C.gold,
+        text = "蹲单中", fontSize = 10.5, fontWeight = "normal", color = UITheme.PL.blue,
         whiteSpace = "nowrap", flexShrink = 0,
     }
     local homeBtn = UITheme.Button {
-        text = "桌面", variant = "slate", width = 36, height = 26, fontSize = 10, paddingHorizontal = 2,
+        text = "桌面", variant = "light_slate", width = 36, height = 26, fontSize = 10, paddingHorizontal = 2,
         onClick = function()
             Audio.Play("wb_click")
             if callbacks.onHome then callbacks.onHome() end
         end,
     }
     local closeBtn = UITheme.Button {
-        text = "×", variant = "slate", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
+        text = "×", variant = "light_slate", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0,
         onClick = function()
             Audio.Play("wb_click")
             if callbacks.onClose then callbacks.onClose() end
@@ -311,12 +309,12 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
     for si = 1, MAX_SLOTS do
         -- 模式1：系统条
         local sysLbl = UI.Label {
-            text = "", fontSize = 10, fontWeight = "normal", color = UITheme.C.textDim,
+            text = "", fontSize = 10, fontWeight = "normal", color = UITheme.PL.textSub,
             width = "100%", textAlign = "center", whiteSpace = "normal", lineHeight = 1.25,
         }
         local sysPill = UI.Panel {
             width = "90%", maxWidth = "90%", paddingHorizontal = 10, paddingVertical = 4,
-            borderRadius = 10, backgroundColor = { 54, 56, 66, 175 },
+            borderRadius = 10, backgroundColor = UITheme.PL.sysPillBg,
             children = { sysLbl },
         }
         local sysRow = UI.Row {
@@ -340,11 +338,11 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
             children = { roleBadgeLbl },
         }
         local senderNameLbl = UI.Label {
-            text = "飞姐", fontSize = 11, fontWeight = "normal", color = UITheme.C.textSub,
+            text = "飞姐", fontSize = 11, fontWeight = "normal", color = UITheme.PL.textSub,
             flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
         }
         local msgTimeLbl = UI.Label {
-            text = "19:26", fontSize = 9.5, fontWeight = "normal", color = UITheme.C.textDim,
+            text = "19:26", fontSize = 9.5, fontWeight = "normal", color = UITheme.PL.textDim,
             whiteSpace = "nowrap", flexShrink = 0,
         }
         local senderRow = UI.Row {
@@ -354,54 +352,54 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
 
         -- 聊天气泡
         local chatTextLbl = UI.Label {
-            text = "", fontSize = 11.5, fontWeight = "normal", color = UITheme.C.text,
+            text = "", fontSize = 11.5, fontWeight = "normal", color = UITheme.PL.text,
             width = "100%", whiteSpace = "normal", lineHeight = 1.32,
         }
         local chatBubble = UI.Panel {
             width = "100%", paddingHorizontal = 10, paddingVertical = 7,
             flexDirection = "column", borderRadius = 11,
-            backgroundColor = { 66, 68, 78, 216 },
-            borderWidth = 1, borderColor = { 255, 255, 255, 84 },
+            backgroundColor = UITheme.PL.bubbleOtherBg,
+            borderWidth = 1, borderColor = UITheme.PL.bubbleBorder,
             children = { chatTextLbl },
         }
 
-        -- 富图文派单抢单卡片（对齐概念图：左高清游戏封面 + 右大金币价格 + 倒计时 + 扣1抢单 + 倾斜红印章）
-        local cardBg = UITheme.NineSlice { preset = "cell_sel" }
+        -- 富图文派单抢单卡片（亮白金边卡片 + 左高清游戏徽章 + 右大金币价格 + 倒计时）
+        local cardBg = UITheme.NineSlice { preset = "light_card_sel" }
         local ribbon = OrderCornerRibbon { position = "absolute", right = 6, top = 6, width = 46, height = 18 }
         local coverThumb = GameCoverThumb { width = 56, height = 56, flexShrink = 0 }
         local cardTitleLbl = UI.Label {
-            text = "[毒奶粉] 团本带老板", fontSize = 12, fontWeight = "bold", color = UITheme.C.white,
+            text = "[毒奶粉] 团本带老板", fontSize = 12, fontWeight = "bold", color = UITheme.PL.text,
             width = "100%", paddingRight = 48, whiteSpace = "nowrap", overflow = "hidden",
         }
         local cardSubLbl = UI.Label {
-            text = "日常代肝 · 60分 · 成率86%", fontSize = 10, fontWeight = "normal", color = UITheme.C.textSub,
+            text = "日常代肝 · 60分 · 成率86%", fontSize = 10, fontWeight = "normal", color = UITheme.PL.textSub,
             width = "100%", whiteSpace = "nowrap", overflow = "hidden",
         }
         local coinIcon = UITheme.HDImage { src = "Textures/ui_hd/icons/gold.png", width = 16, height = 16, flexShrink = 0 }
         local cardRewardLbl = UI.Label {
-            text = "¥174", fontSize = 17.5, fontWeight = "bold", color = UITheme.C.gold,
+            text = "¥174", fontSize = 17.5, fontWeight = "bold", color = UITheme.PL.gold,
             whiteSpace = "nowrap", flexShrink = 0,
         }
         local cardDepositLbl = UI.Label {
-            text = "押¥60", fontSize = 10.5, fontWeight = "normal", color = UITheme.C.textSub,
+            text = "押¥60", fontSize = 10.5, fontWeight = "normal", color = UITheme.PL.textSub,
             flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
         }
 
         local clockIcon = UITheme.VectorIcon { kind = "clock", width = 12, height = 12, flexShrink = 0 }
         local cdTimeLbl = UI.Label {
-            text = "00:09", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
+            text = "00:09", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.gold,
             whiteSpace = "nowrap", flexShrink = 0,
         }
         local barFill = UI.Panel {
-            width = "100%", height = "100%", borderRadius = 2.5, backgroundColor = UITheme.C.gold,
+            width = "100%", height = "100%", borderRadius = 2.5, backgroundColor = UITheme.PL.gold,
         }
         local barTrack = UI.Panel {
             flexGrow = 1, flexBasis = 0, minWidth = 0, height = 5, borderRadius = 2.5,
-            backgroundColor = { 255, 255, 255, 38 }, overflow = "hidden",
+            backgroundColor = { 214, 226, 244, 255 }, overflow = "hidden",
             children = { barFill },
         }
         local coldHintLbl = UI.Label {
-            text = "无人竞争 · 随时可接", fontSize = 10, fontWeight = "normal", color = UITheme.C.textDim,
+            text = "无人竞争 · 随时可接", fontSize = 10, fontWeight = "normal", color = UITheme.PL.textDim,
             flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
         }
         local grabBtn = UITheme.Button {
@@ -488,16 +486,16 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
         children = { UI.Column { width = "100%", gap = 8, children = slotNodes } },
     }
 
-    -- 底部拟真聊天输入栏（左圆角喊单输入框 + 右侧快捷订单钮）
+    -- 底部拟真聊天输入栏（亮白胶囊喊单框 + 右侧快捷订单钮）
     local shoutInputPill = UI.Panel {
         flexGrow = 1, flexBasis = 0, minWidth = 0, height = 34, paddingHorizontal = 10, gap = 6,
         flexDirection = "row", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
-            UITheme.NineSlice { preset = "pill" },
-            UITheme.VectorIcon { kind = "bolt", width = 13, height = 13, color = UITheme.C.gold, flexShrink = 0 },
+            UITheme.NineSlice { preset = "light_pill" },
+            UITheme.VectorIcon { kind = "bolt", width = 13, height = 13, color = UITheme.PL.gold, flexShrink = 0 },
             UI.Label {
-                text = "群里喊单，催飞姐甩新货...", fontSize = 11, fontWeight = "normal", color = UITheme.C.textSub,
+                text = "群里喊单，催飞姐甩新货...", fontSize = 11, fontWeight = "normal", color = UITheme.PL.textSub,
                 flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
             },
         },
@@ -511,7 +509,7 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
         end,
     }
     local myOrdersBtn = UITheme.Button {
-        text = "订单 0/3", variant = "slate", width = 90, height = 34, fontSize = 11.5, paddingHorizontal = 4,
+        text = "订单 0/3", variant = "light_slate", width = 90, height = 34, fontSize = 11.5, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             if callbacks.onOpenOrders then callbacks.onOpenOrders() end
@@ -549,10 +547,10 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
         setVis(slot.barTrack, true)
         setVis(slot.coldHintLbl, false)
         slot.cdTimeLbl:SetText(string.format("00:%02d", secInt))
-        slot.cdTimeLbl:SetFontColor((tier == "lightning") and UITheme.C.gold or UITheme.C.cyan)
+        slot.cdTimeLbl:SetFontColor((tier == "lightning") and UITheme.PL.gold or UITheme.PL.blue)
         slot.barFill:SetStyle({
             width = string.format("%d%%", math.floor(ratio * 100 + 0.5)),
-            backgroundColor = (tier == "lightning") and UITheme.C.gold or UITheme.C.cyan,
+            backgroundColor = (tier == "lightning") and UITheme.PL.gold or UITheme.PL.blue,
         })
     end
 
@@ -569,9 +567,9 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
         local mePortrait = (orig and orig.portrait) and ("Textures/" .. orig.portrait) or "Textures/ui_hd/portraits/avatar_street.png"
 
         openCntLbl:SetText(openCnt > 0 and string.format("%d单待抢", openCnt) or "蹲单中")
-        openCntLbl:SetFontColor(openCnt > 0 and UITheme.C.gold or UITheme.C.green)
+        openCntLbl:SetFontColor(openCnt > 0 and UITheme.PL.gold or UITheme.PL.green)
         myOrdersBtn:SetLabel(string.format("订单 %d/3", accCnt))
-        myOrdersBtn:SetVariant(accCnt > 0 and "gold" or "slate")
+        myOrdersBtn:SetVariant(accCnt > 0 and "light_blue" or "light_slate")
 
         activeOrderRefs = {}
         local msgs = og.messages or {}
@@ -624,14 +622,16 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
                         slot._orderUid = nil
                         if isMe then
                             slot.chatBubble:SetStyle({
-                                backgroundColor = { 46, 88, 68, 224 },
-                                borderWidth = 1, borderColor = { 116, 226, 158, 128 },
+                                backgroundColor = UITheme.PL.bubbleMeBg,
+                                borderWidth = 0,
                             })
+                            slot.chatTextLbl:SetFontColor(UITheme.PL.white)
                         else
                             slot.chatBubble:SetStyle({
-                                backgroundColor = { 66, 68, 78, 216 },
-                                borderWidth = 1, borderColor = { 255, 255, 255, 84 },
+                                backgroundColor = UITheme.PL.bubbleOtherBg,
+                                borderWidth = 1, borderColor = UITheme.PL.bubbleBorder,
                             })
+                            slot.chatTextLbl:SetFontColor(UITheme.PL.text)
                         end
                         slot.chatTextLbl:SetText(entry.text or "")
                     elseif k == "order" and entry.orderSnap then
@@ -653,35 +653,35 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
                         if effStatus == "open" and liveOffer then
                             local tier = liveOffer.competeTier or snap.competeTier or "race"
                             local isCold = (tier == "cold")
-                            slot.cardBg:SetPreset(isCold and "cell" or "cell_sel", nil, 1.0)
+                            slot.cardBg:SetPreset(isCold and "light_card" or "light_card_sel", nil, 1.0)
                             slot.coverThumb:SetCover(coverPath, 1.0, snap.gameShort or "代练")
                             slot.ribbon:SetMode(tier, true)
                             slot.stampOverlay:SetStamp(false)
-                            slot.cardTitleLbl:SetFontColor(UITheme.C.white)
-                            slot.cardRewardLbl:SetFontColor(UITheme.C.gold)
+                            slot.cardTitleLbl:SetFontColor(UITheme.PL.text)
+                            slot.cardRewardLbl:SetFontColor(UITheme.PL.gold)
 
                             setVis(slot.cardFooter, true)
                             updateOpenOrderSlotCountdown(slot, liveOffer)
                             slot.grabBtn:SetLabel("扣1抢单")
-                            slot.grabBtn:SetVariant(isCold and "slate" or "gold")
+                            slot.grabBtn:SetVariant(isCold and "light_slate" or "gold")
                             slot.grabBtn:SetBtnDisabled(false)
                             if not isCold then
                                 activeOrderRefs[#activeOrderRefs + 1] = { slot = slot, uid = uid }
                             end
                         else
-                            slot.cardBg:SetPreset("cell", nil, 0.72)
-                            slot.coverThumb:SetCover(coverPath, 0.54, snap.gameShort or "代练")
+                            slot.cardBg:SetPreset("light_card", nil, 0.85)
+                            slot.coverThumb:SetCover(coverPath, 0.56, snap.gameShort or "代练")
                             slot.ribbon:SetMode("cold", false)
                             setVis(slot.cardFooter, false)
-                            slot.cardTitleLbl:SetFontColor(UITheme.C.textSub)
-                            slot.cardRewardLbl:SetFontColor(UITheme.C.textDim)
+                            slot.cardTitleLbl:SetFontColor(UITheme.PL.textSub)
+                            slot.cardRewardLbl:SetFontColor(UITheme.PL.textDim)
 
                             if effStatus == "claimed_me" then
-                                slot.stampOverlay:SetStamp(true, "✓ 已抢下", { 96, 232, 152 })
+                                slot.stampOverlay:SetStamp(true, "✓ 已抢下", { 20, 152, 86 })
                             elseif effStatus == "snatched_npc" then
-                                slot.stampOverlay:SetStamp(true, string.format("已被%s抢走", entry.snatchedBy or "同行"), { 246, 94, 100 })
+                                slot.stampOverlay:SetStamp(true, string.format("已被%s抢走", entry.snatchedBy or "同行"), { 216, 48, 60 })
                             else
-                                slot.stampOverlay:SetStamp(true, "超时流单", { 172, 178, 190 })
+                                slot.stampOverlay:SetStamp(true, "超时流单", { 128, 142, 166 })
                             end
                         end
                     end
