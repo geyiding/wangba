@@ -8,13 +8,13 @@ local PanDian = {}
 
 PanDian.INVESTIGATIONS = {
     { key = "ledger",  name = "核查三年账本", cost = 0,   discount = 5000, downCut = 3000,
-      finding = "账本里把节日充卡峰值当成日常均值，实际水吧利润高但上座率有水分！" },
+      finding = "把节日峰值当均值！水吧赚但上座率有水分。" },
     { key = "pcs",     name = "挨排开机验机", cost = 0,   discount = 8000, downCut = 5000,
-      finding = "28 台机里有 9 台电源电容鼓包快报废了，接手就得大换血！" },
+      finding = "28台机有9台电源鼓包，接手就得大换！" },
     { key = "xiaoliu", name = "私下问小刘客流", cost = 50,  discount = 4500, downCut = 2500,
-      finding = "小刘悄悄透底：对门路口有家连锁电竞馆下个月可能来考察租铺，但老刘愿意留下当店长！" },
+      finding = "对门连锁下月考察租铺，但小刘愿留当店长！" },
     { key = "lease",   name = "查房东剩余租约", cost = 0,   discount = 3500, downCut = 2000,
-      finding = "房东合同只剩3年，好在门头带现成《网络文化经营许可证》过户，新开自己根本办不下来！" },
+      finding = "租约剩3年，但带现成《网吧许可证》过户！" },
 }
 
 function PanDian.Investigate(s, key)

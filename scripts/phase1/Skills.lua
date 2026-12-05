@@ -182,7 +182,7 @@ Skills.MILESTONES = {
     { id = "m_sniper_3",   name = "开服零秒手速", desc = "成功抢注 3 个短ID/靓号/初始号", rewardPts = 2, target = 3,    get = function(s) return statVal(s, "sniperWins") end },
     { id = "m_sniper_profit", name = "顶级号贩子", desc = "抢注转手累计净赚 ¥800",       rewardPts = 4, target = 800,   get = function(s) return math.floor(statVal(s, "sniperProfit")) end },
     { id = "m_auction_5",  name = "版本材料倒爷", desc = "拍卖行盈利出货完成 5 笔",     rewardPts = 2, target = 5,     get = function(s) return statVal(s, "auctionWins") end },
-    { id = "m_auction_profit", name = "跨服黑市庄家", desc = "拍卖倒爷累计净赚 ¥1,200",   rewardPts = 5, target = 1200,  get = function(s) return math.floor(statVal(s, "auctionProfit")) end },
+    { id = "m_auction_profit", name = "跨服黑市大户", desc = "拍卖倒爷累计净赚 ¥1,200",   rewardPts = 5, target = 1200,  get = function(s) return math.floor(statVal(s, "auctionProfit")) end },
 }
 
 local MILESTONE_MAP = {}

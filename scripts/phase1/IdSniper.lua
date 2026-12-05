@@ -183,7 +183,7 @@ function IdSniper.ProbeOffer(s, uid, rng)
                 o.probeFailed = true
                 o.probeNote = "水军刷屏太多·看不准真实留存"
                 Audio.Play("wb_click")
-                State.Toast("评论区全在刷屏，没看出真实留存（点「江湖防坑眼光」可破）")
+                State.Toast("评论全在刷屏，点「防坑眼光」可破")
             end
             State.Bump(s)
             return true, nil

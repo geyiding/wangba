@@ -203,14 +203,14 @@ function QQBus.AcceptPatronFriend(s, patronId, CrewMod, NpcsMod)
     local name = patronId
     if patronId == "suwanqing" then
         name = (NpcsMod and NpcsMod.SUWANQING and NpcsMod.SUWANQING.name) or "苏晚晴"
-        QQBus.AppendLog(s, "patron_suwanqing", "sys", "你已通过苏晚晴的好友验证，现在可以在线聊近况或请喝奶茶了")
-        QQBus.AppendLog(s, "patron_suwanqing", "npc", "「刚忙完收银台就加上你了！半夜饿了困了直接在QQ喊我一声，泡面热茶都给你留着呢。」")
+        QQBus.AppendLog(s, "patron_suwanqing", "sys", "已加苏晚晴QQ好友，可聊天或请喝奶茶")
+        QQBus.AppendLog(s, "patron_suwanqing", "npc", "「加上了！半夜饿了困了QQ喊我，泡面热茶留着~」")
     elseif CrewMod then
         local p = CrewMod.GetRosterPerson and CrewMod.GetRosterPerson(patronId)
         if p then
             name = p.name
-            QQBus.AppendLog(s, "patron_" .. p.id, "sys", string.format("你已添加【%s】为QQ好友（%s · %s）", p.name, p.seatLabel or "极速网吧", p.specialtyName or "专精搬砖"))
-            QQBus.AppendLog(s, "patron_" .. p.id, "npc", string.format("「哈哈加上了！我是%s的%s，拿手《%s》，以后QQ上常联系，混极熟了咱直接组班子打高价单！」", p.seatLabel or "大厅", p.name, p.specialtyName or "代肝"))
+            QQBus.AppendLog(s, "patron_" .. p.id, "sys", string.format("已加【%s】QQ好友（%s · %s）", p.name, p.seatLabel or "网吧", p.specialtyName or "专精"))
+            QQBus.AppendLog(s, "patron_" .. p.id, "npc", string.format("「加上了！我%s，拿手《%s》，混熟了组队干大单！」", p.name, p.specialtyName or "代肝"))
         end
     end
 
@@ -234,7 +234,7 @@ function QQBus.GetPendingPatrons(s, CrewMod, NpcsMod)
             portrait = "ui_hd/portraits/npc_suwanqing.png",
             trust = (s.p1.suwanqing and s.p1.suwanqing.trust) or 18,
             requestFrom = "极速网吧前台收银处",
-            requestMsg = "看你每天都在机位拼命搬砖挺照顾生意的，加个QQ方便有事喊我！",
+            requestMsg = "天天看你在机位搬砖，加个QQ有事方便喊我！",
             isSuWanqing = true,
         }
     end
@@ -250,7 +250,7 @@ function QQBus.GetPendingPatrons(s, CrewMod, NpcsMod)
                         portrait = p.portrait,
                         trust = CrewMod.GetCandidateTrust(s, p),
                         requestFrom = (p.seatLabel or "极速网吧") .. "邻桌熟客",
-                        requestMsg = string.format("跟你混熟啦！加个QQ以后常在QQ聊天攒好感，攒够就进你小队干单！"),
+                        requestMsg = "混熟啦！加个QQ常聊，好感够了进你队干单！",
                         isSuWanqing = false,
                     }
                 end

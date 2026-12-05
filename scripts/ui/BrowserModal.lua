@@ -524,11 +524,11 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.tbPostMetricsLbl = UI.Label {
-        text = "发帖后不立即出单，每45分按名气判定，老板加QQ问单报价。",
+        text = "发帖每45分按名气引流，老板加QQ报价。",
         fontSize = 9.5, color = UITheme.C.textSub, width = "100%", height = 24, whiteSpace = "normal", lineHeight = 1.22, overflow = "hidden",
     }
     refs.tbPostTimerLbl = UI.Label {
-        text = "先在下方选择游戏与贴子档位后发帖", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan,
+        text = "选定游戏与档位后即可发帖", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     local postStatusCard = UI.Panel {
@@ -1294,7 +1294,7 @@ function BrowserModal.Refresh()
             refs.detBadge:SetText("空货架")
             refs.detTitle:SetText("这批已被你扫空啦")
             refs.detPrice:SetText("")
-            refs.detDesc:SetText("点击「换一批 ¥5」立刻刷出 6 件最新同城二手数码，也可去我的货架翻新出货。")
+            refs.detDesc:SetText("点「换一批 ¥5」刷6件新货，或切货架翻新出货")
             refs.detStat:SetText("")
             refs.btnProbe:SetBtnDisabled(true)
             refs.btnCut15:SetBtnDisabled(true)
@@ -1382,12 +1382,12 @@ function BrowserModal.Refresh()
                 refs.btnEquip:SetLabel("装上桌")
                 refs.btnEquip:SetVariant("green")
                 refs.btnEquip:SetBtnDisabled(false)
-                refs.invHintLbl:SetText("外设：可点「装上桌」替换网吧外设提效率，或「上架卖」套现")
+                refs.invHintLbl:SetText("外设：可装上桌提效或上架转卖")
             else
                 refs.btnEquip:SetLabel("仅卖")
                 refs.btnEquip:SetVariant("slate")
                 refs.btnEquip:SetBtnDisabled(true)
-                refs.invHintLbl:SetText("非外设硬件不可装网吧机台，请翻新后高价转卖赚差价")
+                refs.invHintLbl:SetText("硬件不可上桌，翻新后转卖赚差价")
             end
         else
             showOnlyActionRow("inv")
@@ -1395,7 +1395,7 @@ function BrowserModal.Refresh()
             refs.detBadge:SetText("货架为空")
             refs.detTitle:SetText("还没有囤货")
             refs.detPrice:SetText("")
-            refs.detDesc:SetText("去「闲鱼淘货」盘道砍价捡漏，买回来既能清灰翻新倒卖，外设还能直接装上桌！")
+            refs.detDesc:SetText("去「闲鱼淘货」捡漏，翻新倒卖或装上桌")
             refs.detStat:SetText("")
             refs.btnInspectOrRefurb:SetLabel("验机/翻新")
             refs.btnInspectOrRefurb:SetBtnDisabled(true)
@@ -1422,16 +1422,16 @@ function BrowserModal.Refresh()
                 local remRoll = math.max(0, (post.nextRollAt or 0) - absNow)
                 refs.tbPostStatusLbl:SetText(string.format("招单在线中 · 《%s》%s", post.gameShort, post.styleName))
                 refs.tbPostStatusLbl:SetFontColor(UITheme.C.green)
-                refs.tbPostMetricsLbl:SetText(string.format("浏览 %d · 回复 %d · 已引来 %d 位私人老板加QQ好友",
+                refs.tbPostMetricsLbl:SetText(string.format("浏览 %d · 回复 %d · 引客 %d 位",
                     post.views or 0, post.replies or 0, post.bossTriggered or 0))
-                refs.tbPostTimerLbl:SetText(string.format("帖剩 %d时%d分 · 下次名气判定 %d分后",
+                refs.tbPostTimerLbl:SetText(string.format("帖剩 %d时%d分 · 判定 %d分后",
                     math.floor(remMin / 60), remMin % 60, remRoll))
                 refs.tbPostTimerLbl:SetFontColor(UITheme.C.gold)
             else
-                refs.tbPostStatusLbl:SetText("当前未发贴吧招单 · 靠「名气」定期引私人老板")
+                refs.tbPostStatusLbl:SetText("未发招单帖 · 靠「名气」引私人老板")
                 refs.tbPostStatusLbl:SetFontColor(UITheme.C.gold)
-                refs.tbPostMetricsLbl:SetText("发帖后不会立刻出单，而是每45游戏分钟按名气判定一次，有老板加QQ问你接不接与报价！")
-                refs.tbPostTimerLbl:SetText("提示：前期先搬砖赚启动金+攒名气，发帖引客效率飙升")
+                refs.tbPostMetricsLbl:SetText("发帖后每45分按名气引老板加QQ报价")
+                refs.tbPostTimerLbl:SetText("高名气+高熟练=更多肥单私客")
                 refs.tbPostTimerLbl:SetFontColor(UITheme.C.cyan)
             end
 
@@ -1481,10 +1481,10 @@ function BrowserModal.Refresh()
             refs.detTitle:SetText(string.format("%s · %s", (gCfg and gCfg.short) or activeG, stCfg.name))
             refs.detPrice:SetText(string.format("引客率 %d%%", math.floor(chance * 100 + 0.5)))
             refs.detPrice:SetFontColor(UITheme.C.gold)
-            refs.detDesc:SetText(string.format("名气%d · %s熟练%d · 客源Lv.%d · 档位%.2fx。命中后私人老板会加你QQ好友并谈价格。",
+            refs.detDesc:SetText(string.format("名气%d · %s熟%d · 客源Lv.%d · %.2fx（命中后QQ私聊谈价）",
                 math.floor(brk.fame or 8), (gCfg and gCfg.short) or activeG, math.floor(brk.skill or 5), brk.netLv or 0, brk.styleMul or 1))
             if #pendingReqs > 0 then
-                refs.detStat:SetText(string.format("新消息！有 %d 位私人老板加你QQ，快去「新朋友」通过！", #pendingReqs))
+                refs.detStat:SetText(string.format("有 %d 位老板加你QQ，去「新朋友」通过", #pendingReqs))
                 refs.detStat:SetFontColor(UITheme.C.gold)
             elseif activeInq then
                 refs.detStat:SetText(string.format("谈单中：%s 正等你QQ回话报价！", activeInq.name))
@@ -1584,10 +1584,10 @@ function BrowserModal.Refresh()
             refs.btnAdopt:SetLabel(adoptTxt)
             refs.btnAdopt:SetVariant((selPost.verified and not selPost.isTrue) and "green" or "gold")
             refs.btnAdopt:SetBtnDisabled(selPost.adopted)
-            refs.tiebaHintLbl:SetText("实锤行情贴可提前锁定明日大涨/大跌游戏风向！")
+            refs.tiebaHintLbl:SetText("实锤贴可提前锁定明日涨跌风向！")
         else
-            refs.detTitle:SetText("今日贴吧暂无新帖")
-            refs.detDesc:SetText("每天早上 08:00 贴吧都会刷出新版本风声与同城避坑帖。")
+            refs.detTitle:SetText("今日暂无新帖")
+            refs.detDesc:SetText("每天 08:00 刷新行情风声与避坑帖。")
             refs.detStat:SetText("")
             refs.btnVerify:SetBtnDisabled(true)
             refs.btnAdopt:SetBtnDisabled(true)
@@ -1671,12 +1671,12 @@ function BrowserModal.Refresh()
             refs.detTitle:SetText("网吧公用" .. slotName .. "（无加成）")
             refs.detPrice:SetText("可替换")
             refs.detPrice:SetFontColor(UITheme.C.cyan)
-            refs.detDesc:SetText("从闲鱼淘到机械键盘/鼠标/耳机/散热底座/声卡麦后，可在我的货架直接装上桌提高搬砖效率。")
-            refs.detStat:SetText("注：仅限外设上桌，显卡/显示器/固态/掌机专供倒卖！")
+            refs.detDesc:SetText("闲鱼淘到外设可在货架装上桌提效。")
+            refs.detStat:SetText("仅限外设自用，硬件专供倒卖！")
             refs.detStat:SetFontColor(UITheme.C.amber)
             refs.btnUnequip:SetBtnDisabled(true)
         end
-        refs.deskHintLbl:SetText(string.format("当前搬砖外设加成：总效率 +%.1f%%（已装 %d/5 槽）",
+        refs.deskHintLbl:SetText(string.format("外设加成：效率 +%.1f%%（%d/5 槽）",
             (pb.effBonus or 0) * 100, pb.equippedCount))
     end
 end

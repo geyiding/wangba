@@ -545,52 +545,52 @@ local function getContactPreviewAndDefaultOpener(s, nid)
 
     if nid == "mom" then
         if (p1.totalSentMom or 0) > 0 then
-            return "钱妈收到了，自己按时吃饭别熬太晚",
-                "「钱妈收到啦，你自己在外头别舍不得买热饭吃，夜里凉盖好外套！」"
+            return "钱收到啦，在外面按时吃热饭",
+                "「钱妈收到啦，别舍不得吃热饭！」"
         end
-        return "在外面吃好没？得空打个视频给妈看眼",
-            "「孩子，这几天降温了，在外面住得习惯吗？别总光啃泡面，按时吃点热饭。」"
+        return "降温了，在外面别总啃泡面",
+            "「降温啦，按时吃点热饭，早点睡。」"
     elseif nid == "baoge" then
         if (loan.totalOwed or 0) > 0 then
-            return string.format("当前欠款 ¥%d（日息%.0f%%）", math.floor(loan.totalOwed), (loan.dailyRate or 0.12) * 100),
-                string.format("「老弟，你账上还欠哥 ¥%d 呢，第 %d 天到期，抓紧还上！」", math.floor(loan.totalOwed), loan.dueDay or (s.day + 3))
+            return string.format("欠款 ¥%d（日息%.0f%%）", math.floor(loan.totalOwed), (loan.dailyRate or 0.12) * 100),
+                string.format("「账上还欠 ¥%d，第%d天到期，抓紧还！」", math.floor(loan.totalOwed), loan.dueDay or (s.day + 3))
         end
-        return "手头紧随时说话，分钟下款周转",
-            "「老弟，混南城总有断粮的时候。借个几百几千顶两三天随时跟我开口，就是利息得按社会规矩走！」"
+        return "手头紧随时周转，分钟到账",
+            "「手头紧随时借几百周转，利息按规矩走！」"
     elseif nid == "abiao" then
         return string.format("今日%s高收 ¥%.2f/万", bestName, bestP),
-            string.format("「兄弟，今儿【%s】紧俏，收金 ¥%.2f/万！满 0.5 万点「去出金」找我秒结。」", bestName, bestP)
+            string.format("「今儿【%s】紧俏 ¥%.2f/万！满0.5万找我秒结。」", bestName, bestP)
     elseif nid == "laowang" then
         if (s.chapter or 0) >= 4 or (s.pandian and s.pandian.unlocked) then
-            return "极速网吧28台机器我想脱手了，来聊聊？",
-                "「老弟，我这腰扛不住了。28台机子我想一口价盘出去，有兴趣直接跟我谈！」"
+            return "28台机我想转手盘出，来聊聊？",
+                "「腰扛不住了，28台机想一口价盘出，详谈！」"
         end
-        return "店里机子还顺手吧？包夜走卡划算",
-            "「小伙子手脚挺勤快啊，好好干！将来攒够本金老哥有些生意经跟你说。」"
+        return "包夜走卡划算，好好搬砖攒本金",
+            "「好好干！攒够本金我教你店里的生意经。」"
     elseif nid == "xiaoliu" then
-        return "后半夜机子卡顿跟我说，给你切专线提速",
-            "「哥们，有哪台机子帧率波动或者网口虚接直接QQ喊我，给你切一条专线！」"
+        return "机子卡顿喊我，给你切专线",
+            "「哪台掉帧喊我，给你切千兆专线！」"
     elseif nid == "bosslady" then
-        return string.format("比心连麦 · 当前粉丝 %d", p1.companionFans or 0),
-            "「小帅哥嗓子稳住！0粉冷启动先把心情和粉丝养上去，过120粉就有金主大哥留意你啦！」"
+        return string.format("比心连麦 · 粉丝 %d", p1.companionFans or 0),
+            "「嗓子稳住！攒够120粉就有大哥刷礼物！」"
     elseif nid == "haoge" then
-        return "今晚比心开播前喊哥，给你刷火箭顶榜",
-            "「小老弟声音挺上头啊，攒到好粉丝团了提前QQ摇我，哥去你直播间豪刷一轮！」"
+        return "开播喊哥，给你刷火箭顶榜",
+            "「粉丝起来后提前摇我，哥来你直播间刷火箭！」"
     elseif nid == "feijie" then
-        return "天天留一单+30%高价代练急单给你",
-            "「群里看你峡谷技术稳，以后每天找姐领一单+30%高价急单，别连跪丢押金就行。」"
+        return "每天给你留一单+30%高价急单",
+            "「每天找我领+30%高价急单，别连跪丢押金。」"
     elseif nid == "kshen" then
-        return "今天摸金隐藏保险箱刷新路线发你？",
-            "「八宝粥行动记住只开单窗专注玩，每天开麦前点下面问我要个高爆点位！」"
+        return "今天摸金高爆路线发你？",
+            "「八宝粥单开专注玩，开局问我领高爆路线！」"
     elseif nid == "laoli" then
-        return "淘闲鱼外设前找我领85折熟人券",
-            "「小老弟，手头宽裕想添鼠标耳机前记得点下面领我的85折内购券，省一点是一点！」"
+        return "淘闲鱼外设找我领85折券",
+            "「买外设前找我领85折内购券！」"
     elseif nid == "laozhao" then
-        return "藏宝阁《梦幻》五开号我给你打88折",
-            "「一组五开成品号正经买要 ¥5,800，你找我老赵拿内部88折券直接能省 ¥696！」"
+        return "《梦幻》五开号给你内部88折",
+            "「五开成品号原价¥5800，找我拿88折直省¥696！」"
     elseif nid == "qiangge" then
-        return "多开注意防封间隔，别硬怼老机子",
-            "「小伙子多开手速不错，防封最看机器分屏隔离，千万别图省事硬顶风险！」"
+        return "多开注意防封间隔，别硬顶",
+            "「防封重在分屏错峰，别硬顶封号潮！」"
     end
     return "最近搬砖手气如何？", "「最近在极速网吧搬砖还顺吗？」"
 end
@@ -644,7 +644,7 @@ function PhoneModal.StartMomVideoCall()
     if not s or s.phase ~= 1 then return false end
     local rec = ensureDailyRec(s, "mom")
     if rec.videoDay == s.day then
-        State.Toast("今天已经跟妈妈视频报过平安啦，别太打扰她休息")
+        State.Toast("今天已视频报过平安")
         return false
     end
     vcActive_ = true
@@ -667,11 +667,11 @@ function PhoneModal.FinishMomVideoCall()
             rec.videoDay = s.day
             s.npcs.mom.trust = State.Clamp((s.npcs.mom.trust or 50) + 5)
             Needs.ApplyFx(s, { mo = 8 })
-            appendChat(s, "mom", "sys", "你已结束视频通话 · 报了平安")
-            appendChat(s, "mom", "npc", "「妈看见你精神头足就安心啦！照顾好自己，早点休息！」")
+            appendChat(s, "mom", "sys", "视频通话结束 · 已报平安")
+            appendChat(s, "mom", "npc", "「你精神足妈就安心！早点歇。」")
             Audio.Play("wb_click")
             State.Float("视频报平安 心情+8", "green")
-            State.Toast("挂断妈妈的视频通话，心里踏实又暖洋洋的（心情+8，好感+5）")
+            State.Toast("报过平安（心情+8，好感+5）")
             State.Bump(s)
             if callbacksRef.onAction then callbacksRef.onAction() end
         end
@@ -1230,11 +1230,11 @@ function PhoneModal.Build(getStateFn, callbacks)
                     local trGain = math.max(1, math.floor(15 * Skills.TrustGainMul(s) + 0.5))
                     st.trust = State.Clamp((st.trust or 50) + trGain)
                     s.p1.st.mo = State.Clamp(s.p1.st.mo + 18)
-                    appendChat(s, "mom", "me", "「妈，给你转了 ¥200 生活费，买点排骨水果！」")
-                    appendChat(s, "mom", "npc", "「收到啦儿子！你在外面别舍不得吃穿，自己兜里多留着钱！」")
+                    appendChat(s, "mom", "me", "「妈，给你转 ¥200 买点水果！」")
+                    appendChat(s, "mom", "npc", "「收到啦！自己多留着钱吃热饭！」")
                     Audio.Play("wb_cash")
                     State.Float("孝心 +¥200", "amber")
-                    State.Toast("给妈转了 ¥200，心情+18，家里安心了！")
+                    State.Toast("已给妈转 ¥200，心情+18")
                 else
                     PhoneModal.StartMomVideoCall()
                     return
@@ -1262,14 +1262,14 @@ function PhoneModal.Build(getStateFn, callbacks)
                     local trGain = math.max(1, math.floor(4 * Skills.TrustGainMul(s) + 0.5))
                     st.trust = State.Clamp((st.trust or 15) + trGain)
                     Needs.ApplyFx(s, { mo = 4 })
-                    appendChat(s, "laowang", "me", "「王哥，咱极速网吧平时上座率咋稳住的？」")
-                    appendChat(s, "laowang", "npc", "「多留心回头客和夜场水吧补给，等你摸透了咱店门道就水到渠成（好感+" .. trGain .. "）。」")
+                    appendChat(s, "laowang", "me", "「王哥，网吧上座率咋稳住的？」")
+                    appendChat(s, "laowang", "npc", "「留住回头客，做好水吧补给就行（好感+" .. trGain .. "）。」")
                     Audio.Play("wb_click")
-                    State.Toast("向王哥请教了网吧经营之道（好感+" .. trGain .. "）")
+                    State.Toast("向王哥请教经营（好感+" .. trGain .. "）")
                 end
             elseif selectedNpcId_ == "xiaoliu" then
                 if rec.actDay == s.day then
-                    State.Toast("今天小刘已经帮你调好线路优化了")
+                    State.Toast("今日专线已生效")
                     return
                 end
                 rec.actDay = s.day
@@ -1277,14 +1277,14 @@ function PhoneModal.Build(getStateFn, callbacks)
                 s.p1.phoneBuffs.liuBoostSlices = 4
                 local trGain = math.max(1, math.floor(3 * Skills.TrustGainMul(s) + 0.5))
                 st.trust = State.Clamp((st.trust or 20) + trGain)
-                appendChat(s, "xiaoliu", "me", "「刘哥，帮我把机位主网线往千兆专线并一下呗！」")
-                appendChat(s, "xiaoliu", "npc", "「搞定！接下来 2 小时给你挂稳专线，全游戏搬砖效率 +8%！」")
+                appendChat(s, "xiaoliu", "me", "「刘哥，帮我切条千兆专线呗！」")
+                appendChat(s, "xiaoliu", "npc", "「搞定！2小时全游戏效率 +8%！」")
                 Audio.Play("wb_upgrade")
                 State.Float("专线提速 +8%", "cyan")
-                State.Toast("小刘帮你分配了专享网线：未来 2 小时全游戏搬砖效率 +8%！")
+                State.Toast("专线已开：2小时搬砖效率 +8%")
             elseif selectedNpcId_ == "bosslady" then
                 if rec.actDay == s.day then
-                    State.Toast("今天老板娘已经把你排进推流名单啦")
+                    State.Toast("今日推流已开启")
                     return
                 end
                 rec.actDay = s.day
@@ -1292,14 +1292,14 @@ function PhoneModal.Build(getStateFn, callbacks)
                 s.p1.phoneBuffs.bossladySlices = 4
                 local trGain = math.max(1, math.floor(3 * Skills.TrustGainMul(s) + 0.5))
                 st.trust = State.Clamp((st.trust or 10) + trGain)
-                appendChat(s, "bosslady", "me", "「姐，今天麻烦帮我《比心连麦》推点新观众进房呗！」")
-                appendChat(s, "bosslady", "npc", "「没问题！已把你置顶推荐位 2 小时，直播涨粉速度直接 +40%！」")
+                appendChat(s, "bosslady", "me", "「姐，帮《比心》推点新观众进房呗！」")
+                appendChat(s, "bosslady", "npc", "「置顶 2 小时！涨粉速度 +40%！」")
                 Audio.Play("wb_bigdrop")
                 State.Float("连麦引流 +40%", "amber")
-                State.Toast("老板娘开启推流扶持：未来 2 小时《比心连麦》涨粉速度 +40%！")
+                State.Toast("推流已开：2小时涨粉 +40%")
             elseif selectedNpcId_ == "haoge" then
                 if rec.actDay == s.day then
-                    State.Toast("豪哥今天已经在直播间榜单挂着了")
+                    State.Toast("豪哥今天已蹲房")
                     return
                 end
                 rec.actDay = s.day
@@ -1307,11 +1307,11 @@ function PhoneModal.Build(getStateFn, callbacks)
                 s.p1.phoneBuffs.haogeSlices = 4
                 s.p1.phoneBuffs.haogeRocketGiven = false
                 st.trust = State.Clamp((st.trust or 10) + 4)
-                appendChat(s, "haoge", "me", "「豪哥在忙不？一会儿我《比心》开麦啦，过来踩踩房！」")
-                appendChat(s, "haoge", "npc", "「妥了！哥只算你开播那 2 小时，吸 60% 流量外加保底给你刷发大火箭！」")
+                appendChat(s, "haoge", "me", "「豪哥，一会儿我《比心》开麦踩踩房！」")
+                appendChat(s, "haoge", "npc", "「妥了！开播2小时流量+60%并刷大火箭！」")
                 Audio.Play("wb_bigdrop")
                 State.Float("豪哥蹲房! 涨粉+60%", "amber")
-                State.Toast("豪哥就位：仅连麦耗时长，必刷火箭！")
+                State.Toast("豪哥就位：连麦涨粉+60%，必刷火箭")
             elseif selectedNpcId_ == "feijie" then
                 local bd = s.p1.boostDispatch and s.p1.boostDispatch.active
                 if bd then
@@ -1320,83 +1320,83 @@ function PhoneModal.Build(getStateFn, callbacks)
                         return
                     end
                 elseif rec.actDay == s.day then
-                    State.Toast("今天已经从飞姐那接过加价券啦")
+                    State.Toast("今日已领过加价券")
                     return
                 elseif s.p1.phoneBuffs and s.p1.phoneBuffs.feijieBoostOrder then
-                    State.Toast("手上已有飞姐加价+30%特权，下笔急单自动加成！")
+                    State.Toast("已有+30%加价券，下笔急单生效")
                     return
                 else
                     rec.actDay = s.day
                     s.p1.phoneBuffs = s.p1.phoneBuffs or {}
                     s.p1.phoneBuffs.feijieBoostOrder = true
                     st.trust = State.Clamp((st.trust or 10) + 3)
-                    appendChat(s, "feijie", "me", "「飞姐，下趟急单记得给我加点价呗！」")
-                    appendChat(s, "feijie", "npc", "「行！已给你挂好下一笔《农药峡谷》+30%加价，盯紧QQ别错过限时派单！」")
+                    appendChat(s, "feijie", "me", "「飞姐，下趟急单加点价呗！」")
+                    appendChat(s, "feijie", "npc", "「行！下笔《农药》+30%，盯紧QQ群！」")
                     Audio.Play("wb_upgrade")
                     State.Float("下笔急单 +30%", "cyan")
-                    State.Toast("飞姐已备注：下一笔《农药峡谷》派单奖金额外 +30%！")
+                    State.Toast("飞姐备忘：下笔《农药》奖励 +30%")
                 end
             elseif selectedNpcId_ == "kshen" then
                 if rec.actDay == s.day then
-                    State.Toast("今天已经拿过 K神 的摸金航线啦")
+                    State.Toast("今日已领摸金航线")
                     return
                 end
                 rec.actDay = s.day
                 s.p1.phoneBuffs = s.p1.phoneBuffs or {}
                 s.p1.phoneBuffs.kshenSlices = 4
                 st.trust = State.Clamp((st.trust or 10) + 4)
-                appendChat(s, "kshen", "me", "「K神，今儿《八宝粥》哪个保险箱点位肥啊？」")
-                appendChat(s, "kshen", "npc", "「地下二层配电房转管道撤离最稳！2小时内撤离率+6%、大红爆率+3.5%，去单开干吧。」")
+                appendChat(s, "kshen", "me", "「K神，今儿《八宝粥》哪肥？」")
+                appendChat(s, "kshen", "npc", "「走地二配电房！2小时撤离+6%、爆率+3.5%。」")
                 Audio.Play("wb_bigdrop")
                 State.Float("八宝粥点位+爆率UP", "amber")
-                State.Toast("拿到 K神 摸金路线：未来 2 小时《八宝粥行动》撤离率+6%，大红率+3.5%！")
+                State.Toast("K神路线：2小时撤离+6%，大红+3.5%")
             elseif selectedNpcId_ == "laoli" then
                 if (st.trust or 0) < 25 then
-                    State.Toast("需先和老李好感≥25（多聊近况），他才会分享闲鱼熟人85折券")
+                    State.Toast("需老李好感≥25才给闲鱼85折券")
                     return
                 elseif s.p1.phoneBuffs and s.p1.phoneBuffs.gearDiscount then
-                    State.Toast("身上已经有一张闲鱼85折券，先去「出门-闲鱼外设」用掉吧")
+                    State.Toast("已有闲鱼85折券，先去使用")
                     return
                 elseif rec.actDay == s.day then
-                    State.Toast("今天已经找李哥领过渠道券了")
+                    State.Toast("今日已领过渠道券")
                     return
                 end
                 rec.actDay = s.day
                 s.p1.phoneBuffs = s.p1.phoneBuffs or {}
                 s.p1.phoneBuffs.gearDiscount = true
-                appendChat(s, "laoli", "me", "「李哥，最近想添套外设，推个靠谱渠道呗！」")
-                appendChat(s, "laoli", "npc", "「券发你了！去「出门-闲鱼外设」报我名字直接打 85 折。」")
+                appendChat(s, "laoli", "me", "「李哥，外设推个内部渠道呗！」")
+                appendChat(s, "laoli", "npc", "「发你了！出门外设店直接 85 折。」")
                 Audio.Play("wb_click")
-                State.Toast("老李送了熟人闲鱼号：下次淘「闲鱼外设」享 85 折优惠！")
+                State.Toast("获得外设 85 折熟人券")
             elseif selectedNpcId_ == "laozhao" then
                 if s.p1.phoneBuffs and s.p1.phoneBuffs.laozhaoDiscount then
-                    State.Toast("身上已有老赵的《梦幻东游》88折券，买五开号自动生效！")
+                    State.Toast("已有《梦幻》五开88折券")
                     return
                 elseif rec.actDay == s.day then
-                    State.Toast("今天已经找赵哥询过五开折扣啦")
+                    State.Toast("今日已领过五开折扣")
                     return
                 end
                 rec.actDay = s.day
                 s.p1.phoneBuffs = s.p1.phoneBuffs or {}
                 s.p1.phoneBuffs.laozhaoDiscount = true
                 st.trust = State.Clamp((st.trust or 10) + 4)
-                appendChat(s, "laozhao", "me", "「赵哥，攒够钱我想整一组《梦幻》五开号，给个内部价呗！」")
-                appendChat(s, "laozhao", "npc", "「好说！给你开了 88 折批价券，下次买五开号从 ¥5,800 直降到 ¥5,104！」")
+                appendChat(s, "laozhao", "me", "「赵哥，《梦幻》五开号给个内部价呗！」")
+                appendChat(s, "laozhao", "npc", "「批了！88折券到手，立省 ¥696！」")
                 Audio.Play("wb_upgrade")
                 State.Float("梦幻五开88折券!", "amber")
-                State.Toast("获得老赵 88 折内购券：买《梦幻东游》五开号直省 ¥696！")
+                State.Toast("获得老赵《梦幻》88折内购券")
             elseif selectedNpcId_ == "qiangge" then
                 if rec.actDay == s.day then
-                    State.Toast("今天强哥已经指点过一次多开防封经验了")
+                    State.Toast("今日已请教过防封经验")
                     return
                 end
                 rec.actDay = s.day
                 st.trust = State.Clamp((st.trust or 5) + 3)
                 Needs.ApplyFx(s, { mo = 3 })
-                appendChat(s, "qiangge", "me", "「强哥，多开几个号怎么控时间不容易封号？」")
-                appendChat(s, "qiangge", "npc", "「错峰上下号+分屏隔离，记住别顶着全服封号潮强行三开（好感+3）。」")
+                appendChat(s, "qiangge", "me", "「强哥，多开咋避开封号潮？」")
+                appendChat(s, "qiangge", "npc", "「错峰+分屏隔离，别顶着封号潮三开（好感+3）。」")
                 Audio.Play("wb_click")
-                State.Toast("记下强哥的多开防封间隔经验（好感+3）")
+                State.Toast("习得防封技巧（好感+3）")
             end
             State.Bump(s)
             if callbacksRef.onAction then callbacksRef.onAction() end
@@ -1506,7 +1506,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     end
     refs.vcReplyBox = UI.Column { width = "100%", gap = 6, children = refs.vcChoiceBtns }
     refs.vcDoneNote = UI.Label {
-        text = "妈妈看你气色不错彻底安心啦（点下方红色挂断结束通话）",
+        text = "妈妈安心啦（点下方红色挂断结束通话）",
         fontSize = 10.5, fontWeight = "bold", color = UITheme.C.amber, width = "100%", textAlign = "center", whiteSpace = "normal",
     }
 
@@ -1613,7 +1613,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         text = "", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
     }
     refs.crewNoOrderLbl = UI.Label {
-        text = "当前暂无空闲待派订单，可先在 QQ 抢单后再派给小弟",
+        text = "暂无待派订单，先去 QQ 抢单",
         fontSize = 10, color = UITheme.PL.textDim, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
     }
     refs.crewPayAlertBtn = UITheme.Button {
@@ -1829,18 +1829,18 @@ function PhoneModal.Build(getStateFn, callbacks)
             if selectedPatronId_ == "suwanqing" then
                 s.p1.suwanqing = s.p1.suwanqing or { trust = 18 }
                 s.p1.suwanqing.trust = State.Clamp((s.p1.suwanqing.trust or 18) + 5, 0, 100)
-                QQBus.AppendLog(s, "patron_suwanqing", "me", "「晚晴姐，最近吧台忙不忙？等会儿通宵再来找你续杯！」")
-                QQBus.AppendLog(s, "patron_suwanqing", "npc", "「忙完这波就清闲了，机位卡顿或者想喝热的直接跟我说（好感+5）~」")
+                QQBus.AppendLog(s, "patron_suwanqing", "me", "「晚晴姐，吧台忙不忙？晚点去续杯！」")
+                QQBus.AppendLog(s, "patron_suwanqing", "npc", "「马上忙完，有需要随时喊我（好感+5）~」")
                 Audio.Play("wb_click")
-                State.Toast("在QQ陪苏晚晴聊了几句（好感+5）")
+                State.Toast("QQ陪苏晚晴闲聊（好感+5）")
             else
                 local p = Crew.GetRosterPerson and Crew.GetRosterPerson(selectedPatronId_)
                 if p then
                     Crew.AddCandidateTrust(s, p, 4)
-                    QQBus.AppendLog(s, "patron_" .. p.id, "me", string.format("「%s最近《%s》出货咋样？改天凑齐好感来我队里干大单！」", p.name, p.specialtyName or "游戏"))
-                    QQBus.AppendLog(s, "patron_" .. p.id, "npc", string.format("「妥妥的老铁！有你带飞肯定稳，今天好感直接拉近一截（好感+4）！」"))
+                    QQBus.AppendLog(s, "patron_" .. p.id, "me", string.format("「%s，《%s》出货咋样？改天来我队里干！」", p.name, p.specialtyName or "游戏"))
+                    QQBus.AppendLog(s, "patron_" .. p.id, "npc", "「妥！有你带肯定稳（好感+4）！」")
                     Audio.Play("wb_click")
-                    State.Toast(string.format("QQ闲聊拉近关系：%s 好感+4", p.name))
+                    State.Toast(string.format("QQ闲聊：%s 好感+4", p.name))
                 end
             end
             State.Bump(s)
@@ -1855,8 +1855,8 @@ function PhoneModal.Build(getStateFn, callbacks)
             if not s or not selectedPatronId_ then return end
             if selectedPatronId_ == "suwanqing" then
                 if ge().InteractSuWanqing("gift") then
-                    QQBus.AppendLog(s, "patron_suwanqing", "me", "「外卖点了杯热杨枝甘露送前台了，晚晴姐喝点甜的歇会儿！」")
-                    QQBus.AppendLog(s, "patron_suwanqing", "npc", "「哎呀破费了！嘴上说你乱花钱，心里暖着呢（好感+12）~」")
+                    QQBus.AppendLog(s, "patron_suwanqing", "me", "「点了杯热杨枝甘露送前台，姐歇会儿！」")
+                    QQBus.AppendLog(s, "patron_suwanqing", "npc", "「谢啦！嘴上说乱花钱，心里暖着（好感+12）~」")
                     if callbacksRef.onAction then callbacksRef.onAction() end
                     PhoneModal.Refresh()
                 end
@@ -1865,19 +1865,19 @@ function PhoneModal.Build(getStateFn, callbacks)
                 local pf = QQBus.GetPatronState(s, selectedPatronId_)
                 if not p or not pf then return end
                 if (pf.treatedDay or 0) == (s.day or 1) then
-                    State.Toast("今天已经请过" .. p.name .. "喝红牛啦")
+                    State.Toast("今天已请过" .. p.name)
                     return
                 end
                 if (s.cash or 0) < 10 then
-                    State.Toast("下单请喝冰红牛需要 ¥10")
+                    State.Toast("请喝红牛需 ¥10")
                     return
                 end
                 s.cash = s.cash - 10
                 State.RecordExpense(s, 10, "social")
                 pf.treatedDay = s.day or 1
                 Crew.AddCandidateTrust(s, p, 6)
-                QQBus.AppendLog(s, "patron_" .. p.id, "me", string.format("「给%s的机位点了一罐冰红牛，提提神稳稳打！」", p.seatLabel or "大厅"))
-                QQBus.AppendLog(s, "patron_" .. p.id, "npc", "「冰红牛收到！老板太够意思了，好感+6，签约门槛快够了吧！」")
+                QQBus.AppendLog(s, "patron_" .. p.id, "me", string.format("「给%s送了罐冰红牛，提提神！」", p.seatLabel or "大厅"))
+                QQBus.AppendLog(s, "patron_" .. p.id, "npc", "「红牛收到！太够意思了（好感+6）！」")
                 Audio.Play("wb_eat")
                 State.Toast(string.format("给%s买红牛(-¥10)：好感+6！", p.name))
                 State.Bump(s)
@@ -2169,8 +2169,8 @@ local function ensureCrewChatSeeded(s, m)
     if not logs or #logs == 0 then
         local st = Crew.GetPersonStats(m)
         s.p1.phoneLogs[ck] = {
-            { from = "npc", text = string.format("「老板好！我是%s，专攻%s（专精%d/技术%d），有单随时QQ甩我。」", m.name, m.specialtyName or "代练", st.specScore, st.tech) },
-            { from = "sys", text = "提示：直接派单立享小弟战力加成；体力低时记得点下方「送热泡面」恢复。" },
+            { from = "npc", text = string.format("「我是%s，专攻%s（专精%d/技术%d），随时派单。」", m.name, m.specialtyName or "代练", st.specScore, st.tech) },
+            { from = "sys", text = "直接派单享战力加成，体力低送泡面恢复。" },
         }
         logs = s.p1.phoneLogs[ck]
     end

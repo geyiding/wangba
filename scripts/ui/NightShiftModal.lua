@@ -337,7 +337,7 @@ function NightShiftModal.Refresh()
             "底薪 ¥%d + 绩效 ¥%d + 小费 ¥%d\n消耗：精力 -%d · 健康 -%d（生活技能已减免）",
             sm.basePay or 0, sm.bonus or 0, sm.tips or 0, sm.enDrain or 20, sm.heDrain or 3))
         refs.sumSidePc:SetText(string.format(
-            "吧台副机稳妥挂机：额外入库 %s +%.1f万，老王/小刘/晚晴好感提升！",
+            "吧台副机：%s +%.1f万 · 好感提升",
             sm.curName or "无色币", sm.sideWan or 0))
         return
     end

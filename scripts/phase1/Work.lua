@@ -208,7 +208,7 @@ function Work.CanOpenWindow(s, key, extraOpts)
             end
         end
         if not hasBoostOrd then
-            return false, "QQ暂无《农药》派单（或处于断单期），先去QQ或订单中心查看"
+            return false, "QQ暂无急单（或断单期），先去QQ查看"
         end
     end
 
@@ -219,22 +219,22 @@ function Work.CanOpenWindow(s, key, extraOpts)
 
     -- 独占专注校验：《八宝粥行动》一旦运行不可再开别的游戏，已开其他窗也不可开摸金
     if g.exclusive and total >= 1 then
-        return false, "《八宝粥行动》需全神贯注操作，请先关闭其他游戏窗口再单开"
+        return false, "《八宝粥》需专注单开，请先关闭其他窗口"
     end
     if Work.CountWindows(s, "raid") >= 1 then
-        return false, "《八宝粥行动》正在运行需专注撤离，无法同时多开其他游戏"
+        return false, "《八宝粥》运行中，无法同时多开其他游戏"
     end
 
     if g.key == "companion" and (st.mo or 0) < (g.minMood or 45) then
-        return false, string.format("陪玩需心情≥%d才能开麦接客（当前%d）", g.minMood or 45, math.floor(st.mo or 0))
+        return false, string.format("陪玩需心情≥%d才能开麦（当前%d）", g.minMood or 45, math.floor(st.mo or 0))
     end
 
     if g.multiMode == "single" then
         if Work.CountWindows(s, key) >= 1 then
-            return false, g.short .. " 属于实操接单类，不能同款多开"
+            return false, g.short .. " 属实操接单类，禁同款多开"
         end
         if Work.CountSingleModeWindows(s) >= 1 then
-            return false, "已有实操窗口运行中，双手顾不过来，可另开挂机类窗口"
+            return false, "已有实操窗运行中，可另开挂机类窗口"
         end
     else
         local cap = g.maxSame or 1
@@ -310,7 +310,7 @@ end
 function Work.ToggleDualOpen(s)
     local seat = Seats.Get(s.p1.seat)
     if not seat.dualAllowed then
-        State.Toast("大厅老机子带不动硬件双开，请换电竞区或包厢")
+        State.Toast("大厅老机带不动双开，请换电竞区或包厢")
         return false
     end
     s.p1.dualOpen = not s.p1.dualOpen
@@ -1159,7 +1159,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             Market.AddCurrency(s, "private", -lostPriv)
             p1.st.mo = State.Clamp(p1.st.mo - 25)
             Audio.Play("wb_alert")
-            State.Toast("坏了！《一刀999·贪玩》私服连夜关服跑路！未出元宝打水漂！")
+            State.Toast("坏了！《一刀999》关服跑路，元宝全打水漂！")
             State.AddLog(s, "《一刀999·贪玩》私服突然关服跑路，被上了一课")
             logFn("服务器断开连接！黑心GM连夜卷款跑路！")
         end

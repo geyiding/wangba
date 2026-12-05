@@ -202,10 +202,10 @@ local function BuildRootUI()
         onRequestNewGame = function(proceedFn)
             SystemModals.OpenDoubleResetConfirm({
                 title1 = "警告：重开新档 (1/2)",
-                msg1 = "检测到已有游戏存档！重开新档将永久清除旧进度且无法找回。\n确定要继续重开吗？",
+                msg1 = "将永久清除已有本地与云端存档！\n确定重开？",
                 btn1 = "继续重开",
-                title2 = "最后警告：确认覆盖旧档 (2/2)",
-                msg2 = "最后一次确认！点击后将立即彻底清空本地与云端旧档，绝无撤销机会！",
+                title2 = "最后警告：确认清档 (2/2)",
+                msg2 = "最后确认！点击立即彻底清档，无法恢复！",
                 btn2 = "彻底清空重开",
                 onConfirm = function()
                     SaveService.ResetAllSaves()
@@ -215,11 +215,11 @@ local function BuildRootUI()
         end,
         onRequestForceNewGame = function(proceedFn)
             SystemModals.OpenDoubleResetConfirm({
-                title1 = "警告：强制开始新档 (1/2)",
-                msg1 = "当前未能成功拉取云端存档！若此时开始新档，之后同步可能会覆盖您的云端进度。",
+                title1 = "警告：强制开新档 (1/2)",
+                msg1 = "云端拉取失败，强开新档后续将覆盖云端旧档！",
                 btn1 = "仍要继续",
-                title2 = "最后警告：确认丢弃旧云档 (2/2)",
-                msg2 = "最后一次确认！确定放弃重试读取，直接重置云端并开启全新存档吗？",
+                title2 = "最后警告：覆盖云端 (2/2)",
+                msg2 = "最后确认！放弃读取并直接重置云端开启新档？",
                 btn2 = "确认重置新档",
                 onConfirm = function()
                     if proceedFn then proceedFn() end
@@ -518,7 +518,7 @@ local function BuildRootUI()
         onAcceptBoostOrder = function(forceInterrupt)
             local s2 = GameEngine.state
             if not s2 or not s2.p1 or not s2.p1.pcOnline then
-                State.Toast("请先点击底部「开机」刷卡上机，再来接《农药峡谷》急单！")
+                State.Toast("请先点击「开机」上机，再接急单")
                 return false
             end
             if GameEngine.AcceptBoostOrder(forceInterrupt) then

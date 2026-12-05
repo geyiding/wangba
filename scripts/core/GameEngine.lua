@@ -84,7 +84,7 @@ function GameEngine.StartNewGame(originId)
     AuctionFlip.Ensure(s, GameEngine.rng)
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
-    State.Toast("欢迎来到极速网吧！先在前台找苏晚晴验证身份证开卡吧")
+    State.Toast("先找前台苏晚晴核验身份证开卡")
     State.AddLog(s, "以「" .. origin.name .. "」开局，落地南城极速网吧")
     if onPhaseChangedCb then onPhaseChangedCb(s) end
     return s
@@ -162,16 +162,16 @@ local function checkChapters()
             s.chapter = 3
             s.studio.unlocked = true
             s.npcs.laoli.met = true
-            QQBus.PushNpc(s, "xiaoliu", "「兄弟听说你积蓄起飞了！以后不仅能开小工作室雇人，网吧熟人攒够好感都能直接拉进自己班子。」")
-            State.runtime.chapterBanner = { title = "★ 解锁城中村小工作室", subtitle = "积蓄已达标，可在右侧进「工作室」买二手机雇人打金！", t = 3.5 }
+            QQBus.PushNpc(s, "xiaoliu", "「积蓄起飞了！能开工作室，熟人好感够还能拉进队！」")
+            State.runtime.chapterBanner = { title = "★ 解锁城中村小工作室", subtitle = "积蓄达标，可在「出门」租房买机打金！", t = 3.5 }
             State.AddLog(s, "积蓄达标，开启个人小工作室")
         elseif ch == 3 and (assets >= 22000 or (s.studio.pcs >= 2 and assets >= 12000)) then
             s.chapter = 4
             s.pandian.unlocked = true
-            QQBus.PushNpc(s, "laowang", "「小伙子，老王我最近想把极速网吧盘出去回老家带孙子。看你手头攒了不少底子，啥时候得空进店里咱们聊聊接盘价？」", {
-                toastShort = "老王有意转让网吧，速来QQ看消息",
+            QQBus.PushNpc(s, "laowang", "「我想转店回老家了，手头稳就抽空谈接盘价？」", {
+                toastShort = "老王有意转店，速来QQ看消息",
             })
-            State.runtime.chapterBanner = { title = "★ 达到盘店谈判门槛", subtitle = "老王有意转让极速网吧，快去「盘店」尽调谈价准备当老板！", t = 3.8 }
+            State.runtime.chapterBanner = { title = "★ 达到盘店谈判门槛", subtitle = "老王有意转店，去「盘店」尽调谈价准备当老板！", t = 3.8 }
             State.AddLog(s, "达到盘店门槛，进入谈判阶段")
         end
         if GameEngine.CheckFriendUnlocks then
@@ -181,7 +181,7 @@ local function checkChapters()
         local p2 = s.p2
         if ch == 5 and (p2.upgradesDone or 0) >= 3 and p2.reputation >= 3.6 then
             s.chapter = 6
-            State.runtime.chapterBanner = { title = "店铺步入正轨", subtitle = "口碑与硬件稳步提升，可购正版授权并扩展新分区！", t = 3.5 }
+            State.runtime.chapterBanner = { title = "店铺步入正轨", subtitle = "口碑与硬件稳升，可买正版与扩新分区！", t = 3.5 }
             State.AddLog(s, "经营里程碑：店铺步入正轨")
         elseif ch == 6 and p2.level >= 4 and p2.reputation >= 4.2 then
             s.chapter = 7
@@ -325,7 +325,7 @@ function GameEngine.VerifyIdCard()
         s.tutorialStep = 2
     end
     Audio.Play("wb_click")
-    State.Toast("身份核验通过（已成年）！选一档上网卡充值活动吧")
+    State.Toast("身份已核验，选一档首充开卡吧")
     SaveService.MarkDirty(s)
     State.Bump(s)
     return true
@@ -364,7 +364,7 @@ function GameEngine.FinishOnboardingTalk()
     s.p1.idVerified = true
     s.tutorialStep = 4
     Audio.Play("wb_click")
-    State.Toast("请点击下方闪烁高亮的「开机」按键，选择机位刷卡上机！")
+    State.Toast("点下方「开机」挑区刷卡上机")
     State.Bump(s)
     return true
 end
@@ -388,7 +388,7 @@ function GameEngine.BootPc(seatKey)
     end
     local seat = Seats.Get(p1.seat)
     if (p1.cardBalance or 0) < 1 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
-        State.Toast("上网卡余额不足，请先点击顶部卡余额或前往「前台」充值！")
+        State.Toast("网卡余额不足，点顶部卡余额或回前台充值")
         return false, "no_card"
     end
     if not p1.pcOnline then
@@ -658,7 +658,7 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
 
     if action == "chat" then
         if sq.chattedDay == s.day then
-            State.Toast("晚晴忙着对账呢：刚才不是聊过了？有事喊我拿泡面")
+            State.Toast("今天聊过啦，有事喊我拿泡面")
             return false
         end
         local delta = customDelta or 6
@@ -690,29 +690,29 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
         Audio.Play("wb_cash")
         State.Float("晚晴好感+12", "amber")
         local unlockNote = (sq.trust >= 50) and " · 已解锁吧台全场9折!" or ""
-        State.Toast("给苏晚晴带了杯热杨枝甘露，她嘴上嫌你乱花钱却笑得很甜" .. unlockNote)
+        State.Toast("请晚晴喝了热杨枝甘露" .. unlockNote)
         if prevT < 35 and sq.trust >= 35 then
-            QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「对了，以后每天熬夜记得来前台找我接免费红枣枸杞茶，别买那些冰可乐伤胃。」")
+            QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「以后熬夜记得找我接免费红枣茶，少喝冰饮。」")
         elseif prevT < 50 and sq.trust >= 50 then
-            QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「跟老王说好了给你记了个熟客VIP，以后点吧台吃喝一律9折，悄悄的别外传哦~」")
+            QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「给你记了熟客VIP，吧台一律9折，别外传~」")
         end
         if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
         return true
     elseif action == "tea" then
         if (sq.trust or 0) < (Npcs.SUWANQING.teaTrust or 35) then
-            State.Toast("与晚晴好感需先到 35，才能解锁吧台每日免费红枣热茶")
+            State.Toast("晚晴好感满 35 解锁免费红枣热茶")
             return false
         end
         if sq.teaDay == s.day then
-            State.Toast("今天的红枣热茶已经喝过了，明天再来接")
+            State.Toast("今天的红枣茶喝过啦，明天再来")
             return false
         end
         sq.teaDay = s.day
         Needs.ApplyFx(s, { en = 12, he = 3, mo = 5 })
         Audio.Play("wb_eat")
         State.Float("热茶 精力+12 健康+3", "green")
-        State.Toast("苏晚晴递来一杯刚沏好的红枣枸杞热茶：拿去暖暖胃！")
+        State.Toast("苏晚晴递来红枣枸杞热茶：暖暖胃！")
         State.Bump(s)
         return true
     end
@@ -905,7 +905,7 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
             if sqPf and sqPf.added and (s.p1.sqCareQqDay or 0) ~= (s.day or 1)
                 and (((s.p1.st and s.p1.st.en) or 100) < 25 or (mMin >= 120 and mMin <= 300)) then
                 s.p1.sqCareQqDay = s.day or 1
-                QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「眼圈都熬黑了还在盯屏？记得去前台接杯热茶或者开钟点房睡会儿，别硬扛！」", {
+                QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「熬黑眼圈了？去接杯热茶或睡会儿，别硬扛！」", {
                     toastShort = "发来熬夜关心消息",
                     sound = true,
                 })
@@ -1112,7 +1112,7 @@ function GameEngine.BorrowLoan(tierId)
     end
     if not tier then return false end
     if (loan.totalOwed or 0) + tier.face > 6000 then
-        State.Toast("豹哥摆手：欠款额度上限 ¥6,000，先把之前的账清一清再借！")
+        State.Toast("欠款上限 ¥6,000，先清账再借！")
         return false
     end
     if (loan.overdueDays or 0) > 0 then
@@ -1129,7 +1129,7 @@ function GameEngine.BorrowLoan(tierId)
     s.cash = (s.cash or 0) + tier.receive
     State.RecordIncome(s, tier.receive, "loan")
     GameEngine.AppendPhoneLog(s, "baoge", "me", string.format("「豹哥，最近实在周转不开，借 ¥%d 顶几天！」", tier.face))
-    GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「成，按规矩扣一成茶水费实转你 ¥%d！第 %d 天前连本带息还清，日息 %.0f%% 别耽误！」", tier.receive, loan.dueDay, loan.dailyRate * 100))
+    GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「扣一成茶水实转 ¥%d！第%d天前还清，日息%.0f%%。」", tier.receive, loan.dueDay, loan.dailyRate * 100))
 
     Audio.Play("wb_cash")
     State.Float(string.format("借到 +¥%d（欠¥%d）", tier.receive, loan.totalOwed), "amber")
@@ -1546,7 +1546,7 @@ function GameEngine.TickLoanDaily(s)
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 12)
         s.p1.st.he = State.Clamp((s.p1.st.he or 80) - 4)
         if s.npcs and s.npcs.baoge then s.npcs.baoge.unread = true end
-        GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「逾期%d天了老弟！违约金砸上，今日强制扣走¥%d，还欠 ¥%d 别等我去网吧堵你！」", loan.overdueDays, seize, loan.totalOwed))
+        GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「逾期%d天了！强扣 ¥%d，还欠 ¥%d 别等我上门！」", loan.overdueDays, seize, loan.totalOwed))
         State.AddLog(s, string.format("高利贷逾期第%d天！扣款¥%d，欠款滚到¥%d", loan.overdueDays, seize, loan.totalOwed))
         State.Toast(string.format("豹哥催收！强扣 ¥%d，欠款 ¥%d", seize, loan.totalOwed))
     else

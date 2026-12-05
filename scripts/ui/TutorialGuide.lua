@@ -90,7 +90,7 @@ function TutorialGuide.Build(onChanged)
         width = "100%", gap = 8,
         children = {
             UITheme.Button {
-                text = "递上身份证 · 确认已成年", variant = "gold",
+                text = "扫身份证核验", variant = "gold",
                 width = "100%", height = 42, fontSize = 14,
                 onClick = function()
                     GameEngine.VerifyIdCard()
@@ -151,13 +151,13 @@ function TutorialGuide.Build(onChanged)
             UI.Row {
                 width = "100%", height = 74, gap = 6,
                 children = {
-                    makeZoneMiniCard("大厅普通区", "¥4/小时", "最实惠·可单机", UITheme.C.cyan),
-                    makeZoneMiniCard("高刷电竞区", "¥7/小时", "高效率·支持双开", UITheme.C.neonPink),
+                    makeZoneMiniCard("大厅普通区", "¥4/小时", "最实惠·多开易卡", UITheme.C.cyan),
+                    makeZoneMiniCard("高刷电竞区", "¥7/小时", "高配稳帧·免清内存", UITheme.C.neonPink),
                     makeZoneMiniCard("静音包厢区", "¥12/小时", "私密防盗·心情↑", UITheme.C.gold),
                 },
             },
             UITheme.Button {
-                text = "明白，去大厅选台机子开机！", variant = "gold",
+                text = "去挑区开机", variant = "gold",
                 width = "100%", height = 42, fontSize = 14,
                 onClick = function()
                     GameEngine.FinishOnboardingTalk()
@@ -199,7 +199,7 @@ function TutorialGuide.Build(onChanged)
             UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
             -- 中部宽敞高对比对话框正文
             UI.Panel {
-                width = "100%", minHeight = 76, paddingHorizontal = 2, paddingVertical = 4,
+                width = "100%", minHeight = 46, paddingHorizontal = 2, paddingVertical = 4,
                 flexDirection = "column", justifyContent = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
@@ -271,15 +271,10 @@ function TutorialGuide.Refresh(otherModalOpen)
 
     if st == 1 then
         refs.stepTag:SetText("前台登记 1/3 · 实名核验")
-        refs.dialogTxt:SetText(
-            "苏晚晴抬头看了你一眼，指了指收银台的读卡器：\n「欢迎来极速网吧！我们是正规禁烟网吧，先递身份证扫一下确认成年，才能给你开上网卡哟。」"
-        )
+        refs.dialogTxt:SetText("「正规禁烟网吧，先刷身份证核验成年。」")
     elseif st == 2 then
         refs.stepTag:SetText("前台登记 2/3 · 首充开卡")
-        refs.dialogTxt:SetText(
-            "苏晚晴把身份证递回给你，顺手亮出吧台优惠牌：\n「身份没问题！兜里一共带了 ¥" .. tostring(math.floor(s.cash or 68)) ..
-            " 吧？记得留点买泡面的现金，充得越多网费送得越多，以后上网费都直接从这张卡里扣哦！」"
-        )
+        refs.dialogTxt:SetText("「核验通过！选档首充开卡吧，多充多送。」")
         for _, tc in ipairs(refs.tierCards) do
             local canAfford = (s.cash or 0) >= tc.cfg.cost
             tc.card:SetStyle({ opacity = canAfford and 1.0 or 0.42 })
@@ -287,13 +282,8 @@ function TutorialGuide.Refresh(otherModalOpen)
             tc.totalL:SetFontColor(canAfford and UITheme.C.green or UITheme.C.textDim)
         end
     elseif st == 3 then
-        refs.stepTag:SetText("前台登记 3/3 · 选区与开机")
-        refs.dialogTxt:SetText(
-            string.format(
-                "苏晚晴把充好的上网卡推到你面前（卡内 ¥%.0f，剩现金 ¥%.0f）：\n「大厅 ¥4/h 最实惠，电竞区和包厢贵一些但机器猛。待会点下方高亮的「开机」自己挑区刷卡上机就行！卡里没钱了随时回前台充。」",
-                s.p1.cardBalance or 0, s.cash or 0
-            )
-        )
+        refs.stepTag:SetText("前台登记 3/3 · 选区上机")
+        refs.dialogTxt:SetText("「卡充好了！点「开机」上机，没钱回前台充。」")
     end
 end
 

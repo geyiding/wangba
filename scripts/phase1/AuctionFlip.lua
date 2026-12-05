@@ -22,7 +22,7 @@ AuctionFlip.CATALOG = {
         gameShort = "毒奶粉",
         icon = "Textures/ui_hd/icons/mat_protect.png",
         basePrice = 42, minPrice = 22, maxPrice = 96,
-        desc = "高强玩家刚需保底券。团本更新前夕最容易暴涨起飞。",
+        desc = "高强刚需保底券，团本更新前易暴涨。",
     },
     {
         id = "mat_ticket",
@@ -32,7 +32,7 @@ AuctionFlip.CATALOG = {
         gameShort = "毒奶粉",
         icon = "Textures/ui_hd/icons/mat_ticket.png",
         basePrice = 18, minPrice = 9, maxPrice = 44,
-        desc = "消耗量最大的大众门票，吃单浅但周转快，适合批量低吸。",
+        desc = "热门大众消耗门票，走量极快适合低吸。",
     },
     {
         id = "mat_keycard",
@@ -42,7 +42,7 @@ AuctionFlip.CATALOG = {
         gameShort = "八宝粥",
         icon = "Textures/ui_hd/icons/mat_keycard.png",
         basePrice = 56, minPrice = 28, maxPrice = 128,
-        desc = "摸金高资区刷卡门票。传出高爆率战区活动时价格疯涨。",
+        desc = "摸金高资门票，高爆活动期价格疯涨。",
     },
     {
         id = "mat_chest",
@@ -52,7 +52,7 @@ AuctionFlip.CATALOG = {
         gameShort = "农药",
         icon = "Textures/ui_hd/icons/mat_chest.png",
         basePrice = 34, minPrice = 16, maxPrice = 80,
-        desc = "赛季末限时返场宝箱。需盯紧公告，一复刻立即贬值。",
+        desc = "赛季末限返宝箱，一旦复刻立即贬值。",
     },
     {
         id = "mat_banner",
@@ -62,7 +62,7 @@ AuctionFlip.CATALOG = {
         gameShort = "一刀999",
         icon = "Textures/ui_hd/icons/mat_banner.png",
         basePrice = 28, minPrice = 14, maxPrice = 68,
-        desc = "合区攻城期土豪行会扫货刚需，散区砸盘时需果断止损。",
+        desc = "攻城战刚需扫货，砸盘期果断止损。",
     },
     {
         id = "mat_scroll",
@@ -72,7 +72,7 @@ AuctionFlip.CATALOG = {
         gameShort = "梦幻",
         icon = "Textures/ui_hd/icons/mat_scroll.png",
         basePrice = 88, minPrice = 46, maxPrice = 195,
-        desc = "高价值硬通货，单价厚、大老板整仓吃货收益极其可观。",
+        desc = "高价硬通货，单价厚适合整仓吃货。",
     },
 }
 
@@ -82,12 +82,12 @@ for _, it in ipairs(AuctionFlip.CATALOG) do
 end
 
 local RUMOR_UP_TEMPLATES = {
-    "拆包流出：下轮更新大概率上调需求，行会已在低位吸筹。",
-    "前线爆料：新版本将开高消耗副本，现货库存告急！",
+    "拆包流出：下轮恐上调需求，行会低位吸筹。",
+    "前线爆料：新版高耗本将开，现货告急！",
 }
 local RUMOR_DOWN_TEMPLATES = {
-    "内部风声：官方可能免费送同款礼盒，大户正在悄悄抛压。",
-    "警告消息：新版掉落表疑似翻倍增产，警惕更新日跳水。",
+    "内部风声：官方拟白送礼盒，大户悄悄出货。",
+    "警告消息：新版爆率疑翻倍，谨防更新跳水。",
 }
 
 local function makeRumor(s, rng, item)
@@ -189,8 +189,8 @@ function AuctionFlip.ApplyTiebaHint(s, gameKey, dir)
                 verifyFailed = false,
                 verifiedBy = "tieba",
                 text = (dir == "down")
-                    and "【贴吧实锤】多帖印证新版冲击：防踩踏，慎囤货！"
-                    or  "【贴吧实锤】拆包与贴吧情报双确认：下次版本更新强看涨！",
+                    and "【实锤】多帖印证利空：防踩踏，慎囤货！"
+                    or  "【实锤】双源确认：下次版本更新强看涨！",
             }
             hit = hit + 1
         end
@@ -213,7 +213,7 @@ function AuctionFlip.InspectRumor(s, itemId, rng)
     local au = AuctionFlip.Ensure(s, rng)
     local rum = au and au.rumors and au.rumors[itemId]
     if not rum then
-        State.Toast("该材料近期无小道风声，可按正常低吸高抛操作")
+        State.Toast("近期无风声，按低吸高抛正常操作")
         return false, "无风声"
     end
     if rum.verified then
@@ -233,12 +233,12 @@ function AuctionFlip.InspectRumor(s, itemId, rng)
         Audio.Play("wb_click")
         local verdict = rum.isTrue
             and ("真消息：" .. (rum.dir == "up" and "版本确定大幅利好↑" or "确定利空跳水↓"))
-            or  ("庄家诱盘假消息！实盘反向走" .. (rum.dir == "up" and "低↓" or "高↑"))
+            or  ("大户诱盘假消息！实盘反向走" .. (rum.dir == "up" and "低↓" or "高↑"))
         State.Toast("验盘看穿：" .. verdict)
     else
         rum.verifyFailed = true
         Audio.Play("wb_click")
-        State.Toast("盘口托单掩护太深没看清（点「盘口嗅觉/江湖防坑」提升验盘率）")
+        State.Toast("托单太深没看清（点防坑技能提验盘率）")
     end
     State.Bump(s)
     return true, nil

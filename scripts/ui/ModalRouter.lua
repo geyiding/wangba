@@ -124,7 +124,7 @@ function ModalRouter.OpenOut()
         subtitle = "二手捡漏砍价 · 夜场水友赛 · 外设淘货 · 日结零工",
         items = function()
             local out = {
-                { key = "flips", icon = "ui_hd/phone_apps/app_xianyu.png", name = "手机闲鱼", num = "淘货/情报", fx = "倒卖+外设自用", desc = "打开手机「闲鱼」淘二手数码（外设可上桌提效，硬件翻新转卖），也可切贴吧查行情招单。", action = "打开闲鱼" },
+                { key = "flips", icon = "ui_hd/phone_apps/app_xianyu.png", name = "手机闲鱼", num = "淘货/情报", fx = "倒卖+外设自用", desc = "手机淘二手外设提效或翻新倒卖", action = "打开闲鱼" },
                 { key = "tourn", icon = "ui_hd/icons/achieve.png", name = "夜场水友赛", num = "¥25报名", fx = "3轮夺冠赢¥210", desc = "挑赛道选战术过3轮淘汰赛，随时领奖见好就收。", action = "报名参赛" },
                 { key = "gear",  icon = "ui_hd/gear/gear_keyboard.png", name = "闲鱼外设", num = "淘货", fx = "永久增益", desc = "淘二手高刷鼠标、降噪耳机、护腰垫与多开盒子。", action = "逛闲鱼" },
                 { key = "room",  icon = "ui_hd/icons/nav_sleep.png", name = "城中村单间", num = s.p1.hasHome and "已租" or "¥600", fx = "安家休息免丢物", desc = "花 ¥600 租下握手楼单间安顿下来，睡醒满卫生心情。", action = s.p1.hasHome and "已租单间" or "租下 ¥600", disabled = s.p1.hasHome or (s.cash < 600) },
@@ -218,12 +218,12 @@ function ModalRouter.OpenChapterGoal()
     local assets = State.TotalAssets(s)
     if s.phase == 1 then
         if s.chapter >= 4 or (s.pandian and s.pandian.unlocked) then
-            State.Toast("已达盘店门槛！可找老王尽调谈价盘下极速网吧，开启第二阶段老板篇！")
+            State.Toast("可找老王尽调谈价盘店，开启老板篇！")
         else
-            State.Toast(string.format("搬砖积蓄（当前总资产 ¥%.0f / 目标 ¥80,000）：自由赚钱攒本金即可盘店当老板！", assets))
+            State.Toast(string.format("总资产 ¥%.0f / ¥80,000 即可盘店", assets))
         end
     else
-        State.Toast("老板经营篇：稳步提升店铺等级与口碑，向连锁帝国或传奇战队冲刺！")
+        State.Toast("经营极速网吧，冲刺连锁或传奇战队！")
     end
 end
 
@@ -240,7 +240,7 @@ function ModalRouter.OpenManage(defaultTab)
             {
                 label = "日常经营",
                 items = {
-                    { key = "price", icon = "ui_hd/icons/cash.png", name = "分时定价", num = "调价", fx = "大厅/电竞/包厢", desc = "按白天、晚上、包夜三档调节各区价格并查看遗产政策。", action = "调整价格" },
+                    { key = "price", icon = "ui_hd/icons/cash.png", name = "分时定价", num = "调价", fx = "大厅/电竞/包厢", desc = "调节白天/晚间/包夜各区收费", action = "调整价格" },
                     { key = "report", icon = "ui_hd/icons/market.png", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日座费、水吧毛利、成本与会员余额负债。", action = "查看日报" },
                     { key = "toggle_biz", icon = "ui_hd/icons/nav_work.png", name = s.p2.stage == "prep" and "开门营业" or "营业状态", num = s.p2.stage == "prep" and "待开" or "营业中", fx = "推进一天", desc = "确认好价格、货架和人员后即可开门迎客。", action = s.p2.stage == "prep" and "立即营业" or "暂停/继续" },
                 },
@@ -414,7 +414,7 @@ function ModalRouter.OpenShop()
     if not s or s.phase ~= 2 then return end
     ModalGrid.Open({
         title = "水吧批发进货",
-        subtitle = "水吧是网吧毛利最高的部分，断货会少赚大笔外快",
+        subtitle = "水吧毛利极高，断货会少赚外快",
         items = function()
             local out = {}
             for _, g in ipairs(P2Data.BAR_GOODS) do

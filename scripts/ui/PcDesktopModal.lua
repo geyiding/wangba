@@ -1662,7 +1662,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         local bg = NeutralGlassBar { radius = 9 }
         local zNameL = UI.Label { text = stCfg.name, fontSize = 12.5, fontWeight = "normal", color = UITheme.C.white, whiteSpace = "nowrap" }
         local zPriceL = UI.Label { text = "¥" .. stCfg.price .. "/h", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
-        local zHintL = UI.Label { text = (zKey == "booth" and "旗舰·+心情" or (stCfg.dualAllowed and "双开·免清" or "老机·便宜")), fontSize = 10, fontWeight = "normal", color = UITheme.C.textSub, whiteSpace = "nowrap" }
+        local zHintL = UI.Label { text = (zKey == "booth" and "旗舰·+心情" or (stCfg.dualAllowed and "稳帧·免清" or "老机·便宜")), fontSize = 10, fontWeight = "normal", color = UITheme.C.textSub, whiteSpace = "nowrap" }
         local cardP = UI.Panel {
             flexGrow = 1, flexBasis = 0, height = 66, padding = 4, gap = 2,
             flexDirection = "column", alignItems = "center", justifyContent = "center",

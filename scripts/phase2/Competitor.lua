@@ -23,7 +23,7 @@ function Competitor.TickDaily(s, rng)
     local roll = rng and rng:Next() or 0.5
     if roll < 0.25 and c.priceWarDays == 0 then
         c.priceWarDays = 2
-        State.Toast("对门推出「1元体验小时」抢客！注意稳住价格或做活动反制")
+        State.Toast("对门推「1元/小时」抢客！做活动反制")
     elseif roll < 0.42 and c.reviewAttackDays == 0 then
         c.reviewAttackDays = 2
         State.Toast("点评平台出现疑似对门刷来的水军差评！")

@@ -138,12 +138,12 @@ local function refreshResetConfirmView()
     local opts = resetOpts_ or {}
     if resetStep_ == 1 then
         rRefs.titleLbl:SetText(opts.title1 or "警告：重置游戏 (1/2)")
-        rRefs.msgLbl:SetText(opts.msg1 or "此操作将永久清除本地与云端存档进度，所有资产、小弟与人脉记录均无法恢复！\n确定要继续重置吗？")
+        rRefs.msgLbl:SetText(opts.msg1 or "永久清除本地与云端存档且无法恢复！\n确认重开？")
         rRefs.cancelBtn:SetLabel("取消")
         rRefs.confirmBtn:SetLabel(opts.btn1 or "继续重置")
     elseif resetStep_ == 2 then
         rRefs.titleLbl:SetText(opts.title2 or "最后警告：确认清档 (2/2)")
-        rRefs.msgLbl:SetText(opts.msg2 or "最后一次确认！点击下方红色按钮后将立即彻底清空旧档并从头开始，绝无撤销机会！")
+        rRefs.msgLbl:SetText(opts.msg2 or "最后确认！点击后立即清空全部旧档，不可撤销！")
         rRefs.cancelBtn:SetLabel("取消保留")
         rRefs.confirmBtn:SetLabel(opts.btn2 or "彻底清空重开")
     end

@@ -516,18 +516,15 @@ do
     V.assert(State.GetFame(s) > famePreSelf, "亲自完单后名气未增长")
     V.assert((s.p1.talents.stats.ordersSelfDone or 0) >= 1, "亲自打单统计未增长")
 
-    -- 验证20h长线门槛：第1天即便好感满也拒签；满足第4天/亲打6单/名气22/好感65后可签约
+    -- 验证阶梯招募门槛：仅考核名气与好感（不卡天数与亲手单数），未达标拒签，达标即签约
     s.p1.buddies.ajie.trust = 80
     Crew.AddCandidateTrust(s, "ajie", 80)
-    local origDay = s.day
-    s.day = 1
-    local okEarly, _ = Crew.CanNegotiate(s, "ajie", "fair")
-    V.assert(okEarly == false, "第1天不应提前解锁招募小弟!")
-    s.day = math.max(origDay, 5)
-    s.p1.talents.stats.ordersSelfDone = 8
-    State.AddFame(s, 25 - State.GetFame(s))
+    State.AddFame(s, 10 - State.GetFame(s))
+    local okEarly, earlyReason = Crew.CanNegotiate(s, "ajie", "fair")
+    V.assert(okEarly == false and earlyReason == "需名气20", "名气未达20不应提前解锁招募小弟!")
+    State.AddFame(s, 22 - State.GetFame(s))
     local okRec, mAjie = Crew.Recruit(s, "ajie", "fair", GameEngine.rng)
-    V.assert(okRec and mAjie and mAjie.contractId == "fair", "达标后招募阿杰签五五分成失败")
+    V.assert(okRec and mAjie and mAjie.contractId == "fair", "名气与好感达标后招募阿杰签五五分成失败")
 
     -- 验证网吧流动访客：过天数后未签约访客离开，但已签约常驻不走
     s.p1.crew.visitors.akai.present = true

@@ -43,12 +43,12 @@ Games.DATA = {
         drainEn = 0.95,
         featureTag = "稳产刷币",
         featureSummary = "0本钱稳产金币，60分/轮，可3开。",
-        statHint = "纯肝稳产 · 消耗精力适中，可挂机搭配其他非独占窗口",
-        desc = "替老板稳定刷全图产无色金币，零成本稳攒第一桶金，可同开≤3窗。",
+        statHint = "纯肝稳产 · 消耗适中，可搭配挂机",
+        desc = "替老板刷全图产无色金币，0成本可3开。",
         practice = {
             cost = 0, name = "练图刷怪", skillGain = 4,
             en = -5, fu = -3, mo = 2, hy = 0,
-            desc = "练熟技能聚怪与过图走位，熟练度+4（免费，微耗精力）。",
+            desc = "练熟聚怪走位，熟练度+4（免费）。",
         },
     },
     raid = {
@@ -74,12 +74,12 @@ Games.DATA = {
         drainEn = 1.08,
         featureTag = "摸金爆大红",
         featureSummary = "熟能生巧，偶爆大红暴富；限单开。",
-        statHint = "独占专注（开此窗时禁开其他游戏）· 吃操作，熟能生巧+大红暴富",
-        desc = "前期低熟收益较低，熟练度越高产出与撤离率越高，随时偶爆大红暴富！",
+        statHint = "独占吃操作 · 熟能生巧+偶爆大红",
+        desc = "熟练越高产出与撤离越稳，偶爆大红！",
         practice = {
             cost = 10, name = "靶场压枪", skillGain = 5,
             en = -4, fu = -2, mo = 3, hy = 0,
-            desc = "花 ¥10 开靶场练压枪听声，熟练度+5、心情+3，快速度过低收益新手期。",
+            desc = "花 ¥10 靶场练压枪，熟练度+5、心情+3。",
         },
     },
     boost = {
@@ -101,8 +101,8 @@ Games.DATA = {
         drainEn = 1.38,
         featureTag = "QQ抢现金单",
         featureSummary = "QQ抢现金单，押金成退败赔，大老板溢价高。",
-        statHint = "QQ接单直结现金，大老板单溢价高，包赔单完不成赔押金",
-        desc = "等飞姐派现金单，大老板单溢价高，偶有高价包赔单。",
+        statHint = "QQ现金单 · 溢价高，包赔败扣押金",
+        desc = "QQ接现金单，大老板单溢价高。",
         practice = {
             cost = 0, name = "训练营复盘", skillGain = 5,
             en = -6, fu = -3, mo = 1, hy = 0,
@@ -126,8 +126,8 @@ Games.DATA = {
         drainEn = 0.88,
         featureTag = "攒粉收打赏",
         featureSummary = "心情≥45开麦，粉丝越高打赏越厚。",
-        statHint = "需心情≥45 · 先苦熬攒人气涨粉，粉丝厚了才是现金印钞机",
-        desc = "0粉起号阶段重在积累直播人气，粉丝越多底薪与老板打赏越丰厚。",
+        statHint = "需心情≥45 · 先攒粉，粉丝厚稳赚",
+        desc = "0粉起号攒人气，粉多底薪与打赏高。",
         practice = {
             cost = 8, name = "润喉练段子", skillGain = 3,
             en = -2, fu = -2, mo = 12, hy = 3,
@@ -158,11 +158,11 @@ Games.DATA = {
         featureTag = "高爆防跑路",
         featureSummary = "投¥800爆元宝，可双开，小心跑路。",
         statHint = "赞助 ¥800 · 产币高支持双开，风险与回报并存",
-        desc = "先投 ¥800 进服暴产海量元宝支持双开，但黑心GM随时可能跑路。",
+        desc = "投¥800进服暴产元宝可双开，防GM跑路。",
         practice = {
             cost = 15, name = "调挂机脚本", skillGain = 4,
             en = -3, fu = -2, mo = 2, hy = 0,
-            desc = "花 ¥15 调试多开抢怪巡航参数，熟练度+4，提升产宝效率。",
+            desc = "花 ¥15 调多开参数，熟练度+4提产宝。",
         },
     },
     account = {
@@ -183,7 +183,7 @@ Games.DATA = {
         featureTag = "五开高回报",
         featureSummary = "¥5,800买号组，90分/轮稳赚出神装。",
         statHint = "买号投入 ¥5,800 · 永久拥有高薪五开账号组，越肝越稳",
-        desc = "重金 ¥5,800 购入五开成品号组，日常回报大幅领先并偶出无级别神装！",
+        desc = "¥5,800买五开成品号，稳赚出无级别！",
         practice = {
             cost = 0, name = "配五门阵法", skillGain = 4,
             en = -2, fu = -1, mo = 4, hy = 0,
@@ -257,7 +257,7 @@ Games.BOOST_ORDERS = {
 }
 
 Games.DAY_JOBS = {
-    { id = "flyer",   name = "发传单日结", pay = 55, en = -35, fu = -20, hy = -15, hours = 4, minEn = 35, minFu = 25, minHe = 30, desc = "街口站4小时发传单，立结 ¥55，微累微脏，适合前期断粮凑上网费。" },
+    { id = "flyer",   name = "发传单日结", pay = 55, en = -35, fu = -20, hy = -15, hours = 4, minEn = 35, minFu = 25, minHe = 30, desc = "站4小时发传单立结 ¥55，适合凑网费。" },
     { id = "express", name = "快递分拣",   pay = 95, en = -50, fu = -35, hy = -25, hours = 5, minEn = 50, minFu = 35, minHe = 35, desc = "夜班仓库搬货5小时，日结 ¥95，实打实流汗换本钱。" },
 }
 

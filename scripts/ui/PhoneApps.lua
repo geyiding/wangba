@@ -634,11 +634,11 @@ function PhoneApps.BuildMarketApp(getStateFn, callbacks)
         local avg = Market.GetAvgCost(s, curKey)
         local avgStr = (avg > 0 and bal > 0.05) and string.format(" | 均价 ¥%.2f", avg) or ""
         local txt = string.format(
-            "持有：%s %.1f万(估值 ¥%.1f%s) · 全仓 %.1f万(¥%.1f)\n今日波动：%s\n易金阁：扣8%%手续费次日10点到账（丢手机不可用）\n阿彪先货：溢价%.0f%%即时拿钱（风控风险%.1f%%）\n阿彪先款：%s（需信誉≥30，当前%d）",
+            "%s %.1f万(¥%.1f%s) · 全仓 %.1f万(¥%.1f) | %s\n易金阁 -8%%(次日) | 先货+%.0f%%(风险%.1f%%) | 先款%s(信誉%d)",
             meta.name, bal, val, avgStr, totalAllWan, totalAllVal,
             (heat and heat.detailText) or "平稳",
             (rate - 1) * 100, scam * 100,
-            firstOk and ("已解锁(¥" .. string.format("%.1f", val * 1.05) .. ")") or "未解锁",
+            firstOk and ("¥" .. string.format("%.1f", val * 1.05)) or "未锁",
             math.floor((s.npcs and s.npcs.abiao and s.npcs.abiao.trust) or 10)
         )
         mktRefs.info:SetText(txt)

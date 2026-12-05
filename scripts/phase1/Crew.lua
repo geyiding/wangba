@@ -33,7 +33,7 @@ Crew.ROSTER = {
     },
     {
         id = "laoli", name = "老李", seatLabel = "大厅38旁", zone = "hall", gx = 0.82, gy = 0.74,
-        portrait = "ui_hd/portraits/npc_xiaoliu.png", sourceType = "npc", permanent = true,
+        portrait = "ui_hd/portraits/patron_17.png", sourceType = "npc", permanent = true,
         specialty = "all", specialtyName = "全能老油条", baseWinRate = 0.78, speedMul = 1.00,
         specScore = 76, tech = 76, quality = 86, maxStamina = 100,
         intro = "老网吧混子，哪款游戏缺人都能替一脚。",
@@ -112,14 +112,14 @@ Crew.ROSTER = {
     },
     {
         id = "akai", name = "阿凯", seatLabel = "电竞B06", zone = "esports", gx = 0.66, gy = 0.45,
-        portrait = "ui_hd/portraits/npc_kshen.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 5,
+        portrait = "ui_hd/portraits/patron_18.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 5,
         specialty = "boost", specialtyName = "农药巅峰打手", baseWinRate = 0.88, speedMul = 1.16,
         specScore = 91, tech = 90, quality = 77, maxStamina = 100,
-        intro = "路过南城讨生活的高校代练，过阵子可能搬走，收了就留下。",
+        intro = "路过讨生活的高校代练，过阵子或搬走。",
     },
     {
         id = "yanjing", name = "眼镜哥", seatLabel = "电竞B09", zone = "esports", gx = 0.82, gy = 0.45,
-        portrait = "ui_hd/portraits/npc_laozhao.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 5,
+        portrait = "ui_hd/portraits/patron_19.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 5,
         specialty = "gold", specialtyName = "多开脚本流", baseWinRate = 0.84, speedMul = 1.18,
         specScore = 88, tech = 84, quality = 81, maxStamina = 100,
         intro = "前外包程序猿，偶尔来通宵刷图赚房费。",
@@ -136,7 +136,7 @@ Crew.ROSTER = {
         portrait = "ui_hd/portraits/patron_01.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 4,
         specialty = "private", specialtyName = "外包多开王", baseWinRate = 0.85, speedMul = 1.15,
         specScore = 87, tech = 85, quality = 86, maxStamina = 100,
-        intro = "出差路过的测试工程师，住旁边快捷酒店天天来。",
+        intro = "出差测试工程师，住旁边天天来。",
     },
     {
         id = "tiezhu", name = "铁柱", seatLabel = "电竞B07", zone = "esports", gx = 0.82, gy = 0.54,
@@ -152,7 +152,7 @@ Crew.ROSTER = {
         portrait = "ui_hd/portraits/patron_14.png", sourceType = "visitor", permanent = true,
         specialty = "companion", specialtyName = "包厢金主嗓", baseWinRate = 0.86, speedMul = 1.10,
         specScore = 87, tech = 86, quality = 94, maxStamina = 100,
-        intro = "长租V03双屏包厢的女高管下班族，话不多但人脉广。",
+        intro = "长租双屏包厢女高管，话少人脉广。",
     },
     {
         id = "qinchuan", name = "秦川", seatLabel = "包厢V06", zone = "booth", gx = 0.50, gy = 0.17,
@@ -163,31 +163,31 @@ Crew.ROSTER = {
     },
     {
         id = "dayong", name = "大勇", seatLabel = "包厢V01", zone = "booth", gx = 0.76, gy = 0.17,
-        portrait = "ui_hd/portraits/npc_abiao.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 6,
+        portrait = "ui_hd/portraits/patron_20.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 6,
         specialty = "raid", specialtyName = "硬核搜打撤", baseWinRate = 0.86, speedMul = 1.05,
         specScore = 88, tech = 87, quality = 92, maxStamina = 100,
-        intro = "退伍后闲着兜风包厢，撤离意识老道但只住几天。",
+        intro = "退伍后兜风包厢，撤离老道但住几天。",
     },
     {
         id = "alin", name = "阿琳", seatLabel = "包厢V02", zone = "booth", gx = 0.24, gy = 0.28,
-        portrait = "ui_hd/portraits/npc_feijie.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 6,
+        portrait = "ui_hd/portraits/patron_21.png", sourceType = "visitor", permanent = false, initPresent = true, stayDays = 6,
         specialty = "companion", specialtyName = "语音气氛组", baseWinRate = 0.85, speedMul = 1.10,
         specScore = 85, tech = 84, quality = 88, maxStamina = 100,
-        intro = "声音甜的兼职主播，随时可能接外单换场子。",
+        intro = "声音甜的兼职主播，随时可能接外单。",
     },
     {
         id = "chenmo", name = "陈默", seatLabel = "包厢V04", zone = "booth", gx = 0.50, gy = 0.28,
         portrait = "ui_hd/portraits/patron_10.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 5,
         specialty = "account", specialtyName = "原画摸鱼佬", baseWinRate = 0.84, speedMul = 1.08,
         specScore = 84, tech = 83, quality = 89, maxStamina = 100,
-        intro = "接外包插画累了就来包厢挂机梦幻的安静画手。",
+        intro = "接外包插画累了就来包厢挂梦幻。",
     },
     {
         id = "sutang", name = "苏糖", seatLabel = "包厢V05", zone = "booth", gx = 0.76, gy = 0.28,
         portrait = "ui_hd/portraits/patron_15.png", sourceType = "visitor", permanent = false, initPresent = false, stayDays = 5,
         specialty = "boost", specialtyName = "国服软辅姐", baseWinRate = 0.85, speedMul = 1.10,
         specScore = 88, tech = 86, quality = 85, maxStamina = 100,
-        intro = "周末才包间开黑的强力辅助，胜率高但经常换场。",
+        intro = "周末包间开黑的强力辅助，常换场。",
     },
 }
 
@@ -224,9 +224,9 @@ end
 Crew.CANDIDATES = Crew.ROSTER
 
 Crew.CONTRACTS = {
-    { id = "fair",  name = "五五分成",   share = 0.50, fixedWage = nil, reqExtra = 0,  initLoyalty = 72, initMorale = 80, tag = "小弟拿50% · 稳签",  desc = "公道对半开，达到招募门槛必签，忠诚高不易跑。" },
-    { id = "skim",  name = "三五六五抽", share = 0.35, fixedWage = nil, reqExtra = 10, initLoyalty = 58, initMorale = 70, tag = "小弟拿35% · 省钱",  desc = "需多 10 好感，抽成厚但初始忠诚略低。" },
-    { id = "fixed", name = "一口价¥28",  share = nil,  fixedWage = 28,  reqExtra = 5,  initLoyalty = 66, initMorale = 76, tag = "固定¥28/单 · 吃溢价", desc = "每单固定发 ¥28，抢到大老板肥单你净赚差价。" },
+    { id = "fair",  name = "五五分成", share = 0.50, fixedWage = nil, reqExtra = 0,  initLoyalty = 72, initMorale = 80, ratioTxt = "50%",   tag = "高忠稳签", desc = "50%分账 · 稳签高忠" },
+    { id = "skim",  name = "三五抽成", share = 0.35, fixedWage = nil, reqExtra = 10, initLoyalty = 58, initMorale = 70, ratioTxt = "35%",   tag = "需+10情",  desc = "35%抽成 · 需+10好感" },
+    { id = "fixed", name = "一口价",   share = nil,  fixedWage = 28,  reqExtra = 5,  initLoyalty = 66, initMorale = 76, ratioTxt = "¥28",   tag = "吃溢价",   desc = "固定¥28/单 · 吃溢价" },
 }
 
 -- 9 类差异化订单池（接下后可在「我的订单」由自己亲打或转派小弟）
@@ -413,7 +413,7 @@ function Crew.OnNewDay(s, rng)
                 State.Toast(string.format("流动熟客【%s】换了城市不再常来（%d天后或再重逢）", p.name, vs.returnInDays))
                 State.AddLog(s, p.name .. " 退掉包厢离开了这家网吧")
                 if vs.stayLeft == 1 then
-                    QQBus.PushPatron(s, p.id, p.name, "「老铁跟你说一声，我手头事快收尾了，过两天可能换城市，趁现在有空常联系呀~」")
+                    QQBus.PushPatron(s, p.id, p.name, "「事快收尾过两天换城市，有空常联系呀~」")
                 end
             end
         else
@@ -422,7 +422,7 @@ function Crew.OnNewDay(s, rng)
                 vs.present = true
                 vs.stayLeft = rng and rng:Int(4, 7) or 5
                 State.AddLog(s, p.name .. " 又背着包回极速网吧包机了")
-                QQBus.PushPatron(s, p.id, p.name, "「我又背着外设回极速网吧啦！老位置等开黑或接单~」")
+                QQBus.PushPatron(s, p.id, p.name, "「我又背外设回网吧啦！老位置等开黑~」")
             end
         end
     end
@@ -509,22 +509,22 @@ function Crew.InteractPerson(s, personId, action)
     return false
 end
 
--- 20小时长线小弟收服硬性门槛（按在编人数阶梯抬高：天数 / 亲手单 / 名气 / 好感，最多 6 人）
+-- 招募小弟核心门槛：仅按在编人数阶梯考核「名气」与「好感度」（最多 6 人，不再卡死第几天或亲手几单）
 function Crew.GetRecruitGate(s)
     local cr = Crew.Ensure(s)
     local n = cr and #(cr.members or {}) or 0
     if n == 0 then
-        return { slot = 1, minDay = 4,  minOrders = 6,  minRep = 22, trust = 65 }
+        return { slot = 1, minRep = 20, trust = 60 }
     elseif n == 1 then
-        return { slot = 2, minDay = 9,  minOrders = 18, minRep = 38, trust = 75 }
+        return { slot = 2, minRep = 36, trust = 70 }
     elseif n == 2 then
-        return { slot = 3, minDay = 16, minOrders = 35, minRep = 58, trust = 85 }
+        return { slot = 3, minRep = 54, trust = 80 }
     elseif n == 3 then
-        return { slot = 4, minDay = 24, minOrders = 55, minRep = 72, trust = 90 }
+        return { slot = 4, minRep = 70, trust = 86 }
     elseif n == 4 then
-        return { slot = 5, minDay = 34, minOrders = 78, minRep = 84, trust = 94 }
+        return { slot = 5, minRep = 84, trust = 92 }
     else
-        return { slot = 6, minDay = 45, minOrders = 100, minRep = 92, trust = 96 }
+        return { slot = 6, minRep = 94, trust = 96 }
     end
 end
 
@@ -548,7 +548,7 @@ function Crew.OnNewCycle(s)
 end
 
 function Crew.PostAdForOrders(s)
-    State.Toast("所有高价单均由企鹅QQ不定时派发，先搬砖涨熟练与名气等单")
+    State.Toast("高价单由 QQ 派发，先涨熟练与名气")
     return false
 end
 
@@ -594,22 +594,14 @@ function Crew.CanNegotiate(s, candId, contractId)
     if not Crew.IsPresent(s, candId) then return false, "人不在" end
 
     local gate = Crew.GetRecruitGate(s)
-    local day = s.day or 1
-    local selfDone = (s.p1 and s.p1.talents and s.p1.talents.stats and s.p1.talents.stats.ordersSelfDone) or 0
     local rep = State.GetFame(s)
-    if day < gate.minDay then
-        return false, string.format("需第%d天", gate.minDay)
-    end
-    if selfDone < gate.minOrders then
-        return false, string.format("需亲%d单", gate.minOrders)
-    end
     if rep < gate.minRep then
         return false, string.format("需名气%d", gate.minRep)
     end
     local trust = Crew.GetCandidateTrust(s, cand)
-    local needTrust = math.min(100, (gate.trust or 65) + (ct.reqExtra or 0))
+    local needTrust = math.min(100, (gate.trust or 60) + (ct.reqExtra or 0))
     if trust < needTrust then
-        return false, string.format("需情%d", needTrust)
+        return false, string.format("需好感%d", needTrust)
     end
     return true, nil
 end
@@ -626,9 +618,9 @@ function Crew.Recruit(s, candId, contractId, rng)
     local ok, reason = Crew.CanNegotiate(s, candId, contractId)
     if not ok then
         local gate = Crew.GetRecruitGate(s)
-        local needTrust = math.min(100, (gate.trust or 65) + (ct.reqExtra or 0))
-        State.Toast(string.format("尚不能签%s：%s（门槛:第%d天/亲打%d单/名气%d/情%d）",
-            cand.name, reason or "条件不足", gate.minDay, gate.minOrders, gate.minRep, needTrust))
+        local needTrust = math.min(100, (gate.trust or 60) + (ct.reqExtra or 0))
+        State.Toast(string.format("尚不能签%s：%s（需名气%d · 好感%d）",
+            cand.name, reason or "条件不足", gate.minRep, needTrust))
         return false, reason
     end
     cr.treatBonus[candId] = 0
@@ -986,7 +978,7 @@ function Crew.TickMinute(s, rng)
                             State.AddLog(s, string.format("亲自完成QQ单【%s】退押¥%d 赚¥%d", ao.title, dep, pay))
                             if not ao.isPrivateBoss then
                                 local sender = ao.senderId or "feijie"
-                                QQBus.PushNpc(s, sender, string.format("「【%s】稳稳拿下！老板回款 ¥%d + 退押 ¥%d 已转你，口碑又涨了一截！」", ao.title, pay, dep))
+                                QQBus.PushNpc(s, sender, string.format("「【%s】拿下！¥%d+退押¥%d 已转，口碑涨了！」", ao.title, pay, dep))
                             end
                         else
                             local fDrop = (ao.tier == "gamble") and -5 or -3
@@ -1011,7 +1003,7 @@ function Crew.TickMinute(s, rng)
                             State.AddLog(s, string.format("QQ单【%s】冲单失败，损失押金¥%d", ao.title, dep))
                             if not ao.isPrivateBoss then
                                 local sender = ao.senderId or "feijie"
-                                QQBus.PushNpc(s, sender, string.format("「哎呀，【%s】这把老板验单没过，押金 ¥%d 扣了。下把稳着点打别上头！」", ao.title, dep))
+                                QQBus.PushNpc(s, sender, string.format("「【%s】验单没过，扣押 ¥%d，下把稳住别上头！」", ao.title, dep))
                             end
                         end
                         State.Bump(s)
@@ -1026,7 +1018,7 @@ function Crew.TickMinute(s, rng)
                 local dep = math.max(0, ao.deposit or 0)
                 if not ao.isPrivateBoss then
                     local sender = ao.senderId or "feijie"
-                    QQBus.PushNpc(s, sender, string.format("「【%s】超时没人开打老板撤单了，押金 ¥%d 扣光，下次接了赶紧自己打或派小弟！」", ao.title, dep))
+                    QQBus.PushNpc(s, sender, string.format("「【%s】超时撤单扣押 ¥%d，接了尽快开打！」", ao.title, dep))
                 end
                 Audio.Play("wb_alert")
                 State.Toast(string.format("订单【%s】超时未打，老板撤单并没收押金¥%d（名气-4）", ao.title, dep))
@@ -1091,7 +1083,7 @@ function Crew.TickMinute(s, rng)
                         contractName = m.contractName,
                         createdAbsMin = absMin,
                     }
-                    QQBus.PushCrew(s, m.id, m.name, string.format("「老板！《%s》打完收工，退押¥%d+全款¥%d 已打你账上！我这单工钱 ¥%d，方便直接在 QQ 里结一下呗~」", ao.title, dep, ao.bossPay, ao.contractWage or 0), {
+                    QQBus.PushCrew(s, m.id, m.name, string.format("「《%s》完工！退押¥%d+全款¥%d已入账，工钱 ¥%d 求QQ结下~」", ao.title, dep, ao.bossPay, ao.contractWage or 0), {
                         toastShort = "打完【" .. ao.title .. "】，等你结薪 ¥" .. tostring(ao.contractWage or 0),
                         sound = true,
                     })
@@ -1116,7 +1108,7 @@ function Crew.TickMinute(s, rng)
                         contractWage = ao.contractWage,
                         createdAbsMin = absMin,
                     }
-                    QQBus.PushCrew(s, m.id, m.name, string.format("「老板实在抱歉……《%s》这把没顶住翻车了（押金¥%d没收），怎么处置全凭老板发话。」", ao.title, dep), {
+                    QQBus.PushCrew(s, m.id, m.name, string.format("「抱歉…《%s》翻车没收押金 ¥%d，怎么处置？」", ao.title, dep), {
                         toastShort = "【" .. ao.title .. "】翻车，等你QQ复盘",
                         sound = true,
                     })
@@ -1140,13 +1132,13 @@ function Crew.TickMinute(s, rng)
             if pendPo then
                 m.lastQqNagMin = absMin
                 QQBus.PushCrew(s, m.id, m.name, pendPo.win
-                    and string.format("「老板在忙不？《%s》那单的 ¥%d 工钱还没结呢，点进聊天就能直接给我发薪~」", pendPo.orderTitle or "代练单", pendPo.contractWage or 0)
-                    or string.format("「老板，《%s》翻车复盘还没定呢，怎么处理在QQ回我一句就行。」", pendPo.orderTitle or "代练单"))
+                    and string.format("「《%s》¥%d 工钱还没结，点聊天发薪~」", pendPo.orderTitle or "代练单", pendPo.contractWage or 0)
+                    or string.format("「《%s》翻车复盘还没定，QQ回我一句。」", pendPo.orderTitle or "代练单"))
             elseif (m.owedWage or 0) > 0 then
                 m.lastQqNagMin = absMin
                 QQBus.PushCrew(s, m.id, m.name, m.strike
-                    and string.format("「老板，欠薪累计 ¥%d 我实在垫不起网费先停工了，补清工资立马重新上机！」", math.floor(m.owedWage))
-                    or string.format("「老板，之前挂账的 ¥%d 工钱手头宽裕了记得给我补一下哈~」", math.floor(m.owedWage)))
+                    and string.format("「欠薪累计 ¥%d 垫不起网费停工，补清立马上机！」", math.floor(m.owedWage))
+                    or string.format("「之前挂账 ¥%d 宽裕了记得给我补一下~」", math.floor(m.owedWage)))
             end
         end
     end
@@ -1201,7 +1193,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
             Crew.AddCandidateTrust(s, cand, 8)
             Audio.Play("wb_bigdrop")
             State.Toast(string.format("多发¥10红包！%s下把胜率+12%%", po.memberName))
-            QQBus.PushCrew(s, po.memberId, po.memberName, string.format("「哇还多给 ¥10 红包一共 ¥%d！老板大气，下把状态拉满给你打出来！」", pay), { silentUnread = true })
+            QQBus.PushCrew(s, po.memberId, po.memberName, string.format("「谢¥10红包共¥%d！下把状态拉满打出来！」", pay), { silentUnread = true })
         elseif choiceId == "skim" then
             local pay = math.max(6, math.floor(wage * 0.5))
             if (s.cash or 0) < pay then
@@ -1245,7 +1237,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
                     QQBus.PushCrew(s, po.memberId, po.memberName, string.format("「又欠薪！累计欠我 ¥%d 了，先补清工钱我再上机！」", math.floor(m.owedWage)))
                 else
                     State.Toast(string.format("先欠着¥%d画大饼，%s勉强同意先记账", wage, po.memberName))
-                    QQBus.PushCrew(s, po.memberId, po.memberName, string.format("「行吧 ¥%d 先记账上，下回手头周转开了记得早点给我结清啊。」", wage))
+                    QQBus.PushCrew(s, po.memberId, po.memberName, string.format("「¥%d先记账，周转开了记得早点结清。」", wage))
                 end
             end
         end
@@ -1262,7 +1254,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
             end
             Audio.Play("wb_click")
             State.Toast(string.format("自己兜底赔老板¥%d，保住名气与兄弟心", pay))
-            QQBus.PushCrew(s, po.memberId, po.memberName, "「谢谢老板自己兜底扛了这把！这份情我记着，下把给你打回双倍！」", { silentUnread = true })
+            QQBus.PushCrew(s, po.memberId, po.memberName, "「谢谢老板扛了这把！这份情记着，下把打回双倍！」", { silentUnread = true })
         elseif choiceId == "deduct" then
             State.AddFame(s, -2)
             local half = math.min(s.cash or 0, math.floor(loss * 0.4))
@@ -1274,7 +1266,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
             end
             Audio.Play("wb_alert")
             State.Toast(string.format("扣小弟赔偿共担，个人掏¥%d", half))
-            QQBus.PushCrew(s, po.memberId, po.memberName, "「认罚……我这把失误共担亏损，下把一定集中精力打回来。」")
+            QQBus.PushCrew(s, po.memberId, po.memberName, "「认罚…这次共担亏损，下把一定专注打回来。」")
         elseif choiceId == "fire" then
             State.AddFame(s, -5)
             if mIdx then table.remove(cr.members, mIdx) end

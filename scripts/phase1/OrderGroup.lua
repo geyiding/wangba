@@ -222,7 +222,7 @@ function OrderGroup.EnsureSeeded(s)
             from = "npc",
             sender = "铁柱",
             timeStr = "17:44",
-            text = "老K手速太畜生了，刚抬头就抢没了……大家盯紧点，新单随时丢群里！",
+            text = "老K手速太猛秒抢空了，新单随时丢群里！",
         })
     end
     return og
@@ -518,7 +518,7 @@ function OrderGroup.ShoutInGroup(s, rng, spawnFn)
             from = "npc",
             sender = "飞姐【群主】",
             timeStr = timeStr,
-            text = "第1天先把机器摸熟、升点熟练度，第2天起群里正式开始甩急单！",
+            text = "第1天先练熟练度，第2天起群里甩急单！",
         })
         State.Toast("第2天起群里才会正式发急单")
     elseif hasOpen then
@@ -527,7 +527,7 @@ function OrderGroup.ShoutInGroup(s, rng, spawnFn)
             from = "npc",
             sender = "飞姐【群主】",
             timeStr = timeStr,
-            text = "群里正好挂着单呢，直接点上面卡片「扣1抢单」就行！",
+            text = "群里正挂着单，点上方「扣1抢单」就行！",
         })
     else
         local roll = rng and rng:Next() or math.random()
@@ -541,7 +541,7 @@ function OrderGroup.ShoutInGroup(s, rng, spawnFn)
                 from = "npc",
                 sender = "飞姐【群主】",
                 timeStr = timeStr,
-                text = "正好手上压了一手单子，给你甩群里了，手快有手慢无！",
+                text = "压了一手单甩群里了，手快有手慢无！",
             })
             spawnFn()
         else
@@ -550,7 +550,7 @@ function OrderGroup.ShoutInGroup(s, rng, spawnFn)
                 from = "npc",
                 sender = "K神",
                 timeStr = timeStr,
-                text = "这会客户都在开黑还没散场，帮你在频道盯着，有货马上发群！",
+                text = "客户还在开黑，盯紧着有货马上发！",
             })
         end
     end
@@ -586,7 +586,7 @@ function OrderGroup.GetLatestPreview(s)
     if openCnt > 0 then
         local firstOrd = s.p1.boostDispatch and s.p1.boostDispatch.offers and s.p1.boostDispatch.offers[1]
         if firstOrd then
-            local tag = firstOrd.competeTier == "lightning" and "⚡手慢无" or (firstOrd.competeTier == "cold" and "冷门捡漏" or "🔥待抢")
+            local tag = firstOrd.competeTier == "lightning" and "手慢无" or (firstOrd.competeTier == "cold" and "冷门捡漏" or "急待抢")
             return string.format("%s · %s 赚¥%d (%d单)", tag, firstOrd.title or "急单", firstOrd.reward or 0, openCnt)
         end
     end

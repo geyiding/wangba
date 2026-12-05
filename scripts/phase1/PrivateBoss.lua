@@ -497,10 +497,10 @@ local function triggerBossLead(s, post, rng)
         if not existing.added then
             existing.requestPending = true
             existing.requestFrom = string.format("贴吧「%s」回帖加你", gCfg and gCfg.short or "搬砖吧")
-            existing.requestMsg = string.format("贴吧看到你发的【%s】帖子了，我有个%s私单想找人打，加个QQ聊聊报价？",
+            existing.requestMsg = string.format("看到你的【%s】贴，有个%s私单聊聊报价？",
                 post.styleName or "招单贴", inq.gameShort)
         else
-            appendBossChat(existing, "npc", string.format("「兄弟又刷到你《%s》招单贴了，正好我新开个【%s】私单，接不接？」",
+            appendBossChat(existing, "npc", string.format("「又刷到你《%s》贴，新开【%s】接不接？」",
                 inq.gameShort, inq.title))
         end
         post.bossTriggered = (post.bossTriggered or 0) + 1
@@ -538,7 +538,7 @@ local function triggerBossLead(s, post, rng)
         requestPending = true,
         unread = true,
         requestFrom = string.format("来自贴吧《%s》招单帖", inq.gameShort),
-        requestMsg = string.format("贴吧看到你发的帖子，我这边《%s》有个【%s】私单，加好友问下你接不接、多少钱？",
+        requestMsg = string.format("看到你贴，我《%s》有个【%s】私单，多钱能做？",
             inq.gameShort, inq.title),
         createdAt = absNow,
         lastActiveAt = absNow,
@@ -570,7 +570,7 @@ function PrivateBoss.TickMinute(s, rng)
                 if b.requestPending and not b.added then
                     b.requestPending = false
                 elseif b.added then
-                    appendBossChat(b, "npc", "「看你好像在忙那这单我先找别人啦，下次有空再聊。」")
+                    appendBossChat(b, "npc", "「好像在忙？这单先找别人，下次聊。」")
                 end
             end
         end
@@ -646,7 +646,7 @@ function PrivateBoss.AcceptFriend(s, bossId)
     local inq = b.inquiry
     if inq and inq.stage == "ask_take" then
         local depNote = inq.depositFree and "老客互信免押金" or string.format("成交按¥%d成退败赔押金", math.floor(inq.fairPrice * 0.15))
-        appendBossChat(b, "npc", string.format("「你好！贴吧看到你接《%s》单，我这有个【%s】（约%d分钟），这单接不接？大概多少能做？（%s）」",
+        appendBossChat(b, "npc", string.format("「你好！《%s》【%s】约%d分，接不接、报价多少？（%s）」",
             inq.gameShort, inq.title, inq.duration or 60, depNote))
     end
     Audio.Play("wb_bigdrop")
@@ -704,7 +704,7 @@ local function confirmDeal(s, b, price)
     local cr = Crew.Ensure(s)
     if not cr then return false, "订单系统异常" end
     if #(cr.acceptedOrders or {}) >= 3 then
-        State.Toast("手头「我的订单」已背满 3 单！先打完一单再跟老板拍板")
+        State.Toast("「我的订单」已满3单，打完一单再接")
         return false, "订单已满"
     end
     local inq = b.inquiry
@@ -807,17 +807,17 @@ function PrivateBoss.SubmitQuote(s, bossId, tier, rng)
             local cp = math.max(inq.qLow, math.floor((inq.fairPrice + inq.budgetMax) * 0.5 + 0.5))
             inq.counterPrice = cp
             inq.stage = "haggle"
-            appendBossChat(b, "npc", string.format("「你这报得太狠了……最多给你加到 ¥%d，行就接，不行就算了。」", cp))
+            appendBossChat(b, "npc", string.format("「太狠了…最多给 ¥%d，行就接。」", cp))
             Audio.Play("wb_click")
-            State.Toast(string.format("老板勉强还价 ¥%d", cp))
+            State.Toast(string.format("老板还价 ¥%d", cp))
             State.Bump(s)
             return true, "haggle"
         else
             inq.stage = "declined"
             b.unread = false
-            appendBossChat(b, "npc", string.format("「¥%d 超我预算太多了，我再逛贴吧问问别家。」", price))
+            appendBossChat(b, "npc", string.format("「¥%d 超预算了，我再去问别家。」", price))
             Audio.Play("wb_alert")
-            State.Toast("报价过高被老板谢绝！提升名气更容易抬价成交")
+            State.Toast("报价过高被谢绝！高名气更好抬价")
             State.Bump(s)
             return true, "declined"
         end

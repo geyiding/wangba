@@ -233,8 +233,8 @@ Browser.CATALOG = {
             "信用785 · 上班族回血痛快出",
         },
         flawPitches = {
-            "开机正常，就是风扇有时候转得很响而且电量掉得快。",
-            "左摇杆轻微往上漂，会折腾买回去换个摇杆就行。",
+            "开机正常，就是风扇吵且掉电略快。",
+            "左摇杆微漂移，会折腾买回去换一下。",
         },
         flawClues = {
             "背面螺丝生锈，疑似拆修换过杂牌电池",
@@ -738,7 +738,7 @@ function Browser.RefurbishItem(s, uid)
                 return false, "无需翻新"
             end
             if inv.quality == "flaw" then
-                State.Toast("硬件暗病硬伤无法靠清灰修复，建议趁早止损出掉")
+                State.Toast("硬件暗病无法清灰修好，趁早止损出掉")
                 return false, "暗病不可翻新"
             end
             if (s.p1.st.en or 0) < 3 then
@@ -862,21 +862,21 @@ end
 -- 贴吧情报：刷新每日3帖 -> 花2精查证发帖背景 -> 采纳联动次日暴涨/优惠券/口碑
 -- ---------------------------------------------------------------------------
 local MARKET_RUMOR_UP = {
-    gold      = "【内部舅舅】听说下个版本要改深渊掉落，《毒奶粉》无色币明早大概率飙涨！",
-    raid      = "【摸金情报】禁区明早刷新高爆率战区活动，《八宝粥》产币单价与金价齐飞！",
-    boost     = "【冲星浪潮】赛季末最后三天，《农药峡谷》单价补贴和急单量全线上浮！",
-    companion = "【周末连麦】平台明天搞语音嘉年华，《比心连麦》打赏单价直涨一波！",
-    private   = "【跨服沙城】《一刀999》新合区在即，元宝需求井喷明早看涨！",
-    account   = "【比武大会】《梦幻东游》明日开启群雄争霸，五开带队收益大涨！",
+    gold      = "【内部】下版拟改深渊掉落，无色币明早看涨！",
+    raid      = "【情报】禁区明早开高爆战区，摸金币齐飞！",
+    boost     = "【冲星】赛季末最后三天，《农药》急单大涨！",
+    companion = "【活动】平台明搞语音嘉年华，《比心》涨薪！",
+    private   = "【合区】《一刀999》新合区，元宝需求看涨！",
+    account   = "【比武】《梦幻》明日群雄争霸，五开大涨！",
 }
 
 local MARKET_RUMOR_DOWN = {
-    gold      = "【警告贴】工作室大批机房涌入《毒奶粉》，明早无色币恐大幅贬值缩水！",
-    raid      = "【前线风声】《八宝粥》爆率暗改削弱风声传开，明天跑图单价可能大跌！",
-    boost     = "【内卷预警】大批陪玩代练入驻《农药》，明天常规单价预计回落！",
-    companion = "【冷清预警】近期连麦主播扎堆分流，《比心》明早收益恐走低！",
-    private   = "【抛压预警】《一刀999》大行会集体清仓元宝，明早谨防双跌踩踏！",
-    account   = "【改动风声】《梦幻东游》三界功绩收紧，明天五开收益预计小幅缩水！",
+    gold      = "【警告】大量工作室涌入，明早无色币恐跳水！",
+    raid      = "【风声】《八宝粥》暗削爆率，明天单价恐跌！",
+    boost     = "【内卷】大批代练涌入《农药》，明天恐降价！",
+    companion = "【分流】连麦主播扎堆分流，《比心》明早走低！",
+    private   = "【抛压】《一刀999》大行会清仓，谨防踩踏！",
+    account   = "【改动】《梦幻》收紧功绩，明天五开恐微跌！",
 }
 
 function Browser.RefreshIntel(s, rng, force)
@@ -913,34 +913,34 @@ function Browser.RefreshIntel(s, rng, force)
             verified = false,
             adopted = false,
             verdictText = marketIsTrue
-                and "查过发帖老哥历史战绩：前三次版本预测全中，实锤高可信！"
-                or  "扒完主页发现是刚注册3天的小号，疑似狗庄发帖钓鱼接盘！",
+                and "查过发帖人历史战绩：前三次全中，可信！"
+                or  "扒完主页是3天新号，疑似狗庄钓鱼接盘！",
         },
         {
             id = "intel_flip_" .. day,
             board = "图拉丁吧",
             kind = "flip",
             title = "同城数码捡漏口令与避雷贴",
-            teaser = "兄弟整理了今日二手贩子翻车名单，还附带一张同城85折捡漏暗号券！",
+            teaser = "汇总今日二贩翻车名单，附同城85折券！",
             isTrue = flipIsTrue,
             verified = false,
             adopted = false,
             verdictText = flipIsTrue
-                and "加精热帖！评论区十几个老哥实测券码可用，避雷清单全是真的。"
-                or  "点进链接是引流刷单广告，评论区全在骂楼主骗点击！",
+                and "热帖！十几个水友实测券码可用，避雷保真。"
+                or  "点进全是刷单引流广告，评论区一片骂声！",
         },
         {
             id = "intel_ord_" .. day,
             board = "网吧瓜田",
             kind = "order",
             title = "邻街大老板组团悬赏帖",
-            teaser = "极速网吧口碑贴正在热榜，回帖亮出战绩能攒口碑并吸引高价单！",
+            teaser = "极速口碑贴热榜，回帖晒战绩攒口碑招大单！",
             isTrue = orderIsTrue,
             verified = false,
             adopted = false,
             verdictText = orderIsTrue
-                and "极速网吧老水友顶帖实锤，晒战绩稳涨网吧口碑 +2！"
-                or  "帖子早已被删封成水贴，过去回帖只会白浪费精力被喷。",
+                and "老水友顶帖实锤，晒战绩稳涨口碑 +2！"
+                or  "水贴早已被删封，回帖白耗精力还被喷。",
         },
     }
     br.unreadIntel = false
@@ -1071,9 +1071,9 @@ function Browser.TryTriggerDeskAlert(s, rng)
             kind = "taskmgr",
             cornerTag = "电脑管家 · CPU警报",
             cornerTitle = string.format("CPU 占用飙至 %d%%！", rogueCpu),
-            cornerSub = "疑似后台潜伏挖矿/弹窗进程，点击排查结束可享+6%效率",
+            cornerSub = "疑有挖矿/弹窗进程，结束可享+6%效率",
             title = "Windows 任务管理器 · 异常排查",
-            subtitle = "点选可疑进程核对路径与签名，再决定是否强制结束。",
+            subtitle = "核对可疑进程路径与签名，再决定是否结束。",
             rogueCpu = rogueCpu,
             procs = procs,
         }
@@ -1095,7 +1095,7 @@ function Browser.TryTriggerDeskAlert(s, rng)
                     subtitle = "比平常高约 ¥0.30/万，名额有限",
                     fakeUrl = "https://pay.jisu-gold.cn/vip",
                     step1Headline = "老渠道冲量补贴 ¥2.15/万！",
-                    step1Body = "官方合作老渠道月末冲量，点进核验直连打款，无手续费无押金。",
+                    step1Body = "合作老渠道月末冲量，核验直连无手续费。",
                     step1Btn = "立即查看渠道 ›",
                     step2Headline = "合作老渠道 · 零押金秒结",
                     step2Clue = "官网 .cn 域名 · 无手续费直达",
@@ -1117,7 +1117,7 @@ function Browser.TryTriggerDeskAlert(s, rng)
                     subtitle = "点击一键估价，高于市场价 220% 直接兑现",
                     fakeUrl = "http://vip-gold888.xyz/cash",
                     step1Headline = "全场最高 ¥3.90/万 通道已开启！",
-                    step1Body = "系统检测到你仓库可兑换游戏币：本店承诺无视行情波动，¥3.90/万 秒打款至微信钱包！",
+                    step1Body = "本店无视波动，¥3.90/万 秒打微信！",
                     step1Btn = "立即一键高价估价 ›",
                     step2Headline = "先交 ¥18 验资保证金",
                     step2Clue = "网址 vip-gold888.xyz · 异常押金不退",
@@ -1140,7 +1140,7 @@ function Browser.TryTriggerDeskAlert(s, rng)
                     subtitle = "限时官方合作福袋，中奖返现可核销",
                     fakeUrl = "https://mall.wangba-union.cn/box",
                     step1Headline = "网吧联盟官方清仓！¥9.9 抽外设/返现券",
-                    step1Body = "合作网吧专属福利名额，核验 .cn 官网通道后可领 ¥38 返现补贴。",
+                    step1Body = "合作网吧专属，核验 .cn 官网领 ¥38 补贴。",
                     step1Btn = "拆开福袋看看 ›",
                     step2Headline = "核验通过 · 领 ¥9.9 补贴福袋",
                     step2Clue = "官网 .cn 域名 · 支持前台核销",
@@ -1162,7 +1162,7 @@ function Browser.TryTriggerDeskAlert(s, rng)
                     subtitle = "限时倒计时清仓，人人有份先到先得",
                     fakeUrl = "http://ta0ba0-box99.top/win",
                     step1Headline = "网吧联盟清仓！一折抽高刷鼠标+红轴键盘",
-                    step1Body = "页面滚动播放「张先生刚中 4070 显卡」「李女士抽中降噪耳机」，点击免费试拆！",
+                    step1Body = "滚播「刚中 4070 显卡」「中降噪耳机」，免费试拆！",
                     step1Btn = "免费试拆一次盲盒 ›",
                     step2Headline = "先交 ¥18 保价押金发货",
                     step2Clue = "网址 ta0ba0-box99.top · 不支持货到付款",
@@ -1178,7 +1178,7 @@ function Browser.TryTriggerDeskAlert(s, rng)
             cornerTitle = "极速吧台 5 分钟拼单特惠！",
             cornerSub = "¥6 热卤蛋泡面特惠 / ¥15 抢 ¥25 网费补贴券 ›",
             title = "极速网吧内网 · 限时福利社",
-            subtitle = "苏晚晴刚在店长内网群放出限量拼单名额，选一项立即生效：",
+            subtitle = "苏晚晴内网群限量拼单，任选一项立即生效：",
             mealCost = 6,
             cardCost = 15,
             cardGain = 25,
@@ -1195,7 +1195,7 @@ function Browser.TryTriggerDeskAlert(s, rng)
                 title = "短信详情 · 极速网吧会员中心",
                 subtitle = "发件人：极速网吧官方号（已认证蓝V）",
                 senderNo = "极速网吧官方服务号",
-                smsBody = "【极速网吧】尊敬的常客，恭喜获本周通宵搬砖活跃补贴 ¥18，直接点击下方核验领取即可转入钱包。",
+                smsBody = "【极速网吧】获本周活跃补贴 ¥18，验证直转钱包。",
                 step2Title = "核验无误 · 官方补贴直接到账",
                 step2Note = "蓝V官方活动零门槛零押金，点击直接到账 ¥18 现金！",
                 rewardCash = 18,
@@ -1210,9 +1210,9 @@ function Browser.TryTriggerDeskAlert(s, rng)
                 title = "短信详情 · 包裹异常理赔通知",
                 subtitle = "发件人：1069-0088-FAKE（境外未知通道）",
                 senderNo = "1069-0088-FAKE（陌生个人号）",
-                smsBody = "【快递理赔】您寄往极速网吧的外设包裹损毁，获三倍赔付 ¥80，请打开链接回填短信验证码领款！",
+                smsBody = "【快递理赔】包裹损毁赔 ¥80，点链填验证码领款！",
                 step2Title = "高危页面索要「银行卡+短信验证码」",
-                step2Note = "红旗线索：发件人非官方客服号，且正规理赔绝不会跳转陌生网页索要 6 位付款验证码！",
+                step2Note = "发件非官方客服，正规理赔绝不会索要 6 位验证码！",
                 fineAmt = 16,
             }
         end
@@ -1235,7 +1235,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Bump(s)
             return {
                 ok = false, badge = "暂未处理", title = "忽略后台挖矿弹窗",
-                detail = "偷跑进程继续占用 CPU 与内存，大厅机器可能出现掉帧。",
+                detail = "偷跑进程持续占内存，大厅机器可能掉帧。",
                 fxText = "内存负载 +12% · 建议后续清内存",
             }
         end
@@ -1278,7 +1278,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Bump(s)
             return {
                 ok = false, badge = "未命中目标", title = "关闭了无害组件",
-                detail = "系统常规组件会自动重启，高占用挖矿程序并未清除。",
+                detail = "系统服务会自动重启，挖矿程序尚未清除。",
                 fxText = "效率无加成 · 下次可核对「数字签名」",
             }
         end
@@ -1299,7 +1299,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Bump(s)
             return {
                 ok = true, badge = "拼单成功", title = "拿到吧台 ¥6 特惠热卤蛋面！",
-                detail = "刚煮好的泡面配溏心卤蛋端到桌边，比正价省一半。",
+                detail = "热泡面配卤蛋端到桌边，比正价省一半。",
                 fxText = string.format("现金 -¥%d · 饱腹 +34 · 精力 +6 · 心情 +5", cost),
             }
         elseif actionId == "card" then
@@ -1318,7 +1318,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Bump(s)
             return {
                 ok = true, badge = "抢券成功", title = string.format("¥%d 拿下 ¥%d 上网卡补贴！", cost, gain),
-                detail = "苏晚晴把团购网费直接充进了你的上机卡，净赚 ¥10 网费。",
+                detail = "团购网费直接充进上机卡，净赚 ¥10。",
                 fxText = string.format("现金 -¥%d · 网费卡 +¥%d · 心情 +4", cost, gain),
             }
         else
@@ -1338,7 +1338,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Bump(s)
             return {
                 ok = true, badge = "补贴到账", title = string.format("领到极速网吧现金补贴 +¥%d！", rew),
-                detail = "核验蓝V官方通知无误，补贴现金已经实时转入你的账户。",
+                detail = "蓝V官方通知无误，补贴现金已到账。",
                 fxText = string.format("现金 +¥%d · 心情 +6", rew),
             }
         elseif actionId == "verify_pay" then
@@ -1351,7 +1351,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Bump(s)
             return {
                 ok = false, badge = "中招被骗", title = "验证码被钓鱼网站秒转走！",
-                detail = "陌生网页根本不是快递官方理赔，填完验证码钱就被秒划走。",
+                detail = "非官方理赔页，填完验证码钱被秒转走。",
                 fxText = fine > 0 and string.format("现金 -¥%d · 心情 -6", fine) or "兜里没钱躲过扣款 · 心情 -6",
             }
         else
@@ -1365,7 +1365,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
                 State.Bump(s)
                 return {
                     ok = true, badge = "识破钓鱼", title = "拉黑虚假理赔短信！",
-                    detail = "一眼看出发件人是 1069 野生号码，顺手帮邻桌小哥也避了个坑。",
+                    detail = "一眼识破 1069 野号，帮邻桌避了个坑。",
                     fxText = "口碑 +1 · 心情 +3 · 0 损失",
                 }
             else
@@ -1432,7 +1432,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
                 State.Bump(s)
                 return {
                     ok = true, badge = "真羊毛", title = string.format("正规福利到账 +¥%d！", rew),
-                    detail = "核验正规合作域名无误，补贴现金顺利转入钱包。",
+                    detail = "正规域名无误，补贴现金转入钱包。",
                     fxText = string.format("现金 +¥%d · 心情 +5", rew),
                 }
             else
@@ -1446,8 +1446,8 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
                 return {
                     ok = false, badge = "惨遭套路", title = fine > 0 and string.format("交完 ¥%d 保证金后页面直接 404！", fine) or "差点被假页面套走钱包！",
                     detail = fine > 0
-                        and string.format("转账 ¥%d 验资后客服秒失联，高价回收全是钓鱼套路！", fine)
-                        or "好在兜里当时没带够现金才没被划走，下次一定认准地址栏线索！",
+                        and string.format("转 ¥%d 验资后客服失联，高价回收全是坑！", fine)
+                        or "好在兜里现金不够没被划走，认准域名！",
                     fxText = fine > 0 and string.format("现金 -¥%d · 心情 -5", fine) or "虚惊一场 · 心情 -5",
                 }
             end

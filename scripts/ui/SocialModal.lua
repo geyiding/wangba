@@ -242,7 +242,7 @@ function SocialModal.Build(getStateFn, actions)
             UI.Row { width = "100%", height = 178, flexShrink = 0, paddingHorizontal = 2, gap = 5, children = gridCols },
             detailBox,
             UI.Label {
-                text = "点立绘选熟人 · 专精对应游戏才触发组队加成 · 混熟可借急用钱",
+                text = "点头像选熟人 · 专精相符触发组队加成",
                 fontSize = 9.5, height = 16, color = UITheme.C.textDim, width = "100%", textAlign = "center",
                 whiteSpace = "nowrap", overflow = "hidden",
             },

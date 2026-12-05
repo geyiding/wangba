@@ -378,7 +378,7 @@ function Market.RollDailyPrice(s, rng)
         end
     end
     if hotKey then
-        QQBus.PushNpc(s, "abiao", string.format("「哥刚盯到盘口！今天%s暴涨到 ¥%.2f/万，手头有囤货趁高赶紧出！」", Market.GetCurrencyName(hotKey), hotPrice))
+        QQBus.PushNpc(s, "abiao", string.format("「%s涨到 ¥%.2f/万，有货趁高出！」", Market.GetCurrencyName(hotKey), hotPrice))
     end
 end
 
@@ -553,7 +553,7 @@ function Market.ProcessDuePayouts(s)
             Audio.Play("wb_cash")
             State.Float(string.format("易金阁+¥%.1f", p.amount), "amber")
             State.Toast(string.format("易金阁货款到账 +¥%.1f", p.amount))
-            QQBus.PushNpc(s, "abiao", string.format("「易金阁托管的 ¥%.1f 货款刚打你账上啦！急用钱下次直接找哥走线下秒结。」", p.amount))
+            QQBus.PushNpc(s, "abiao", string.format("「托管 ¥%.1f 到账！急用下次找我秒结。」", p.amount))
         end
     end
 end

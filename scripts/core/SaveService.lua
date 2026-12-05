@@ -553,7 +553,7 @@ function SaveService.StartupSync(onResult)
             SaveService.status.cloudUnlocked = false
             SaveService.status.needCloudDecision = true
             SaveService.status.cloudText = "读取失败"
-            SaveService.status.cloudPromptMsg = "检测到网络异常或云存档读取超时，为防覆盖已有进度，请重试或显式开始新档。"
+            SaveService.status.cloudPromptMsg = "云端读取超时，请重试以免覆盖旧档"
             finish({ ok = false, needDecision = true, reason = reason })
         end
     end

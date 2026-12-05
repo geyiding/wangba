@@ -168,8 +168,8 @@ local function buildTabItems(s)
             name = p1.nightPass and "包夜中" or "刷卡包夜",
             num = p1.nightPass and "生效" or ("卡¥" .. nCost),
             fx = curSeat.name .. " · 23:00-08:00 免时费",
-            desc = "刷上网卡办一张通宵包夜（23点至明早8点不扣卡费，优先用卡余额）。",
-            action = p1.nightPass and "已办包夜" or ("刷卡包夜 ¥" .. nCost),
+            desc = "23:00-08:00 免扣小时网费",
+            action = p1.nightPass and "已办包夜" or ("包夜 ¥" .. nCost),
             disabled = p1.nightPass or (p1.cardBalance or 0) < nCost,
         }
         return out
@@ -207,8 +207,8 @@ local function buildTabItems(s)
                 name = "吧台斗嘴",
                 num = chatDone and "已聊" or "+6情",
                 fx = "好感+6 · 心情+5（每日1次）",
-                desc = "趴在前台跟晚晴姐贫几句嘴，顺便问问今天网吧有没有稽查和趣事。",
-                action = chatDone and "今天已聊过" or "和晚晴搭话",
+                desc = "跟晚晴姐闲聊几句（每日1次）",
+                action = chatDone and "今天已聊" or "去搭话",
                 disabled = chatDone,
             },
             {
@@ -216,9 +216,9 @@ local function buildTabItems(s)
                 icon = "icons/item_cola.png",
                 name = "请喝甜水",
                 num = giftDone and "已请" or "¥12",
-                fx = "好感+12 · 心情+7（50好感解锁吧台9折）",
-                desc = "点一杯热杨枝甘露塞给她。她嘴上嫌你乱花钱，心里比谁都受用。",
-                action = giftDone and "今天已请过" or "请喝 ¥12",
+                fx = "好感+12 · 心情+7（50好感解锁9折）",
+                desc = "请杯热杨枝甘露，大幅涨好感",
+                action = giftDone and "今天已请" or "请喝 ¥12",
                 disabled = giftDone or s.cash < 12,
             },
             {
@@ -227,8 +227,8 @@ local function buildTabItems(s)
                 name = "红枣热茶",
                 num = teaLocked and "需35" or (teaDone and "已饮" or "免费"),
                 fx = "精力+12 · 健康+3 · 心情+5",
-                desc = "熟客专属隐藏福利：晚晴半夜悄悄泡好的红枣枸杞热茶，帮你续命暖胃。",
-                action = teaLocked and "需好感35" or (teaDone and "今日已饮" or "喝免费热茶"),
+                desc = "晚晴留的熟客热茶，回精暖胃",
+                action = teaLocked and "需好感35" or (teaDone and "今日已饮" or "喝热茶"),
                 disabled = teaLocked or teaDone,
             },
             {
@@ -236,11 +236,11 @@ local function buildTabItems(s)
                 icon = "icons/shift_badge.png",
                 name = "顶夜班网管",
                 num = okShift and ("¥" .. estPay .. "+") or "未开档",
-                fx = okShift and string.format("21:00-03:00 · 底薪¥%d+绩效+副机挂机(免包夜)", estPay) or (shiftReason or "条件未足"),
+                fx = okShift and string.format("21:00-03:00 · 底薪¥%d+副机打币", estPay) or (shiftReason or "条件未足"),
                 desc = okShift
-                    and "替小刘/晚晴看5小时吧台并处理3轮夜间突发，免包夜网费还能开吧台副机稳打币！"
-                    or string.format("暂不可顶班：%s。（每晚21:00-03:00开放，小刘/老王好感≥15或晚晴≥25）", shiftReason or "条件未满"),
-                action = okShift and ("上夜班顶班（保底¥" .. estPay .. "）") or (shiftReason or "暂不满足"),
+                    and "看夜班处理3轮突发，免包夜+副机打币"
+                    or string.format("21:00-03:00开放（%s）", shiftReason or "好感未满"),
+                action = okShift and ("顶夜班 ¥" .. estPay) or (shiftReason or "未满足"),
                 disabled = not okShift,
             },
         }

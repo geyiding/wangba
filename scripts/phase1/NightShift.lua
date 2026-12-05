@@ -21,7 +21,7 @@ NightShift.EVENTS = {
         id = "bsod_18",
         title = "18号机团战骤然蓝屏",
         portrait = "portraits/patron_03.png",
-        desc = "包厢大哥打团战突然蓝屏重启，拍桌催你立刻救场，否则带队退游索赔！",
+        desc = "包厢大哥打团蓝屏重启，拍桌催你立刻救场！",
         choices = {
             {
                 label = "进PE秒清驱动重连",
@@ -30,8 +30,8 @@ NightShift.EVENTS = {
                 baseProb = 0.62,
                 scoreOk = 35, scoreFail = 8,
                 tipOk = 15, enCost = 3,
-                msgOk = "一分钟进PE卸掉冲突驱动并秒连战网，包厢大哥直呼专业，扫码塞了 ¥15 宵夜红包！",
-                msgFail = "驱动回滚卡了半天进度条，错过了Boss时间点，大哥黑着脸勉强换机。",
+                msgOk = "一分内进PE卸冲突驱动秒连！获 ¥15 红包！",
+                msgFail = "驱动回滚卡半天错过了Boss，大哥黑着脸换机。",
             },
             {
                 label = "麻利切VIP备用机+递冰可乐",
@@ -40,8 +40,8 @@ NightShift.EVENTS = {
                 baseProb = 0.68,
                 scoreOk = 30, scoreFail = 10,
                 tipOk = 10, enCost = 2,
-                msgOk = "果断给免扣半小时并带路换进旁边高配座，大哥消气赞你会做人，留了 ¥10 小费！",
-                msgFail = "备用机刚巧没更新补丁，大哥还是抱怨耽误了二十分钟。",
+                msgOk = "免半h带进高配座，大哥消气留了 ¥10 小费！",
+                msgFail = "备用机刚巧没更新补丁，耽误了二十分钟。",
             },
         },
     },
@@ -49,7 +49,7 @@ NightShift.EVENTS = {
         id = "minor_id",
         title = "精神小伙借身份证上机",
         portrait = "portraits/patron_06.png",
-        desc = "门口溜进来两个稚气面孔的男生，拿着哥哥过期身份证想开包夜机器。",
+        desc = "俩稚气男生拿哥哥过期身份证，想开包夜机。",
         choices = {
             {
                 label = "火眼金睛查验人脸与核销记录",
@@ -58,8 +58,8 @@ NightShift.EVENTS = {
                 baseProb = 0.65,
                 scoreOk = 36, scoreFail = 6,
                 tipOk = 0, enCost = 2,
-                msgOk = "一眼识破证件照耳廓对不上，有理有据劝退！事后正好避开文化稽查，老王记你头功。",
-                msgFail = "光线昏暗没看仔细，被老王查监控盯出来批评了一句，绩效扣分。",
+                msgOk = "一眼识破证件不对有理劝退，避开稽查老王夸！",
+                msgFail = "光线昏暗没看清，被老王查监控扣了绩效。",
             },
             {
                 label = "搬出前台警报提示温和劝离",
@@ -68,8 +68,8 @@ NightShift.EVENTS = {
                 baseProb = 0.62,
                 scoreOk = 30, scoreFail = 10,
                 tipOk = 0, enCost = 2,
-                msgOk = "晓之以理把人稳稳劝出门外，没闹出动静也没留隐患。",
-                msgFail = "俩小孩在门口磨叽半天才走，影响了大厅老客安静休息。",
+                msgOk = "晓之以理稳稳劝出门外，没留半点隐患。",
+                msgFail = "俩小孩门口磨叽半天，吵到大厅客人休息。",
             },
         },
     },
@@ -77,7 +77,7 @@ NightShift.EVENTS = {
         id = "drunk_rage",
         title = "酒后老哥怒砸机械键盘",
         portrait = "portraits/patron_07.png",
-        desc = "大厅B区喝过酒的大汉排位五连跪，起身扬言要砸烂网吧键盘退钱！",
+        desc = "B区醉酒大汉排位五连跪，起身扬言要砸键盘！",
         choices = {
             {
                 label = "递温水稳情绪·顺手帮调外设",
@@ -86,8 +86,8 @@ NightShift.EVENTS = {
                 baseProb = 0.60,
                 scoreOk = 36, scoreFail = 6,
                 tipOk = 12, enCost = 3,
-                msgOk = "一杯温水外加吹捧两句操作意识，老哥瞬间消火，下机还买单结了 ¥12 赔礼水费！",
-                msgFail = "老哥上头听不进去劝，甩手拍歪了键盘支架，你忙着收拾残局。",
+                msgOk = "一杯温水外加吹捧，老哥消火结了 ¥12 赔礼！",
+                msgFail = "老哥上头拍歪了键盘支架，你忙着收拾残局。",
             },
             {
                 label = "帮他看两把BP·稳住翻盘",
@@ -96,8 +96,8 @@ NightShift.EVENTS = {
                 baseProb = 0.58,
                 scoreOk = 38, scoreFail = 5,
                 tipOk = 20, enCost = 4,
-                msgOk = "指点两波出装和抓人时机真翻盘了！老哥哈哈大笑当场微信转来 ¥20 感谢费！",
-                msgFail = "队友实在带不动还是输了，好在把他的怒气转移到了游戏机制上。",
+                msgOk = "指点出装抓人真翻盘了！当场转来 ¥20 感谢！",
+                msgFail = "队友带不动输了，好在怒气转到了系统机制。",
             },
         },
     },
@@ -105,7 +105,7 @@ NightShift.EVENTS = {
         id = "cashier_audit",
         title = "凌晨吧台交接账目差错",
         portrait = "portraits/npc_xiaoliu.png",
-        desc = "小刘交班前把几笔美团团购券和会员充值混算在一起，收银流水差了 ¥80！",
+        desc = "小刘交班前团购券与充值混算，流水差了 ¥80！",
         choices = {
             {
                 label = "逐笔核对后台收银机小票",
@@ -114,8 +114,8 @@ NightShift.EVENTS = {
                 baseProb = 0.64,
                 scoreOk = 35, scoreFail = 8,
                 tipOk = 0, enCost = 3,
-                msgOk = "十分钟理清两笔跨日退款挂账，帐实严丝合缝！老王明天看账本必定夸你细心。",
-                msgFail = "困意上来漏了一行折扣单，还好晚晴姐早上有备忘记录兜住。",
+                msgOk = "理清跨日退款挂账，严丝合缝！老王必夸细心。",
+                msgFail = "困意上来漏了一行单，好在晚晴备忘录兜住。",
             },
             {
                 label = "调出网吧内网监控录屏对时",
@@ -124,8 +124,8 @@ NightShift.EVENTS = {
                 baseProb = 0.60,
                 scoreOk = 32, scoreFail = 10,
                 tipOk = 0, enCost = 3,
-                msgOk = "快进定位扫码时间点，找出漏录的那张通宵券，彻底平账！",
-                msgFail = "监控硬盘转得慢，拉进度条耗了不少精力才对上大半。",
+                msgOk = "快进定位扫码时刻，找出漏录通宵券平账！",
+                msgFail = "硬盘慢拉进度条耗了不少精力，才对上大半。",
             },
         },
     },
@@ -133,7 +133,7 @@ NightShift.EVENTS = {
         id = "booth_noodle",
         title = "包厢富哥加急送餐+兼看副机",
         portrait = "portraits/npc_haoge.png",
-        desc = "VIP02 富哥点了两份加肠加蛋面，喊你送进包厢顺便帮他照看五分钟副本角色。",
+        desc = "VIP02富哥点两份加肠面，求送进去顺便帮看五分机。",
         choices = {
             {
                 label = "热汤稳送+顺手保住他角色不死",
@@ -142,8 +142,8 @@ NightShift.EVENTS = {
                 baseProb = 0.64,
                 scoreOk = 34, scoreFail = 10,
                 tipOk = 22, enCost = 3,
-                msgOk = "端面稳稳当当，还顺手按出减伤保住他满血进下阶段！富哥高兴甩出 ¥22 小费。",
-                msgFail = "汤洒了一点在托盘上，角色虽然活着但掉了个小药，富哥只口头谢了声。",
+                msgOk = "面稳送到还保住他满血！富哥甩出 ¥22 小费。",
+                msgFail = "汤洒了点还掉个小药，富哥只口头谢了声。",
             },
             {
                 label = "热情搭话拉近包厢熟客关系",
@@ -152,8 +152,8 @@ NightShift.EVENTS = {
                 baseProb = 0.66,
                 scoreOk = 32, scoreFail = 10,
                 tipOk = 16, enCost = 2,
-                msgOk = "两句懂行吹捧聊到点子上，富哥直接加了你微信以后包场优先叫你，留了 ¥16！",
-                msgFail = "富哥正开麦指挥懒得寒暄，收下面条摆摆手让你出去了。",
+                msgOk = "几句行话聊舒坦了，富哥加微信留 ¥16！",
+                msgFail = "富哥开麦指挥没空寒暄，收下面条让你出去。",
             },
         },
     },
@@ -161,7 +161,7 @@ NightShift.EVENTS = {
         id = "lan_drop",
         title = "南侧机柜交换机突发掉线",
         portrait = "portraits/npc_laowang.png",
-        desc = "大厅一排 6 台机同时掉线红叉，全排小哥齐刷刷转头大喊“网管断网啦！”",
+        desc = "南排6台机同时红叉断网，小哥齐喊：「网管救命！」",
         choices = {
             {
                 label = "钻机柜重新打水晶头+切备用口",
@@ -170,8 +170,8 @@ NightShift.EVENTS = {
                 baseProb = 0.62,
                 scoreOk = 38, scoreFail = 6,
                 tipOk = 8, enCost = 4,
-                msgOk = "两分钟换口重置路由，全排秒重连没掉分！角落老哥激动扔给你一罐红牛折现 ¥8。",
-                msgFail = "线序插错试了两次才亮灯，有两台耽误了重连计时。",
+                msgOk = "两分钟换口全排秒重连！老哥丢来红牛折 ¥8。",
+                msgFail = "线序插错试两次才亮，两台耽误了重连计时。",
             },
             {
                 label = "第一时间广播安抚+送加时补偿",
@@ -180,7 +180,7 @@ NightShift.EVENTS = {
                 baseProb = 0.65,
                 scoreOk = 30, scoreFail = 10,
                 tipOk = 0, enCost = 2,
-                msgOk = "提前喊话送 15 分钟延时券并切热点应急，大家稳住情绪没一个闹退卡。",
+                msgOk = "送15分延时券并切热点应急，稳住全场情绪。",
                 msgFail = "喊慢了半拍，最急的两个玩家已经在骂街了。",
             },
         },
@@ -189,7 +189,7 @@ NightShift.EVENTS = {
         id = "dine_dash",
         title = "散客想趁换班溜走逃水吧账",
         portrait = "portraits/npc_suwanqing.png",
-        desc = "A19 座客没结水吧挂账的红牛炒饭，拎起外套正往电梯口快步溜。",
+        desc = "A19座客没结水吧挂账，拎外套正往门禁口溜。",
         choices = {
             {
                 label = "盯紧人脸拦截核实挂账单",
@@ -198,8 +198,8 @@ NightShift.EVENTS = {
                 baseProb = 0.64,
                 scoreOk = 36, scoreFail = 8,
                 tipOk = 10, enCost = 3,
-                msgOk = "赶在门禁前客气拦下当面亮出挂账单，对方尴尬结账还多塞 ¥10 免得难堪！",
-                msgFail = "等反应过来人已经拐进楼梯间，只能自认倒霉记在折损里。",
+                msgOk = "门禁前客气拦下亮账单，对方补账多塞 ¥10！",
+                msgFail = "反应慢了人拐进楼梯间，只能记在折损里。",
             },
             {
                 label = "远程锁机弹账单提醒拦人",
@@ -208,7 +208,7 @@ NightShift.EVENTS = {
                 baseProb = 0.60,
                 scoreOk = 32, scoreFail = 10,
                 tipOk = 6, enCost = 2,
-                msgOk = "前台锁屏警报一响，那哥们听到提示音乖乖回头补交账单。",
+                msgOk = "锁屏警报一响，那哥们乖乖回头补交了账单。",
                 msgFail = "他压根没下机直接拔腿跑，锁屏慢了一步。",
             },
         },
@@ -217,7 +217,7 @@ NightShift.EVENTS = {
         id = "midnight_restock",
         title = "凌晨冰柜补货与到期清理",
         portrait = "portraits/npc_suwanqing.png",
-        desc = "凌晨三点半冰柜可乐红牛见底，货架后面还有一批快临期商品要分拣。",
+        desc = "凌晨三点半冰柜快空，货架后还有批临期要分拣。",
         choices = {
             {
                 label = "先进先出分类摆齐+挑出临期折扣区",
@@ -226,8 +226,8 @@ NightShift.EVENTS = {
                 baseProb = 0.66,
                 scoreOk = 34, scoreFail = 10,
                 tipOk = 10, enCost = 3,
-                msgOk = "冰柜码得像超市样板间，还顺手清理出两盒快到期赠品晚晴让你带走（折 ¥10）！",
-                msgFail = "搬货磕翻一瓶可乐冒泡湿了地面，花了功夫拖地。",
+                msgOk = "冰柜码得超整齐，清出两盒赠品晚晴给你折 ¥10！",
+                msgFail = "搬货磕翻一瓶可乐冒泡湿地，忙着拖地半天。",
             },
             {
                 label = "速战速决补满高频饮料腾出看副机时间",
@@ -236,8 +236,8 @@ NightShift.EVENTS = {
                 baseProb = 0.64,
                 scoreOk = 32, scoreFail = 12,
                 tipOk = 0, enCost = 2,
-                msgOk = "十分钟闪电网吧补货收工，副机刷金一分钟也没断！",
-                msgFail = "摆得乱七八糟，早班苏晚晴接手肯定要重新理一遍。",
+                msgOk = "十分钟补货收工，副机刷金一分钟也没断！",
+                msgFail = "摆得乱糟糟，早班苏晚晴接手得重新理一遍。",
             },
         },
     },

@@ -22,7 +22,7 @@ Seats.DATA = {
         theftProb = 0.10,
         moodPerHour = -1.0,
         icon = "icons/nav_seat.png",
-        desc = "¥4/h 便宜但配置老，易卡顿需常手动清内存，不支持双开。",
+        desc = "¥4/h 便宜老机，多开易卡需清内存。",
     },
     esports = {
         key = "esports",
@@ -42,7 +42,7 @@ Seats.DATA = {
         theftProb = 0.04,
         moodPerHour = 0.0,
         icon = "icons/nav_work.png",
-        desc = "¥7/h 高配稳帧免清内存，支持双开，摸金代练×1.25。",
+        desc = "¥7/h 高配免清内存，多开稳帧效率+20%。",
     },
     booth = {
         key = "booth",
@@ -62,7 +62,7 @@ Seats.DATA = {
         theftProb = 0.0,
         moodPerHour = 1.0,
         icon = "icons/seat_cnt.png",
-        desc = "¥12/h 静音旗舰免清内存，可双开，每小时心情+1且安全。",
+        desc = "¥12/h 静音旗舰免清内存，防盗心情+1/h。",
     },
 }
 

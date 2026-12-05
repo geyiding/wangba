@@ -757,7 +757,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
         }
     end
     local statListBody = {
-        UI.Label { text = "五维决定效率，名气联动QQ高价派单与小弟招募门槛", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+        UI.Label { text = "五维定效率，名气关乎QQ派单与收人", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
     }
     for _, c in ipairs(statGuideCards) do statListBody[#statListBody + 1] = c end
     built[#built + 1] = makeShell("stat_guide", "身体状态与名气指南", "93%", 520, statListBody, {
@@ -826,7 +826,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
         width = "100%", whiteSpace = "normal", lineHeight = 1.32, textAlign = "center",
     }
     restRefs.subLbl = UI.Label {
-        text = "精力耗尽已自动下机，选一档休息推进时间回满 100", fontSize = 11, color = UITheme.C.cyan,
+        text = "精力耗尽已下机，选一档休息回满", fontSize = 11, color = UITheme.C.cyan,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
     restRefs.btns = {}
@@ -921,12 +921,12 @@ function NarrativeModals.RefreshMarket()
     local avg = Market.GetAvgCost(s, curMarketKey)
     local avgStr = (avg > 0 and bal > 0.05) and string.format(" | 持仓均价 ¥%.2f/万", avg) or ""
     local txt = string.format(
-        "当前持有：%s %.1f万（估值 ¥%.1f%s） · 全仓 %.1f万(¥%.1f)\n今日波动：%s\n易金阁：扣8%%手续费次日10点到账（丢手机不可用）\n阿彪先货：溢价%.0f%%即时拿钱（风控风险%.1f%%）\n阿彪先款：%s（需阿彪信誉≥30，当前%d）",
+        "%s %.1f万(¥%.1f%s) · 全仓 %.1f万(¥%.1f) | %s\n易金阁 -8%%(次日) | 先货+%.0f%%(风险%.1f%%) | 先款%s(信誉%d)",
         meta.name, bal, val, avgStr,
         totalAllWan, totalAllVal,
         (heat and heat.detailText) or "平稳",
         (rate - 1) * 100, scam * 100,
-        firstOk and ("已解锁(¥" .. string.format("%.1f", val * 1.05) .. ")") or "未解锁",
+        firstOk and ("¥" .. string.format("%.1f", val * 1.05)) or "未锁",
         math.floor(s.npcs.abiao.trust or 10)
     )
     mktRefs.info:SetText(txt)
@@ -986,7 +986,7 @@ function NarrativeModals.OpenNightAsk()
     activeKind = "nightAsk"
     local seat = Seats.Get(s.p1.seat)
     local cost = math.floor(seat.night * (s.p1.regularBonus and 0.85 or 1.0))
-    nightRefs.desc:SetText("苏晚晴敲了敲桌面：\n「23点了！办包夜至明早 08:00 可免小时费，省一截网费；点右上×先按小时算。」")
+    nightRefs.desc:SetText("「23点了，包夜到明早 8 点免小时费！」")
     nightRefs.seatNote:SetText(string.format("%s · 包夜至08:00 需 ¥%d（余 ¥%.0f）", seat.name, cost, s.cash or 0))
     nightRefs.btnYes:SetLabel(s.cash >= cost and ("办理包夜 ¥" .. cost) or ("余额不足 ¥" .. cost))
     nightRefs.btnYes:SetBtnDisabled(s.cash < cost)
@@ -1000,7 +1000,7 @@ function NarrativeModals.RefreshStudio()
     local r = st.lastReport
     local rTxt = r and string.format("昨日结算：毛产¥%d - 工资¥%d - 水电¥%d = 净¥%d（%s）",
         math.floor(r.gross or 0), math.floor(r.wages or 0), math.floor(r.utility or 0), math.floor(r.net or 0), r.note)
-        or "雇佣挂壁哥并配备二手机后，每日零点自动结算打金流水。"
+        or "配机招人后每日零点自动发薪结算"
     stuRefs.summary:SetText(string.format("二手主机：%d / %d 台  |  雇员：%d 人  |  分散号池：%s\n%s",
         math.floor(st.pcs or 0), Studio.MAX_PCS, #st.workers, st.spreadAccounts and "已开启(防封)" or "未开启", rTxt))
     for i = 1, 4 do
@@ -1031,7 +1031,7 @@ function NarrativeModals.RefreshPanDian()
     local pd = s.pandian
     local extra = pdRefs.findingText and ("\n线索：" .. pdRefs.findingText) or ""
     pdRefs.summary:SetText(string.format(
-        "老王原开价：¥120,000（首付 ¥80,000）\n当前议价：全款 %s | 首付分期 %s（余款日利15%%偿还）\n老王信任：%d · 当前现金：%s%s",
+        "原价¥120,000 | 全款%s | 分期首付%s(余款日息15%%)\n老王信任 %d · 现金 %s%s",
         UITheme.FormatCash(pd.negotiatedPrice), UITheme.FormatCash(pd.negotiatedDown),
         math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash), extra
     ))
@@ -1112,7 +1112,7 @@ function NarrativeModals.OpenEnding(ending)
     local s = GameEngine.state
     endRefs.title:SetText(ending.title)
     endRefs.badge:SetText(ending.badge or "")
-    local momInfo = (s and s.p1.totalSentMom >= 200) and "\n\n【家书回音】妈妈在城里看到你寄回去的钱和如今的模样，逢人就夸自家孩子出息了。" or ""
+    local momInfo = (s and s.p1.totalSentMom >= 200) and "\n\n【家书】妈妈见你如今出息，逢人就夸。" or ""
     endRefs.body:SetText(ending.desc .. "\n\n" .. ending.subtitle .. momInfo ..
         string.format("\n\n总历时：%d 天 | 最终资产：%s | 口碑：%.2f★",
             s and s.day or 1, UITheme.FormatCash(s and s.cash or 0), s and s.p2.reputation or 3.0))

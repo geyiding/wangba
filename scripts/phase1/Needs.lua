@@ -285,7 +285,7 @@ function Needs.Sleep(s, optId, rng)
             if rng:Next() < 0.45 and s.p1.phoneLostDays == 0 then
                 s.p1.phoneLostDays = 1
                 st.mo = clamp(st.mo - 18)
-                State.Toast("坏了！趴桌上睡着，手机被人顺走了（1天内无法走平台出金）")
+                State.Toast("趴桌睡着手机被顺走！（1天禁平台出金）")
                 State.AddLog(s, "大厅趴睡丢了手机，一天无法平台结算")
             else
                 local stolen = math.floor(math.min(s.cash, 15 + rng:Next() * 45))
@@ -327,7 +327,7 @@ function Needs.StepSlice(s, rng)
             p1.pcSessionCost = 0
             p1.nightPass = false
             Audio.Play("wb_alert")
-            State.Toast("上网卡余额不足，已自动结账下机，请前往前台充值！")
+            State.Toast("网卡余额不足，已下机，请回前台充值")
         end
     end
 
@@ -409,10 +409,10 @@ function Needs.StepSlice(s, rng)
 
         if (p1.cardBalance or 0) < 6 and p1.pcOnline and (p1.lowBalWarnedDay or 0) < s.day then
             p1.lowBalWarnedDay = s.day
-            State.Toast(string.format("网吧语音：尊敬的%d号机用户，上网卡余额不足 ¥6，请及时去前台充值！", p1.seatNo or 38))
+            State.Toast(string.format("%d号机余额不足 ¥6，请去前台充值", p1.seatNo or 38))
         elseif (s.minute or 0) >= 7 * 60 and (s.minute or 0) <= 7 * 60 + 35 and (p1.dawnNotifiedDay or 0) < s.day then
             p1.dawnNotifiedDay = s.day
-            State.Toast("清晨 07:00 · 通宵完拉开门帘，早上的太阳有点刺眼…")
+            State.Toast("07:00 天亮了，拉开门帘太阳有点刺眼…")
         end
 
         if Clock.IsLateNight(s.minute) then
