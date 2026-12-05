@@ -1,5 +1,5 @@
 -- ============================================================================
--- LiveEvents: 局内实况突发抉择 / 网吧二手捡漏验货砍价 / 极速杯夜场水友赛
+-- LiveEvents: 局内实况突发抉择(102+池+防连抽) / 网吧二手捡漏 / 极速杯水友赛
 -- ============================================================================
 local State = require("core/State")
 local Games = require("config/Games")
@@ -10,301 +10,1054 @@ local Audio = require("core/AudioService")
 
 local LiveEvents = {}
 
+local function randInt(rng, lo, hi)
+    if rng and rng.Int then return rng:Int(lo, hi) end
+    return math.random(lo, hi)
+end
+
 LiveEvents.POOL = {
     gold = {
         {
-            id = "gold_gab",
-            gameKey = "gold",
-            title = "神秘黑商加布里埃尔现身！",
-            body = "隐藏黑商兜售高爆设计图，要价 ¥15，买不买？",
+            id = "gold_gab", gameKey = "gold", title = "黑商加布现身",
+            icon = "Textures/ui_hd/icons/mat_scroll.png",
+            body = "暗门黑商卖高爆图纸，¥15 买不买？",
             choices = {
-                { label = "掏¥15买图纸", cost = 15, fx = { gold = 6.5, skill = 2, mo = 4 }, outcome = "图纸转手抢空，顺带白嫖一波材料！" },
-                { label = "专注清图稳赚", cost = 0, fx = { gold = 2.2, mo = 2 }, outcome = "稳扎稳打多刷两把，入袋 +2.2万币。" },
-                { label = "花3精力顺手扫货", enCost = 3, fx = { gold = 4.2, cash = 12 }, outcome = "低价扫材料转卖摊位，+¥12 与 +4.2万币！" },
+                { label = "¥15买图纸", cost = 15, fx = { gold = 6.5, skill = 2, mo = 4 }, outcome = "图纸转手秒清，+6.5万币！" },
+                { label = "专注清图", cost = 0, fx = { gold = 2.2, mo = 2 }, outcome = "稳刷两把图，+2.2万币。" },
+                { label = "3精扫货", enCost = 3, fx = { gold = 4.2, cash = 12 }, outcome = "倒卖材料+¥12，+4.2万币！" },
             },
         },
         {
-            id = "gold_epic",
-            gameKey = "gold",
-            title = "史诗金光突降BOSS房",
-            body = "BOSS房闪金柱！老板加 ¥20 让你让出玄学摸宝？",
+            id = "gold_epic", gameKey = "gold", title = "BOSS闪金光",
+            icon = "Textures/ui_hd/pc/sprites/spr_gold_mob.png",
+            body = "BOSS房闪金柱！老板出 ¥20 摸宝？",
             choices = {
-                { label = "接¥20玄学包", cost = 0, fx = { cash = 20, mo = 3 }, outcome = "老板真出货了！爽快转来 ¥20 红利。" },
-                { label = "自己单吃爆率", enCost = 4, fx = { gold = 5.4, skill = 3 }, outcome = "亲手拾取分解高价狗眼，+5.4万币！" },
+                { label = "收¥20让宝", cost = 0, fx = { cash = 20, mo = 3 }, outcome = "老板真出货！秒转 ¥20 红利。" },
+                { label = "自己单吃", enCost = 4, fx = { gold = 5.4, skill = 3 }, outcome = "亲手拆出狗眼，+5.4万币！" },
             },
         },
         {
-            id = "gold_mentor",
-            gameKey = "gold",
-            title = "退坑老哥半价清仓无色仓",
-            body = "公屏退坑号 ¥12 急甩满包无色晶体，接不接？",
+            id = "gold_mentor", gameKey = "gold", title = "退坑甩晶体",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "公屏老哥 ¥12 急甩满包无色，接不接？",
             choices = {
-                { label = "¥12秒吃晶体包", cost = 12, fx = { gold = 14.0, skill = 1, mo = 4 }, outcome = "血赚！拆完材料直入 +14.0万币！" },
-                { label = "不接私易专心刷", cost = 0, fx = { gold = 2.6, skill = 2 }, outcome = "稳刷本轮图，入袋 +2.6万币。" },
+                { label = "¥12全吃下", cost = 12, fx = { gold = 14.0, skill = 1, mo = 4 }, outcome = "拆完晶体血赚 +14.0万币！" },
+                { label = "专心刷图", cost = 0, fx = { gold = 2.6, skill = 2 }, outcome = "稳刷本轮图，+2.6万币。" },
             },
         },
         {
-            id = "gold_carry",
-            gameKey = "gold",
-            title = "邻桌水友喊带一次遗迹远古图",
-            body = "隔壁萌新单刷老交复活币，出 ¥18 求双开拖一把。",
+            id = "gold_carry", gameKey = "gold", title = "水友求带图",
+            icon = "Textures/ui_hd/portraits/patron_02.png",
+            body = "邻桌萌新出 ¥18 求带一把远古图。",
             choices = {
-                { label = "耗3精顺手拖过", enCost = 3, fx = { cash = 18, gold = 3.0, skill = 2, mo = 3 }, outcome = "轻松带通关！收 ¥18 外加 +3.0万币。" },
-                { label = "婉拒专打自己号", cost = 0, fx = { gold = 3.2, mo = 1 }, outcome = "专刷自己号疲劳，+3.2万币。" },
+                { label = "3精顺手带", enCost = 3, fx = { cash = 18, gold = 3.0, skill = 2, mo = 3 }, outcome = "轻松带飞！+¥18，+3.0万币。" },
+                { label = "专打自己号", cost = 0, fx = { gold = 3.2, mo = 1 }, outcome = "专注清疲劳，+3.2万币。" },
             },
         },
         {
-            id = "gold_double",
-            gameKey = "gold",
-            title = "深渊柱子触发双黄奇观！",
-            body = "单把闪出两件可交易粉卡坯，拍卖行正好紧俏！",
+            id = "gold_double", gameKey = "gold", title = "深渊双黄闪",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "一把闪出两张粉卡坯，拍卖正紧俏！",
             choices = {
-                { label = "全吃下立即变现", enCost = 4, fx = { gold = 6.8, cash = 14, skill = 3 }, outcome = "双黄秒变现！入 ¥14 + 6.8万币。" },
-                { label = "全拆分解存材料", cost = 0, fx = { gold = 4.6, mo = 3 }, outcome = "稳妥落袋 +4.6万无色金币。" },
+                { label = "立刻变现", enCost = 4, fx = { gold = 6.8, cash = 14, skill = 3 }, outcome = "双黄秒卖！+¥14 +6.8万币。" },
+                { label = "拆材料存", cost = 0, fx = { gold = 4.6, mo = 3 }, outcome = "稳收 +4.6万无色金币。" },
+            },
+        },
+        {
+            id = "gold_ah_snipe", gameKey = "gold", title = "拍卖行漏价",
+            icon = "Textures/ui_hd/icons/cash.png",
+            body = "有人少打个零挂低价强化券，抢不抢？",
+            choices = {
+                { label = "¥14秒拍转", cost = 14, fx = { cash = 32, mo = 4 }, outcome = "手速秒拍转卖，净赚 ¥18！" },
+                { label = "专心搬砖", cost = 0, fx = { gold = 2.8, skill = 1 }, outcome = "稳住节奏，+2.8万币。" },
+            },
+        },
+        {
+            id = "gold_raid_fill", gameKey = "gold", title = "团本缺主C",
+            icon = "Textures/ui_hd/pc/sprites/spr_gold_hero.png",
+            body = "流水团开团少个主C，给 ¥22 红包补位！",
+            choices = {
+                { label = "4精进团带", enCost = 4, fx = { cash = 22, gold = 3.6, skill = 3 }, outcome = "一波带通关！+¥22 +3.6万币。" },
+                { label = "婉拒单刷", cost = 0, fx = { gold = 3.0, mo = 2 }, outcome = "单刷不等人，+3.0万币。" },
+            },
+        },
+        {
+            id = "gold_pad", gameKey = "gold", title = "胚子冲十成",
+            icon = "Textures/ui_hd/icons/mat_protect.png",
+            body = "仓库多出两把+9白板坯，试手冲+10？",
+            choices = {
+                { label = "3精冲一把", enCost = 3, fx = { gold = 7.4, skill = 2, mo = 5 }, outcome = "金光成了！甩卖 +7.4万币。" },
+                { label = "直接挂店", cost = 0, fx = { gold = 2.5, mo = 1 }, outcome = "白板稳出，+2.5万币。" },
+            },
+        },
+        {
+            id = "gold_double_drop", gameKey = "gold", title = "网吧双倍时段",
+            icon = "Textures/ui_hd/icons/mat_ticket.png",
+            body = "官方开启一小时特权双倍掉率！",
+            choices = {
+                { label = "4精冲全图", enCost = 4, fx = { gold = 7.8, skill = 3, mo = 4 }, outcome = "爆率拉满！净收 +7.8万币。" },
+                { label = "按原速刷", cost = 0, fx = { gold = 3.8, mo = 2 }, outcome = "顺带多掉一包，+3.8万币。" },
+            },
+        },
+        {
+            id = "gold_guild_bonus", gameKey = "gold", title = "公会战分红",
+            icon = "Textures/ui_hd/icons/mat_banner.png",
+            body = "公会拿下领地税收，群里正在发分红！",
+            choices = {
+                { label = "领分红币", cost = 0, fx = { gold = 4.4, mo = 4 }, outcome = "领到公会分红 +4.4万币！" },
+                { label = "折现领茶费", cost = 0, fx = { cash = 14, mo = 3 }, outcome = "折算领到 ¥14 红包！" },
+            },
+        },
+        {
+            id = "gold_cube_craft", gameKey = "gold", title = "晶体紧缺涨价",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "跨区大佬扫红字材料，无色瞬间抢空！",
+            choices = {
+                { label = "3精连夜拆", enCost = 3, fx = { gold = 6.2, skill = 2 }, outcome = "连拆两车装备，+6.2万币！" },
+                { label = "把手头出了", cost = 0, fx = { cash = 16, mo = 3 }, outcome = "趁高价甩一波，+¥16！" },
+            },
+        },
+        {
+            id = "gold_ancient", gameKey = "gold", title = "远古门闪红",
+            icon = "Textures/ui_hd/pc/sprites/spr_gold_mob.png",
+            body = "隐藏远古BOSS破门而入，爆高价传说！",
+            choices = {
+                { label = "4精秒BOSS", enCost = 4, fx = { gold = 8.0, skill = 3, mo = 5 }, outcome = "暴掉传说坯子，+8.0万币！" },
+                { label = "风筝磨血", cost = 0, fx = { gold = 3.4, skill = 2 }, outcome = "稳过远古图，+3.4万币。" },
+            },
+        },
+        {
+            id = "gold_amp", gameKey = "gold", title = "老板请垫红字",
+            icon = "Textures/ui_hd/portraits/boss_03.png",
+            body = "邻桌老板冲红字手抖，出 ¥18 请你点。",
+            choices = {
+                { label = "接单帮点", cost = 0, fx = { cash = 18, mo = 4 }, outcome = "手稳一次成！老板转来 ¥18。" },
+                { label = "专心清疲劳", cost = 0, fx = { gold = 3.1, skill = 1 }, outcome = "不沾手气因果，+3.1万币。" },
+            },
+        },
+        {
+            id = "gold_abyss_wish", gameKey = "gold", title = "深渊许愿爆珠",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "免费门票刷出深渊宝珠礼盒，开吗？",
+            choices = {
+                { label = "自己开礼盒", enCost = 2, fx = { gold = 5.8, mo = 5 }, outcome = "开出可交易宝珠！+5.8万币。" },
+                { label = "直接挂拍卖", cost = 0, fx = { cash = 15, mo = 2 }, outcome = "礼盒秒出 +¥15 稳收！" },
+            },
+        },
+        {
+            id = "gold_vip_bus", gameKey = "gold", title = "老板包车连刷",
+            icon = "Textures/ui_hd/portraits/boss_04.png",
+            body = "老板开小号站街求连拖十把升级图！",
+            choices = {
+                { label = "5精接包车", enCost = 5, fx = { cash = 26, gold = 3.5, skill = 3 }, outcome = "十把速通！到账 ¥26 +3.5万。" },
+                { label = "婉拒保手速", cost = 0, fx = { gold = 3.4, skill = 2 }, outcome = "单人清图节奏极稳，+3.4万。" },
+            },
+        },
+        {
+            id = "gold_lag_save", gameKey = "gold", title = "险些掉线丢牌",
+            icon = "Textures/ui_hd/pc/sprites/spr_gold_hero.png",
+            body = "翻牌瞬间网络红字延迟，快抢点拾取！",
+            choices = {
+                { label = "2精连按捡", enCost = 2, fx = { gold = 4.9, skill = 2, mo = 4 }, outcome = "卡秒抢出黄金牌！+4.9万币。" },
+                { label = "等自动邮寄", cost = 0, fx = { gold = 2.1, mo = -1 }, outcome = "系统邮回基本材料，+2.1万。" },
+            },
+        },
+        {
+            id = "gold_pink_card", gameKey = "gold", title = "搬砖图爆粉卡",
+            icon = "Textures/ui_hd/icons/mat_keycard.png",
+            body = "普通格栅门小怪居然掉出一张热门粉卡！",
+            choices = {
+                { label = "3精升满再卖", enCost = 3, fx = { gold = 7.6, cash = 12, skill = 2 }, outcome = "满属性秒拍！+7.6万 +¥12！" },
+                { label = "原卡直接甩", cost = 0, fx = { gold = 4.5, mo = 3 }, outcome = "原坯落袋 +4.5万无色币！" },
+            },
+        },
+        {
+            id = "gold_pm_scam", gameKey = "gold", title = "公屏收金私聊",
+            icon = "Textures/ui_hd/portraits/npc_abiao.png",
+            body = "陌生人私聊双倍收币，发来不明链接。",
+            choices = {
+                { label = "拉黑不理会", cost = 0, fx = { gold = 2.6, mo = 3 }, outcome = "防骗稳一手，专心刷图 +2.6万。" },
+                { label = "走正规集市", enCost = 2, fx = { cash = 16, gold = 1.8 }, outcome = "挂正规摊位秒出，+¥16！" },
+            },
+        },
+        {
+            id = "gold_event_box", gameKey = "gold", title = "站街签到礼盒",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "在线时长达标！弹出周末补给箱。",
+            choices = {
+                { label = "领疲劳药刷", enCost = 2, fx = { gold = 5.2, skill = 2, mo = 3 }, outcome = "喝药多刷一轮，+5.2万币！" },
+                { label = "拆成代币卖", cost = 0, fx = { gold = 3.0, mo = 2 }, outcome = "顺手落袋 +3.0万无色币。" },
+            },
+        },
+        {
+            id = "gold_bar_duo", gameKey = "gold", title = "同网吧凑四黑",
+            icon = "Textures/ui_hd/portraits/patron_05.png",
+            body = "后排三个老哥喊同区组队，有网吧经验！",
+            choices = {
+                { label = "3精凑车刷", enCost = 3, fx = { gold = 6.0, skill = 3, mo = 5 }, outcome = "四人连刷超解压，+6.0万币！" },
+                { label = "挂机不凑队", cost = 0, fx = { gold = 2.7, mo = 1 }, outcome = "安安静静稳刷，+2.7万币。" },
             },
         },
     },
     raid = {
         {
-            id = "raid_steps",
-            gameKey = "raid",
-            title = "撤离点草丛传出脚步声！",
-            body = "距撤离剩40秒，满编队正往撤离点摸过来！",
+            id = "raid_steps", gameKey = "raid", title = "撤离点有脚步",
+            icon = "Textures/ui_hd/pc/sprites/spr_raid_enemy.png",
+            body = "撤离剩40秒，满编队正往撤离点摸过来！",
             choices = {
-                { label = "花4精卡点反打", enCost = 4, fx = { raid = 5.8, skill = 3, mo = 5 }, outcome = "听声先手放倒两人！舔包 +5.8万摸金币。" },
-                { label = "封烟稳妥绕撤", cost = 0, fx = { raid = 2.0, mo = 2 }, outcome = "封烟安全上车，稳赚 +2.0万摸金币。" },
+                { label = "4精卡点打", enCost = 4, fx = { raid = 5.8, skill = 3, mo = 5 }, outcome = "放倒两人舔满包！+5.8万摸金币。" },
+                { label = "封烟绕撤", cost = 0, fx = { raid = 2.0, mo = 2 }, outcome = "封烟安全上车，+2.0万摸金币。" },
             },
         },
         {
-            id = "raid_drop",
-            gameKey = "raid",
-            title = "天降加密军需空投箱",
-            body = "前方落下加密空投，破译需读条且周边枪声大作。",
+            id = "raid_drop", gameKey = "raid", title = "天降加密空投",
+            icon = "Textures/ui_hd/pc/sprites/spr_raid_loot.png",
+            body = "加密空投砸在面前，四周枪声四起！",
             choices = {
-                { label = "搏一把偷空投", enCost = 5, fx = { raid = 7.2, cash = 18, mo = 6 }, outcome = "极限拔出高价芯片溜走！+7.2万币 +¥18" },
-                { label = "架点收过路费", cost = 0, fx = { raid = 2.8, skill = 2 }, outcome = "卡坡收俩跑刀包，+2.8万摸金币。" },
+                { label = "5精偷空投", enCost = 5, fx = { raid = 7.2, cash = 18, mo = 6 }, outcome = "拔出高价芯片溜走！+7.2万 +¥18" },
+                { label = "架点收包", cost = 0, fx = { raid = 2.8, skill = 2 }, outcome = "收俩跑刀包，+2.8万摸金币。" },
             },
         },
         {
-            id = "raid_safe",
-            gameKey = "raid",
-            title = "行政楼保险箱居然没被撬！",
-            body = "开局十分钟了经理室保险灯仍绿着，恐有人钓鱼。",
+            id = "raid_safe", gameKey = "raid", title = "未开经理保险",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "经理室保险灯还绿着，小心对面钓鱼！",
             choices = {
-                { label = "耗4精丢闪硬撬", enCost = 4, fx = { raid = 6.5, skill = 3, mo = 4 }, outcome = "闪晕伏地魔拿满金表撤，+6.5万摸金币！" },
-                { label = "搜外围稳吃一锅", cost = 0, fx = { raid = 2.5, mo = 2 }, outcome = "不贪险资源，扫完散件安全撤 +2.5万币。" },
+                { label = "4精丢闪开", enCost = 4, fx = { raid = 6.5, skill = 3, mo = 4 }, outcome = "闪晕伏地魔拿金表！+6.5万币。" },
+                { label = "搜外围撤", cost = 0, fx = { raid = 2.5, mo = 2 }, outcome = "扫完散件安全撤，+2.5万币。" },
             },
         },
         {
-            id = "raid_dogtag",
-            gameKey = "raid",
-            title = "捡到孤狼大哥掉的高改满配枪",
-            body = "地上全红满配盒没人舔，对面喊加微信 ¥22 赎枪。",
+            id = "raid_dogtag", gameKey = "raid", title = "捡满配红改枪",
+            icon = "Textures/ui_hd/portraits/boss_05.png",
+            body = "孤狼大哥掉满配枪，喊加好友 ¥22 赎回。",
             choices = {
-                { label = "收¥22丢还他撤离", cost = 0, fx = { cash = 22, mo = 4 }, outcome = "讲究江湖道义！大哥爽快转 ¥22。" },
-                { label = "拆配件自己吃下", enCost = 3, fx = { raid = 6.0, skill = 2 }, outcome = "热成像消音塞安全箱，+6.0万摸金币！" },
+                { label = "¥22丢还他", cost = 0, fx = { cash = 22, mo = 4 }, outcome = "讲究江湖道义！大哥秒转 ¥22。" },
+                { label = "拆配件带", enCost = 3, fx = { raid = 6.0, skill = 2 }, outcome = "热成像塞安全箱，+6.0万币！" },
             },
         },
         {
-            id = "raid_boss",
-            gameKey = "raid",
-            title = "巡逻指挥官小队恰好路过",
-            body = "金卡钥匙扣男团正走过门前，单吃需要提前枪。",
+            id = "raid_boss", gameKey = "raid", title = "男团巡逻路过",
+            icon = "Textures/ui_hd/pc/sprites/spr_raid_enemy.png",
+            body = "金卡钥匙男团正走过门前，接不接团？",
             choices = {
-                { label = "耗5精单挑清男团", enCost = 5, fx = { raid = 8.4, skill = 4, mo = 5 }, outcome = "卡墙角点名清光！+8.4万摸金币！" },
-                { label = "趴静步放过去", cost = 0, fx = { raid = 1.8, skill = 1 }, outcome = "静步隐蔽顺手摸密码箱，+1.8万币。" },
+                { label = "5精清男团", enCost = 5, fx = { raid = 8.4, skill = 4, mo = 5 }, outcome = "卡角清光男团！+8.4万摸金币。" },
+                { label = "静步躲过", cost = 0, fx = { raid = 1.8, skill = 1 }, outcome = "静步摸密码箱，+1.8万币。" },
+            },
+        },
+        {
+            id = "raid_bridge", gameKey = "raid", title = "大桥收费卡点",
+            icon = "Textures/ui_hd/pc/sprites/spr_raid_enemy.png",
+            body = "唯一过桥点有人架狙，手里背着金砖！",
+            choices = {
+                { label = "4精强攻桥", enCost = 4, fx = { raid = 6.6, skill = 3 }, outcome = "反狙击清桥成功！+6.6万币。" },
+                { label = "下水绕道", cost = 0, fx = { raid = 2.6, mo = 2 }, outcome = "潜水摸到河岸撤离，+2.6万币。" },
+            },
+        },
+        {
+            id = "raid_vault", gameKey = "raid", title = "刷出暗室门卡",
+            icon = "Textures/ui_hd/icons/mat_keycard.png",
+            body = "文件柜摸出一张一次性的红卡钥匙！",
+            choices = {
+                { label = "3精直冲房", enCost = 3, fx = { raid = 7.4, skill = 2, mo = 5 }, outcome = "暗室刷出呼吸机！+7.4万币。" },
+                { label = "把红卡塞箱", cost = 0, fx = { cash = 20, mo = 3 }, outcome = "稳塞保险出局卖，+¥20！" },
+            },
+        },
+        {
+            id = "raid_flare", gameKey = "raid", title = "天际红信号弹",
+            icon = "Textures/ui_hd/icons/mat_banner.png",
+            body = "邻队打完信号弹还没赶到落点！",
+            choices = {
+                { label = "4精截空投", enCost = 4, fx = { raid = 6.8, cash = 12, skill = 3 }, outcome = "截胡金包秒溜！+6.8万 +¥12。" },
+                { label = "绕背抓散兵", cost = 0, fx = { raid = 3.0, skill = 2 }, outcome = "侧翼捡俩散装包，+3.0万币。" },
+            },
+        },
+        {
+            id = "raid_medic", gameKey = "raid", title = "残血独狼求饶",
+            icon = "Textures/ui_hd/portraits/patron_06.png",
+            body = "楼下独狼开麦喊「哥给个止血带留命」！",
+            choices = {
+                { label = "丢药结伴撤", cost = 0, fx = { cash = 16, raid = 2.2, mo = 4 }, outcome = "哥们送了金表谢礼！+¥16 +2.2万。" },
+                { label = "稳一手补掉", enCost = 2, fx = { raid = 4.6, mo = 1 }, outcome = "谨慎清场舔包，+4.6万摸金币。" },
+            },
+        },
+        {
+            id = "raid_decode", gameKey = "raid", title = "曼德尔破译台",
+            icon = "Textures/ui_hd/pc/sprites/spr_raid_loot.png",
+            body = "密码终端剩半分钟完成破译，有人靠近！",
+            choices = {
+                { label = "4精守终端", enCost = 4, fx = { raid = 7.6, skill = 3, mo = 4 }, outcome = "成功带出曼德尔核！+7.6万币。" },
+                { label = "放弃核溜走", cost = 0, fx = { raid = 2.4, mo = 1 }, outcome = "保命优先顺走小件，+2.4万币。" },
+            },
+        },
+        {
+            id = "raid_decoy", gameKey = "raid", title = "房区诱饵枪声",
+            icon = "Textures/ui_hd/pc/sprites/spr_raid_enemy.png",
+            body = "楼上响起假人诱饵雷声，真人在隔壁吗？",
+            choices = {
+                { label = "3精听声抓", enCost = 3, fx = { raid = 5.5, skill = 3 }, outcome = "反抓隔壁老六！+5.5万摸金币。" },
+                { label = "趁乱摸隔壁", cost = 0, fx = { raid = 2.9, mo = 2 }, outcome = "顺走一楼机箱显卡，+2.9万币。" },
+            },
+        },
+        {
+            id = "raid_sniper", gameKey = "raid", title = "高塔对狙博弈",
+            icon = "Textures/ui_hd/portraits/npc_kshen.png",
+            body = "对面高塔红点亮了，抢制高点还是撤？",
+            choices = {
+                { label = "3精先手点", enCost = 3, fx = { raid = 6.2, skill = 3, mo = 4 }, outcome = "一枪爆头收热瞄！+6.2万币。" },
+                { label = "走暗道避战", cost = 0, fx = { raid = 2.3, mo = 2 }, outcome = "避开狙线安稳撤，+2.3万币。" },
+            },
+        },
+        {
+            id = "raid_convoy", gameKey = "raid", title = "机密车队刷新",
+            icon = "Textures/ui_hd/pc/sprites/spr_raid_loot.png",
+            body = "公路刷出装甲运钞车，满车金条箱！",
+            choices = {
+                { label = "5精炸车门", enCost = 5, fx = { raid = 8.8, skill = 4, mo = 5 }, outcome = "扛两条大金条撤离！+8.8万币。" },
+                { label = "等混战捡漏", cost = 0, fx = { raid = 3.2, mo = 2 }, outcome = "混战后摸个漏掉的盒，+3.2万。" },
+            },
+        },
+        {
+            id = "raid_tunnel", gameKey = "raid", title = "地下暗道捷径",
+            icon = "Textures/ui_hd/icons/mat_keycard.png",
+            body = "发现一条少人走的排水渠暗道通撤离点。",
+            choices = {
+                { label = "2精顺暗道搜", enCost = 2, fx = { raid = 4.8, skill = 2 }, outcome = "暗道藏着武器箱！+4.8万币。" },
+                { label = "速穿撤离", cost = 0, fx = { raid = 2.2, mo = 3 }, outcome = "零遭遇安全上车，+2.2万币。" },
+            },
+        },
+        {
+            id = "raid_mine", gameKey = "raid", title = "雷区边缘金箱",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "警示牌外一米躺着个闪光航空箱！",
+            choices = {
+                { label = "3精踩点摸", enCost = 3, fx = { raid = 6.1, skill = 2, mo = 4 }, outcome = "极限边沿摸出高价值，+6.1万！" },
+                { label = "不冒雷区险", cost = 0, fx = { raid = 2.0, mo = 1 }, outcome = "转身搜路边背包，+2.0万币。" },
+            },
+        },
+        {
+            id = "raid_timer", gameKey = "raid", title = "全图仅剩百秒",
+            icon = "Textures/ui_hd/icons/mat_ticket.png",
+            body = "丢包撤离点已亮灯，背包格刚好塞满！",
+            choices = {
+                { label = "2精再顺一格", enCost = 2, fx = { raid = 4.4, mo = 3 }, outcome = "倒数三秒换上金杯，+4.4万币！" },
+                { label = "踩灯稳稳撤", cost = 0, fx = { raid = 2.7, mo = 2 }, outcome = "稳妥带货落袋，+2.7万币。" },
+            },
+        },
+        {
+            id = "raid_heavy", gameKey = "raid", title = "负重红字超载",
+            icon = "Textures/ui_hd/pc/sprites/spr_raid_loot.png",
+            body = "背了两套六甲重到走不动，扔甲还是打针？",
+            choices = {
+                { label = "打针强背走", enCost = 4, fx = { raid = 7.0, skill = 2 }, outcome = "肌肉针一扎硬扛撤！+7.0万币。" },
+                { label = "拆配件轻装", cost = 0, fx = { raid = 3.3, skill = 1 }, outcome = "留最贵配件疾跑撤，+3.3万币。" },
+            },
+        },
+        {
+            id = "raid_audio", gameKey = "raid", title = "精准听声辩位",
+            icon = "Textures/ui_hd/portraits/patron_09.png",
+            body = "隔墙传来打药清脆声，对面正在打大药！",
+            choices = {
+                { label = "3精破门抓", enCost = 3, fx = { raid = 5.9, skill = 3, mo = 4 }, outcome = "抓药秒收满改枪！+5.9万币。" },
+                { label = "架门口等", cost = 0, fx = { raid = 3.1, skill = 2 }, outcome = "守株待兔稳稳拿下，+3.1万币。" },
             },
         },
     },
     boost = {
         {
-            id = "boost_tilt",
-            gameKey = "boost",
-            title = "逆风局队友公屏吵架！",
-            body = "水晶快危，打野射手互喷要挂机，关系本单输赢！",
+            id = "boost_tilt", gameKey = "boost", title = "队友公屏吵架",
+            icon = "Textures/ui_hd/pc/sprites/spr_boost_hero.png",
+            body = "射手打野互喷快挂机，马上要掉星！",
             choices = {
-                { label = "花3精开麦指挥", enCost = 3, fx = { skill = 4, mo = 3, cash = 15 }, outcome = "冷静抢龙翻盘MVP！获 ¥15 小费。" },
-                { label = "静音专心带线", cost = 0, fx = { skill = 2, mo = 1 }, outcome = "屏蔽杂音专注牵制，熟练度 +2。" },
+                { label = "3精开麦稳", enCost = 3, fx = { skill = 4, mo = 3, cash = 15 }, outcome = "指挥抢龙翻盘！老板赏 ¥15。" },
+                { label = "静音带线", cost = 0, fx = { skill = 2, mo = 1 }, outcome = "屏蔽杂音专心牵制，熟练 +2。" },
             },
         },
         {
-            id = "boost_boss",
-            gameKey = "boost",
-            title = "号主老板临时加需求",
-            body = "老板后台急问：这把能顺带拿五杀吗？成发大包！",
+            id = "boost_boss", gameKey = "boost", title = "老板加要五杀",
+            icon = "Textures/ui_hd/portraits/boss_01.png",
+            body = "号主私聊求五杀秀截图，成单另发红包！",
             choices = {
-                { label = "花5精切装硬冲", enCost = 5, fx = { cash = 26, skill = 3, mo = 5 }, outcome = "全输出收割拿五杀！老板爽发 ¥26 红包。" },
-                { label = "稳赢优先保星", cost = 0, fx = { cash = 8, mo = 2 }, outcome = "劝住老板稳推水晶，收 ¥8 辛苦费。" },
+                { label = "5精冲五杀", enCost = 5, fx = { cash = 26, skill = 3, mo = 5 }, outcome = "高地五杀收割！老板秒发 ¥26。" },
+                { label = "稳推水晶", cost = 0, fx = { cash = 8, mo = 2 }, outcome = "稳赢优先保星，+¥8 辛苦费。" },
             },
         },
         {
-            id = "boost_banpick",
-            gameKey = "boost",
-            title = "对面撞车职业陪练小分队",
-            body = "对面三个市标连体，号主慌得一批求你撑住牌面。",
+            id = "boost_banpick", gameKey = "boost", title = "撞车市标车队",
+            icon = "Textures/ui_hd/pc/sprites/spr_boost_enemy.png",
+            body = "对面三个省标连体，号主慌得不行！",
             choices = {
-                { label = "耗4精锁绝活野核", enCost = 4, fx = { cash = 24, skill = 4, mo = 4 }, outcome = "反烂野区13分平推！老板发 ¥24 嘉奖！" },
-                { label = "打太极拖后期稳胜", cost = 0, fx = { skill = 3, mo = 2 }, outcome = "四保一拖后期反一波翻盘，熟练 +3。" },
+                { label = "4精锁绝活", enCost = 4, fx = { cash = 24, skill = 4, mo = 4 }, outcome = "反烂野区13分平推！赏 ¥24。" },
+                { label = "拖后期翻", cost = 0, fx = { skill = 3, mo = 2 }, outcome = "守高地反一波翻盘，熟练 +3。" },
             },
         },
         {
-            id = "boost_medal",
-            gameKey = "boost",
-            title = "战力冲榜只差最后 80 分！",
-            body = "老板盯着省标线喊急：打进省前50当场加发 ¥22！",
+            id = "boost_medal", gameKey = "boost", title = "冲省标差80分",
+            icon = "Textures/ui_hd/icons/mat_banner.png",
+            body = "老板盯紧战力线：打进前五十加发 ¥22！",
             choices = {
-                { label = "耗4精拿金牌MVP", enCost = 4, fx = { cash = 22, skill = 3, mo = 5 }, outcome = "16.0金牌带飞冲榜！秒发 ¥22 红包！" },
-                { label = "正常保分稳推塔", cost = 0, fx = { cash = 6, skill = 2 }, outcome = "稳拿分零失误，收 ¥6 茶水费。" },
+                { label = "4精拿MVP", enCost = 4, fx = { cash = 22, skill = 3, mo = 5 }, outcome = "16.0金牌带飞！秒发 ¥22！" },
+                { label = "保分稳推", cost = 0, fx = { cash = 6, skill = 2 }, outcome = "零失误稳赢，收 ¥6 茶水费。" },
             },
         },
         {
-            id = "boost_stream",
-            gameKey = "boost",
-            title = "同局撞见平台百万粉主播",
-            body = "对面撞车热门大主播，赢下能上弹幕露脸。",
+            id = "boost_stream", gameKey = "boost", title = "局内撞大主播",
+            icon = "Textures/ui_hd/portraits/patron_06.png",
+            body = "对面撞车百万粉主播，赢下弹幕全刷你！",
             choices = {
-                { label = "耗3精拉满操作单杀", enCost = 3, fx = { skill = 4, cash = 16, mo = 6 }, outcome = "丝血反杀炸裂弹幕！号主乐赏 ¥16！" },
-                { label = "老实跟团推高地", cost = 0, fx = { skill = 2, mo = 2 }, outcome = "稳定运营拿下，熟练度 +2。" },
+                { label = "3精单杀秀", enCost = 3, fx = { skill = 4, cash = 16, mo = 6 }, outcome = "丝血反杀炸裂弹幕！+¥16。" },
+                { label = "跟团推塔", cost = 0, fx = { skill = 2, mo = 2 }, outcome = "运营拿塔稳胜，熟练 +2。" },
+            },
+        },
+        {
+            id = "boost_invade", gameKey = "boost", title = "开局反烂蓝区",
+            icon = "Textures/ui_hd/pc/sprites/spr_boost_hero.png",
+            body = "辅助卡视野失误，野区全被三人入侵！",
+            choices = {
+                { label = "3精换野止损", enCost = 3, fx = { cash = 14, skill = 3, mo = 3 }, outcome = "反拿对面双buff反超！+¥14。" },
+                { label = "先清边线", cost = 0, fx = { skill = 2, mo = 1 }, outcome = "发育补刀追回经济，熟练 +2。" },
+            },
+        },
+        {
+            id = "boost_dragon", gameKey = "boost", title = "风暴龙王决战",
+            icon = "Textures/ui_hd/pc/sprites/spr_boost_enemy.png",
+            body = "20分钟龙坑十人集结，一锤定音！",
+            choices = {
+                { label = "4精卡帧惩", enCost = 4, fx = { cash = 20, skill = 4, mo = 5 }, outcome = "抢龙一波带走！老板赏 ¥20。" },
+                { label = "拉扯先秒C", cost = 0, fx = { skill = 3, mo = 2 }, outcome = "切掉双C稳拿龙，熟练 +3。" },
+            },
+        },
+        {
+            id = "boost_backdoor", gameKey = "boost", title = "劣势偷家机会",
+            icon = "Textures/ui_hd/icons/mat_ticket.png",
+            body = "正面打不过，对面五人全露在中路带线！",
+            choices = {
+                { label = "4精兵线偷家", enCost = 4, fx = { cash = 22, skill = 3, mo = 6 }, outcome = "拆光水晶戏剧翻盘！赏 ¥22。" },
+                { label = "回家守塔", cost = 0, fx = { skill = 2, mo = 1 }, outcome = "守住高地拖复活，熟练 +2。" },
+            },
+        },
+        {
+            id = "boost_spectate", gameKey = "boost", title = "号主老板观战",
+            icon = "Textures/ui_hd/portraits/boss_02.png",
+            body = "右上角亮起「好友观战中」，老板看操作！",
+            choices = {
+                { label = "3精秀一波", enCost = 3, fx = { cash = 18, skill = 3, mo = 4 }, outcome = "越塔双杀帅翻！老板打赏 ¥18。" },
+                { label = "稳健控节奏", cost = 0, fx = { cash = 8, skill = 2 }, outcome = "零死亡MVP带躺，+¥8 小费。" },
+            },
+        },
+        {
+            id = "boost_outplay", gameKey = "boost", title = "残血一秀三",
+            icon = "Textures/ui_hd/pc/sprites/spr_boost_hero.png",
+            body = "草丛蹲出三个半血追兵，技能刚好转好！",
+            choices = {
+                { label = "4精拉满反杀", enCost = 4, fx = { cash = 20, skill = 4, mo = 5 }, outcome = "金身躲控反收三杀！+¥20。" },
+                { label = "闪现撤退", cost = 0, fx = { skill = 2, mo = 2 }, outcome = "保住全队赏金，熟练 +2。" },
+            },
+        },
+        {
+            id = "boost_streak", gameKey = "boost", title = "十连胜晋级赛",
+            icon = "Textures/ui_hd/icons/mat_banner.png",
+            body = "离老板目标段位只差最后一场晋级赛！",
+            choices = {
+                { label = "4精全力拿下", enCost = 4, fx = { cash = 24, skill = 3, mo = 5 }, outcome = "12分钟速推晋级！秒结 ¥24。" },
+                { label = "平心稳打", cost = 0, fx = { skill = 3, mo = 2 }, outcome = "稳妥赢下晋级局，熟练 +3。" },
+            },
+        },
+        {
+            id = "boost_addon", gameKey = "boost", title = "老板临时加钟",
+            icon = "Textures/ui_hd/portraits/npc_feijie.png",
+            body = "打完顺手问：顺带帮清两把日常加 ¥18？",
+            choices = {
+                { label = "3精顺手清", enCost = 3, fx = { cash = 18, skill = 2, mo = 3 }, outcome = "五分钟顺手清完，多拿 ¥18！" },
+                { label = "先交本单", cost = 0, fx = { skill = 2, mo = 1 }, outcome = "按时交单口碑+1，熟练 +2。" },
+            },
+        },
+        {
+            id = "boost_draft", gameKey = "boost", title = "队友秒选脆皮",
+            icon = "Textures/ui_hd/pc/sprites/spr_boost_enemy.png",
+            body = "五楼补位全选射手，阵容零前排开团！",
+            choices = {
+                { label = "3精转肉开团", enCost = 3, fx = { cash = 16, skill = 3, mo = 3 }, outcome = "硬切半肉强行开团赢！+¥16。" },
+                { label = "带线避正面", cost = 0, fx = { skill = 2, mo = 1 }, outcome = "四一分推偷塔取胜，熟练 +2。" },
+            },
+        },
+        {
+            id = "boost_dc", gameKey = "boost", title = "对面中单掉线",
+            icon = "Textures/ui_hd/icons/cash.png",
+            body = "对线期发现对面中路站塔发呆三分钟！",
+            choices = {
+                { label = "3精滚穿中路", enCost = 3, fx = { cash = 16, skill = 2, mo = 4 }, outcome = "10分钟速破高地！+¥16。" },
+                { label = "稳推控龙", cost = 0, fx = { skill = 2, mo = 2 }, outcome = "不浪稳收局，熟练 +2。" },
+            },
+        },
+        {
+            id = "boost_defend", gameKey = "boost", title = "三路超级兵",
+            icon = "Textures/ui_hd/pc/sprites/spr_boost_hero.png",
+            body = "水晶剩一丝血，三路超级兵兵临城下！",
+            choices = {
+                { label = "5精极限守家", enCost = 5, fx = { cash = 28, skill = 4, mo = 6 }, outcome = "守家团灭反推水晶！+¥28。" },
+                { label = "清兵拖CD", cost = 0, fx = { skill = 3, mo = 1 }, outcome = "稳住清线拖到翻盘，熟练 +3。" },
+            },
+        },
+        {
+            id = "boost_exact", gameKey = "boost", title = "精准控分接力",
+            icon = "Textures/ui_hd/icons/mat_protect.png",
+            body = "老板要求只打到指定段位，千万别超！",
+            choices = {
+                { label = "2精精准停", enCost = 2, fx = { cash = 14, skill = 2, mo = 3 }, outcome = "星数一分不差！老板打赏 ¥14。" },
+                { label = "核对交单", cost = 0, fx = { skill = 2, mo = 2 }, outcome = "准点截图验收，熟练 +2。" },
             },
         },
     },
     companion = {
         {
-            id = "comp_meme",
-            gameKey = "companion",
-            title = "直播间水友起哄整活",
-            body = "公屏刷满点歌起哄，接住梗就有机会炸一波礼物！",
+            id = "comp_meme", gameKey = "companion", title = "水友起哄点歌",
+            icon = "Textures/ui_hd/pc/sprites/spr_comp_host.png",
+            body = "公屏刷满起哄点歌，接梗就能炸礼物！",
             choices = {
-                { label = "耗4精卖力整活", enCost = 4, fx = { cash = 22, fans = 18, mo = -2 }, outcome = "节目效果拉满！+¥22 打赏，+18 粉！" },
-                { label = "温和互动唠嗑", cost = 0, fx = { fans = 10, mo = 4 }, outcome = "陪聊半天稳涨 +10 粉，心情还回升。" },
+                { label = "4精卖力整活", enCost = 4, fx = { cash = 22, fans = 18, mo = -2 }, outcome = "效果拉满！+¥22 打赏 +18 粉。" },
+                { label = "温和唠嗑", cost = 0, fx = { fans = 10, mo = 4 }, outcome = "陪聊半天稳涨 +10 粉。" },
             },
         },
         {
-            id = "comp_troll",
-            gameKey = "companion",
-            title = "弹幕来了个阴阳怪气黑粉",
-            body = "有个路人在房里挑刺带节奏，怎么应对最圈粉？",
+            id = "comp_troll", gameKey = "companion", title = "弹幕来黑粉",
+            icon = "Textures/ui_hd/portraits/patron_07.png",
+            body = "路人在公屏阴阳带节奏，怎么接最圈粉？",
             choices = {
-                { label = "高情商幽默接招", enCost = 2, fx = { fans = 16, cash = 15, skill = 2 }, outcome = "幽默接梗逗乐全房，路人转粉 +¥15！" },
-                { label = "低调拉黑继续唱", cost = 0, fx = { fans = 6, mo = 2 }, outcome = "干净拉黑保氛围，稳涨 +6 粉。" },
+                { label = "幽默反接梗", enCost = 2, fx = { fans = 16, cash = 15, skill = 2 }, outcome = "逗乐全房路转粉！+¥15 +16 粉。" },
+                { label = "低调拉黑", cost = 0, fx = { fans = 6, mo = 2 }, outcome = "干净拉黑保氛围，涨 +6 粉。" },
             },
         },
         {
-            id = "comp_pk",
-            gameKey = "companion",
-            title = "邻房连麦主播连线邀请PK",
-            body = "相邻女主播邀打五分钟礼物PK，赢了流量全导过来！",
+            id = "comp_pk", gameKey = "companion", title = "女主播邀PK",
+            icon = "Textures/ui_hd/pc/sprites/spr_comp_rocket.png",
+            body = "邻房连麦邀打五分钟礼物PK，赢导流量！",
             choices = {
-                { label = "耗4精拉满节目氛围", enCost = 4, fx = { cash = 25, fans = 24, skill = 2 }, outcome = "氛围拉爆拿下PK！+¥25 +24 粉！" },
-                { label = "合麦友好聊天吸路人", cost = 0, fx = { fans = 12, mo = 4 }, outcome = "和气互导流量，涨 12 粉心情+4。" },
+                { label = "4精拉满氛围", enCost = 4, fx = { cash = 25, fans = 24, skill = 2 }, outcome = "险胜拿下PK！+¥25 +24 粉。" },
+                { label = "合麦聊家常", cost = 0, fx = { fans = 12, mo = 4 }, outcome = "和气互导流量，涨 12 粉。" },
             },
         },
         {
-            id = "comp_custom",
-            gameKey = "companion",
-            title = "神秘富哥定制深夜电台点歌",
-            body = "贵宾老板点怀旧老歌，指名要网吧敲键盘的ASMR味。",
+            id = "comp_custom", gameKey = "companion", title = "富哥定制点歌",
+            icon = "Textures/ui_hd/portraits/boss_03.png",
+            body = "贵宾点了首怀旧老歌，还指名要网吧味。",
             choices = {
-                { label = "耗3精清唱加配音", enCost = 3, fx = { cash = 28, fans = 12, mo = 3 }, outcome = "富哥听上头了！当场打赏 ¥28 红包。" },
-                { label = "放伴奏温和聊天", cost = 0, fx = { cash = 10, fans = 8 }, outcome = "舒适陪听半小时，收到 ¥10 小花。" },
+                { label = "3精清唱配音", enCost = 3, fx = { cash = 28, fans = 12, mo = 3 }, outcome = "富哥听上头了！秒赏 ¥28。" },
+                { label = "放伴奏聊", cost = 0, fx = { cash = 10, fans = 8 }, outcome = "舒适陪听半小时，+¥10。" },
             },
         },
         {
-            id = "comp_duo",
-            gameKey = "companion",
-            title = "水友组队五排缺个报点位",
-            body = "四个萌新喊上车组排，正好做一期水友娱乐专场。",
+            id = "comp_duo", gameKey = "companion", title = "水友组队五排",
+            icon = "Textures/ui_hd/portraits/patron_03.png",
+            body = "四个萌新喊上车娱乐，正好做一期专场！",
             choices = {
-                { label = "耗3精开麦兜底带躺", enCost = 3, fx = { cash = 18, fans = 20, skill = 3 }, outcome = "五连胜带飞水友，+¥18 +20 粉丝！" },
-                { label = "语音观战指导复盘", cost = 0, fx = { fans = 10, skill = 2 }, outcome = "指导赢下团战，+10 粉熟练+2。" },
+                { label = "3精兜底带飞", enCost = 3, fx = { cash = 18, fans = 20, skill = 3 }, outcome = "五连胜带躺！+¥18 +20 粉。" },
+                { label = "观战复盘", cost = 0, fx = { fans = 10, skill = 2 }, outcome = "语音指导赢团战，+10 粉。" },
+            },
+        },
+        {
+            id = "comp_vip", gameKey = "companion", title = "榜一空降房",
+            icon = "Textures/ui_hd/pc/sprites/spr_comp_rocket.png",
+            body = "刚进房的神秘金主直接先点个大墨镜！",
+            choices = {
+                { label = "3精重点宠粉", enCost = 3, fx = { cash = 32, fans = 20, mo = 5 }, outcome = "榜一顺手补两发礼炮！+¥32。" },
+                { label = "礼貌致谢", cost = 0, fx = { cash = 14, fans = 10 }, outcome = "大方谢礼圈一波好感，+¥14。" },
+            },
+        },
+        {
+            id = "comp_queue", gameKey = "companion", title = "麦序排队爆满",
+            icon = "Textures/ui_hd/pc/sprites/spr_comp_host.png",
+            body = "排麦列表排起长队，水友催开快速局！",
+            choices = {
+                { label = "4精连麦八轮", enCost = 4, fx = { cash = 24, fans = 22, skill = 2 }, outcome = "节奏拉满不断档！+¥24 +22 粉。" },
+                { label = "按序慢聊", cost = 0, fx = { fans = 12, mo = 3 }, outcome = "口碑稳稳提升，+12 粉。" },
+            },
+        },
+        {
+            id = "comp_story", gameKey = "companion", title = "深夜情感树洞",
+            icon = "Textures/ui_hd/portraits/patron_08.png",
+            body = "失恋大哥连麦聊人生，弹幕刷「听歌」。",
+            choices = {
+                { label = "3精走心开导", enCost = 3, fx = { cash = 26, fans = 16, mo = 4 }, outcome = "大哥破涕为笑点个大飞机！+¥26。" },
+                { label = "静静伴听", cost = 0, fx = { cash = 12, fans = 9 }, outcome = "温柔陪聊半钟头，+¥12。" },
+            },
+        },
+        {
+            id = "comp_rank", gameKey = "companion", title = "双排带妹上分",
+            icon = "Textures/ui_hd/portraits/patron_10.png",
+            body = "富婆老板约双排冲段位，不赢不要紧。",
+            choices = {
+                { label = "3精猛C带赢", enCost = 3, fx = { cash = 24, fans = 15, skill = 2 }, outcome = "连赢三把超开心！赏 ¥24。" },
+                { label = "逗趣陪玩", cost = 0, fx = { cash = 12, fans = 10 }, outcome = "气氛极佳，稳收 ¥12 订单费。" },
+            },
+        },
+        {
+            id = "comp_mic", gameKey = "companion", title = "麦爆电流杂音",
+            icon = "Textures/ui_hd/pc/sprites/spr_comp_host.png",
+            body = "网吧插线松了突爆麦，弹幕刷「天雷」！",
+            choices = {
+                { label = "2精速调声卡", enCost = 2, fx = { fans = 14, skill = 2, mo = 3 }, outcome = "机智自嘲救场！反涨 +14 粉。" },
+                { label = "重插换接口", cost = 0, fx = { fans = 6, mo = 1 }, outcome = "顺手稳住麦序，+6 粉。" },
+            },
+        },
+        {
+            id = "comp_regular", gameKey = "companion", title = "老粉回归续单",
+            icon = "Textures/ui_hd/portraits/patron_11.png",
+            body = "上次连过的老顾客上线点名续两小时！",
+            choices = {
+                { label = "3精专属伺候", enCost = 3, fx = { cash = 28, fans = 14, mo = 5 }, outcome = "老粉直接预付续钟！+¥28。" },
+                { label = "正常接单", cost = 0, fx = { cash = 14, fans = 8 }, outcome = "老客熟门熟路，+¥14。" },
+            },
+        },
+        {
+            id = "comp_meme2", gameKey = "companion", title = "抽象热梗刷屏",
+            icon = "Textures/ui_hd/pc/sprites/spr_comp_rocket.png",
+            body = "全网新热梗空降弹幕，快接住这波流量！",
+            choices = {
+                { label = "3精现场二创", enCost = 3, fx = { cash = 20, fans = 26, skill = 2 }, outcome = "切片被传火！暴涨 +26 粉 +¥20。" },
+                { label = "微笑附和", cost = 0, fx = { fans = 11, mo = 3 }, outcome = "顺流蹭了一波热度，+11 粉。" },
+            },
+        },
+        {
+            id = "comp_collab", gameKey = "companion", title = "大区连麦串门",
+            icon = "Textures/ui_hd/portraits/patron_12.png",
+            body = "隔壁热门房主播顺道过来串门聊天。",
+            choices = {
+                { label = "3精热情互动", enCost = 3, fx = { fans = 25, cash = 16, mo = 4 }, outcome = "对面水友全点关注！+25 粉。" },
+                { label = "礼貌互关", cost = 0, fx = { fans = 12, mo = 2 }, outcome = "互换名片稳涨 +12 粉。" },
+            },
+        },
+        {
+            id = "comp_hall_buy", gameKey = "companion", title = "大佬包场点歌",
+            icon = "Textures/ui_hd/portraits/boss_06.png",
+            body = "进房土豪喊「今晚歌单我包了」刷起礼物！",
+            choices = {
+                { label = "4精连唱五首", enCost = 4, fx = { cash = 34, fans = 20, mo = 4 }, outcome = "嗓子都值了！到账 ¥34 红包。" },
+                { label = "挑拿手两首", cost = 0, fx = { cash = 16, fans = 10 }, outcome = "轻松拿下打赏 +¥16。" },
+            },
+        },
+        {
+            id = "comp_duet", gameKey = "companion", title = "水友神仙合唱",
+            icon = "Textures/ui_hd/portraits/patron_04.png",
+            body = "抽中个麦霸水友音色绝佳，公屏刷「再唱」！",
+            choices = {
+                { label = "3精完美和声", enCost = 3, fx = { cash = 22, fans = 24, mo = 5 }, outcome = "双人神配合炸房！+¥22 +24 粉。" },
+                { label = "捧场鼓掌", cost = 0, fx = { fans = 14, mo = 4 }, outcome = "弹幕气氛超好，+14 粉。" },
+            },
+        },
+        {
+            id = "comp_late", gameKey = "companion", title = "深夜水友加钟",
+            icon = "Textures/ui_hd/portraits/boss_07.png",
+            body = "夜深人静，守着房间的几个老哥舍不得走。",
+            choices = {
+                { label = "3精陪唠加钟", enCost = 3, fx = { cash = 24, fans = 15, mo = 3 }, outcome = "夜猫老哥众筹礼物！+¥24。" },
+                { label = "互道晚安", cost = 0, fx = { fans = 9, mo = 4 }, outcome = "留住高粘性铁粉，+9 粉。" },
             },
         },
     },
     private = {
         {
-            id = "priv_boss",
-            gameKey = "private",
-            title = "世界BOSS红名抢夺战",
-            body = "大行会跨服沙城清场，地上散落无主元宝和特戒！",
+            id = "priv_boss", gameKey = "private", title = "沙城BOSS混战",
+            icon = "Textures/ui_hd/pc/sprites/spr_priv_boss.png",
+            body = "大行会跨服清场，地上散落无主元宝！",
             choices = {
-                { label = "耗4精隐身偷捡", enCost = 4, fx = { private = 9.0, cash = 16 }, outcome = "混战边缘顺走散落装备，+9.0万元宝+¥16！" },
-                { label = "老实蹲安全刷新", cost = 0, fx = { private = 3.5, mo = 2 }, outcome = "安稳刷精英怪，+3.5万元宝。" },
+                { label = "4精隐身偷捡", enCost = 4, fx = { private = 9.0, cash = 16 }, outcome = "混战边缘顺走元宝！+9.0万 +¥16。" },
+                { label = "蹲安全刷新", cost = 0, fx = { private = 3.5, mo = 2 }, outcome = "安稳刷精英怪，+3.5万元宝。" },
             },
         },
         {
-            id = "priv_stall",
-            gameKey = "private",
-            title = "摆摊区偶遇退坑甩货",
-            body = "有玩家喊着清号退游，全仓元宝打骨折 ¥18 出手。",
+            id = "priv_stall", gameKey = "private", title = "退坑甩货清仓",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "土豪退游全仓元宝 ¥18 骨折清出！",
             choices = {
-                { label = "¥18全吃下来", cost = 18, fx = { private = 18.0, mo = 4 }, outcome = "秒收！这波折价套利净入 +18万元宝！" },
-                { label = "算了防骗绕道", cost = 0, fx = { private = 2.0 }, outcome = "避开私下坑专心刷怪，+2万元宝。" },
+                { label = "¥18全收", cost = 18, fx = { private = 18.0, mo = 4 }, outcome = "秒吃下！净赚 +18万元宝！" },
+                { label = "防骗绕道", cost = 0, fx = { private = 2.0 }, outcome = "避坑专心打怪，+2万元宝。" },
             },
         },
         {
-            id = "priv_forge",
-            gameKey = "private",
-            title = "行会大佬喊借运气垫刀升星",
-            body = "大佬冲屠龙最后一级卡手，喊你帮按一下沾欧气。",
+            id = "priv_forge", gameKey = "private", title = "大佬借欧点刀",
+            icon = "Textures/ui_hd/portraits/boss_08.png",
+            body = "行会大佬冲屠龙最后一级，出 ¥20 请你点。",
             choices = {
-                { label = "接¥20喜钱按下去", cost = 0, fx = { cash = 20, mo = 5 }, outcome = "金光一闪直接成了！大佬秒转 ¥20！" },
-                { label = "婉拒继续蹲精英怪", enCost = 3, fx = { private = 7.5, skill = 2 }, outcome = "连蹲两只教主，入袋 +7.5万元宝！" },
+                { label = "收¥20帮按", cost = 0, fx = { cash = 20, mo = 5 }, outcome = "金光一次成了！大佬秒转 ¥20。" },
+                { label = "继续蹲怪", enCost = 3, fx = { private = 7.5, skill = 2 }, outcome = "连蹲两只教主，+7.5万元宝。" },
             },
         },
         {
-            id = "priv_siege",
-            gameKey = "private",
-            title = "午夜暗殿爆出罕见特戒碎片",
-            body = "地下密道门口正好无人看守，地上元宝亮得刺眼。",
+            id = "priv_siege", gameKey = "private", title = "暗殿爆特戒碎",
+            icon = "Textures/ui_hd/pc/sprites/spr_priv_hero.png",
+            body = "地下密道无人看守，地上亮着特戒碎片！",
             choices = {
-                { label = "耗4精抢包瞬飞回城", enCost = 4, fx = { private = 10.5, cash = 12 }, outcome = "大军合围前瞬飞回城，+10.5万元宝+¥12！" },
-                { label = "在外圈清小怪保稳", cost = 0, fx = { private = 3.2, mo = 2 }, outcome = "稳清外圈小怪，+3.2万元宝。" },
+                { label = "4精抢包瞬飞", enCost = 4, fx = { private = 10.5, cash = 12 }, outcome = "瞬飞回城！+10.5万元宝 +¥12。" },
+                { label = "清外圈小怪", cost = 0, fx = { private = 3.2, mo = 2 }, outcome = "稳清外圈小怪，+3.2万元宝。" },
+            },
+        },
+        {
+            id = "priv_firstkill", gameKey = "private", title = "教主首杀红榜",
+            icon = "Textures/ui_hd/pc/sprites/spr_priv_boss.png",
+            body = "刚开服的新地图教主没人抢，首杀有奖！",
+            choices = {
+                { label = "4精单卡首杀", enCost = 4, fx = { private = 11.5, skill = 2, mo = 5 }, outcome = "全服公告首杀！+11.5万元宝。" },
+                { label = "打外围精英", cost = 0, fx = { private = 4.0, mo = 2 }, outcome = "外围小怪照爆，+4.0万元宝。" },
+            },
+        },
+        {
+            id = "priv_guild_pay", gameKey = "private", title = "行会攻城发薪",
+            icon = "Textures/ui_hd/icons/mat_banner.png",
+            body = "昨晚攻沙胜利，行会正在统计在场分红！",
+            choices = {
+                { label = "领元宝分红", cost = 0, fx = { private = 7.2, mo = 4 }, outcome = "分红进包 +7.2万元宝！" },
+                { label = "折算领微信", cost = 0, fx = { cash = 15, mo = 3 }, outcome = "会长直接发来 ¥15 红包！" },
+            },
+        },
+        {
+            id = "priv_merge", gameKey = "private", title = "跨区合服福利",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "合服补偿邮箱发来大批绑元和双倍卷！",
+            choices = {
+                { label = "3精趁双倍刷", enCost = 3, fx = { private = 9.5, skill = 2 }, outcome = "狂爆一波材料，+9.5万元宝。" },
+                { label = "拆盒保底吃", cost = 0, fx = { private = 4.2, mo = 2 }, outcome = "安稳领走 +4.2万元宝。" },
+            },
+        },
+        {
+            id = "priv_pk_drop", gameKey = "private", title = "野外红名爆装",
+            icon = "Textures/ui_hd/pc/sprites/spr_priv_hero.png",
+            body = "桥头两个红名大佬同归于尽，装备掉一地！",
+            choices = {
+                { label = "3精冲上前捡", enCost = 3, fx = { private = 10.0, cash = 10, mo = 4 }, outcome = "顺手捞走战靴！+10万元宝。" },
+                { label = "捡边角药水", cost = 0, fx = { private = 3.6, mo = 1 }, outcome = "拾点散装回收，+3.6万元宝。" },
+            },
+        },
+        {
+            id = "priv_whale_buy", gameKey = "private", title = "老板急收元宝",
+            icon = "Textures/ui_hd/portraits/boss_04.png",
+            body = "行会土豪冲战力榜，现收一口价元宝！",
+            choices = {
+                { label = "3精连夜刷供", enCost = 3, fx = { cash = 22, private = 3.0 }, outcome = "现结出给老板！+¥22 +3万元宝。" },
+                { label = "留着自己用", cost = 0, fx = { private = 5.0, mo = 2 }, outcome = "自己收编强化，+5.0万元宝。" },
+            },
+        },
+        {
+            id = "priv_siege_war", gameKey = "private", title = "限时皇宫夺旗",
+            icon = "Textures/ui_hd/icons/mat_banner.png",
+            body = "皇宫门口人仰马翻，旗手血线见底！",
+            choices = {
+                { label = "4精护旗到底", enCost = 4, fx = { private = 9.8, cash = 14, mo = 5 }, outcome = "守到读秒结束！+9.8万 +¥14。" },
+                { label = "边缘打输出", cost = 0, fx = { private = 4.0, mo = 2 }, outcome = "混满参与奖，+4.0万元宝。" },
+            },
+        },
+        {
+            id = "priv_secret", gameKey = "private", title = "秘境刷双倍柱",
+            icon = "Textures/ui_hd/icons/mat_scroll.png",
+            body = "挂机图偶遇隐藏传送门，爆率翻倍！",
+            choices = {
+                { label = "4精清光秘境", enCost = 4, fx = { private = 11.0, skill = 2 }, outcome = "满包金条回城！+11.0万元宝。" },
+                { label = "挂门口捡", cost = 0, fx = { private = 4.1, mo = 2 }, outcome = "顺带蹭了几只怪，+4.1万元宝。" },
+            },
+        },
+        {
+            id = "priv_recycle", gameKey = "private", title = "装备限时回收",
+            icon = "Textures/ui_hd/icons/cash.png",
+            body = "官方限时开启首爆现金回收活动！",
+            choices = {
+                { label = "3精冲首爆", enCost = 3, fx = { cash = 24, private = 4.5, mo = 5 }, outcome = "抢到首爆名额！+¥24 +4.5万。" },
+                { label = "换元宝袋", cost = 0, fx = { private = 5.2, mo = 2 }, outcome = "回收换出 +5.2万元宝。" },
+            },
+        },
+        {
+            id = "priv_rebirth", gameKey = "private", title = "转生材料紧俏",
+            icon = "Textures/ui_hd/icons/mat_protect.png",
+            body = "全服卡三转材料，拍卖一口价秒空！",
+            choices = {
+                { label = "3精蹲材料", enCost = 3, fx = { private = 8.6, cash = 12 }, outcome = "连出三个转生石！+8.6万 +¥12。" },
+                { label = "摆摊随缘", cost = 0, fx = { private = 3.8, mo = 1 }, outcome = "摆摊顺卖出去，+3.8万元宝。" },
+            },
+        },
+        {
+            id = "priv_clear", gameKey = "private", title = "挂机清场风波",
+            icon = "Textures/ui_hd/pc/sprites/spr_priv_boss.png",
+            body = "有陌生小队来你挂机点清人抢怪！",
+            choices = {
+                { label = "3精反杀保点", enCost = 3, fx = { private = 8.0, skill = 2, mo = 4 }, outcome = "把对面赶回安全区！+8.0万。" },
+                { label = "换条线挂", cost = 0, fx = { private = 3.0, mo = 1 }, outcome = "换线清净继续挂，+3.0万元宝。" },
+            },
+        },
+        {
+            id = "priv_flag", gameKey = "private", title = "跨服夺旗战",
+            icon = "Textures/ui_hd/pc/sprites/spr_priv_hero.png",
+            body = "跨服战场开启，帮派指挥喊全员支援！",
+            choices = {
+                { label = "4精冲锋夺旗", enCost = 4, fx = { private = 9.5, cash = 14, mo = 4 }, outcome = "扛旗回阵赢了！+9.5万 +¥14。" },
+                { label = "蹲家守点", cost = 0, fx = { private = 4.4, mo = 2 }, outcome = "稳拿守旗功勋，+4.4万元宝。" },
+            },
+        },
+        {
+            id = "priv_rank", gameKey = "private", title = "战力冲榜结算",
+            icon = "Textures/ui_hd/icons/mat_ticket.png",
+            body = "距离午夜榜结算差10分钟，抢前十吗？",
+            choices = {
+                { label = "3精偷榜名次", enCost = 3, fx = { private = 8.8, mo = 5 }, outcome = "卡秒挤进前十！+8.8万元宝。" },
+                { label = "保底领低保", cost = 0, fx = { private = 4.0, mo = 2 }, outcome = "省药安稳领低保，+4.0万元宝。" },
             },
         },
     },
     account = {
         {
-            id = "acc_pet",
-            gameKey = "account",
-            title = "藏宝阁刷出极品低价胚子",
-            body = "秒表刷到少打一位数的多技能宝宝，仅 ¥35！",
+            id = "acc_pet", gameKey = "account", title = "藏宝阁漏价胚",
+            icon = "Textures/ui_hd/icons/cash.png",
+            body = "秒表刷到少打一位的多技胚子，仅 ¥35！",
             choices = {
-                { label = "掏¥35抢拍倒卖", cost = 35, fx = { cash = 78, skill = 2, mo = 8 }, outcome = "抢拍转手！入账 ¥78，净赚 ¥43！" },
-                { label = "专心带队抓鬼", cost = 0, fx = { cash = 18, mo = 2 }, outcome = "多刷一轮环任务，+¥18。" },
+                { label = "¥35秒拍转", cost = 35, fx = { cash = 78, skill = 2, mo = 8 }, outcome = "抢拍转卖 +¥78，净赚 ¥43！" },
+                { label = "带队抓鬼", cost = 0, fx = { cash = 18, mo = 2 }, outcome = "多刷一轮环任务，+¥18。" },
             },
         },
         {
-            id = "acc_boss",
-            gameKey = "account",
-            title = "五开副本触发隐藏分支",
-            body = "队长弹窗刷出隐藏秘境入口，进不进？（微耗精）",
+            id = "acc_boss", gameKey = "account", title = "五开触发秘境",
+            icon = "Textures/ui_hd/pc/sprites/spr_acc_hero1.png",
+            body = "副本弹窗刷出隐藏秘境门，冲不冲？",
             choices = {
-                { label = "耗4精冲隐藏关", enCost = 4, fx = { cash = 38, skill = 3, mo = 5 }, outcome = "爆双特技书和内丹！现金 +¥38！" },
-                { label = "直接领常规箱子", cost = 0, fx = { cash = 14, mo = 1 }, outcome = "速通开普通箱，+¥14。" },
+                { label = "4精冲隐藏", enCost = 4, fx = { cash = 38, skill = 3, mo = 5 }, outcome = "爆双特技书和内丹！+¥38！" },
+                { label = "领常规箱", cost = 0, fx = { cash = 14, mo = 1 }, outcome = "速通开普通箱，+¥14。" },
             },
         },
         {
-            id = "acc_guild",
-            gameKey = "account",
-            title = "邻服帮派临战缺个满速五开队",
-            body = "帮战有人掉线，帮主公屏喊 ¥32 急找全敏五开！",
+            id = "acc_guild", gameKey = "account", title = "帮战缺五开队",
+            icon = "Textures/ui_hd/portraits/patron_04.png",
+            body = "邻帮帮战掉线，喊 ¥32 急招敏五开救场！",
             choices = {
-                { label = "耗4精切队伍进场兜底", enCost = 4, fx = { cash = 32, skill = 3, mo = 4 }, outcome = "三回合点杀主力！秒结 ¥32 支援费！" },
-                { label = "留在原服清完日常环", cost = 0, fx = { cash = 16, skill = 1 }, outcome = "安稳清空二十环师门，+¥16。" },
+                { label = "4精进场救", enCost = 4, fx = { cash = 32, skill = 3, mo = 4 }, outcome = "三回合点杀主力！秒结 ¥32！" },
+                { label = "清日常环", cost = 0, fx = { cash = 16, skill = 1 }, outcome = "清空二十环师门，+¥16。" },
             },
         },
         {
-            id = "acc_box",
-            gameKey = "account",
-            title = "周末降妖伏魔掉出五份大五宝",
-            body = "五个号炼妖还是直接摆摊？手头正缺现金流。",
+            id = "acc_box", gameKey = "account", title = "掉落五份五宝",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "降妖伏魔一次出五宝！挖图还是甩摊？",
             choices = {
-                { label = "直接打包高价甩摊", cost = 0, fx = { cash = 28, mo = 3 }, outcome = "稳吃溢价五宝秒清，+¥28！" },
-                { label = "耗3精跑环挖高图", enCost = 3, fx = { cash = 44, skill = 2 }, outcome = "挖出高级偷袭秒卖！赚 +¥44！" },
+                { label = "高价甩摆摊", cost = 0, fx = { cash = 28, mo = 3 }, outcome = "溢价五宝秒清！+¥28。" },
+                { label = "3精挖高图", enCost = 3, fx = { cash = 44, skill = 2 }, outcome = "挖出高偷袭秒卖！+¥44！" },
+            },
+        },
+        {
+            id = "acc_book", gameKey = "account", title = "副本出高兽诀",
+            icon = "Textures/ui_hd/icons/mat_scroll.png",
+            body = "五个号开宝箱同时闪光出高级魔诀！",
+            choices = {
+                { label = "3精挂藏宝阁", enCost = 3, fx = { cash = 46, skill = 2, mo = 5 }, outcome = "藏宝阁秒拍变现！+¥46。" },
+                { label = "摆摊现结", cost = 0, fx = { cash = 24, mo = 2 }, outcome = "建邺摆摊秒出，+¥24。" },
+            },
+        },
+        {
+            id = "acc_shimen", gameKey = "account", title = "师门双倍突袭",
+            icon = "Textures/ui_hd/pc/sprites/spr_acc_hero2.png",
+            body = "五个号刚好全刷出双倍奖励的示威怪！",
+            choices = {
+                { label = "3精五开清", enCost = 3, fx = { cash = 34, skill = 3, mo = 3 }, outcome = "10分钟全清双倍！+¥34。" },
+                { label = "自动挂完", cost = 0, fx = { cash = 16, mo = 1 }, outcome = "自动打完收工，+¥16。" },
+            },
+        },
+        {
+            id = "acc_ghost", gameKey = "account", title = "抓鬼遇变异",
+            icon = "Textures/ui_hd/pc/sprites/spr_acc_mob.png",
+            body = "第10环主怪刷新出高价值变异幽灵！",
+            choices = {
+                { label = "4精防反抓", enCost = 4, fx = { cash = 40, skill = 3, mo = 5 }, outcome = "稳稳爆出80级环装+¥40！" },
+                { label = "直接秒过", cost = 0, fx = { cash = 18, mo = 2 }, outcome = "速清拿基础奖励，+¥18。" },
+            },
+        },
+        {
+            id = "acc_qi", gameKey = "account", title = "触发奇遇任务",
+            icon = "Textures/ui_hd/icons/mat_keycard.png",
+            body = "路过长安桥五个号同步触发奇遇门！",
+            choices = {
+                { label = "3精做完奇遇", enCost = 3, fx = { cash = 36, skill = 2, mo = 4 }, outcome = "奇遇宝箱出大五宝！+¥36。" },
+                { label = "先放着刷鬼", cost = 0, fx = { cash = 15, mo = 1 }, outcome = "稳刷本轮抓鬼，+¥15。" },
+            },
+        },
+        {
+            id = "acc_stall_wipe", gameKey = "account", title = "土豪扫光货架",
+            icon = "Textures/ui_hd/portraits/boss_05.png",
+            body = "建邺城摊位刚摆满，一位老板全收走！",
+            choices = {
+                { label = "2精速补货", enCost = 2, fx = { cash = 32, skill = 2, mo = 4 }, outcome = "再补一仓库环装！+¥32。" },
+                { label = "收款走人", cost = 0, fx = { cash = 20, mo = 3 }, outcome = "摊位清空落袋 +¥20。" },
+            },
+        },
+        {
+            id = "acc_boss_buy", gameKey = "account", title = "老板收炼妖胚",
+            icon = "Textures/ui_hd/portraits/boss_01.png",
+            body = "区里老板公屏喊高价收一组炼妖主宠！",
+            choices = {
+                { label = "3精现凑一组", enCost = 3, fx = { cash = 38, skill = 2, mo = 4 }, outcome = "打包塞给老板秒结 +¥38！" },
+                { label = "卖手头散胚", cost = 0, fx = { cash = 18, mo = 2 }, outcome = "顺手甩两只散胚，+¥18。" },
+            },
+        },
+        {
+            id = "acc_ring_hot", gameKey = "account", title = "环装行情暴涨",
+            icon = "Textures/ui_hd/icons/cash.png",
+            body = "周末跑环人群暴增，80环武器翻倍涨！",
+            choices = {
+                { label = "3精清仓库甩", enCost = 3, fx = { cash = 42, skill = 2, mo = 4 }, outcome = "清空一车80武器！+¥42。" },
+                { label = "卖几件现的", cost = 0, fx = { cash = 20, mo = 2 }, outcome = "小赚一笔行情差，+¥20。" },
+            },
+        },
+        {
+            id = "acc_fuse", gameKey = "account", title = "合出八技宝宝",
+            icon = "Textures/ui_hd/pc/sprites/spr_acc_hero1.png",
+            body = "顺手点一下日常炼妖，居然弹出成就！",
+            choices = {
+                { label = "4精打两本书", enCost = 4, fx = { cash = 48, skill = 3, mo = 6 }, outcome = "全红雏形秒卖！大赚 +¥48！" },
+                { label = "白板直接挂", cost = 0, fx = { cash = 24, mo = 3 }, outcome = "稳妥白板挂阁，+¥24。" },
+            },
+        },
+        {
+            id = "acc_guild_cut", gameKey = "account", title = "帮派迷宫分宝",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "帮派迷宫破关，全员摇骰子分大箱子！",
+            choices = {
+                { label = "3精双开进箱", enCost = 3, fx = { cash = 34, skill = 2, mo = 4 }, outcome = "连摸两个大金箱！+¥34。" },
+                { label = "领参与箱", cost = 0, fx = { cash = 16, mo = 2 }, outcome = "保底开箱落袋 +¥16。" },
+            },
+        },
+        {
+            id = "acc_cross", gameKey = "account", title = "跨服代刷神速",
+            icon = "Textures/ui_hd/pc/sprites/spr_acc_hero2.png",
+            body = "邻服老哥慕名出 ¥30 求带五开速通！",
+            choices = {
+                { label = "4精切队带", enCost = 4, fx = { cash = 36, skill = 3, mo = 4 }, outcome = "十分钟平推交差！+¥36。" },
+                { label = "专刷本服", cost = 0, fx = { cash = 16, skill = 1 }, outcome = "稳稳清完本服环，+¥16。" },
+            },
+        },
+        {
+            id = "acc_weekend", gameKey = "account", title = "十八门派飙车",
+            icon = "Textures/ui_hd/icons/mat_banner.png",
+            body = "周末十八门派闯关开始，五开冲关榜！",
+            choices = {
+                { label = "4精全速冲关", enCost = 4, fx = { cash = 44, skill = 3, mo = 5 }, outcome = "冲破80关大丰收！+¥44！" },
+                { label = "佛系刷一轮", cost = 0, fx = { cash = 20, mo = 2 }, outcome = "轻松刷完领奖励，+¥20。" },
+            },
+        },
+        {
+            id = "acc_id", gameKey = "account", title = "鉴定出特技腰",
+            icon = "Textures/ui_hd/icons/mat_protect.png",
+            body = "副本掉的未鉴定腰带居然带愤怒特效！",
+            choices = {
+                { label = "3精打石卖", enCost = 3, fx = { cash = 45, skill = 2, mo = 6 }, outcome = "愤怒特效秒拍！入账 ¥45。" },
+                { label = "直接摆摊", cost = 0, fx = { cash = 24, mo = 3 }, outcome = "极品蓝字秒出，+¥24。" },
             },
         },
     },
 }
+
+local function ensureRhythm(s)
+    local p1 = s and s.p1
+    if not p1 then return nil end
+    p1._liveRhythm = p1._liveRhythm or { activeMins = 0, nextTargetMin = 40, totalShown = 0 }
+    return p1._liveRhythm
+end
+
+function LiveEvents.OnSessionStarted(s, rng)
+    local r = ensureRhythm(s)
+    if not r then return end
+    r.activeMins = 0
+    if (r.totalShown or 0) == 0 then
+        -- 玩家刚开机进游戏的前 ~18-23 秒（36-46 游戏分钟）安静让其看画面、懂收益，注意力找下一个焦点时弹出首事件
+        r.nextTargetMin = randInt(rng, 36, 46)
+    else
+        r.nextTargetMin = randInt(rng, 48, 66)
+    end
+end
+
+function LiveEvents.DrawEvent(s, gameKey, rng)
+    local p1 = s and s.p1
+    if not p1 or not gameKey then return nil end
+    local pool = LiveEvents.POOL[gameKey] or LiveEvents.POOL.gold
+    if not pool or #pool == 0 then return nil end
+
+    p1._recentLiveEventsByGame = p1._recentLiveEventsByGame or {}
+    local gameHist = p1._recentLiveEventsByGame[gameKey]
+    if not gameHist then
+        gameHist = {}
+        p1._recentLiveEventsByGame[gameKey] = gameHist
+    end
+    local recentSet = {}
+    for _, rid in ipairs(gameHist) do
+        recentSet[rid] = true
+    end
+
+    local candidates = {}
+    for _, item in ipairs(pool) do
+        if not recentSet[item.id] then
+            candidates[#candidates + 1] = item
+        end
+    end
+    if #candidates == 0 then
+        -- 整轮 75% 防重历史已消耗殆尽时重置历史，但绝不立刻连抽上一条
+        local lastId = gameHist[1]
+        gameHist = {}
+        p1._recentLiveEventsByGame[gameKey] = gameHist
+        for _, item in ipairs(pool) do
+            if item.id ~= lastId then
+                candidates[#candidates + 1] = item
+            end
+        end
+        if #candidates == 0 then candidates = pool end
+    end
+
+    local idx = randInt(rng, 1, #candidates)
+    local tmpl = candidates[idx] or pool[1]
+
+    table.insert(gameHist, 1, tmpl.id)
+    local cap = math.max(1, math.floor(#pool * 0.75))
+    while #gameHist > cap do
+        table.remove(gameHist)
+    end
+
+    p1._recentLiveEvents = p1._recentLiveEvents or {}
+    table.insert(p1._recentLiveEvents, 1, tmpl.id)
+    while #p1._recentLiveEvents > 12 do
+        table.remove(p1._recentLiveEvents)
+    end
+
+    local g = Games.Get(gameKey)
+    return {
+        id = tmpl.id,
+        gameKey = gameKey,
+        gameName = g and g.name or "电脑游戏",
+        gameShort = g and g.short or "游戏",
+        icon = tmpl.icon or ("Textures/ui_hd/icons/cover_" .. tostring(gameKey) .. ".png"),
+        title = tmpl.title,
+        body = tmpl.body,
+        choices = tmpl.choices,
+    }
+end
+
+function LiveEvents.TickMinute(s, gameKey, rng)
+    local p1 = s and s.p1
+    if not p1 or p1._disableLiveEvents or p1.sleeping or not p1.pcOnline or not gameKey then
+        return nil
+    end
+    if State.runtime.pendingLiveEvent or State.runtime.pendingDeskAlert or State.runtime.activeEvent then
+        return nil
+    end
+    local r = ensureRhythm(s)
+    r.activeMins = (r.activeMins or 0) + 1
+    if r.activeMins < (r.nextTargetMin or 40) then
+        return nil
+    end
+
+    local ev = LiveEvents.DrawEvent(s, gameKey, rng)
+    if not ev then return nil end
+
+    r.activeMins = 0
+    r.totalShown = (r.totalShown or 0) + 1
+    -- 后续节奏拉宽至 75-110 游戏分钟（1x 约 38-55 秒），保证 Day1 18:00-23:00 能自然遇到 2-3 个不同实况事件
+    r.nextTargetMin = randInt(rng, 75, 110)
+
+    State.runtime.pendingLiveEvent = ev
+    Audio.Play("wb_phone")
+    return ev
+end
 
 function LiveEvents.TryTrigger(s, gameKey, rng)
     local p1 = s and s.p1
@@ -313,41 +1066,9 @@ function LiveEvents.TryTrigger(s, gameKey, rng)
         p1._liveEventCdSlices = p1._liveEventCdSlices - 1
         return nil
     end
-    local pool = LiveEvents.POOL[gameKey] or LiveEvents.POOL.gold
-    if not pool or #pool == 0 then return nil end
-    -- 降低高频打扰：每2.5小时最多1次，单slice命中率 0.22
-    if rng and rng:Next() > 0.22 then return nil end
-
-    p1._recentLiveEvents = p1._recentLiveEvents or {}
-    local recentSet = {}
-    for _, rid in ipairs(p1._recentLiveEvents) do
-        recentSet[rid] = true
-    end
-    local candidates = {}
-    for _, item in ipairs(pool) do
-        if not recentSet[item.id] then
-            candidates[#candidates + 1] = item
-        end
-    end
-    if #candidates == 0 then candidates = pool end
-
-    local idx = rng and rng:Int(1, #candidates) or 1
-    local tmpl = candidates[idx] or pool[1]
-    table.insert(p1._recentLiveEvents, 1, tmpl.id)
-    while #p1._recentLiveEvents > 3 do
-        table.remove(p1._recentLiveEvents)
-    end
-
-    local g = Games.Get(gameKey)
-    local ev = {
-        id = tmpl.id,
-        gameKey = gameKey,
-        gameName = g and g.name or "电脑游戏",
-        title = tmpl.title,
-        body = tmpl.body,
-        choices = tmpl.choices,
-    }
-    p1._liveEventCdSlices = 5 -- 5个时间片 = 2.5 游戏小时冷却，避免同事件反复弹
+    local ev = LiveEvents.DrawEvent(s, gameKey, rng)
+    if not ev then return nil end
+    p1._liveEventCdSlices = 5
     State.runtime.pendingLiveEvent = ev
     Audio.Play("wb_phone")
     return ev

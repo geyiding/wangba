@@ -23,6 +23,9 @@ local Audio = require("core/AudioService")
 local State = require("core/State")
 local AdService = require("core/AdService")
 local GameEngine = require("core/GameEngine")
+local MiniPlayEngine = require("phase1/MiniPlayEngine")
+local PcMiniPlayStage = require("ui/PcMiniPlayStage")
+local PcLiveEventPopup = require("ui/PcLiveEventPopup")
 
 local PcDesktopModal = {}
 
@@ -1156,7 +1159,7 @@ local function overlayRaidFps(nvg, x, y, w, h, t, s, win)
     local ab = s and State.EnsureAdBuffs(s)
     if ab and (ab.raidDoubleRounds or 0) > 0 then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x + 10, y + 10, 82, 18, 5)
+        nvgRoundedRect(nvg, x + 96, y + 8, 82, 20, 5)
         nvgFillColor(nvg, nvgRGBA(215, 42, 62, 225))
         nvgFill(nvg)
         nvgStrokeWidth(nvg, 1)
@@ -1165,7 +1168,7 @@ local function overlayRaidFps(nvg, x, y, w, h, t, s, win)
         nvgFontSize(nvg, 9.5)
         nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
         nvgFillColor(nvg, nvgRGBA(255, 232, 130, 255))
-        nvgText(nvg, x + 51, y + 19, "爆率×2·剩" .. ab.raidDoubleRounds .. "轮", nil)
+        nvgText(nvg, x + 137, y + 18, "爆率×2·剩" .. ab.raidDoubleRounds .. "轮", nil)
     end
 end
 
@@ -1331,6 +1334,21 @@ function PcGameCanvas:Render(nvg)
     elseif act == "companion" then overlayCompanionVoice(nvg, l.x, l.y, l.w, l.h, self.t)
     elseif act == "private" then overlayPrivateSabak(nvg, l.x, l.y, l.w, l.h, self.t)
     elseif act == "account" then overlayAccountTeam(nvg, l.x, l.y, l.w, l.h, self.t, s, win) end
+
+    -- 统一左上角交互入口角标：点击显示器画面直入该游戏的无脑盲盒手操舞台
+    local px, py, pw, ph = l.x + 8, l.y + 8, 82, 20
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, px, py, pw, ph, 6)
+    nvgFillColor(nvg, nvgRGBA(12, 22, 42, 218))
+    nvgFill(nvg)
+    nvgStrokeWidth(nvg, 1.1)
+    nvgStrokeColor(nvg, nvgRGBA(255, 210, 84, 235))
+    nvgStroke(nvg)
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgFontSize(nvg, 10)
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    nvgFillColor(nvg, nvgRGBA(255, 224, 104, 255))
+    nvgText(nvg, px + pw * 0.5, py + ph * 0.5, MiniPlayEngine.GetEntryTag(act), nil)
 
     if en < 28 then
         nvgBeginPath(nvg)
@@ -1771,7 +1789,13 @@ function PcDesktopModal.Build(getStateFn, actions)
             winCloseBtn,
         },
     }
-    liveCanvas_ = PcGameCanvas { width = "100%", height = 164, getState = stateRef }
+    liveCanvas_ = PcGameCanvas {
+        width = "100%", height = 164, getState = stateRef, pointerEvents = "auto",
+        onClick = function()
+            Audio.Play("wb_click")
+            PcDesktopModal.OpenMiniPlay()
+        end,
+    }
     screenLiveView_ = UI.Column {
         width = "100%", height = "100%",
         children = {
@@ -2297,6 +2321,14 @@ function PcDesktopModal.Build(getStateFn, actions)
             monitorStand,
             UI.Panel { width = "100%", height = 6, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none" },
             deskConsole,
+            PcMiniPlayStage.Build(stateRef, function()
+                PcDesktopModal.Refresh()
+                if actionsRef and actionsRef.onAction then actionsRef.onAction() end
+            end),
+            PcLiveEventPopup.Build(stateRef, function()
+                PcDesktopModal.Refresh()
+                if actionsRef and actionsRef.onAction then actionsRef.onAction() end
+            end),
         },
     }
     overlay_:SetVisible(false)
@@ -2348,7 +2380,49 @@ end
 
 function PcDesktopModal.Close()
     isOpen_ = false
+    if PcMiniPlayStage.IsOpen() then PcMiniPlayStage.Close() end
+    if PcLiveEventPopup.IsOpen() then PcLiveEventPopup.Close() end
     if overlay_ then overlay_:SetVisible(false) end
+end
+
+function PcDesktopModal.OpenMiniPlay(gameKey)
+    local s = stateRef and stateRef()
+    local actWin = s and Work.GetActiveWindow(s)
+    local gk = gameKey or (actWin and actWin.key) or (s and s.p1 and s.p1.activity) or selectedKey_ or "gold"
+    local okPlay, reason = MiniPlayEngine.CanPlay(s, gk)
+    if not okPlay then
+        State.Toast(reason or "当前暂不可进场手操")
+        return false
+    end
+    PcMiniPlayStage.Open(gk)
+    PcDesktopModal.Refresh()
+    return true
+end
+
+function PcDesktopModal.HasMiniPlayOpen()
+    return isOpen_ and PcMiniPlayStage.IsOpen()
+end
+
+function PcDesktopModal.CloseMiniPlay()
+    PcMiniPlayStage.Close()
+end
+
+function PcDesktopModal.OpenInlineLiveEvent(ev)
+    if not ev then return end
+    local s = stateRef and stateRef()
+    if s and s.p1 and s.p1.pcOnline and (#(s.p1.windows or {}) > 0 or s.p1.activity ~= nil) then
+        viewMode_ = "live"
+    end
+    PcLiveEventPopup.Open(ev)
+    PcDesktopModal.Refresh()
+end
+
+function PcDesktopModal.HasInlineLiveEvent()
+    return isOpen_ and PcLiveEventPopup.IsOpen()
+end
+
+function PcDesktopModal.CloseInlineLiveEvent()
+    PcLiveEventPopup.Close()
 end
 
 function PcDesktopModal.IsOpen()
@@ -2379,6 +2453,9 @@ end
 function PcDesktopModal.Tick(dt)
     if isOpen_ and viewMode_ == "live" and liveCanvas_ then
         liveCanvas_:Tick(dt)
+    end
+    if isOpen_ then
+        PcMiniPlayStage.Tick(dt)
     end
 end
 
@@ -2728,10 +2805,22 @@ function PcDesktopModal.Refresh()
             local cBal = Market.GetWallet(s, actG.key)
             local cPrice = Market.GetPrice(s, actG.key)
             local cVal = cBal * cPrice
+            local sameCount, sameSumGold = 0, 0
+            for _, w in ipairs(wins) do
+                if w.key == actG.key then
+                    sameCount = sameCount + 1
+                    sameSumGold = sameSumGold + (w.sessionGold or 0)
+                end
+            end
             refs.liveHeroImg:SetSource(COIN_TEX, 1.0)
-            refs.liveYieldLbl:SetText(string.format("+%.1f万", winGold))
+            if sameCount >= 2 then
+                refs.liveYieldLbl:SetText(string.format("+%.1f万", sameSumGold))
+                refs.liveEstValLbl:SetText(string.format("%d窗合计 · 估¥%.1f", sameCount, cVal))
+            else
+                refs.liveYieldLbl:SetText(string.format("+%.1f万", winGold))
+                refs.liveEstValLbl:SetText(string.format("%s · 估¥%.1f", cName, cVal))
+            end
             refs.liveYieldLbl:SetFontColor(UITheme.C.gold)
-            refs.liveEstValLbl:SetText(string.format("%s · 估值¥%.1f", cName, cVal))
             refs.cashOutBg:SetDisabled(false)
             refs.cashOutLbl:SetText("去出金 »")
             refs.cashOutLbl:SetFontColor(UITheme.C.darkText)

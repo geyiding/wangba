@@ -2189,7 +2189,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             PhoneChassisBg {
                 getState = stateRef,
                 isHome = function() return activeApp_ == "home" end,
-                isLightApp = function() return (activeApp_ == "qq" and viewMode_ ~= "videocall") or activeApp_ == "market" or activeApp_ == "ledger" or activeApp_ == "sniper" or activeApp_ == "auction" end,
+                isLightApp = function() return (activeApp_ == "qq" and viewMode_ ~= "videocall") or activeApp_ == "ledger" or activeApp_ == "sniper" or activeApp_ == "auction" end,
             },
             refs.appTopBar,
             homeAppApi_.view,
@@ -2241,6 +2241,19 @@ end
 
 function PhoneModal.Update(dt)
     if not isOpen_ then return end
+    if activeApp_ == "market" then
+        local s = stateRef and stateRef()
+        if s and s.phase == 1 then
+            local ticked = Market.TickLive(s, dt, ge().rng)
+            if marketAppApi_ and marketAppApi_.tickLive then
+                marketAppApi_.tickLive(dt, ticked)
+            end
+            if ticked and marketAppApi_ and marketAppApi_.refresh then
+                marketAppApi_.refresh()
+            end
+        end
+        return
+    end
     if activeApp_ == "qq" and viewMode_ == "group" then
         local s = stateRef and stateRef()
         if s and s.phase == 1 then
@@ -2334,6 +2347,7 @@ function PhoneModal.OpenApp(appId, arg1, arg2)
         return
     elseif appId == "market" then
         activeApp_ = "market"
+        if marketAppApi_ and marketAppApi_.setMode and arg2 then marketAppApi_.setMode(arg2) end
         if marketAppApi_ and marketAppApi_.setCurrency then marketAppApi_.setCurrency(arg1) end
     elseif appId == "ledger" then
         activeApp_ = "ledger"
@@ -2767,7 +2781,7 @@ function PhoneModal.Refresh()
     local showTopBar = isMarket or isLedger or isBrowser or isOrders or isSniper or isAuction or (isQQ and viewMode_ == "list")
     setVis(refs.appTopBar, showTopBar)
     if showTopBar then
-        local lightBar = (not isBrowser) and (not isOrders)
+        local lightBar = (not isBrowser) and (not isOrders) and (not isMarket)
         if refs.appBackBtn and refs.appBackBtn.SetVariant then refs.appBackBtn:SetVariant(lightBar and "light_slate" or "slate") end
         if refs.appCloseBtn and refs.appCloseBtn.SetVariant then refs.appCloseBtn:SetVariant(lightBar and "light_slate" or "slate") end
         refs.appTitleLbl:SetFontColor(lightBar and UITheme.PL.text or UITheme.C.gold)
@@ -2776,7 +2790,7 @@ function PhoneModal.Refresh()
         elseif isOrders then
             refs.appTitleLbl:SetText("订单中心 · 接单交付")
         elseif isMarket then
-            refs.appTitleLbl:SetText("行情出金 · 实时盘口")
+            refs.appTitleLbl:SetText("行情盯盘 · 实时K线")
         elseif isLedger then
             refs.appTitleLbl:SetText("收支账本 · 流水复盘")
         elseif isSniper then

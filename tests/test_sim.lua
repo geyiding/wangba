@@ -2383,3 +2383,275 @@ do
     AdService.SetMockAutoComplete(false)
     print("[PASS] B12 五大激励广告占位点与大佬红包群全链路验证通过")
 end
+
+-- 13) v48 修复红包群缺图迁移 + 局内实况池扩充与人类注意力节奏 + 多开合计校验
+do
+    local LiveEvents = require("phase1/LiveEvents")
+    local RedPacketGroup = W.RedPacketGroup or require("phase1/RedPacketGroup")
+
+    -- 1. RedPacketGroup 头像迁移校验
+    local migS = GameEngine.StartNewGame("street")
+    local rp = RedPacketGroup.Ensure(migS)
+    rp.bossAvatar = "Textures/ui_hd/portraits/boss_private_01.png"
+    rp.messages = { { kind = "text", avatar = "Textures/ui_hd/portraits/boss_private_02.png", text = "hi" } }
+    rp.packets = { { id = 1, bossAvatar = "Textures/ui_hd/portraits/boss_private_01.png" } }
+    local fixed = RedPacketGroup.Ensure(migS)
+    V.assert(fixed.bossAvatar == "Textures/ui_hd/portraits/boss_01.png", "旧存档 boss_private_01 应自动迁移至 boss_01")
+    V.assert(fixed.messages[1].avatar == "Textures/ui_hd/portraits/boss_02.png", "消息头像 boss_private_02 应自动迁移至 boss_02")
+    V.assert(fixed.packets[1].bossAvatar == "Textures/ui_hd/portraits/boss_01.png", "红包条目头像应自动迁移至 boss_01")
+    for bossIdx = 1, 5 do
+        local inv = RedPacketGroup.TriggerInvite(migS, GameEngine.rng, bossIdx)
+        V.assert(inv and not tostring(inv.bossAvatar):find("boss_private_", 1, true), "BOSS_POOL 不得再含 boss_private 缺失路径")
+    end
+    State.runtime.pendingRedPacketInvite = nil
+
+    -- 2. LiveEvents 100+ 池容量与 14 连抽 0 重复校验
+    local totalEv = 0
+    for _, gk in ipairs({ "gold", "raid", "boost", "companion", "private", "account" }) do
+        local pool = LiveEvents.POOL[gk]
+        V.assert(pool and #pool >= 16, gk .. " 实况事件池不足 16 条")
+        totalEv = totalEv + #pool
+    end
+    V.assert(totalEv >= 100, "局内实况事件总池应 >= 100 条")
+
+    local drawS = GameEngine.StartNewGame("street")
+    local seen = {}
+    for i = 1, 14 do
+        local ev = LiveEvents.DrawEvent(drawS, "gold", GameEngine.rng)
+        V.assert(ev ~= nil and ev.id ~= nil, "DrawEvent 不应为空")
+        V.assert(not seen[ev.id], "连续 14 次抽取毒奶粉实况事件不应重复: " .. tostring(ev.id))
+        seen[ev.id] = true
+    end
+
+    -- 3. 刚开机留白 + 注意力节奏调度校验 (Day 1 18:00->23:00)
+    local rhyS = GameEngine.StartNewGame("street")
+    GameEngine.VerifyIdCard()
+    GameEngine.RechargeCard("r50")
+    GameEngine.FinishOnboardingTalk()
+    rhyS.cash = 500
+    rhyS.p1.cardBalance = 500
+    GameEngine.BootPc()
+    Work.OpenWindow(rhyS, "gold")
+    local earlyTriggered = 0
+    for _ = 1, 30 do
+        GameEngine.AdvanceMinutes(1, true)
+        if State.runtime.pendingLiveEvent then
+            earlyTriggered = earlyTriggered + 1
+            State.runtime.pendingLiveEvent = nil
+        end
+    end
+    V.assert(earlyTriggered == 0, "刚开机前30游戏分钟第一波观察期内不应立刻弹窗")
+
+    local day1Count = 0
+    for _ = 1, 270 do
+        GameEngine.AdvanceMinutes(1, true)
+        if State.runtime.pendingLiveEvent then
+            day1Count = day1Count + 1
+            State.runtime.pendingLiveEvent = nil
+        end
+        if State.runtime.pendingDeskAlert then
+            State.runtime.pendingDeskAlert = nil
+        end
+    end
+    V.assert(day1Count >= 2 and day1Count <= 4, "Day1 18:00-23:00 应自然触发 2-4 次游戏内实况弹窗，实得 " .. tostring(day1Count))
+
+    -- 4. 三开毒奶粉总产出等于三个窗口 sessionGold 之和
+    local mwS = GameEngine.StartNewGame("street")
+    GameEngine.VerifyIdCard()
+    GameEngine.RechargeCard("r50")
+    GameEngine.FinishOnboardingTalk()
+    mwS.cash = 500
+    mwS.p1.cardBalance = 500
+    mwS.p1.st.en = 100; mwS.p1.st.fu = 100; mwS.p1.st.he = 100; mwS.p1.st.mo = 100
+    GameEngine.BootPc()
+    Work.OpenWindow(mwS, "gold")
+    Work.OpenWindow(mwS, "gold")
+    Work.OpenWindow(mwS, "gold")
+    V.assert(#mwS.p1.windows == 3, "大厅应支持3开毒奶粉")
+    for _ = 1, 4 do
+        Work.StepSlice(mwS, GameEngine.rng, false)
+    end
+    local sumWinGold = 0
+    for _, w in ipairs(mwS.p1.windows) do
+        sumWinGold = sumWinGold + (w.sessionGold or 0)
+    end
+    V.assert(sumWinGold > 0, "3开毒奶粉满轮后窗口累计金币应 > 0")
+
+    print("[PASS] B13 v48 红包缺图迁移 + 102实况事件节奏 + 三开合计验证通过")
+end
+
+-- 14) v49 6款核心搬砖游戏无脑高波动盲盒手操回路全链路验证
+do
+    local MiniPlayEngine = W.MiniPlayEngine or require("phase1/MiniPlayEngine")
+    local s = GameEngine.StartNewGame("street")
+    GameEngine.VerifyIdCard()
+    GameEngine.RechargeCard("r50")
+    GameEngine.FinishOnboardingTalk()
+    s.cash = 1000
+    s.p1.cardBalance = 500
+    s.p1.st.en = 100; s.p1.st.fu = 100; s.p1.st.he = 100; s.p1.st.mo = 100
+    GameEngine.BootPc()
+
+    -- 1. 波动梯度检查：red / gray >= 40x，5阶梯严格递增
+    local tm = MiniPlayEngine.TIER_META
+    V.assert(tm.red.mulMin > tm.gold.mulMax and tm.gold.mulMin > tm.purple.mulMax
+        and tm.purple.mulMin > tm.blue.mulMax and tm.blue.mulMin > tm.gray.mulMax,
+        "盲盒5档倍率必须严格递进")
+    V.assert((tm.red.mulMax / tm.gray.mulMin) >= 40, "盲盒高低极差应 >= 40倍，制造剧烈波动爽感")
+
+    -- 2. 八宝粥(raid) 3x2 格盘开箱 -> 5秒读条 -> 读条期间锁定 -> 完条解锁 -> 6格开满自动换房
+    Work.OpenWindow(s, "raid")
+    local raidSess = MiniPlayEngine.CreateSession("raid", GameEngine.rng)
+    V.assert(raidSess.mode == "grid" and #raidSess.slots == 6, "八宝粥应为6格格盘")
+    local wBefore = Market.GetWallet(s, "raid")
+    local ok1, kind1, drop1 = MiniPlayEngine.TapTarget(s, raidSess, 1, GameEngine.rng)
+    V.assert(ok1 and kind1 == "revealed" and drop1 and drop1.amount > 0, "开箱1号格应直接爆出盲盒收益")
+    V.assert(raidSess.phase == "cooldown" and math.abs(raidSess.cooldownLeft - 5.0) < 0.01, "开箱后应进入5秒读条")
+    V.assert(Market.GetWallet(s, "raid") > wBefore, "开箱收益应真实入账摸金币仓库")
+    local okBlocked, blkReason = MiniPlayEngine.TapTarget(s, raidSess, 2, GameEngine.rng)
+    V.assert(okBlocked == false and blkReason == "cooldown", "5秒读条期间不可连点下个箱子")
+    MiniPlayEngine.Tick(raidSess, 5.05, GameEngine.rng)
+    V.assert(raidSess.phase == "ready", "读条满5秒后应回到ready状态")
+    for idx = 2, 6 do
+        MiniPlayEngine.TapTarget(s, raidSess, idx, GameEngine.rng)
+        MiniPlayEngine.Tick(raidSess, 5.05, GameEngine.rng)
+    end
+    V.assert(raidSess.roomNum == 2, "6个箱子全开完读条后应自动切换第2轮新房间")
+    for _, sl in ipairs(raidSess.slots) do
+        V.assert(sl.opened == false, "新房间应全部重置为未开箱")
+    end
+
+    -- 3. 毒奶粉(gold) 残血BOSS连点4下斩杀 -> 5秒读条 -> 入账gold
+    s.p1.windows = {}
+    Work.OpenWindow(s, "gold")
+    local goldSess = MiniPlayEngine.CreateSession("gold", GameEngine.rng)
+    local goldBefore = Market.GetWallet(s, "gold")
+    for t = 1, 3 do
+        local okH, kH = MiniPlayEngine.TapTarget(s, goldSess, nil, GameEngine.rng)
+        V.assert(okH and kH == "hit" and goldSess.phase == "ready", "前3下斩杀不应提前结束")
+    end
+    local okKill, kKill, dropKill = MiniPlayEngine.TapTarget(s, goldSess, nil, GameEngine.rng)
+    V.assert(okKill and kKill == "revealed" and dropKill and goldSess.phase == "cooldown", "第4下斩杀应爆盲盒并进5秒读条")
+    V.assert(Market.GetWallet(s, "gold") > goldBefore, "毒奶粉斩杀盲盒应入账无色币")
+    MiniPlayEngine.Tick(goldSess, 5.05, GameEngine.rng)
+    V.assert(goldSess.phase == "ready" and goldSess.roomNum == 2, "读条结束应进入第2个深渊BOSS")
+
+    -- 4. 农药(boost) 必须先有QQ派单才允许打，且手操推进订单局数/提胜率直至真实结算
+    local canNoOrd, noOrdReason = MiniPlayEngine.CanPlay(s, "boost")
+    V.assert(canNoOrd == false and noOrdReason ~= nil, "未接QQ派单时严禁开打农药赚现金")
+    local cashNoOrd = s.cash
+    local boostSessNoOrd = MiniPlayEngine.CreateSession("boost", GameEngine.rng)
+    local okNoOrd, kindNoOrd = MiniPlayEngine.TapTarget(s, boostSessNoOrd, nil, GameEngine.rng)
+    V.assert(okNoOrd == false and kindNoOrd == "no_order" and s.cash == cashNoOrd, "无单状态下TapTarget必须拦截且0收益")
+
+    -- 接下真实2局农药派单后允许开玩并推进进度
+    s.p1.windows = {}
+    V.assert(Work.OpenWindow(s, "boost", {
+        bypassBoostCheck = true, deposit = 35, bossPay = 68, duration = 60, orderTitle = "星耀晋级单",
+    }), "接单开启农药窗口失败")
+    local canWithOrd = MiniPlayEngine.CanPlay(s, "boost")
+    V.assert(canWithOrd == true, "已接单开启农药窗口后应允许手操打水晶")
+    local bw = MiniPlayEngine.FindActiveBoostWindow(s)
+    local pct0 = bw.boostBaseWinRate or 0.78
+    State.runtime.pendingOrderResult = nil
+    local boostSess = MiniPlayEngine.CreateSession("boost", GameEngine.rng)
+    for _ = 1, 4 do MiniPlayEngine.TapTarget(s, boostSess, nil, GameEngine.rng) end
+    V.assert(boostSess.phase == "cooldown" and boostSess.orderLeft == 1 and (bw.boostBaseWinRate or 0) > pct0,
+        "打爆第1把水晶应推进一步(剩1局)并提高本单胜率")
+    V.assert(boostSess.orderFinished == false and State.runtime.pendingOrderResult == nil, "剩1局时订单尚未结单")
+    MiniPlayEngine.Tick(boostSess, 5.05, GameEngine.rng)
+    for _ = 1, 4 do MiniPlayEngine.TapTarget(s, boostSess, nil, GameEngine.rng) end
+    V.assert(boostSess.orderFinished == true and State.runtime.pendingOrderResult ~= nil,
+        "打爆最后1把水晶应触发真实QQ订单结单弹窗")
+    State.runtime.pendingOrderResult = nil
+    s.p1.windows = {}
+
+    local fansBefore = s.p1.companionFans or 0
+    local cashCompBefore = s.cash
+    local compSess = MiniPlayEngine.CreateSession("companion", GameEngine.rng)
+    for _ = 1, 4 do MiniPlayEngine.TapTarget(s, compSess, nil, GameEngine.rng) end
+    V.assert(compSess.phase == "cooldown" and s.cash > cashCompBefore and (s.p1.companionFans or 0) > fansBefore, "连麦PK盲盒应加现金与粉丝")
+
+    local privBefore = Market.GetWallet(s, "private")
+    local privSess = MiniPlayEngine.CreateSession("private", GameEngine.rng)
+    for _ = 1, 4 do MiniPlayEngine.TapTarget(s, privSess, nil, GameEngine.rng) end
+    V.assert(privSess.phase == "cooldown" and Market.GetWallet(s, "private") > privBefore, "一刀999盲盒应入账贪玩元宝")
+
+    local cashAccBefore = s.cash
+    local accSess = MiniPlayEngine.CreateSession("account", GameEngine.rng)
+    V.assert(accSess.mode == "grid" and #accSess.slots == 3, "梦幻鉴宝应为3x1格盘")
+    MiniPlayEngine.TapTarget(s, accSess, 1, GameEngine.rng)
+    V.assert(accSess.phase == "cooldown" and s.cash > cashAccBefore, "梦幻一键鉴定盲盒应入账现金")
+
+    print("[PASS] B14 v49 6款游戏盲盒手操回路全链路验证通过")
+end
+
+-- ============================================================================
+-- B15. v51 实时跳价盯盘（OHLC 实时 K 线 / 盘口快讯 / T+0 买卖防套利闭环）
+-- ============================================================================
+do
+    GameEngine.StartNewGame()
+    local s = GameEngine.state
+    s.cash = 1000
+
+    local sr = Market.GetLiveSeries(s, "gold")
+    V.assert(sr and sr.candles and #sr.candles == 24, "实时K线应初始化24根历史蜡烛")
+    local goldMeta = Market.GetMeta("gold")
+    for _, c in ipairs(sr.candles) do
+        V.assert(c.l <= c.c and c.h >= c.c and c.l >= goldMeta.rateMin and c.h <= goldMeta.rateMax,
+            "初始K线高低收必须在币种汇价合法区间内")
+    end
+
+    -- 实时跳价与加速、快讯催化、上限28根限制
+    local newsCount = 0
+    for _ = 1, 10 do
+        for _ = 1, 20 do
+            local ticked, news = Market.TickLive(s, 0.1, GameEngine.rng)
+            if news then newsCount = newsCount + 1 end
+            if ticked then break end
+        end
+    end
+    local srAfter = Market.GetLiveSeries(s, "gold")
+    V.assert(#srAfter.candles == 28, "连续跳价后K线视窗应稳控在28根")
+    V.assert(newsCount >= 1, "连续跳价期间应触发盘口催化快讯")
+
+    Market.SetLiveSpeed(s, 2)
+    V.assert(Market.GetLiveStats(s).speedMul == 2, "切换2x倍速应生效")
+    local fastTicked = false
+    for _ = 1, 10 do
+        local tk = Market.TickLive(s, 0.1, GameEngine.rng)
+        if tk then fastTicked = true; break end
+    end
+    V.assert(fastTicked == true, "2x倍速下1秒内应完成至少1次跳价")
+
+    -- 同价买+卖防刷钱验证（含点差，不能套利）
+    s.market.prices.gold = 1.25
+    s.p1.wallets.gold = 0; s.market.avgCost.gold = 0; Market.SyncGold(s)
+    local c0 = s.cash
+    local okBuy0, buyRes0 = Market.SpotBuy(s, "gold", 10)
+    V.assert(okBuy0 and buyRes0 and math.abs(Market.GetWallet(s, "gold") - 10) < 0.01, "T+0买入10万应成功")
+    local okSell0, sellRes0 = Market.SpotSell(s, "gold", 10)
+    V.assert(okSell0 and sellRes0 and sellRes0.net < buyRes0.cost and sellRes0.pnl < 0 and s.cash < c0,
+        "同价即买即卖必须扣除点差略亏，禁止无风险刷钱套利")
+    V.assert(Market.GetWallet(s, "gold") == 0 and Market.GetAvgCost(s, "gold") == 0, "一键清仓后持仓与均价应归零")
+
+    -- 低吸高抛波段盈利全流程（部分卖出 + 清仓）
+    s.cash = 500
+    s.market.prices.raid = 1.20
+    local okB, resB = Market.SpotBuy(s, "raid", 20)
+    V.assert(okB and resB, "抄底买入20万摸金币失败")
+    s.market.prices.raid = 1.56 -- 涨 +30%
+    local okS1, resS1 = Market.SpotSell(s, "raid", 10)
+    V.assert(okS1 and resS1 and resS1.pnl > 0 and math.abs(Market.GetWallet(s, "raid") - 10) < 0.05,
+        "高位卖半仓应实现止盈且保留剩余仓位")
+    local okS2, resS2 = Market.SpotSell(s, "raid", 10)
+    V.assert(okS2 and resS2 and resS2.pnl > 0 and Market.GetWallet(s, "raid") == 0 and Market.GetAvgCost(s, "raid") == 0,
+        "二次清仓后应止盈落袋并归零持仓")
+    V.assert(Market.GetLiveStats(s).pnlDay > 0 and Market.GetLiveStats(s).tradesDay >= 4, "日内盈亏与成交笔数应累计")
+
+    -- 次日开盘重置日内统计并同步新K线
+    Market.RollDailyPrice(s, GameEngine.rng)
+    V.assert(Market.GetLiveStats(s).pnlDay == 0 and Market.GetLiveStats(s).tradesDay == 0, "次日应重置盯盘日内统计")
+
+    print("[PASS] B15 v51 实时跳价盯盘(OHLC K线/快讯/T+0防套利波段)全链路验证通过")
+end

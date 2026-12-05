@@ -497,6 +497,7 @@ function Work.OpenWindow(s, key, extraOpts)
     end
 
     p1.windows = p1.windows or {}
+    local wasEmpty = (#p1.windows == 0)
     local winId = p1.nextWinId or 1
     p1.nextWinId = winId + 1
 
@@ -542,6 +543,9 @@ function Work.OpenWindow(s, key, extraOpts)
     p1.windows[#p1.windows + 1] = win
     p1.activeWinIdx = #p1.windows
     Work.SyncLegacyActivity(s)
+    if wasEmpty then
+        LiveEvents.OnSessionStarted(s, nil)
+    end
 
     Audio.Play("wb_click")
     State.Toast(string.format("已开窗口 %d：%s", #p1.windows, g.name))
@@ -1209,6 +1213,47 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
     end
 end
 
+function Work.AdvanceBoostOrderOneStep(s, win, winBonus, rng)
+    local p1 = s and s.p1
+    if not p1 or not win or win.key ~= "boost" or win._done then
+        return { finished = false, leftSlices = 0, winPct = 78 }
+    end
+    local activeBuddyId = p1.activeBuddy
+    local hasSquad = (p1.buddySlicesLeft or 0) > 0 and (activeBuddyId ~= nil)
+    local bonus = winBonus or 0
+    if win.managedByCrewOrder then
+        local ao = nil
+        if p1.crew and p1.crew.acceptedOrders then
+            for _, cand in ipairs(p1.crew.acceptedOrders) do
+                if cand.uid == win.managedByCrewOrder then ao = cand; break end
+            end
+        end
+        if ao then
+            ao.baseWinRate = math.min(0.98, (ao.baseWinRate or 0.78) + bonus)
+            win.boostBaseWinRate = ao.baseWinRate
+            local dur = ao.duration or 60
+            ao.elapsed = math.min(dur, (ao.elapsed or 0) + 30)
+            win.elapsedMin = ao.elapsed
+            local leftS = math.max(0, math.ceil((dur - ao.elapsed) / 30))
+            win.boostLeft = leftS
+            local wp = math.floor(Work.CalcOrderWinRate(s, ao, hasSquad) * 100 + 0.5)
+            return { finished = (ao.elapsed >= dur), leftSlices = leftS, winPct = wp }
+        end
+    end
+    win.boostBaseWinRate = math.min(0.98, (win.boostBaseWinRate or 0.78) + bonus)
+    p1.boostBaseWinRate = win.boostBaseWinRate
+    local rollRng = rng or { Next = function() return math.random() end }
+    stepOneContext(s, rollRng, "boost", win, 1.0, 1, activeBuddyId, hasSquad)
+    local finished = (win._done == true)
+    local wins = p1.windows or {}
+    for i = #wins, 1, -1 do
+        if wins[i]._done then table.remove(wins, i) end
+    end
+    Work.SyncLegacyActivity(s)
+    local wp = math.floor(Work.CalcBoostWinRate(s, win, hasSquad) * 100 + 0.5)
+    return { finished = finished, leftSlices = math.max(0, win.boostLeft or 0), winPct = wp }
+end
+
 function Work.StepSlice(s, rng, allowRandomEvents)
     local p1 = s.p1
     if p1.sleeping then return end
@@ -1278,12 +1323,6 @@ function Work.StepSlice(s, rng, allowRandomEvents)
         p1.phoneBuffs.kshenSlices = p1.phoneBuffs.kshenSlices - 1
     end
     if allowRandomEvents ~= false then
-        if #(p1.windows or {}) > 0 and not State.runtime.pendingLiveEvent and not p1.sleeping then
-            local aw = Work.GetActiveWindow(s)
-            if aw then
-                LiveEvents.TryTrigger(s, aw.key, rng)
-            end
-        end
         if #(p1.windows or {}) > 0 and not State.runtime.pendingLiveEvent and not State.runtime.pendingDeskAlert and not p1.sleeping then
             Browser.TryTriggerDeskAlert(s, rng)
         end

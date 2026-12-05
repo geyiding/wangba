@@ -1046,6 +1046,8 @@ end
 function Browser.TryTriggerDeskAlert(s, rng)
     local br = Browser.Ensure(s)
     if not br or not s.p1.pcOnline or s.p1.sleeping then return nil end
+    -- 第一天刚开机留白，优先把首波弹窗舞台让给局内游戏事件
+    if (s.day or 1) == 1 and (s.minute or 0) < (19 * 60 + 15) then return nil end
     if #(s.p1.windows or {}) == 0 then return nil end
     if State.runtime.pendingDeskAlert or State.runtime.pendingLiveEvent then return nil end
     if (br.alertCdSlices or 0) > 0 then
@@ -1056,6 +1058,15 @@ function Browser.TryTriggerDeskAlert(s, rng)
 
     br.alertCdSlices = 3
     local roll = rng:Next()
+    local function kindFromRoll(v)
+        if v < 0.34 then return "taskmgr"
+        elseif v < 0.66 then return "scam_ad"
+        elseif v < 0.84 then return "flash_deal"
+        else return "phone_push" end
+    end
+    if br.lastDeskAlertKind and kindFromRoll(roll) == br.lastDeskAlertKind then
+        roll = (roll + 0.36) % 1.0
+    end
     local alert
     if roll < 0.34 then
         local rogueCpu = rng:Int(92, 99)
@@ -1217,6 +1228,7 @@ function Browser.TryTriggerDeskAlert(s, rng)
             }
         end
     end
+    br.lastDeskAlertKind = alert and alert.kind or br.lastDeskAlertKind
     State.runtime.pendingDeskAlert = alert
     return alert
 end

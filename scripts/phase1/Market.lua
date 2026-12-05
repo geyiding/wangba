@@ -371,6 +371,37 @@ function Market.RollDailyPrice(s, rng)
     m.history = m.histories.gold
     m.trendLabel = m.trends.gold
 
+    if m.live and m.live.series then
+        m.live.day = s.day or 1
+        m.live.pnlDay = 0
+        m.live.tradesDay = 0
+        for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+            local meta = Market.GetMeta(k)
+            local lo = meta.rateMin or 0.48
+            local hi = meta.rateMax or 2.85
+            local sr = m.live.series[k]
+            local nextP = m.prices[k] or meta.baseRate or 1.25
+            if sr then
+                local lastC = sr.candles and sr.candles[#sr.candles]
+                local openP = (lastC and lastC.c) or nextP
+                sr.open = nextP
+                sr.high = math.max(sr.high or nextP, nextP)
+                sr.low = math.min(sr.low or nextP, nextP)
+                sr.candles = sr.candles or {}
+                table.insert(sr.candles, {
+                    o = openP,
+                    c = nextP,
+                    h = math.min(hi, math.max(openP, nextP)),
+                    l = math.max(lo, math.min(openP, nextP)),
+                    v = 24,
+                })
+                while #sr.candles > 28 do
+                    table.remove(sr.candles, 1)
+                end
+            end
+        end
+    end
+
     local hotKey, hotPrice = nil, 0
     for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
         if m.trends[k] == "暴涨↑↑" and (m.prices[k] or 0) > hotPrice then
@@ -536,6 +567,409 @@ function Market.Sell(s, channel, rng, currencyKey)
 
     State.Bump(s)
     return true
+end
+
+-- ---------------------------------------------------------------------------
+-- 实时跳价盯盘（简易游戏币股市：OHLC 实时K线 / 盘口快讯 / T+0 买卖）
+-- ---------------------------------------------------------------------------
+local LIVE_TICK_INTERVAL = 1.6
+local MAX_LIVE_CANDLES = 28
+
+local LIVE_BETA = {
+    gold = 0.048,
+    raid = 0.068,
+    private = 0.088,
+}
+
+local CATALYST_POOL = {
+    { cur = "gold",    dir = "up",   mom = 0.80,  ticks = 5, text = "【急拉】大户扫货无色币，买盘涌入↑" },
+    { cur = "gold",    dir = "up",   mom = 0.68,  ticks = 4, text = "【缺货】工作室断货，散户抢筹无色币↑" },
+    { cur = "gold",    dir = "up",   mom = 0.90,  ticks = 6, text = "【传闻】合区在即，无色币持续翻红↑" },
+    { cur = "gold",    dir = "down", mom = -0.78, ticks = 5, text = "【急跌】大工作室集中出货砸盘无色↓" },
+    { cur = "gold",    dir = "down", mom = -0.66, ticks = 4, text = "【获利盘】无色高位回调，资金兑现↓" },
+    { cur = "gold",    dir = "down", mom = -0.85, ticks = 5, text = "【利空】风控传闻发酵，无色短线抛压↓" },
+
+    { cur = "raid",    dir = "up",   mom = 0.88,  ticks = 5, text = "【利好】团本开荒潮，摸金币紧俏拉升↑" },
+    { cur = "raid",    dir = "up",   mom = 0.74,  ticks = 5, text = "【抄底】摸金币回踩支撑，买盘托底↑" },
+    { cur = "raid",    dir = "up",   mom = 0.94,  ticks = 6, text = "【爆量】高玩连开大红，摸金币大涨↑" },
+    { cur = "raid",    dir = "down", mom = -0.82, ticks = 5, text = "【砸盘】摸金币大单集中抛售跳水↓" },
+    { cur = "raid",    dir = "down", mom = -0.70, ticks = 4, text = "【插针】摸金币大单撤单，短线回踩↓" },
+    { cur = "raid",    dir = "down", mom = -0.88, ticks = 5, text = "【见顶】摸金币高位放量滞涨派发↓" },
+
+    { cur = "private", dir = "up",   mom = 0.95,  ticks = 6, text = "【爆量】大佬冲榜狂收元宝，直线拉升↑" },
+    { cur = "private", dir = "up",   mom = 0.78,  ticks = 4, text = "【扫盘】攻城战临近，元宝买盘激增↑" },
+    { cur = "private", dir = "up",   mom = 0.86,  ticks = 5, text = "【反转】元宝超跌反弹，低位抢筹↑" },
+    { cur = "private", dir = "down", mom = -0.92, ticks = 5, text = "【跳水】大老板清仓元宝，盘口急跌↓" },
+    { cur = "private", dir = "down", mom = -0.74, ticks = 4, text = "【阴跌】新区开服分流，元宝买盘转冷↓" },
+    { cur = "private", dir = "down", mom = -0.84, ticks = 5, text = "【出货】元宝主力连夜派发，短线承压↓" },
+}
+
+local function round2(v)
+    return math.floor(v * 100 + 0.5) / 100
+end
+
+local function clampPrice(curKey, val)
+    local meta = Market.GetMeta(curKey)
+    local lo = meta.rateMin or 0.48
+    local hi = meta.rateMax or 2.85
+    return round2(math.max(lo, math.min(hi, val)))
+end
+
+local function makeLiveRandFn(live, rng)
+    return function()
+        if rng and rng.Next then
+            return rng:Next()
+        end
+        live._seed = ((live._seed or 13579) * 1103515245 + 12345) % 2147483648
+        return (live._seed % 10000) / 10000
+    end
+end
+
+local function seedSeries(curKey, currentPrice)
+    local meta = Market.GetMeta(curKey)
+    local beta = LIVE_BETA[curKey] or 0.055
+    local endP = clampPrice(curKey, currentPrice or meta.baseRate or 1.25)
+
+    local count = 24
+    local offsets = {
+        -0.06, -0.02, 0.04, 0.01, -0.05, -0.08, -0.03, 0.02,
+        0.07, 0.05, -0.01, -0.04, 0.03, 0.08, 0.06, 0.02,
+        -0.03, -0.06, -0.02, 0.04, 0.07, 0.03, -0.01, 0.00,
+    }
+    local phaseShift = (curKey == "raid" and 5) or (curKey == "private" and 11) or 0
+    local closes = {}
+    local scale = beta * 2.1
+    for i = 1, count do
+        if i == count then
+            closes[i] = endP
+        else
+            local idx = ((i + phaseShift - 1) % #offsets) + 1
+            closes[i] = clampPrice(curKey, endP + offsets[idx] * scale * 14)
+        end
+    end
+
+    local candles = {}
+    local hiMax, loMin = endP, endP
+    for i = 1, count do
+        local o = (i == 1) and closes[1] or closes[i - 1]
+        local c = closes[i]
+        local wick = round2(beta * (0.25 + ((i * 7 + phaseShift) % 5) * 0.12))
+        local h = clampPrice(curKey, math.max(o, c) + wick)
+        local l = clampPrice(curKey, math.min(o, c) - wick * 0.85)
+        if h > hiMax then hiMax = h end
+        if l < loMin then loMin = l end
+        local bodyPct = math.abs(c - o) / math.max(0.1, o)
+        local vol = math.floor(14 + bodyPct * 420 + ((i * 13 + phaseShift) % 9) * 2)
+        candles[i] = { o = o, h = h, l = l, c = c, v = vol }
+    end
+
+    return {
+        open = closes[1],
+        high = hiMax,
+        low = loMin,
+        mom = 0,
+        momTicks = 0,
+        candles = candles,
+    }
+end
+
+local function ensureLive(s)
+    local m = ensureMarketTables(s)
+    if not m then return nil, nil end
+    if not m.live then
+        m.live = {
+            speedMul = 1,
+            tickAcc = 0,
+            day = s.day or 1,
+            pnlDay = 0,
+            tradesDay = 0,
+            nextNewsIn = 3,
+            lastNewsIdx = 0,
+            _seed = (s.day or 1) * 9173 + 421,
+            news = {
+                text = "盘口开盘，三币实时撮合",
+                curKey = "gold",
+                dir = "flat",
+                seq = 1,
+            },
+            series = {},
+        }
+    end
+    local live = m.live
+    live.series = live.series or {}
+    for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+        if not live.series[k] or not live.series[k].candles or #live.series[k].candles == 0 then
+            live.series[k] = seedSeries(k, m.prices[k])
+        end
+    end
+    if not live.news then
+        live.news = { text = "盘口开盘，三币实时撮合", curKey = "gold", dir = "flat", seq = 1 }
+    end
+    return live, m
+end
+
+function Market.GetSpotFeeRate(s)
+    return math.max(0.005, 0.015 - Skills.GetLevel(s, "market_sense") * 0.002)
+end
+
+function Market.GetLiveSeries(s, curKey)
+    local live = ensureLive(s)
+    if not live then return nil end
+    local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
+    return live.series[k]
+end
+
+function Market.GetLiveNews(s)
+    local live = ensureLive(s)
+    return live and live.news or nil
+end
+
+function Market.GetLiveStats(s)
+    local live = ensureLive(s)
+    return {
+        speedMul = (live and live.speedMul) or 1,
+        pnlDay = (live and live.pnlDay) or 0,
+        tradesDay = (live and live.tradesDay) or 0,
+        feeRate = Market.GetSpotFeeRate(s),
+    }
+end
+
+function Market.SetLiveSpeed(s, mul)
+    local live = ensureLive(s)
+    if not live then return 1 end
+    live.speedMul = (mul == 2) and 2 or 1
+    return live.speedMul
+end
+
+function Market.GetLiveChangePct(s, curKey)
+    local sr = Market.GetLiveSeries(s, curKey)
+    local price = Market.GetPrice(s, curKey)
+    local openP = (sr and sr.open) or price
+    if openP <= 0.01 then return 0 end
+    return ((price - openP) / openP) * 100
+end
+
+function Market.TickLive(s, dt, rng)
+    local live, m = ensureLive(s)
+    if not live or not m then return false, nil end
+
+    local clampedDt = math.min(math.max(dt or 0, 0), 0.1)
+    local mult = (live.speedMul == 2) and 1.88 or 1.0
+    live.tickAcc = (live.tickAcc or 0) + clampedDt * mult
+    if live.tickAcc < LIVE_TICK_INTERVAL then
+        return false, nil
+    end
+    live.tickAcc = math.min(LIVE_TICK_INTERVAL * 0.9, live.tickAcc - LIVE_TICK_INTERVAL)
+
+    local rand = makeLiveRandFn(live, rng)
+    local spawnedNews = nil
+
+    live.nextNewsIn = (live.nextNewsIn or 3) - 1
+    if live.nextNewsIn <= 0 and #CATALYST_POOL > 0 then
+        local idx = math.floor(rand() * #CATALYST_POOL) + 1
+        if idx > #CATALYST_POOL then idx = #CATALYST_POOL end
+        if #CATALYST_POOL > 1 and idx == (live.lastNewsIdx or 0) then
+            idx = (idx % #CATALYST_POOL) + 1
+        end
+        live.lastNewsIdx = idx
+        local item = CATALYST_POOL[idx]
+        live.news = {
+            text = item.text,
+            curKey = item.cur,
+            dir = item.dir,
+            seq = ((live.news and live.news.seq) or 0) + 1,
+        }
+        spawnedNews = live.news
+        local targetSr = live.series[item.cur]
+        if targetSr then
+            targetSr.mom = item.mom
+            targetSr.momTicks = item.ticks
+        end
+        live.nextNewsIn = 5 + math.floor(rand() * 4)
+    end
+
+    local cycleMul = (s.day and Clock.GetCycle(s.day).goldMul) or 1.0
+    for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+        local meta = Market.GetMeta(k)
+        local baseRate = meta.baseRate or 1.25
+        local mean = baseRate * cycleMul
+        local lo = meta.rateMin or 0.48
+        local hi = meta.rateMax or 2.85
+        local beta = LIVE_BETA[k] or 0.055
+        local sr = live.series[k]
+        local prevP = m.prices[k] or baseRate
+
+        local pull = (mean - prevP) * 0.045
+        if prevP <= lo + 0.14 then
+            pull = pull + beta * 0.65
+        elseif prevP >= hi - 0.20 then
+            pull = pull - beta * 0.65
+        end
+
+        local momDrift = 0
+        if (sr.momTicks or 0) > 0 then
+            momDrift = (sr.mom or 0) * beta * 0.85
+            sr.mom = (sr.mom or 0) * 0.80
+            sr.momTicks = sr.momTicks - 1
+        elseif rand() < 0.10 then
+            sr.mom = (rand() < 0.52) and (0.45 + rand() * 0.35) or (-(0.45 + rand() * 0.35))
+            sr.momTicks = 2 + math.floor(rand() * 2)
+        end
+
+        local noise = (rand() - 0.5) * beta * 2.15
+        local nextP = clampPrice(k, prevP + pull + momDrift + noise)
+        local wickUp = beta * (0.12 + rand() * 0.55)
+        local wickDn = beta * (0.12 + rand() * 0.55)
+        local highP = clampPrice(k, math.max(prevP, nextP) + wickUp)
+        local lowP = clampPrice(k, math.min(prevP, nextP) - wickDn)
+        local moveRatio = math.abs(nextP - prevP) / math.max(0.1, prevP)
+        local vol = math.floor(12 + moveRatio * 680 + math.abs(sr.mom or 0) * 18 + rand() * 14)
+
+        table.insert(sr.candles, { o = prevP, h = highP, l = lowP, c = nextP, v = vol })
+        while #sr.candles > MAX_LIVE_CANDLES do
+            table.remove(sr.candles, 1)
+        end
+
+        local winHi, winLo = nextP, nextP
+        for _, c in ipairs(sr.candles) do
+            if c.h > winHi then winHi = c.h end
+            if c.l < winLo then winLo = c.l end
+        end
+        sr.high = winHi
+        sr.low = winLo
+
+        m.prices[k] = nextP
+        local delta = nextP - prevP
+        if delta >= beta * 0.85 or nextP >= baseRate * 1.28 then
+            m.trends[k] = "暴涨↑↑"
+        elseif delta > 0.005 then
+            m.trends[k] = "拉升↑"
+        elseif delta <= -beta * 0.85 or nextP <= baseRate * 0.74 then
+            m.trends[k] = "跳水↓↓"
+        elseif delta < -0.005 then
+            m.trends[k] = "回落↓"
+        else
+            m.trends[k] = "震荡"
+        end
+    end
+
+    m.goldPrice = m.prices.gold
+    m.trendLabel = m.trends.gold
+    return true, spawnedNews
+end
+
+function Market.SpotBuy(s, curKey, wanAmount)
+    if not s or not s.p1 then return false end
+    local live = ensureLive(s)
+    local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
+    local wan = math.floor((tonumber(wanAmount) or 0) * 10 + 0.5) / 10
+    if wan < 0.5 then
+        State.Toast("至少买入 0.5 万游戏币")
+        return false
+    end
+    local price = Market.GetPrice(s, k)
+    local feeRate = Market.GetSpotFeeRate(s)
+    local unitCost = price * (1 + feeRate * 0.5)
+    local cost = math.max(0.5, math.ceil(wan * unitCost * 10) / 10)
+    if (s.cash or 0) + 1e-6 < cost then
+        State.Toast(string.format("买入需现金 ¥%.1f", cost))
+        return false
+    end
+
+    local prevWan = Market.GetWallet(s, k)
+    local prevAvg = Market.GetAvgCost(s, k)
+    local oldCostSum = (prevAvg > 0 and prevWan > 0) and (prevWan * prevAvg) or (prevWan * price)
+    local newTotalWan = prevWan + wan
+    s.market.avgCost[k] = (oldCostSum + cost) / math.max(0.1, newTotalWan)
+
+    s.cash = math.max(0, (s.cash or 0) - cost)
+    State.RecordExpense(s, cost, "invest")
+    Market.AddCurrency(s, k, wan)
+    if live then live.tradesDay = (live.tradesDay or 0) + 1 end
+    Audio.Play("wb_cash")
+    State.Float(string.format("买入 +%.1f万", wan), "cyan")
+    State.Toast(string.format("¥%.2f买入%.1f万%s(-¥%.1f)", price, wan, Market.GetCurrencyName(k), cost))
+    State.Bump(s)
+    return true, {
+        curKey = k,
+        wan = wan,
+        price = price,
+        cost = cost,
+        avgCost = s.market.avgCost[k],
+    }
+end
+
+function Market.SpotSell(s, curKey, wanAmount)
+    if not s or not s.p1 then return false end
+    local live = ensureLive(s)
+    Market.SyncGold(s)
+    local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
+    local bal = Market.GetWallet(s, k)
+    if bal < 0.5 then
+        State.Toast(Market.GetCurrencyName(k) .. "不足 0.5 万")
+        return false
+    end
+
+    local reqWan = tonumber(wanAmount) or bal
+    local wan = math.min(bal, reqWan)
+    if bal - wan < 0.05 then
+        wan = bal
+    else
+        wan = math.floor(wan * 10 + 0.5) / 10
+    end
+    if wan < 0.5 then
+        State.Toast("至少卖出 0.5 万")
+        return false
+    end
+
+    local price = Market.GetPrice(s, k)
+    local feeRate = Market.GetSpotFeeRate(s)
+    local net = math.floor(wan * price * (1 - feeRate) * 10) / 10
+    local avg = Market.GetAvgCost(s, k)
+    local hadAvg = (avg > 0)
+    local pnl = hadAvg and (math.floor((net - wan * avg) * 10 + 0.5) / 10) or 0
+    local pnlPct = (hadAvg and avg > 0) and (((price * (1 - feeRate)) - avg) / avg * 100) or 0
+
+    local w = s.p1.wallets
+    w[k] = math.max(0, (w[k] or 0) - wan)
+    if w[k] < 0.05 then
+        w[k] = 0
+        if s.market and s.market.avgCost then
+            s.market.avgCost[k] = 0
+        end
+    end
+    s.p1.gold = (w.gold or 0) + (w.raid or 0) + (w.private or 0)
+    s.p1.lifetimeGoldSold = (s.p1.lifetimeGoldSold or 0) + wan
+
+    s.cash = (s.cash or 0) + net
+    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + net
+    State.RecordIncome(s, net, "sell")
+    if live then
+        if hadAvg then
+            live.pnlDay = math.floor(((live.pnlDay or 0) + pnl) * 10 + 0.5) / 10
+        end
+        live.tradesDay = (live.tradesDay or 0) + 1
+    end
+
+    if pnl >= 0 then
+        Audio.Play("wb_cash")
+        local fTxt = hadAvg and string.format("+¥%.1f(盈%.1f)", net, pnl) or string.format("+¥%.1f", net)
+        State.Float(fTxt, "amber")
+    else
+        Audio.Play("wb_click")
+        State.Float(string.format("+¥%.1f(损%.1f)", net, math.abs(pnl)), "red")
+    end
+    State.Toast(string.format("现价¥%.2f卖出%.1f万%s +¥%.1f", price, wan, Market.GetCurrencyName(k), net))
+    State.Bump(s)
+    return true, {
+        curKey = k,
+        wan = wan,
+        price = price,
+        net = net,
+        pnl = pnl,
+        pnlPct = pnlPct,
+        hadAvg = hadAvg,
+    }
 end
 
 function Market.ProcessDuePayouts(s)

@@ -11,6 +11,14 @@ local RedPacketGroup = {}
 
 RedPacketGroup.MAX_MESSAGES = 26
 
+local LEGACY_PAT = "boss_private_(%d+)%." .. "png"
+local LEGACY_REP = "boss_%1." .. "png"
+
+local function sanitizeAvatar(path)
+    if type(path) ~= "string" then return path end
+    return (string.gsub(path, LEGACY_PAT, LEGACY_REP))
+end
+
 local BOSS_POOL = {
     {
         name = "豪哥·红眼哥",
@@ -21,14 +29,14 @@ local BOSS_POOL = {
     },
     {
         name = "包厢王总",
-        avatar = "Textures/ui_hd/portraits/boss_private_01.png",
+        avatar = "Textures/ui_hd/portraits/boss_01.png",
         drop = "极品·非洲之心",
         groupName = "八宝粥包厢·爆红发财群",
         blessing = "一把摸出非洲之心，发包助兴",
     },
     {
         name = "榜一大哥",
-        avatar = "Textures/ui_hd/portraits/boss_private_02.png",
+        avatar = "Textures/ui_hd/portraits/boss_02.png",
         drop = "无级别千伤神剑",
         groupName = "梦幻鉴宝·千伤庆功群",
         blessing = "出了千伤无级别，见者有份！",
@@ -169,6 +177,14 @@ function RedPacketGroup.Ensure(s)
     end
     rp.packets = rp.packets or {}
     rp.messages = rp.messages or {}
+    rp.bossAvatar = sanitizeAvatar(rp.bossAvatar)
+    for _, m in ipairs(rp.messages) do
+        if m.avatar then m.avatar = sanitizeAvatar(m.avatar) end
+    end
+    for _, p in ipairs(rp.packets) do
+        if p.bossAvatar then p.bossAvatar = sanitizeAvatar(p.bossAvatar) end
+        if p.senderAvatar then p.senderAvatar = sanitizeAvatar(p.senderAvatar) end
+    end
     return rp
 end
 

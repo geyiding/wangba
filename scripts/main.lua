@@ -12,6 +12,7 @@ local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
 local AdService = require("core/AdService")
 local Needs = require("phase1/Needs")
+local MiniPlayEngine = require("phase1/MiniPlayEngine")
 local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
@@ -30,6 +31,7 @@ local ModalGrid = require("ui/ModalGrid")
 local NarrativeModals = require("ui/NarrativeModals")
 local SystemModals = require("ui/SystemModals")
 local PcDesktopModal = require("ui/PcDesktopModal")
+local PcMiniPlayStage = require("ui/PcMiniPlayStage")
 local ReceptionModal = require("ui/ReceptionModal")
 local SocialModal = require("ui/SocialModal")
 local PhoneModal = require("ui/PhoneModal")
@@ -130,6 +132,8 @@ local function IsCornerPopupAllowed()
     if GameEngine.mode ~= "playing" then return false end
     if PhoneModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
         or InteractiveAlertModal.IsOpen()
+        or (PcDesktopModal.HasMiniPlayOpen and PcDesktopModal.HasMiniPlayOpen())
+        or (PcDesktopModal.HasInlineLiveEvent and PcDesktopModal.HasInlineLiveEvent())
         or SkillModal.IsOpen() or ReceptionModal.IsOpen()
         or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
         or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
@@ -746,6 +750,8 @@ function Start()
         HudP2 = HudP2,
         ModalGrid = ModalGrid,
         PcDesktopModal = PcDesktopModal,
+        MiniPlayEngine = MiniPlayEngine,
+        PcMiniPlayStage = PcMiniPlayStage,
         ReceptionModal = ReceptionModal,
         SocialModal = SocialModal,
         PhoneModal = PhoneModal,
@@ -821,6 +827,7 @@ function HandleUpdate(eventType, eventData)
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen() or AdService.IsShowing()
+        or (PcDesktopModal.HasInlineLiveEvent and PcDesktopModal.HasInlineLiveEvent())
         or (pcOpen and not pcLive and not (PhoneModal.IsOpen() and hasRunningWins))
         or (PhoneModal.IsOpen() and not hasRunningWins)
         or secOpen
@@ -850,22 +857,28 @@ function HandleUpdate(eventType, eventData)
         local ev = State.runtime.pendingLiveEvent
         State.runtime.pendingLiveEvent = nil
         if ev then
-            CornerPopupOverlay.Enqueue({
-                kind = "live",
-                priority = 1,
-                dedupeKey = "live_event",
-                tag = "实况突发 · 机位动态",
-                icon = "Textures/ui_hd/icons/cover_" .. (ev.gameKey or "boost") .. ".png",
-                title = ev.title or "实况突发事件",
-                sub = ev.body or "游戏出现临场突发情况，点击立即处理",
-                openLabel = "立即处理",
-                closeLabel = "忽略",
-                duration = 22,
-                onOpen = function()
-                    SidePlayModal.OpenLiveEvent(ev)
-                    RefreshAllHud()
-                end,
-            }, modalBlocksPopup)
+            if PcDesktopModal.IsOpen() and hasRunningWins then
+                PcDesktopModal.OpenInlineLiveEvent(ev)
+                RefreshAllHud()
+            else
+                CornerPopupOverlay.Enqueue({
+                    kind = "live",
+                    priority = 1,
+                    dedupeKey = "live_event",
+                    tag = (ev.gameShort or "游戏") .. " · 局内突发",
+                    icon = ev.icon or ("Textures/ui_hd/icons/cover_" .. (ev.gameKey or "boost") .. ".png"),
+                    title = ev.title or "实况突发事件",
+                    sub = ev.body or "游戏出现临场突发情况",
+                    openLabel = "进屏处理",
+                    closeLabel = "忽略",
+                    duration = 22,
+                    onOpen = function()
+                        ModalRouter.OpenWork()
+                        PcDesktopModal.OpenInlineLiveEvent(ev)
+                        RefreshAllHud()
+                    end,
+                }, modalBlocksPopup)
+            end
         end
     elseif signal == "desk_alert" and popupAllowed then
         local al = State.runtime.pendingDeskAlert

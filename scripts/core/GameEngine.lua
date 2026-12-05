@@ -203,21 +203,34 @@ local function tryTriggerRandomEvent()
     local s = GameEngine.state
     if not s or State.runtime.activeEvent then return false end
     local pool = (s.phase == 1) and EventsP1.LIST or EventsP2.LIST
-    local eligible = {}
+    s.recentRandomEvents = s.recentRandomEvents or {}
+    local recentSet = {}
+    for _, rid in ipairs(s.recentRandomEvents) do
+        recentSet[rid] = true
+    end
+    local eligibleFresh, eligibleAll = {}, {}
     for _, ev in ipairs(pool) do
         local cdUntil = s.eventCooldowns[ev.id] or 0
         local dayGate = (s.phase == 1) and s.day or (s.p2.cafeDay or 1)
         if dayGate >= (ev.minDay or 1) and s.day >= cdUntil then
             if not ev.cond or ev.cond(s) then
-                eligible[#eligible + 1] = ev
+                eligibleAll[#eligibleAll + 1] = ev
+                if not recentSet[ev.id] then
+                    eligibleFresh[#eligibleFresh + 1] = ev
+                end
             end
         end
     end
-    if #eligible == 0 then return false end
-    local picked = GameEngine.rng:Pick(eligible)
+    local candidates = (#eligibleFresh > 0) and eligibleFresh or eligibleAll
+    if #candidates == 0 then return false end
+    local picked = GameEngine.rng:Pick(candidates)
     if not picked then return false end
 
-    s.eventCooldowns[picked.id] = s.day + (picked.cd or 10)
+    s.eventCooldowns[picked.id] = s.day + math.max(12, picked.cd or 12)
+    table.insert(s.recentRandomEvents, 1, picked.id)
+    while #s.recentRandomEvents > 20 do
+        table.remove(s.recentRandomEvents)
+    end
     s.eventsSeenCount = (s.eventsSeenCount or 0) + 1
     State.runtime.activeEvent = picked
     Audio.Play("wb_phone")
@@ -907,6 +920,12 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         Crew.TickMinute(s, GameEngine.rng)
         if allowRandomEvents then
             RedPacketGroup.TickMinute(s, GameEngine.rng, State.runtime.viewingRedPacketGroup == true)
+            if s.p1.pcOnline and not s.p1.sleeping and #(s.p1.windows or {}) > 0 then
+                local aw = Work.GetActiveWindow(s)
+                if aw then
+                    LiveEvents.TickMinute(s, aw.key, GameEngine.rng)
+                end
+            end
         end
         Work.TickMinute(s)
         if s.minute % 60 == 0 then
