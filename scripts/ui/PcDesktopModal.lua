@@ -20,6 +20,9 @@ local PrivateBoss = require("phase1/PrivateBoss")
 local Crew = require("phase1/Crew")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
+local State = require("core/State")
+local AdService = require("core/AdService")
+local GameEngine = require("core/GameEngine")
 
 local PcDesktopModal = {}
 
@@ -38,6 +41,22 @@ local SCENE_TEX = {
     companion = "Textures/ui_hd/pc/scene_companion.png",
     private   = "Textures/ui_hd/pc/scene_private.png",
     account   = "Textures/ui_hd/pc/scene_account.png",
+}
+
+local SPR_TEX = {
+    gold_hero   = "Textures/ui_hd/pc/sprites/spr_gold_hero.png",
+    gold_mob    = "Textures/ui_hd/pc/sprites/spr_gold_mob.png",
+    priv_hero   = "Textures/ui_hd/pc/sprites/spr_priv_hero.png",
+    priv_boss   = "Textures/ui_hd/pc/sprites/spr_priv_boss.png",
+    boost_hero  = "Textures/ui_hd/pc/sprites/spr_boost_hero.png",
+    boost_enemy = "Textures/ui_hd/pc/sprites/spr_boost_enemy.png",
+    acc_hero1   = "Textures/ui_hd/pc/sprites/spr_acc_hero1.png",
+    acc_hero2   = "Textures/ui_hd/pc/sprites/spr_acc_hero2.png",
+    acc_mob     = "Textures/ui_hd/pc/sprites/spr_acc_mob.png",
+    raid_enemy  = "Textures/ui_hd/pc/sprites/spr_raid_enemy.png",
+    raid_loot   = "Textures/ui_hd/pc/sprites/spr_raid_loot.png",
+    comp_host   = "Textures/ui_hd/pc/sprites/spr_comp_host.png",
+    comp_rocket = "Textures/ui_hd/pc/sprites/spr_comp_rocket.png",
 }
 
 local DESK_BG_BY_SEAT = {
@@ -972,36 +991,58 @@ local function drawSkillHotbar(nvg, x, y, w, h, t)
     end
 end
 
-local function drawHeroSilhouette(nvg, hx, hy, scale, primaryCol, slashPhase)
-    nvgBeginPath(nvg)
-    nvgEllipse(nvg, hx, hy + 13 * scale, 12 * scale, 3.8 * scale)
-    nvgFillColor(nvg, nvgRGBA(0, 0, 0, 150))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, hx - 4 * scale, hy - 12 * scale)
-    nvgLineTo(nvg, hx - 16 * scale, hy + 4 * scale)
-    nvgLineTo(nvg, hx - 5 * scale, hy + 5 * scale)
-    nvgClosePath(nvg)
-    nvgFillColor(nvg, nvgRGBA(220, 48, 65, 225))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, hx - 5.5 * scale, hy - 13 * scale, 11 * scale, 19 * scale, 3)
-    nvgFillColor(nvg, nvgRGBA(primaryCol[1], primaryCol[2], primaryCol[3], 245))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, hx, hy - 19 * scale, 5.5 * scale)
-    nvgFillColor(nvg, nvgRGBA(245, 224, 204, 250))
-    nvgFill(nvg)
-    if slashPhase < 0.65 then
-        local a1 = -1.0 + slashPhase * 1.45
+local function drawGameSprite(nvg, key, cx, cy, size, opts)
+    opts = opts or {}
+    local shadowY = opts.shadowY or (cy + size * 0.41)
+    if opts.shadow ~= false then
+        nvgBeginPath(nvg)
+        nvgEllipse(nvg, cx, shadowY, size * 0.28, max(3, size * 0.08))
+        nvgFillColor(nvg, nvgRGBA(0, 0, 0, opts.shadowAlpha or 145))
+        nvgFill(nvg)
+    end
+    if opts.auraCol then
         additiveBegin(nvg)
         nvgBeginPath(nvg)
-        nvgArc(nvg, hx + 9 * scale, hy - 6 * scale, (24 + slashPhase * 14) * scale, a1, a1 + 1.45, NVG_CW or 2)
-        nvgStrokeWidth(nvg, 4.5 * scale)
-        nvgStrokeColor(nvg, nvgRGBA(255, 195, 68, floor(220 * (1 - slashPhase))))
-        nvgStroke(nvg)
+        nvgCircle(nvg, cx, cy, size * 0.36)
+        nvgFillColor(nvg, nvgRGBA(opts.auraCol[1], opts.auraCol[2], opts.auraCol[3], opts.auraCol[4] or 70))
+        nvgFill(nvg)
         additiveEnd(nvg)
     end
+    nvgSave(nvg)
+    nvgTranslate(nvg, cx, cy)
+    if opts.rot and opts.rot ~= 0 then
+        nvgRotate(nvg, opts.rot)
+    end
+    local sx = opts.sx or 1.0
+    local sy = opts.sy or 1.0
+    if sx ~= 1.0 or sy ~= 1.0 then
+        nvgScale(nvg, sx, sy)
+    end
+    UITheme.DrawImageFit(nvg, SPR_TEX[key], -size * 0.5, -size * 0.5, size, size, opts.alpha or 1.0, "contain")
+    nvgRestore(nvg)
+end
+
+local function drawUnitHpBar(nvg, cx, topY, bw, ratio, fillCol)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - bw * 0.5, topY, bw, 4, 2)
+    nvgFillColor(nvg, nvgRGBA(8, 10, 18, 210))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - bw * 0.5 + 0.5, topY + 0.5, max(2, (bw - 1) * max(0.06, min(1, ratio))), 3, 1.5)
+    nvgFillColor(nvg, nvgRGBA(fillCol[1], fillCol[2], fillCol[3], 245))
+    nvgFill(nvg)
+end
+
+local function drawSlashArc(nvg, cx, cy, r, phase, col)
+    if phase >= 0.65 then return end
+    local a1 = -1.0 + phase * 1.45
+    additiveBegin(nvg)
+    nvgBeginPath(nvg)
+    nvgArc(nvg, cx, cy, r + phase * 14, a1, a1 + 1.45, NVG_CW or 2)
+    nvgStrokeWidth(nvg, 4.2)
+    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(220 * (1 - phase))))
+    nvgStroke(nvg)
+    additiveEnd(nvg)
 end
 
 local function overlayGoldDungeon(nvg, x, y, w, h, t, s, win)
@@ -1010,37 +1051,65 @@ local function overlayGoldDungeon(nvg, x, y, w, h, t, s, win)
     local wm = (win and win.mode) or (p1 and p1.workMode and p1.workMode.gold) or 1
     local tt = t * ((wm == 2) and 1.35 or ((wm == 3) and 1.55 or 1.0))
 
-    for m = 1, 3 do
-        local cycle = (tt * 0.55 + m * 0.31) % 1.0
-        local mx = x + w * (0.82 - cycle * 0.36)
-        local my = y + h * (0.58 + (m - 2) * 0.08) + abs(sin(tt * 6 + m)) * -4
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, mx - 8, my - 11, 16, 18, 4)
-        nvgFillColor(nvg, (cycle > 0.62) and nvgRGBA(255, 224, 145, 235) or nvgRGBA(145, 62, 130, 230))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRect(nvg, mx - 10, my - 16, max(2, 20 * (1 - cycle * 0.85)), 3)
-        nvgFillColor(nvg, nvgRGBA(255, 76, 86, 245))
-        nvgFill(nvg)
+    for m = 1, 2 do
+        local cycle = (tt * 0.45 + m * 0.44) % 1.0
+        local mx = x + w * (0.83 - cycle * 0.25)
+        local my = y + h * (0.48 + (m - 1) * 0.14) - abs(sin(tt * 5.2 + m)) * 4
+        local sz = (m == 1) and 54 or 64
+        local hitShake = (cycle > 0.55) and sin(tt * 38 + m) * 2.5 or 0
+        drawGameSprite(nvg, "gold_mob", mx + hitShake, my, sz, {
+            rot = (cycle > 0.55) and 0.09 or 0,
+            auraCol = (cycle > 0.55) and { 255, 110, 95, 85 } or { 155, 70, 235, 55 },
+        })
+        drawUnitHpBar(nvg, mx, my - sz * 0.48, 30, 1 - cycle * 0.85, { 255, 78, 88 })
     end
+
     for c = 1, (dual and 2 or 1) do
-        drawHeroSilhouette(nvg, x + w * (c == 1 and 0.31 or 0.21) + sin(tt * 4 + c) * 6,
-            y + h * (c == 1 and 0.63 or 0.70), c == 1 and 1.05 or 0.92,
-            c == 1 and { 62, 175, 245 } or { 245, 185, 64 }, (tt * 2.2 + c * 0.5) % 1.0)
+        local slash = (tt * 2.1 + c * 0.45) % 1.0
+        local lunge = (slash < 0.35) and sin(slash / 0.35 * pi) * 14 or 0
+        local hx = x + w * (c == 1 and 0.30 or 0.18) + lunge
+        local hy = y + h * (c == 1 and 0.54 or 0.62) - abs(sin(tt * 4 + c)) * 3
+        local sz = (c == 1) and 68 or 58
+        drawGameSprite(nvg, "gold_hero", hx, hy, sz, {
+            rot = (slash < 0.35) and 0.08 or sin(tt * 2 + c) * 0.03,
+            sx = 1 + abs(sin(tt * 3)) * 0.04,
+            auraCol = (c == 1) and { 255, 68, 72, 68 } or { 255, 196, 72, 60 },
+        })
+        drawSlashArc(nvg, hx + 22, hy - 4, 24, slash, { 255, 195, 68 })
     end
+
     nvgFontFace(nvg, UITheme.fontFace or "sans")
     nvgFontSize(nvg, 13)
     nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-    local dmgY = y + h * 0.34 - ((tt * 24) % 16)
+    local dmgY = y + h * 0.28 - ((tt * 24) % 16)
     nvgFillColor(nvg, nvgRGBA(255, 200, 62, 245))
-    nvgText(nvg, x + w * 0.64, dmgY, "-18427", nil)
+    nvgText(nvg, x + w * 0.66, dmgY, "-18427", nil)
     drawSkillHotbar(nvg, x, y, w, h, tt)
 end
 
 local function overlayRaidFps(nvg, x, y, w, h, t, s, win)
     local p1 = s and s.p1
     local tier = (win and win.raidTier) or (p1 and p1.raidTier) or 1
-    local rx, ry, rr = x + w - 34, y + 34, 20
+    local prog = (t * 0.35) % 1.0
+
+    local ex = x + w * 0.69 + sin(t * 1.9) * 6
+    local ey = y + h * 0.51 + cos(t * 2.8) * 3
+    drawGameSprite(nvg, "raid_enemy", ex, ey, 68, {
+        rot = sin(t * 2.2) * 0.04,
+        auraCol = (prog > 0.72) and { 255, 92, 80, 90 } or { 255, 155, 64, 48 },
+    })
+    drawUnitHpBar(nvg, ex, ey - 33, 34, 1 - prog * 0.78, { 255, 95, 86 })
+
+    local lootPulse = 0.5 + 0.5 * sin(t * 4.2)
+    local lx = x + w * 0.26
+    local ly = y + h * 0.54 - sin(t * 3.1) * 5
+    drawGameSprite(nvg, "raid_loot", lx, ly, 42 + lootPulse * 4, {
+        shadow = false,
+        rot = sin(t * 2.4) * 0.08,
+        auraCol = { 255, 68, 86, floor(80 + lootPulse * 65) },
+    })
+
+    local rx, ry, rr = x + w - 32, y + 30, 18
     nvgBeginPath(nvg)
     nvgCircle(nvg, rx, ry, rr)
     nvgFillColor(nvg, nvgRGBA(8, 28, 20, 200))
@@ -1056,12 +1125,12 @@ local function overlayRaidFps(nvg, x, y, w, h, t, s, win)
     nvgStrokeColor(nvg, nvgRGBA(96, 255, 175, 235))
     nvgStroke(nvg)
 
-    local cx, cy = x + w * 0.45 + sin(t * 2.0) * 10, y + h * 0.49 + cos(t * 3.1) * 4
+    local cx, cy = ex - 6 + sin(t * 4.0) * 6, ey - 8 + cos(t * 3.1) * 4
     additiveBegin(nvg)
     nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, 13)
+    nvgCircle(nvg, cx, cy, 12)
     nvgStrokeWidth(nvg, 1.4)
-    nvgStrokeColor(nvg, nvgRGBA(255, 86, 92, 165))
+    nvgStrokeColor(nvg, nvgRGBA(255, 86, 92, 175))
     nvgStroke(nvg)
     nvgBeginPath(nvg)
     nvgCircle(nvg, cx, cy, 2.2)
@@ -1069,7 +1138,6 @@ local function overlayRaidFps(nvg, x, y, w, h, t, s, win)
     nvgFill(nvg)
     additiveEnd(nvg)
 
-    local prog = (t * 0.35) % 1.0
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 12, y + h - 26, 150, 18, 4)
     nvgFillColor(nvg, nvgRGBA(8, 20, 18, 215))
@@ -1084,22 +1152,48 @@ local function overlayRaidFps(nvg, x, y, w, h, t, s, win)
     nvgFillColor(nvg, nvgRGBA(165, 248, 195, 240))
     local tNames = { "裸跑刀", "四级半装", "六套满改" }
     nvgText(nvg, x + 16, y + h - 20, "开箱搜刮中 · " .. (tNames[tier] or "裸跑刀"), nil)
+
+    local ab = s and State.EnsureAdBuffs(s)
+    if ab and (ab.raidDoubleRounds or 0) > 0 then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 10, y + 10, 82, 18, 5)
+        nvgFillColor(nvg, nvgRGBA(215, 42, 62, 225))
+        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 1)
+        nvgStrokeColor(nvg, nvgRGBA(255, 210, 72, 240))
+        nvgStroke(nvg)
+        nvgFontSize(nvg, 9.5)
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+        nvgFillColor(nvg, nvgRGBA(255, 232, 130, 255))
+        nvgText(nvg, x + 51, y + 19, "爆率×2·剩" .. ab.raidDoubleRounds .. "轮", nil)
+    end
 end
 
 local function overlayMobaArena(nvg, x, y, w, h, t, s, win)
     local p1 = s and s.p1
-    local p1x, p1y = x + w * 0.36 + sin(t * 3.1) * 14, y + h * 0.56 + cos(t * 2.3) * 8
-    local p2x, p2y = x + w * 0.68 + cos(t * 2.8) * 10, y + h * 0.36 + sin(t * 2.1) * 8
+    local p1x, p1y = x + w * 0.30 + sin(t * 2.8) * 10, y + h * 0.53 + cos(t * 2.3) * 6
+    local p2x, p2y = x + w * 0.70 + cos(t * 2.6) * 8, y + h * 0.45 + sin(t * 2.1) * 6
+
+    local shot = (t * 2.4) % 1.0
     additiveBegin(nvg)
     nvgBeginPath(nvg)
-    nvgCircle(nvg, p1x, p1y, 13)
-    nvgFillColor(nvg, nvgRGBA(72, 210, 255, 185))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, p2x, p2y, 13)
-    nvgFillColor(nvg, nvgRGBA(255, 92, 118, 185))
-    nvgFill(nvg)
+    nvgMoveTo(nvg, p1x + 18, p1y - 4)
+    nvgLineTo(nvg, p1x + 18 + (p2x - p1x - 22) * shot, p1y - 4 + (p2y - p1y) * shot)
+    nvgStrokeWidth(nvg, 3.0)
+    nvgStrokeColor(nvg, nvgRGBA(72, 225, 255, 210))
+    nvgStroke(nvg)
     additiveEnd(nvg)
+
+    drawGameSprite(nvg, "boost_hero", p1x, p1y, 64, {
+        rot = sin(t * 3.1) * 0.05,
+        auraCol = { 72, 210, 255, 72 },
+    })
+    drawGameSprite(nvg, "boost_enemy", p2x + (shot > 0.85 and 3 or 0), p2y, 60, {
+        rot = -sin(t * 2.9) * 0.05,
+        auraCol = { 215, 72, 255, 70 },
+    })
+    drawUnitHpBar(nvg, p2x, p2y - 31, 32, 1 - shot * 0.65, { 255, 92, 118 })
+
     nvgFontFace(nvg, UITheme.fontFace or "sans")
     nvgFontSize(nvg, 11)
     nvgTextAlign(nvg, (NVG_ALIGN_RIGHT or 4) + (NVG_ALIGN_TOP or 8))
@@ -1110,6 +1204,25 @@ local function overlayMobaArena(nvg, x, y, w, h, t, s, win)
 end
 
 local function overlayCompanionVoice(nvg, x, y, w, h, t)
+    local hx = x + w * 0.65
+    local hy = y + h * 0.58 - abs(sin(t * 2.5)) * 3
+    drawGameSprite(nvg, "comp_host", hx, hy, 96, {
+        shadow = false,
+        rot = sin(t * 1.8) * 0.03,
+        auraCol = { 255, 115, 205, 65 },
+    })
+
+    for r = 1, 2 do
+        local fly = (t * 0.52 + (r - 1) * 0.48) % 1.0
+        local rx = x + w * (0.14 + fly * 0.34)
+        local ry = y + h * (0.64 - fly * 0.42)
+        drawGameSprite(nvg, "comp_rocket", rx, ry, 34, {
+            shadow = false,
+            alpha = (fly < 0.85) and 1.0 or (1.0 - (fly - 0.85) / 0.15),
+            auraCol = { 255, 205, 88, 72 },
+        })
+    end
+
     local totalW = w * 0.78
     local startX = x + (w - totalW) * 0.5
     local bw = totalW / 18 - 2.5
@@ -1124,8 +1237,24 @@ local function overlayCompanionVoice(nvg, x, y, w, h, t)
 end
 
 local function overlayPrivateSabak(nvg, x, y, w, h, t)
-    drawHeroSilhouette(nvg, x + w * 0.34, y + h * 0.62, 1.05, { 255, 192, 64 }, (t * 2.5) % 1.0)
-    local dmgY = y + h * 0.28 - ((t * 24) % 14)
+    local slash = (t * 2.3) % 1.0
+    local lunge = (slash < 0.35) and sin(slash / 0.35 * pi) * 16 or 0
+    local hx, hy = x + w * 0.31 + lunge, y + h * 0.54 - abs(sin(t * 3.8)) * 3
+    local bx, by = x + w * 0.70 + (slash < 0.4 and 4 or 0), y + h * 0.50
+
+    drawGameSprite(nvg, "priv_boss", bx, by, 72, {
+        rot = (slash < 0.4) and 0.07 or sin(t * 2) * 0.03,
+        auraCol = { 255, 92, 36, 75 },
+    })
+    drawUnitHpBar(nvg, bx, by - 36, 38, 1 - slash * 0.5, { 255, 128, 42 })
+
+    drawGameSprite(nvg, "priv_hero", hx, hy, 74, {
+        rot = (slash < 0.35) and 0.09 or 0,
+        auraCol = { 255, 204, 68, 80 },
+    })
+    drawSlashArc(nvg, hx + 24, hy - 6, 26, slash, { 255, 212, 62 })
+
+    local dmgY = y + h * 0.25 - ((t * 24) % 14)
     nvgFontFace(nvg, UITheme.fontFace or "sans")
     nvgFontSize(nvg, 14)
     nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
@@ -1142,6 +1271,28 @@ local function overlayAccountTeam(nvg, x, y, w, h, t, s, win)
             if cand.id == win.accountId then acc = cand; break end
         end
     end
+    local openCnt = (p1 and p1.multiOpen) and min(5, max(3, p1.multiOpen)) or 5
+    local bossX, bossY = x + w * 0.77, y + h * 0.49 - abs(sin(t * 3.1)) * 3
+    drawGameSprite(nvg, "acc_mob", bossX, bossY, 64, {
+        rot = sin(t * 4.5) * 0.05,
+        auraCol = { 72, 235, 165, 70 },
+    })
+    drawUnitHpBar(nvg, bossX, bossY - 32, 34, 0.25 + 0.65 * abs(cos(t * 0.8)), { 96, 235, 165 })
+
+    local slots = {
+        { 0.16, 0.45 }, { 0.29, 0.39 }, { 0.23, 0.60 }, { 0.39, 0.55 }, { 0.48, 0.44 },
+    }
+    for i = 1, openCnt do
+        local sp = slots[i]
+        local key = (i % 2 == 1) and "acc_hero1" or "acc_hero2"
+        local hx = x + w * sp[1] + sin(t * 3.2 + i) * 4
+        local hy = y + h * sp[2] - abs(sin(t * 4.1 + i * 0.9)) * 3
+        drawGameSprite(nvg, key, hx, hy, 44, {
+            auraCol = (i % 2 == 1) and { 72, 210, 255, 55 } or { 255, 195, 68, 55 },
+        })
+    end
+    drawSlashArc(nvg, bossX - 20, bossY - 4, 22, (t * 1.9) % 1.0, { 96, 225, 255 })
+
     local prog = acc and (acc.progress / max(1, acc.target)) or 0.1
     local bx, by, bw = x + 16, y + h - 22, w - 32
     nvgBeginPath(nvg)
@@ -1849,6 +2000,27 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
     refs._practiceBtnBg = practiceBtnBg
 
+    refs.raidAdLbl = UI.Label { text = "广告·爆率×2", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
+    refs._raidAdBg = NeutralGlassBar { radius = 7, warm = true }
+    refs.raidAdBtn = UI.Panel {
+        width = 76, height = 22, flexShrink = 0, justifyContent = "center", alignItems = "center", paddingHorizontal = 4,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { refs._raidAdBg, refs.raidAdLbl },
+        onClick = function()
+            local sNow = stateRef and stateRef()
+            local ab = sNow and State.EnsureAdBuffs(sNow)
+            if ab and (ab.raidDoubleRounds or 0) > 0 then
+                State.Toast("爆率×2 生效中（剩" .. ab.raidDoubleRounds .. "轮）")
+                return
+            end
+            AdService.ShowRewardAd("raid_drop_2x", "八宝粥大红爆率×2（6轮）", function()
+                GameEngine.ActivateRaidDoubleAd()
+                PcDesktopModal.Refresh()
+                if actionsRef.onAction then actionsRef.onAction() end
+            end)
+        end,
+    }
+
     refs.startBtnBg = GoldGlowBtnBg {}
     refs.startBtnIcon = UITheme.VectorIcon { kind = "play", width = 13, height = 13, flexShrink = 0 }
     refs.startBtnLbl = UI.Label { text = "启动游戏", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.darkText, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
@@ -1905,7 +2077,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             NeutralGlassBar { radius = 12 },
             UI.Row { id = "pc_deck_title_row", width = "100%", height = 18, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.deckGameTitle, refs.deckRateTag, refs.deckMultiTag, refs.deckSkillLbl } },
             refs.featDesc,
-            UI.Row { id = "pc_deck_skill_row", width = "100%", height = 22, flexShrink = 0, gap = 6, alignItems = "center", children = { refs.skillBar, refs.skillScalingLbl, refs.practiceBtn } },
+            UI.Row { id = "pc_deck_skill_row", width = "100%", height = 22, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.skillBar, refs.skillScalingLbl, refs.raidAdBtn, refs.practiceBtn } },
             refs.startBtn,
         },
     }
@@ -2005,6 +2177,27 @@ function PcDesktopModal.Build(getStateFn, actions)
         width = "100%", flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
 
+    refs.liveRaidAdBg = NeutralGlassBar { radius = 7, warm = true }
+    refs.liveRaidAdLbl = UI.Label { text = "爆率×2", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
+    refs.liveRaidAdBtn = UI.Panel {
+        width = 58, height = 30, flexShrink = 0, justifyContent = "center", alignItems = "center", paddingHorizontal = 3,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { refs.liveRaidAdBg, refs.liveRaidAdLbl },
+        onClick = function()
+            local sNow = stateRef and stateRef()
+            local ab = sNow and State.EnsureAdBuffs(sNow)
+            if ab and (ab.raidDoubleRounds or 0) > 0 then
+                State.Toast("爆率×2 生效中（剩" .. ab.raidDoubleRounds .. "轮）")
+                return
+            end
+            AdService.ShowRewardAd("raid_drop_2x", "八宝粥大红爆率×2（6轮）", function()
+                GameEngine.ActivateRaidDoubleAd()
+                PcDesktopModal.Refresh()
+                if actionsRef.onAction then actionsRef.onAction() end
+            end)
+        end,
+    }
+
     local liveLogCard = UI.Panel {
         width = "100%", height = 52, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6, gap = 7,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
@@ -2016,8 +2209,8 @@ function PcDesktopModal.Build(getStateFn, actions)
                 children = { refs.liveLogLbls[1], refs.ambientChatterLbl },
             },
             UI.Row {
-                height = 30, gap = 5, flexShrink = 0, alignItems = "center",
-                children = { refs.liveCleanDeskBtn, refs.liveEnvBadgeLbl, refs.fixLagBtn },
+                height = 30, gap = 4, flexShrink = 0, alignItems = "center",
+                children = { refs.liveRaidAdBtn, refs.liveCleanDeskBtn, refs.liveEnvBadgeLbl, refs.fixLagBtn },
             },
         },
     }
@@ -2409,6 +2602,16 @@ function PcDesktopModal.Refresh()
         if refs._skillBarFill then
             refs._skillBarFill:SetStyle({ width = tostring(math.max(4, skVal)) .. "%" })
         end
+        local ab = State.EnsureAdBuffs(s)
+        local r2x = ab and (ab.raidDoubleRounds or 0) or 0
+        if refs.raidAdBtn then
+            setVis(refs.raidAdBtn, selectedKey_ == "raid")
+            if selectedKey_ == "raid" and refs.raidAdLbl then
+                refs.raidAdLbl:SetText(r2x > 0 and ("×2·剩" .. r2x .. "轮") or "广告·爆率×2")
+                refs.raidAdLbl:SetFontColor(r2x > 0 and UITheme.C.cyan or UITheme.C.gold)
+                if refs._raidAdBg then refs._raidAdBg:SetVisualState(false, r2x > 0) end
+            end
+        end
         if selectedKey_ == "boost" then
             local ord = boostOrd
             if ord then
@@ -2423,8 +2626,9 @@ function PcDesktopModal.Refresh()
             refs.skillScalingLbl:SetFontColor({ 205, 226, 250, 235 })
             if selectedKey_ == "raid" then
                 local mulNow = 0.42 + (skVal / 100) * 1.38
-                local redPct = 3.2 + skVal * 0.025
+                local redPct = (3.2 + skVal * 0.025) * (r2x > 0 and 2.0 or 1.0)
                 refs.skillScalingLbl:SetText(string.format("倍率 %.2fx · 大红 %.1f%%", mulNow, redPct))
+                if r2x > 0 then refs.skillScalingLbl:SetFontColor(UITheme.C.gold) end
             elseif selectedKey_ == "gold" then
                 refs.skillScalingLbl:SetText(string.format("熟练+%d%% · 60分/轮", floor(skVal * 0.65)))
             elseif selectedKey_ == "account" then
@@ -2553,6 +2757,17 @@ function PcDesktopModal.Refresh()
         end
 
         local trash = p1.deskTrash or 0
+        local abLive = State.EnsureAdBuffs(s)
+        local r2xLive = abLive and (abLive.raidDoubleRounds or 0) or 0
+        if refs.liveRaidAdBtn then
+            local isRaid = (actG and actG.key == "raid")
+            setVis(refs.liveRaidAdBtn, isRaid)
+            if isRaid and refs.liveRaidAdLbl then
+                refs.liveRaidAdLbl:SetText(r2xLive > 0 and ("×2·" .. r2xLive .. "轮") or "爆率×2")
+                refs.liveRaidAdLbl:SetFontColor(r2xLive > 0 and UITheme.C.cyan or UITheme.C.gold)
+                if refs.liveRaidAdBg then refs.liveRaidAdBg:SetVisualState(false, r2xLive > 0) end
+            end
+        end
         if refs.liveCleanDeskBg and refs.liveCleanDeskLbl then
             refs.liveCleanDeskBg:SetVisualState(false, trash > 0)
             refs.liveCleanDeskLbl:SetText(trash > 0 and ("清桌(" .. trash .. ")") or "桌面净")

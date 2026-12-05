@@ -447,7 +447,7 @@ function OrderGroup.TickReal(s, dt, isViewingGroup, rng)
 
     for i = #bd.offers, 1, -1 do
         local o = bd.offers[i]
-        if o.competeTier == "lightning" or o.competeTier == "race" then
+        if (not o.privateToPlayer) and (o.competeTier == "lightning" or o.competeTier == "race") then
             local left = (o.snatchRealSecLeft or o.snatchRealSecTotal or 18) - step
             o.snatchRealSecLeft = left
             local total = math.max(1, o.snatchRealSecTotal or 18)
@@ -481,7 +481,7 @@ function OrderGroup.TickMinute(s, rng)
     local changed = false
     for i = #bd.offers, 1, -1 do
         local o = bd.offers[i]
-        if o.snatchGameAt and absMin >= o.snatchGameAt then
+        if (not o.privateToPlayer) and o.snatchGameAt and absMin >= o.snatchGameAt then
             if OrderGroup.SnatchByNpc(s, o, rng) then
                 changed = true
             end

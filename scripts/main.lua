@@ -10,12 +10,14 @@ local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
+local AdService = require("core/AdService")
 local Needs = require("phase1/Needs")
 local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
 local OrderGroup = require("phase1/OrderGroup")
+local RedPacketGroup = require("phase1/RedPacketGroup")
 local NightShift = require("phase1/NightShift")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
@@ -663,6 +665,7 @@ local function BuildRootUI()
     rootChildren[#rootChildren + 1] = toastPanel_
     rootChildren[#rootChildren + 1] = CornerPopupOverlay.Build()
     rootChildren[#rootChildren + 1] = CashFxOverlay.Build(function() HudP1.PulseCash() end)
+    rootChildren[#rootChildren + 1] = AdService.BuildOverlay()
 
     return UI.Panel {
         id = "root", width = "100%", height = "100%",
@@ -771,6 +774,8 @@ function Start()
         PrivateBoss = require("phase1/PrivateBoss"),
         OrderGroup = OrderGroup,
         ModalRouter = ModalRouter,
+        AdService = AdService,
+        RedPacketGroup = RedPacketGroup,
         IsCornerPopupAllowed = IsCornerPopupAllowed,
         SyncScreens = SyncScreens,
         RefreshAllHud = RefreshAllHud,
@@ -815,18 +820,20 @@ function HandleUpdate(eventType, eventData)
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen()
+        or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen() or AdService.IsShowing()
         or (pcOpen and not pcLive and not (PhoneModal.IsOpen() and hasRunningWins))
         or (PhoneModal.IsOpen() and not hasRunningWins)
         or secOpen
     local popupAllowed = IsCornerPopupAllowed()
     local modalBlocksPopup = not popupAllowed
+    State.runtime.viewingRedPacketGroup = PhoneModal.IsViewingRedPacketGroup and PhoneModal.IsViewingRedPacketGroup() or false
     local signal = GameEngine.Update(dt, pauseSim, popupAllowed)
 
     if scene_ then scene_:Tick(dt) end
     PcDesktopModal.Tick(dt)
     ConsumeModal.Update(dt)
     PhoneModal.Update(dt)
+    AdService.Update(dt)
     HudP1.Update(dt)
     local cx, cy = HudP1.GetCashTarget()
     CashFxOverlay.Update(dt, cx, cy)
@@ -1000,6 +1007,74 @@ function HandleUpdate(eventType, eventData)
                 end,
             }, modalBlocksPopup)
         end
+    end
+    if rt.pendingRedPacketInvite then
+        local rpi = rt.pendingRedPacketInvite
+        rt.pendingRedPacketInvite = nil
+        CornerPopupOverlay.Enqueue({
+            kind = "phone",
+            priority = 1,
+            dedupeKey = "rp_invite",
+            tag = "大佬爆神装 · 撒红包",
+            icon = rpi.bossAvatar or "Textures/ui_hd/portraits/npc_haoge.png",
+            title = string.format("%s爆【%s】发红包雨！", rpi.bossName or "豪哥", rpi.bossDropItem or "神装"),
+            sub = "看广告进群抢 ¥5-¥100 拼手气红包",
+            openLabel = "看广告进群",
+            closeLabel = "略过",
+            duration = 16,
+            onOpen = function()
+                AdService.ShowRewardAd("redpacket_group", "进群畅抢10-20轮大佬红包", function()
+                    local stNow = GameEngine.state
+                    if stNow then
+                        RedPacketGroup.JoinAfterAd(stNow, GameEngine.rng)
+                        PhoneModal.OpenRedPacketGroup()
+                        RefreshAllHud()
+                    end
+                end)
+            end,
+        }, modalBlocksPopup)
+    end
+    if rt.pendingRedPacketDrop then
+        local rpd = rt.pendingRedPacketDrop
+        rt.pendingRedPacketDrop = nil
+        if not (PhoneModal.IsViewingRedPacketGroup and PhoneModal.IsViewingRedPacketGroup()) then
+            CornerPopupOverlay.Enqueue({
+                kind = "phone",
+                priority = 1,
+                dedupeKey = "rp_drop",
+                tag = "大佬庆功群 · 新红包",
+                icon = rpd.bossAvatar or "Textures/ui_hd/portraits/npc_haoge.png",
+                title = string.format("%s发出第%d轮拼手气包", rpd.bossName or "老板", rpd.round or 1),
+                sub = "点击进群拼手速抢 ¥5-¥100 红包",
+                openLabel = "进群抢包",
+                closeLabel = "稍后",
+                duration = 12,
+                onOpen = function()
+                    PhoneModal.OpenRedPacketGroup()
+                    RefreshAllHud()
+                end,
+            }, modalBlocksPopup)
+        end
+    end
+    if rt.pendingFeijiePrivNotice then
+        local fp = rt.pendingFeijiePrivNotice
+        rt.pendingFeijiePrivNotice = nil
+        CornerPopupOverlay.Enqueue({
+            kind = "phone",
+            priority = 1,
+            dedupeKey = "feijie_priv",
+            tag = "飞姐青睐 · 私发肥单",
+            icon = "Textures/ui_hd/portraits/npc_feijie.png",
+            title = string.format("[%s] %s 赚¥%d", fp.gameShort or "代练", fp.title or "大老板单", fp.reward or 88),
+            sub = "已优先私发给你，点进私聊接单或转群",
+            openLabel = "看飞姐私聊",
+            closeLabel = "待会看",
+            duration = 14,
+            onOpen = function()
+                PhoneModal.Open("feijie")
+                RefreshAllHud()
+            end,
+        }, modalBlocksPopup)
     end
 
     if rt.toast.t > 0 and rt.toast.text ~= "" then

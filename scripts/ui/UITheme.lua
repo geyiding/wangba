@@ -492,7 +492,8 @@ local hdRetries = {}
 function UITheme.ResolvePath(path)
     if type(path) ~= "string" or path == "" then return "" end
     local sub = (path:sub(1, 9) == "Textures/") and path:sub(10) or path
-    if sub:sub(1, 6) == "icons/" or sub:sub(1, 10) == "portraits/" or sub:sub(1, 7) == "frames/" then
+    if sub:sub(1, 6) == "icons/" or sub:sub(1, 10) == "portraits/" or sub:sub(1, 7) == "frames/"
+        or sub:sub(1, 3) == "pc/" or sub:sub(1, 5) == "gear/" then
         return "Textures/ui_hd/" .. sub
     end
     if path:sub(1, 9) == "Textures/" then return path end

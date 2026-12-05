@@ -332,6 +332,15 @@ function State.New(originCfg, ngPlusMeta)
             },
             lastDailySummary = nil,
             pendingDailySummary = false,
+            adBuffs = {
+                needFreezeDays = 0,
+                raidDoubleRounds = 0,
+                dailyBonusClaimedDay = 0,
+                dailyBonusLastAmt = 0,
+                dailyBonusLastPct = 0,
+                feijieFavorDays = 0,
+                energyCycleId = 1,
+            },
         },
 
         studio = {
@@ -890,6 +899,23 @@ function State.RolloverCycleLedger(s)
     return snap
 end
 
+function State.EnsureAdBuffs(s)
+    if not s or not s.p1 then return nil end
+    local ab = s.p1.adBuffs
+    if type(ab) ~= "table" then
+        ab = {}
+        s.p1.adBuffs = ab
+    end
+    ab.needFreezeDays = math.max(0, math.floor(ab.needFreezeDays or 0))
+    ab.raidDoubleRounds = math.max(0, math.floor(ab.raidDoubleRounds or 0))
+    ab.dailyBonusClaimedDay = math.max(0, math.floor(ab.dailyBonusClaimedDay or 0))
+    ab.dailyBonusLastAmt = math.max(0, math.floor(ab.dailyBonusLastAmt or 0))
+    ab.dailyBonusLastPct = math.max(0, math.floor(ab.dailyBonusLastPct or 0))
+    ab.feijieFavorDays = math.max(0, math.floor(ab.feijieFavorDays or 0))
+    ab.energyCycleId = math.max(1, math.floor(ab.energyCycleId or 1))
+    return ab
+end
+
 function State.Bump(s)
     if s then s.uiVer = (s.uiVer or 0) + 1 end
 end
@@ -916,6 +942,9 @@ State.runtime = {
     pendingShiftNotice = nil,
     pendingSniperNotice = nil,
     pendingAuctionNotice = nil,
+    pendingRedPacketInvite = nil,
+    pendingRedPacketDrop = nil,
+    pendingFeijiePrivNotice = nil,
     cashFxQueue = {},
     logs = {},
 }
@@ -933,6 +962,9 @@ function State.ClearRuntime()
     State.runtime.pendingShiftNotice = nil
     State.runtime.pendingSniperNotice = nil
     State.runtime.pendingAuctionNotice = nil
+    State.runtime.pendingRedPacketInvite = nil
+    State.runtime.pendingRedPacketDrop = nil
+    State.runtime.pendingFeijiePrivNotice = nil
     State.runtime.cashFxQueue = {}
     State.runtime.logs = {}
 end

@@ -25,6 +25,9 @@ local PhoneApps = require("ui/PhoneApps")
 local BrowserModal = require("ui/BrowserModal")
 local OrderModal = require("ui/OrderModal")
 local OrderGroupChatView = require("ui/OrderGroupChatView")
+local RedPacketGroup = require("phase1/RedPacketGroup")
+local RedPacketGroupView = require("ui/RedPacketGroupView")
+local AdService = require("core/AdService")
 local AuctionFlip = require("phase1/AuctionFlip")
 local CornerPopupOverlay = require("ui/CornerPopupOverlay")
 local Audio = require("core/AudioService")
@@ -56,6 +59,7 @@ local ordersAppApi_ = nil
 local sniperAppApi_ = nil
 local auctionAppApi_ = nil
 local groupChatApi_ = nil
+local rpGroupApi_ = nil
 
 local vcActive_ = false
 local vcElapsed_ = 0
@@ -784,6 +788,38 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
     friendNodes[#friendNodes + 1] = groupEntryRow
 
+    refs.rpGroupEntryDot = UITheme.RedDot { right = -3, top = -3 }
+    refs.rpGroupEntryAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/npc_haoge.png", width = 40, height = 40, urgent = false }
+    refs.rpGroupEntryName = UI.Label {
+        text = "极速欧皇·庆功群", fontSize = 13, fontWeight = "bold", color = UITheme.PL.text,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.rpGroupEntryTag = UI.Label { text = "红包中", fontSize = 11, fontWeight = "bold", color = UITheme.PL.amber, whiteSpace = "nowrap", flexShrink = 0 }
+    refs.rpGroupEntryRow = UI.Panel {
+        width = "100%", height = 52, paddingHorizontal = 10, paddingVertical = 4, gap = 9,
+        flexDirection = "row", alignItems = "center", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "light_card" },
+            UI.Panel {
+                width = 40, height = 40, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
+                children = {
+                    refs.rpGroupEntryAvatar,
+                    refs.rpGroupEntryDot,
+                },
+            },
+            refs.rpGroupEntryName,
+            refs.rpGroupEntryTag,
+        },
+        onClick = function()
+            Audio.Play("wb_click")
+            PhoneModal.OpenRedPacketGroup()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+        end,
+    }
+    setVis(refs.rpGroupEntryRow, false)
+    friendNodes[#friendNodes + 1] = refs.rpGroupEntryRow
+
     -- 4列无边框极简头像网格（仅头像 + 1行短名 + 红点/角标，点进聊天才看详情）
     local function buildAvatarGrid(maxSlots, onSlotClick, opts)
         local rowCount = math.max(1, math.ceil(maxSlots / 4))
@@ -1443,6 +1479,71 @@ function PhoneModal.Build(getStateFn, callbacks)
     end
     refs.pbNegBox = UI.Row { width = "100%", height = 34, gap = 4, flexShrink = 0, children = pbBtns }
 
+    refs.feijieFavorLbl = UI.Label {
+        text = "5天好单先私发", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.textSub,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.feijieFavorBtn = UITheme.Button {
+        text = "青睐5天", variant = "light_blue", width = 76, height = 24, fontSize = 10.5, paddingHorizontal = 4,
+        onClick = function()
+            local s = stateRef and stateRef()
+            local ab = s and State.EnsureAdBuffs(s)
+            if ab and (ab.feijieFavorDays or 0) > 0 then
+                State.Toast("飞姐青睐生效中（剩" .. ab.feijieFavorDays .. "天）")
+                return
+            end
+            AdService.ShowRewardAd("feijie_favor", "5天内肥单优先私发给你", function()
+                ge().ActivateFeijieFavorAd()
+                PhoneModal.Refresh()
+                if callbacksRef.onAction then callbacksRef.onAction() end
+            end)
+        end,
+    }
+    refs.feijieFavorBar = UI.Panel {
+        width = "100%", height = 30, paddingHorizontal = 8, gap = 6, flexShrink = 0,
+        flexDirection = "row", alignItems = "center", borderRadius = 8,
+        backgroundColor = { 255, 248, 228, 245 }, borderWidth = 1, borderColor = { 236, 186, 86, 200 },
+        children = { refs.feijieFavorLbl, refs.feijieFavorBtn },
+    }
+    setVis(refs.feijieFavorBar, false)
+
+    refs.feijiePrivTitle = UI.Label {
+        text = "【私发肥单】", fontSize = 10.5, fontWeight = "bold", color = { 186, 84, 18, 255 },
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.feijiePrivSub = UI.Label {
+        text = "押¥0 · 赚¥0", fontSize = 10, color = UITheme.PL.textSub, whiteSpace = "nowrap",
+    }
+    refs.feijiePrivTakeBtn = UITheme.Button {
+        text = "私下接单", variant = "gold", width = 64, height = 26, fontSize = 10, paddingHorizontal = 3,
+        onClick = function()
+            if callbacksRef.onAcceptBoostOrder then callbacksRef.onAcceptBoostOrder(true) end
+        end,
+    }
+    refs.feijiePrivPassBtn = UITheme.Button {
+        text = "转群里", variant = "light_slate", width = 52, height = 26, fontSize = 10, paddingHorizontal = 3,
+        onClick = function()
+            local sNow = stateRef and stateRef()
+            local ordNow = sNow and findOfferForNpc(sNow, "feijie")
+            if ordNow and ordNow.privateToPlayer then
+                ge().PassFeijiePrivateOrder(ordNow.uid)
+                PhoneModal.Refresh()
+                if callbacksRef.onAction then callbacksRef.onAction() end
+            end
+        end,
+    }
+    refs.feijiePrivCard = UI.Panel {
+        width = "100%", height = 48, paddingHorizontal = 8, paddingVertical = 4, gap = 5, flexShrink = 0,
+        flexDirection = "row", alignItems = "center", borderRadius = 8,
+        backgroundColor = { 255, 240, 224, 250 }, borderWidth = 1, borderColor = { 228, 128, 48, 225 },
+        children = {
+            UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 2, children = { refs.feijiePrivTitle, refs.feijiePrivSub } },
+            refs.feijiePrivTakeBtn,
+            refs.feijiePrivPassBtn,
+        },
+    }
+    setVis(refs.feijiePrivCard, false)
+
     refs.chatView = UI.Panel {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, flexDirection = "column", gap = 5,
         children = {
@@ -1474,6 +1575,8 @@ function PhoneModal.Build(getStateFn, callbacks)
                     UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, height = "100%", scrollY = true, children = { refs.chatRole } },
                 },
             },
+            refs.feijieFavorBar,
+            refs.feijiePrivCard,
             refs.loanBanner,
             refs.chatScroll,
             refs.loanPanel,
@@ -2053,6 +2156,17 @@ function PhoneModal.Build(getStateFn, callbacks)
         spawnOrder = function() return ge().SpawnBoostOrder() end,
     })
 
+    rpGroupApi_ = RedPacketGroupView.Build(stateRef, {
+        onBack = function() viewMode_ = "list"; PhoneModal.Refresh() end,
+        onHome = function() PhoneModal.OpenHome() end,
+        onClose = function() PhoneModal.Close() end,
+        onAction = function()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+            PhoneModal.Refresh()
+        end,
+        getRng = callbacksRef.getRng,
+    })
+
     refs.qqRootView = UI.Panel {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, flexDirection = "column",
         children = {
@@ -2061,6 +2175,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             refs.crewChatView,
             refs.patronChatView,
             groupChatApi_.view,
+            rpGroupApi_.view,
             refs.videoView,
         },
     }
@@ -2113,6 +2228,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     setVis(refs.crewChatView, false)
     setVis(refs.patronChatView, false)
     if groupChatApi_ and groupChatApi_.view then setVis(groupChatApi_.view, false) end
+    if rpGroupApi_ and rpGroupApi_.view then setVis(rpGroupApi_.view, false) end
     setVis(refs.videoView, false)
     setVis(refs.topicBox, false)
     setVis(refs.loanBanner, false)
@@ -2136,6 +2252,12 @@ function PhoneModal.Update(dt)
                 PhoneModal.Refresh()
                 if callbacksRef.onAction then callbacksRef.onAction() end
             end
+        end
+        return
+    end
+    if activeApp_ == "qq" and viewMode_ == "redpacket_group" then
+        if rpGroupApi_ and rpGroupApi_.tickLive then
+            rpGroupApi_.tickLive(dt)
         end
         return
     end
@@ -2336,6 +2458,35 @@ function PhoneModal.IsViewingGroup()
     return isOpen_ and activeApp_ == "qq" and viewMode_ == "group"
 end
 
+function PhoneModal.OpenRedPacketGroup(packetId)
+    local s = stateRef and stateRef()
+    if not s or s.phase ~= 1 then return end
+    RedPacketGroup.MarkRead(s)
+    activeApp_ = "qq"
+    viewMode_ = "redpacket_group"
+    pickingTopic_ = false
+    loanPanelOpen_ = false
+    isOpen_ = true
+    if overlay_ then overlay_:SetVisible(true) end
+    if packetId and rpGroupApi_ and rpGroupApi_.openPacketModal then
+        rpGroupApi_.openPacketModal(packetId, "cover")
+    elseif rpGroupApi_ and rpGroupApi_.closePopup then
+        rpGroupApi_.closePopup()
+    end
+    PhoneModal.Refresh()
+end
+
+function PhoneModal.OpenRedPacketDetail(packetId)
+    PhoneModal.OpenRedPacketGroup()
+    if packetId and rpGroupApi_ and rpGroupApi_.openPacketModal then
+        rpGroupApi_.openPacketModal(packetId, "detail")
+    end
+end
+
+function PhoneModal.IsViewingRedPacketGroup()
+    return isOpen_ and activeApp_ == "qq" and viewMode_ == "redpacket_group"
+end
+
 function PhoneModal.Close()
     vcActive_ = false
     pickingTopic_ = false
@@ -2357,6 +2508,7 @@ end
 function PhoneModal.HasAlert(s)
     if not s then return false end
     if OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then return true end
+    if RedPacketGroup and RedPacketGroup.HasAlert and RedPacketGroup.HasAlert(s) then return true end
     if QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then return true end
     if PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then return true end
     for _, st in pairs(s.npcs or {}) do
@@ -2666,12 +2818,14 @@ function PhoneModal.Refresh()
     local isCrewChat = (viewMode_ == "crew_chat")
     local isPatronChat = (viewMode_ == "patron_chat")
     local isGroup = (viewMode_ == "group")
+    local isRpGroup = (viewMode_ == "redpacket_group")
     local isVideo = (viewMode_ == "videocall")
     setVis(refs.listView, isList)
     setVis(refs.chatView, isChat)
     setVis(refs.crewChatView, isCrewChat)
     setVis(refs.patronChatView, isPatronChat)
     if groupChatApi_ and groupChatApi_.view then setVis(groupChatApi_.view, isGroup) end
+    if rpGroupApi_ and rpGroupApi_.view then setVis(rpGroupApi_.view, isRpGroup) end
     setVis(refs.videoView, isVideo)
 
     if isVideo then
@@ -2680,6 +2834,10 @@ function PhoneModal.Refresh()
     end
     if isGroup then
         if groupChatApi_ and groupChatApi_.refresh then groupChatApi_.refresh() end
+        return
+    end
+    if isRpGroup then
+        if rpGroupApi_ and rpGroupApi_.refresh then rpGroupApi_.refresh() end
         return
     end
     if isCrewChat then
@@ -2701,6 +2859,24 @@ function PhoneModal.Refresh()
         if refs.groupEntryTag then
             refs.groupEntryTag:SetText(openGroupCnt > 0 and (openGroupCnt .. "单待抢") or "286人")
             refs.groupEntryTag:SetFontColor(openGroupCnt > 0 and UITheme.PL.gold or UITheme.PL.green)
+        end
+        local rp = RedPacketGroup.Ensure(s)
+        local showRp = rp and (rp.status == "active" or rp.status == "dissolved")
+        if refs.activeGroupHdr then
+            refs.activeGroupHdr:SetText(showRp and "▼ 活跃群聊 (2)" or "▼ 活跃群聊 (1)")
+        end
+        if refs.rpGroupEntryRow then
+            setVis(refs.rpGroupEntryRow, showRp)
+            if showRp then
+                local dissolved = (rp.status == "dissolved")
+                local rpUnread = RedPacketGroup.HasAlert(s)
+                refs.rpGroupEntryAvatar:SetSource(rp.bossAvatar or "Textures/ui_hd/portraits/npc_haoge.png", 1.0, false, rpUnread)
+                refs.rpGroupEntryDot:SetVisible(rpUnread)
+                refs.rpGroupEntryName:SetText(dissolved and ((rp.groupName or "庆功红包群") .. "(已解散)") or (rp.groupName or "大佬庆功红包群"))
+                refs.rpGroupEntryName:SetFontColor(dissolved and UITheme.PL.textSub or UITheme.PL.text)
+                refs.rpGroupEntryTag:SetText(dissolved and "已解散" or (rpUnread and "抢红包!" or string.format("%d/%d轮", rp.sentRounds or 0, rp.totalRounds or 12)))
+                refs.rpGroupEntryTag:SetFontColor(dissolved and UITheme.PL.textDim or (rpUnread and UITheme.PL.red or UITheme.PL.amber))
+            end
         end
 
         local function fillAvatarGrid(gridObj, items, bindFn)
@@ -2990,6 +3166,30 @@ function PhoneModal.Refresh()
                 b1:SetLabel("返回联系人列表"); b1:SetVariant("light_slate")
             end
             return
+        end
+
+        setVis(refs.feijieFavorBar, selectedNpcId_ == "feijie")
+        local privOrd = (selectedNpcId_ == "feijie") and findOfferForNpc(s, "feijie") or nil
+        local hasPrivCard = (privOrd ~= nil and privOrd.privateToPlayer == true)
+        setVis(refs.feijiePrivCard, hasPrivCard)
+        if selectedNpcId_ == "feijie" then
+            local abFav = State.EnsureAdBuffs(s)
+            local fDays = abFav and (abFav.feijieFavorDays or 0) or 0
+            if fDays > 0 then
+                refs.feijieFavorLbl:SetText(string.format("青睐中 · 剩%d天", fDays))
+                refs.feijieFavorBtn:SetLabel("已享特权")
+                refs.feijieFavorBtn:SetVariant("light_slate")
+                refs.feijieFavorBtn:SetBtnDisabled(true)
+            else
+                refs.feijieFavorLbl:SetText("5天好单先私发")
+                refs.feijieFavorBtn:SetLabel("青睐5天")
+                refs.feijieFavorBtn:SetVariant("light_blue")
+                refs.feijieFavorBtn:SetBtnDisabled(false)
+            end
+            if hasPrivCard and privOrd then
+                refs.feijiePrivTitle:SetText("【私发】" .. (privOrd.title or "大老板单"))
+                refs.feijiePrivSub:SetText(string.format("押¥%d · 赚¥%d · 专属保留中", privOrd.deposit or 30, privOrd.reward or 88))
+            end
         end
 
         setVis(refs.btnRow, true)

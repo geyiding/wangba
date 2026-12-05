@@ -2291,3 +2291,95 @@ V.atFrame(282, function()
 
     print("[PASS] B11 强迫症友好红点严格审查全部通过")
 end)
+
+-- 12) 五大激励广告占位点 + 大佬庆功红包群全链路验证
+do
+    local AdService = W.AdService or require("core/AdService")
+    local RedPacketGroup = W.RedPacketGroup or require("phase1/RedPacketGroup")
+    local OrderGroup = require("phase1/OrderGroup")
+
+    local s = GameEngine.StartNewGame("street")
+    GameEngine.VerifyIdCard()
+    GameEngine.RechargeCard("r50")
+    GameEngine.FinishOnboardingTalk()
+    GameEngine.BootPc()
+    s.cash = 1000
+    s.p1.cardBalance = 500
+    AdService.SetMockAutoComplete(true)
+
+    -- 1. 广告点1：5天不掉饱腹/心情/卫生
+    local fu0, mo0, hy0 = 62, 66, 70
+    s.p1.st.fu, s.p1.st.mo, s.p1.st.hy, s.p1.st.en = fu0, mo0, hy0, 90
+    local fired1 = false
+    AdService.ShowRewardAd("need_freeze", nil, function()
+        GameEngine.ActivateNeedFreezeAd()
+        fired1 = true
+    end)
+    V.assert(fired1 and State.EnsureAdBuffs(s).needFreezeDays == 5, "护体广告激活失败")
+    Needs.ApplyFx(s, { fu = -15, mo = -12, hy = -10, en = -5 })
+    Needs.StepSlice(s, GameEngine.rng)
+    V.assert(s.p1.st.fu == fu0 and s.p1.st.mo == mo0 and s.p1.st.hy == hy0, "5天护体期不应扣饱腹/心情/卫生")
+    V.assert(s.p1.st.en < 90, "5天护体期精力仍应正常消耗")
+
+    -- 2. 广告点2：大佬爆神装发红包雨 + 抢红包(¥5-100) + 手气最佳 + 精力周期结束解散
+    local inv = RedPacketGroup.TriggerInvite(s, GameEngine.rng, 1)
+    V.assert(inv ~= nil and State.runtime.pendingRedPacketInvite ~= nil, "大佬爆装邀请未生成")
+    State.runtime.pendingRedPacketInvite = nil
+    AdService.ShowRewardAd("redpacket_group", nil, function()
+        RedPacketGroup.JoinAfterAd(s, GameEngine.rng)
+    end)
+    local rp = RedPacketGroup.Ensure(s)
+    V.assert(rp.status == "active" and rp.totalRounds >= 10 and rp.totalRounds <= 20, "进群后轮数应在10-20之间")
+    V.assert(#rp.packets >= 1, "进群首轮应立即发包")
+    local pkt1 = rp.packets[1]
+    local cashBefore = s.cash
+    local claimRes = RedPacketGroup.ClaimPacket(s, pkt1.id, GameEngine.rng)
+    V.assert(claimRes.ok and claimRes.amount >= 5 and claimRes.amount <= 100, "抢红包金额应在5-100元")
+    V.assert(s.cash == cashBefore + claimRes.amount, "抢到红包后应立即存入随身现金")
+    V.assert(pkt1.luckiestName ~= "" and pkt1.luckiestAmount > 0, "抢包后应算出手气最佳与总金额")
+    -- 不在群里发第2轮应推送右下角提醒
+    local pkt2 = RedPacketGroup.DropPacket(s, GameEngine.rng, true)
+    V.assert(pkt2 ~= nil and State.runtime.pendingRedPacketDrop ~= nil, "群外应推送红包右下角弹窗提醒")
+    State.runtime.pendingRedPacketDrop = nil
+    RedPacketGroup.SendThanks(s, GameEngine.rng)
+    -- 周期结束睡醒：群自动解散且熄灭红点
+    local oldCycle = State.EnsureAdBuffs(s).energyCycleId
+    RedPacketGroup.OnEnergyCycleEnd(s)
+    V.assert(rp.status == "dissolved" and RedPacketGroup.HasAlert(s) == false, "下个精力周期开始后群聊应显示已解散")
+    V.assert(State.EnsureAdBuffs(s).energyCycleId == oldCycle + 1, "精力周期序号应递增")
+
+    -- 3. 广告点3：八宝粥爆率翻倍
+    AdService.ShowRewardAd("raid_drop_2x", nil, function() GameEngine.ActivateRaidDoubleAd() end)
+    V.assert(State.EnsureAdBuffs(s).raidDoubleRounds == 6, "八宝粥爆率×2 激活失败")
+    s.p1.st.en = 90; s.p1.st.fu = 85; s.p1.st.he = 90; s.p1.st.mo = 90
+    s.p1.windows = {}; s.p1.activity = nil
+    Work.OpenWindow(s, "raid")
+    for _ = 1, 2 do Work.StepSlice(s, GameEngine.rng, false) end
+    V.assert(State.EnsureAdBuffs(s).raidDoubleRounds == 5, "八宝粥结算一轮应消耗1次爆率×2")
+
+    -- 4. 广告点4：每日总结随机红包 (30%-100%)
+    local cashPreBonus = s.cash
+    local bonusRes = nil
+    AdService.ShowRewardAd("daily_bonus", nil, function()
+        bonusRes = GameEngine.ClaimDailySummaryAdBonus(s.day, 200)
+    end)
+    V.assert(bonusRes and bonusRes.ok and bonusRes.amount >= 60 and bonusRes.amount <= 200, "每日总结红包应在30%-100%范围内")
+    V.assert(s.cash == cashPreBonus + bonusRes.amount, "每日总结红包未入账")
+    local dupRes = GameEngine.ClaimDailySummaryAdBonus(s.day, 200)
+    V.assert(dupRes and dupRes.ok == false, "同一天总结红包不应重复领取")
+
+    -- 5. 广告点5：飞姐青睐5天优先私发好单 + 接不了转群里
+    AdService.ShowRewardAd("feijie_favor", nil, function() GameEngine.ActivateFeijieFavorAd() end)
+    V.assert(State.EnsureAdBuffs(s).feijieFavorDays == 5, "飞姐青睐5天激活失败")
+    s.p1.boostDispatch = { active = nil, offers = {}, drySpell = false, nextSpawnAt = 999999, seq = 0 }
+    local favOrd = GameEngine.SpawnBoostOrder("whale", "boost")
+    V.assert(favOrd and favOrd.privateToPlayer == true and State.runtime.pendingFeijiePrivNotice ~= nil, "飞姐青睐期大单应优先私发玩家")
+    State.runtime.pendingFeijiePrivNotice = nil
+    local ogBefore = #(OrderGroup.EnsureSeeded(s).messages or {})
+    local passed = GameEngine.PassFeijiePrivateOrder(favOrd.uid)
+    V.assert(passed and favOrd.privateToPlayer == false, "接不了转群应释放privateToPlayer并转入派单群")
+    V.assert(#(OrderGroup.EnsureSeeded(s).messages or {}) > ogBefore, "转群后应在派单群发出订单消息")
+
+    AdService.SetMockAutoComplete(false)
+    print("[PASS] B12 五大激励广告占位点与大佬红包群全链路验证通过")
+end

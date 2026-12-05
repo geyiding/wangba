@@ -9,9 +9,15 @@ local SleepCfg = require("config/Sleep")
 local Audio = require("core/AudioService")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
+local RedPacketGroup = require("phase1/RedPacketGroup")
 
 local Needs = {}
 local clamp = State.Clamp
+
+function Needs.IsThreeStatFrozen(s)
+    local ab = s and s.p1 and s.p1.adBuffs
+    return ab ~= nil and (ab.needFreezeDays or 0) > 0
+end
 
 local function clearAllWork(p1)
     if not p1 then return end
@@ -70,11 +76,12 @@ end
 function Needs.ApplyFx(s, fx)
     if not fx then return end
     local st = s.p1.st
+    local frozen = Needs.IsThreeStatFrozen(s)
     if fx.en then st.en = clamp(st.en + fx.en) end
-    if fx.fu then st.fu = clamp(st.fu + fx.fu) end
-    if fx.mo then st.mo = clamp(st.mo + fx.mo) end
+    if fx.fu and (not frozen or fx.fu > 0) then st.fu = clamp(st.fu + fx.fu) end
+    if fx.mo and (not frozen or fx.mo > 0) then st.mo = clamp(st.mo + fx.mo) end
     if fx.he then st.he = clamp(st.he + fx.he) end
-    if fx.hy then st.hy = clamp(st.hy + fx.hy) end
+    if fx.hy and (not frozen or fx.hy > 0) then st.hy = clamp(st.hy + fx.hy) end
     if fx.cash then s.cash = math.max(0, s.cash + fx.cash) end
     if fx.gold then s.p1.gold = math.max(0, s.p1.gold + fx.gold) end
     if fx.cervical then s.p1.chronic.cervical = clamp(s.p1.chronic.cervical + fx.cervical) end
@@ -340,12 +347,15 @@ function Needs.StepSlice(s, rng)
     local pb = Browser.GetPeripheralBonuses(s)
 
     -- 2) 状态衰减或恢复
+    local frozen = Needs.IsThreeStatFrozen(s)
     if p1.sleeping then
         local opt = SleepCfg.Get(p1.sleepKind)
         local totalSlices = math.max(8, (opt.hours or 6) * 2)
         local gain = (opt.enGain or 100) / totalSlices
         st.en = clamp(st.en + gain)
-        st.fu = clamp(st.fu - 1.0)
+        if not frozen then
+            st.fu = clamp(st.fu - 1.0)
+        end
         p1.continuousSitSlices = 0
         p1.sleepLeft = p1.sleepLeft - 1
         if p1.sleepLeft <= 0 then
@@ -357,6 +367,7 @@ function Needs.StepSlice(s, rng)
             p1.sleepKind = nil
             p1.mustRest = false
             State.runtime.pendingRestPrompt = false
+            RedPacketGroup.OnEnergyCycleEnd(s)
             State.Toast("休息结束，精力已满100")
         end
     else
@@ -387,8 +398,10 @@ function Needs.StepSlice(s, rng)
             enDrain = enDrain * 2.0
         end
         st.en = clamp(st.en - enDrain)
-        st.fu = clamp(st.fu - (night and 2.8 or 2.4) * Skills.HungerDrainMul(s))
-        st.hy = clamp(st.hy - ((p1.deskTrash or 0) >= 3 and 1.2 or 0.8) * Skills.HygieneDrainMul(s))
+        if not frozen then
+            st.fu = clamp(st.fu - (night and 2.8 or 2.4) * Skills.HungerDrainMul(s))
+            st.hy = clamp(st.hy - ((p1.deskTrash or 0) >= 3 and 1.2 or 0.8) * Skills.HygieneDrainMul(s))
+        end
         p1.continuousSitSlices = (p1.continuousSitSlices or 0) + 1
         if (p1.continuousSitSlices % 4) == 0 and (p1.deskTrash or 0) < 4 then
             p1.deskTrash = math.min(4, (p1.deskTrash or 0) + 1)
@@ -402,7 +415,9 @@ function Needs.StepSlice(s, rng)
             if moDelta < 0 then
                 moDelta = moDelta * Skills.HallNoiseMul(s) * (pb and pb.moodSaveMul or 1.0)
             end
-            st.mo = clamp(st.mo + moDelta)
+            if not frozen or moDelta > 0 then
+                st.mo = clamp(st.mo + moDelta)
+            end
         elseif seat.moodPerHour > 0 then
             st.mo = clamp(st.mo + seat.moodPerHour * 0.5)
         end

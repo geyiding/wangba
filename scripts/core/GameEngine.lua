@@ -25,6 +25,7 @@ local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local QQBus = require("phase1/QQBus")
 local OrderGroup = require("phase1/OrderGroup")
+local RedPacketGroup = require("phase1/RedPacketGroup")
 local Browser = require("phase1/Browser")
 local PrivateBoss = require("phase1/PrivateBoss")
 local NightShift = require("phase1/NightShift")
@@ -592,6 +593,7 @@ function GameEngine.RestAndAdvance(optId)
     s.p1.mustRest = false
     State.runtime.pendingRestPrompt = false
     Crew.OnNewCycle(s, GameEngine.rng)
+    RedPacketGroup.OnEnergyCycleEnd(s)
     LiveEvents.RefreshFlips(s, GameEngine.rng, true)
     SaveService.MarkDirty(s, true)
     State.Bump(s)
@@ -848,6 +850,11 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
             if s.p1.bankFrozenDays > 0 then s.p1.bankFrozenDays = s.p1.bankFrozenDays - 1 end
             if s.p1.phoneLostDays > 0 then s.p1.phoneLostDays = s.p1.phoneLostDays - 1 end
             if s.p1.banWaveDays > 0 then s.p1.banWaveDays = s.p1.banWaveDays - 1 end
+            local abDay = State.EnsureAdBuffs(s)
+            if abDay then
+                if (abDay.needFreezeDays or 0) > 0 then abDay.needFreezeDays = abDay.needFreezeDays - 1 end
+                if (abDay.feijieFavorDays or 0) > 0 then abDay.feijieFavorDays = abDay.feijieFavorDays - 1 end
+            end
             if s.p1.privateInvest > 0 then s.p1.privateDays = (s.p1.privateDays or 0) + 1 end
             if s.p1.hasHome and s.day >= (s.p1.rentDueDay or 999) then
                 if s.cash >= 600 then
@@ -898,6 +905,9 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
         PrivateBoss.TickMinute(s, GameEngine.rng)
         Crew.TickMinute(s, GameEngine.rng)
+        if allowRandomEvents then
+            RedPacketGroup.TickMinute(s, GameEngine.rng, State.runtime.viewingRedPacketGroup == true)
+        end
         Work.TickMinute(s)
         if s.minute % 60 == 0 then
             local sqPf = s.p1.patronFriends and s.p1.patronFriends.suwanqing
@@ -1396,26 +1406,163 @@ local function installBoostOrder(s, ord)
         s.npcs[sid].met = true
     end
 
+    local abFav = State.EnsureAdBuffs(s)
+    local hasFavor = abFav and (abFav.feijieFavorDays or 0) > 0
+    if hasFavor then
+        if ord.tier == "normal" and GameEngine.rng and GameEngine.rng:Next() < 0.60 then
+            ord.tier = "whale"
+            ord.tierTag = "大老板单"
+            ord.priceNote = "飞姐严选"
+            ord.reward = math.floor((ord.reward or 68) * 1.25 + 0.5)
+        end
+    end
+
     local winPct = math.floor(Work.CalcOrderWinRate(s, ord, false) * 100 + 0.5)
     ord.winPct = winPct
     local gameLabel = ord.gameShort or "农药"
-    if ord.tier == "gamble" then
-        GameEngine.AppendPhoneLog(s, sid, "npc",
-            string.format("【%s·包赔硬单】%s！押¥%d(成退败赔) 完单赚¥%d（成单率%d%%），%d分内接！",
-                gameLabel, ord.title, ord.deposit, ord.reward, winPct, ord.expireMin))
-    elseif ord.tier == "whale" then
-        GameEngine.AppendPhoneLog(s, sid, "npc",
-            string.format("【%s·大老板单】%s（%s）！押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
-                gameLabel, ord.title, ord.priceNote or "大老板", ord.deposit, ord.reward, winPct, ord.expireMin))
+    local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+    local isPrivateFavor = hasFavor and (ord.tier == "whale" or ord.tier == "gamble" or (ord.reward or 0) >= 85)
+    if isPrivateFavor then
+        ord.senderId = "feijie"
+        ord.senderName = DISPATCH_SENDERS.feijie or "飞姐·代练发单群"
+        ord.privateToPlayer = true
+        ord.privateReleaseAt = absMin + 25
+        ord.expiresAt = math.max(ord.expiresAt or 0, absMin + 55)
+        if s.npcs and s.npcs.feijie then
+            s.npcs.feijie.added = true
+            s.npcs.feijie.requestPending = false
+            s.npcs.feijie.unread = true
+        end
+        GameEngine.AppendPhoneLog(s, "feijie", "npc",
+            string.format("【青睐私发】%s 押¥%d 赚¥%d（成单率%d%%），先给你留着！",
+                ord.title or "大单", ord.deposit or 30, ord.reward or 88, winPct))
+        State.runtime.pendingFeijiePrivNotice = {
+            uid = ord.uid,
+            title = ord.title or "私发肥单",
+            reward = ord.reward or 88,
+            deposit = ord.deposit or 30,
+            gameShort = gameLabel,
+        }
     else
-        GameEngine.AppendPhoneLog(s, sid, "npc",
-            string.format("【%s·限时急单】%s（%s）押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
-                gameLabel, ord.title, ord.priceNote or "平价", ord.deposit, ord.reward, winPct, ord.expireMin))
+        if ord.tier == "gamble" then
+            GameEngine.AppendPhoneLog(s, sid, "npc",
+                string.format("【%s·包赔硬单】%s！押¥%d(成退败赔) 完单赚¥%d（成单率%d%%），%d分内接！",
+                    gameLabel, ord.title, ord.deposit, ord.reward, winPct, ord.expireMin))
+        elseif ord.tier == "whale" then
+            GameEngine.AppendPhoneLog(s, sid, "npc",
+                string.format("【%s·大老板单】%s（%s）！押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
+                    gameLabel, ord.title, ord.priceNote or "大老板", ord.deposit, ord.reward, winPct, ord.expireMin))
+        else
+            GameEngine.AppendPhoneLog(s, sid, "npc",
+                string.format("【%s·限时急单】%s（%s）押¥%d(成退败赔) 赚¥%d（成单率%d%%），%d分内抢！",
+                    gameLabel, ord.title, ord.priceNote or "平价", ord.deposit, ord.reward, winPct, ord.expireMin))
+        end
+        OrderGroup.OnOrderPosted(s, ord, GameEngine.rng)
     end
-    OrderGroup.OnOrderPosted(s, ord, GameEngine.rng)
     Audio.Play("wb_phone")
     State.Bump(s)
     return ord
+end
+
+function GameEngine.PassFeijiePrivateOrder(ordUid)
+    local s = GameEngine.state
+    if not s or not s.p1 or not s.p1.boostDispatch then return false end
+    local offers = s.p1.boostDispatch.offers or {}
+    local target = nil
+    for _, o in ipairs(offers) do
+        if o.privateToPlayer and (not ordUid or o.uid == ordUid) then
+            target = o
+            break
+        end
+    end
+    if not target then return false end
+    target.privateToPlayer = false
+    OrderGroup.OnOrderPosted(s, target, GameEngine.rng)
+    GameEngine.AppendPhoneLog(s, "feijie", "me", "「飞姐，这单我暂时接不了，你转群吧。」")
+    GameEngine.AppendPhoneLog(s, "feijie", "npc", "「行，我这就发去派单群！」")
+    local hasMorePriv = false
+    for _, o in ipairs(offers) do
+        if o.privateToPlayer then hasMorePriv = true; break end
+    end
+    if (not hasMorePriv) and s.npcs and s.npcs.feijie then
+        s.npcs.feijie.unread = false
+    end
+    Audio.Play("wb_click")
+    State.Toast("已告知飞姐将此单转派单群")
+    State.Bump(s)
+    return true
+end
+
+function GameEngine.ActivateNeedFreezeAd()
+    local s = GameEngine.state
+    if not s or not s.p1 then return false end
+    local ab = State.EnsureAdBuffs(s)
+    ab.needFreezeDays = 5
+    SaveService.MarkDirty(s)
+    State.Bump(s)
+    Audio.Play("wb_upgrade")
+    State.Float("5天不掉饱腹/心情/卫生", "amber")
+    State.Toast("广告奖励：连续5天不掉饱腹/心情/卫生")
+    return true
+end
+
+function GameEngine.ActivateRaidDoubleAd()
+    local s = GameEngine.state
+    if not s or not s.p1 then return false end
+    local ab = State.EnsureAdBuffs(s)
+    ab.raidDoubleRounds = 6
+    SaveService.MarkDirty(s)
+    State.Bump(s)
+    Audio.Play("wb_upgrade")
+    State.Float("八宝粥爆率×2", "amber")
+    State.Toast("广告奖励：八宝粥大红爆率×2（6轮）")
+    return true
+end
+
+function GameEngine.ClaimDailySummaryAdBonus(snapDay, snapIncome)
+    local s = GameEngine.state
+    if not s or not s.p1 then return { ok = false, reason = "状态异常" } end
+    local ab = State.EnsureAdBuffs(s)
+    local dNum = tonumber(snapDay) or (s.day or 1)
+    if (ab.dailyBonusClaimedDay or 0) == dNum then
+        return { ok = false, reason = "今日总结红包已领过" }
+    end
+    local pct = (GameEngine.rng and GameEngine.rng:Int(30, 100)) or 60
+    local baseInc = tonumber(snapIncome)
+    if baseInc == nil then
+        local dl = (s.p1.dailyLedger and (s.p1.dailyLedger.day == dNum)) and s.p1.dailyLedger or s.p1.lastDailySummary
+        baseInc = (dl and dl.income) or 0
+    end
+    local bonus = math.max(15, math.floor(math.max(0, baseInc) * pct / 100 + 0.5))
+    ab.dailyBonusClaimedDay = dNum
+    ab.dailyBonusLastAmt = bonus
+    ab.dailyBonusLastPct = pct
+    s.cash = (s.cash or 0) + bonus
+    State.RecordIncome(s, bonus, "other", "当日红包")
+    SaveService.MarkDirty(s)
+    State.Bump(s)
+    Audio.Play("wb_bigdrop")
+    State.Toast(string.format("当日红包抽中 %d%% · +¥%d！", pct, bonus))
+    return { ok = true, amount = bonus, pct = pct, day = dNum }
+end
+
+function GameEngine.ActivateFeijieFavorAd()
+    local s = GameEngine.state
+    if not s or not s.p1 then return false end
+    local ab = State.EnsureAdBuffs(s)
+    ab.feijieFavorDays = 5
+    if s.npcs and s.npcs.feijie then
+        s.npcs.feijie.added = true
+        s.npcs.feijie.requestPending = false
+        GameEngine.AppendPhoneLog(s, "feijie", "me", "「飞姐，今后好单先想着点我呗！」")
+        GameEngine.AppendPhoneLog(s, "feijie", "npc", "「没问题！这5天好单都先私发给你！」")
+    end
+    SaveService.MarkDirty(s)
+    State.Bump(s)
+    Audio.Play("wb_bigdrop")
+    State.Float("飞姐青睐 · 5天先发", "amber")
+    State.Toast("飞姐青睐已生效：5天内好单先私发给你")
+    return true
 end
 
 function GameEngine.SpawnBoostOrder(forceTier, forceGameKey)
@@ -1443,6 +1590,15 @@ function GameEngine.TickBoostDispatch(s)
         bd.offers[1] = bd.active
     end
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+
+    -- 飞姐私发保留期到期自动转派单群
+    for _, o in ipairs(bd.offers) do
+        if o.privateToPlayer and absMin >= (o.privateReleaseAt or 0) then
+            o.privateToPlayer = false
+            GameEngine.AppendPhoneLog(s, "feijie", "npc", "「你先忙，这单我转派单群啦！」")
+            OrderGroup.OnOrderPosted(s, o, GameEngine.rng)
+        end
+    end
 
     -- 先结算同行抢单节点，再清理超时流单
     if OrderGroup.TickMinute(s, GameEngine.rng) then
@@ -1563,16 +1719,27 @@ function GameEngine.AnswerNight(yes)
     local seat = Seats.Get(s.p1.seat)
     if yes then
         local cost = math.floor(seat.night * (s.p1.regularBonus and 0.85 or 1.0))
-        if (s.p1.cardBalance or 0) < cost then
-            State.Toast("上网卡余额不够包夜 ¥" .. cost .. "，先去前台充值")
-        else
-            s.p1.cardBalance = s.p1.cardBalance - cost
+        local cardBal = s.p1.cardBalance or 0
+        local cash = s.cash or 0
+        if cardBal >= cost then
+            s.p1.cardBalance = cardBal - cost
             State.RecordCardSpent(s, cost)
             s.p1.pcSessionCost = (s.p1.pcSessionCost or 0) + cost
             s.p1.nightPass = true
             Audio.Play("wb_click")
-            State.Toast("刷上网卡包夜 ¥" .. cost .. "（23:00-08:00 免小时费）")
+            State.Toast("刷卡包夜 ¥" .. cost .. "（至08:00 免时费）")
+        elseif cash >= cost then
+            s.cash = cash - cost
+            State.RecordExpense(s, cost, "card")
+            s.p1.pcSessionCost = (s.p1.pcSessionCost or 0) + cost
+            s.p1.nightPass = true
+            Audio.Play("wb_click")
+            State.Toast("现金包夜 ¥" .. cost .. "（至08:00 免时费）")
+        else
+            State.Toast("余额不足 ¥" .. cost .. " · 稍后去前台补办")
         end
+    else
+        State.Toast("可在「前台 → 充卡包夜」补办")
     end
     s.p1.askedNight = false
     SaveService.MarkDirty(s)

@@ -863,11 +863,16 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         p1.skill.raid = math.min(100, sk + 1.25 * (1 - sk / 120) * Skills.ProfGainMul(s))
         checkSkillFameMilestone(s, "raid")
 
+        local ab = State.EnsureAdBuffs(s)
+        local adRaid2x = ab and (ab.raidDoubleRounds or 0) > 0
         if rng:Next() < winRate then
             local baseWan = (2.4 + rng:Next() * 1.8) * roundMul * skillMul * buddyMul * boomMul * Skills.WorkYieldMul(s)
+                * (adRaid2x and 1.15 or 1.0)
             Skills.AddStat(s, "roundsDone", 1)
             local bigRedChance = (0.032 + sk * 0.00025 + buddyBigRedBonus + (kshenBuff and 0.035 or 0)) * roundMul
+                * (adRaid2x and 2.0 or 1.0)
             local bigRed = rng:Next() < bigRedChance
+            local adTag = adRaid2x and "[爆率×2]" or ""
             if bigRed then
                 baseWan = baseWan * 5.5
                 local items = Games.RAID_BIG_REDS or { "非洲之心" }
@@ -878,17 +883,17 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 Audio.Play("wb_bigdrop")
                 State.Float("★摸出大红!", "amber")
                 State.Toast(string.format("★ 运气爆棚！摸出【%s】成功撤离 +%.1f万八宝摸金币！", itemName, baseWan))
-                State.AddLog(s, string.format("摸金开出大红【%s】 +%.1f万八宝摸金币", itemName, baseWan))
+                State.AddLog(s, string.format("摸金开出大红【%s】 +%.1f万八宝摸金币 %s", itemName, baseWan, adTag))
                 State.runtime.chapterBanner = {
                     title = "★ 禁区摸出大红暴富！",
                     subtitle = string.format("开箱摸出【%s】成功撤离，带出 +%.1f万八宝摸金币！", itemName, baseWan),
                     t = 4.2,
                 }
-                logFn(string.format("★ 开出大红【%s】惊险撤离 +%.1f万！%s", itemName, baseWan, buddyTag))
+                logFn(string.format("★ 开出大红【%s】惊险撤离 +%.1f万！%s %s", itemName, baseWan, buddyTag, adTag))
             else
                 Audio.Play("wb_cash")
                 State.Float(string.format("+%.1f万摸金币", baseWan), "amber")
-                logFn(string.format("搜刮撤离 +%.1f万八宝摸金币(熟%.0f) %s", baseWan, p1.skill.raid, buddyTag))
+                logFn(string.format("搜刮撤离 +%.1f万八宝摸金币(熟%.0f) %s %s", baseWan, p1.skill.raid, buddyTag, adTag))
             end
             if buddyMatched then
                 local baseG = baseWan / buddyMul
@@ -904,6 +909,9 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             State.Float("撤离失败", "red")
             State.Toast("撤离失败，本轮无收益")
             logFn("撤离点遇伏成盒！熟练度+" .. string.format("%.1f", p1.skill.raid - sk))
+        end
+        if adRaid2x and ab then
+            ab.raidDoubleRounds = math.max(0, (ab.raidDoubleRounds or 0) - 1)
         end
 
     elseif act == "boost" then

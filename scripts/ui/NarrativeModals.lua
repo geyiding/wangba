@@ -6,6 +6,7 @@ local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local GameEngine = require("core/GameEngine")
 local State = require("core/State")
+local AdService = require("core/AdService")
 local Chapters = require("config/Chapters")
 local Games = require("config/Games")
 local Seats = require("config/Seats")
@@ -657,6 +658,31 @@ function NarrativeModals.BuildAll(onActionRefresh)
     sumRefs.expDetail = UI.Label { text = "", fontSize = 11, color = UITheme.C.textSub, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
     sumRefs.footNote = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.gold, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
 
+    sumRefs.btnAdBonus = UITheme.Button {
+        text = "当日红包", variant = "cyan", flexGrow = 1.2, flexBasis = 0, height = 38, fontSize = 11.5,
+        onClick = function()
+            local s = GameEngine.state
+            if not s or not s.p1 then return end
+            local isToday = (curSummaryMode == "today") or (s.p1.lastDailySummary == nil)
+            local snap = isToday and s.p1.dailyLedger or s.p1.lastDailySummary
+            local dNum = (snap and snap.day) or (s.day or 1)
+            local incTotal = math.floor((snap and snap.income) or 0)
+            local ab = State.EnsureAdBuffs(s)
+            if ab and (ab.dailyBonusClaimedDay or 0) == dNum then
+                State.Toast("第" .. dNum .. "天红包已领过")
+                return
+            end
+            AdService.ShowRewardAd("daily_bonus", string.format("抽第%d天收益30%%-100%%红包", dNum), function()
+                local res = GameEngine.ClaimDailySummaryAdBonus(dNum, incTotal)
+                if res and res.ok then
+                    NarrativeModals.RefreshP1DailySummary()
+                    if sumRefs.footNote then
+                        sumRefs.footNote:SetText(string.format("当日红包抽中 %d%% · +¥%d 已存随身现金！", res.pct or 50, res.amount or 15))
+                    end
+                end
+            end)
+        end,
+    }
     local sumOv, sumTitle = makeShell("p1_summary", "每日收支总结", "92%", nil, {
         UI.Row { width = "100%", height = 30, gap = 8, children = { sumRefs.tabToday, sumRefs.tabYest } },
         sumRefs.subTitle,
@@ -701,6 +727,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
             },
         },
     }, {
+        sumRefs.btnAdBonus,
         UITheme.Button { text = "合上账本", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
     }, false)
     sumRefs.title = sumTitle
@@ -760,7 +787,17 @@ function NarrativeModals.BuildAll(onActionRefresh)
         UI.Label { text = "五维定效率，名气关乎QQ派单与收人", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
     }
     for _, c in ipairs(statGuideCards) do statListBody[#statListBody + 1] = c end
+    statRefs.btnAdFreeze = UITheme.Button {
+        text = "5天护体", variant = "cyan", flexGrow = 1.25, flexBasis = 0, height = 38, fontSize = 11.5,
+        onClick = function()
+            AdService.ShowRewardAd("need_freeze", "连续5天不掉饱腹/心情/卫生", function()
+                GameEngine.ActivateNeedFreezeAd()
+                NarrativeModals.OpenStatGuide()
+            end)
+        end,
+    }
     built[#built + 1] = makeShell("stat_guide", "身体状态与名气指南", "93%", 520, statListBody, {
+        statRefs.btnAdFreeze,
         UITheme.Button { text = "记住了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
     }, false)
 
@@ -986,10 +1023,13 @@ function NarrativeModals.OpenNightAsk()
     activeKind = "nightAsk"
     local seat = Seats.Get(s.p1.seat)
     local cost = math.floor(seat.night * (s.p1.regularBonus and 0.85 or 1.0))
-    nightRefs.desc:SetText("「23点了，包夜到明早 8 点免小时费！」")
-    nightRefs.seatNote:SetText(string.format("%s · 包夜至08:00 需 ¥%d（余 ¥%.0f）", seat.name, cost, s.cash or 0))
-    nightRefs.btnYes:SetLabel(s.cash >= cost and ("办理包夜 ¥" .. cost) or ("余额不足 ¥" .. cost))
-    nightRefs.btnYes:SetBtnDisabled(s.cash < cost)
+    local cardBal = s.p1.cardBalance or 0
+    local cash = s.cash or 0
+    local canPay = (cardBal >= cost) or (cash >= cost)
+    nightRefs.desc:SetText("「23点了，包夜到明早 8 点免时费！」")
+    nightRefs.seatNote:SetText(string.format("%s · 包夜 ¥%d（卡¥%d/现¥%d）", seat.name, cost, math.floor(cardBal), math.floor(cash)))
+    nightRefs.btnYes:SetLabel(canPay and ("办理包夜 ¥" .. cost) or ("余额不足 ¥" .. cost))
+    nightRefs.btnYes:SetBtnDisabled(not canPay)
     overlays.nightAsk:SetVisible(true)
 end
 
@@ -1198,6 +1238,13 @@ function NarrativeModals.RefreshP1DailySummary()
         "%s\n现金 ¥%.0f · 上网卡 ¥%.0f · 总资产 %s",
         line1, cashShow, cardShow, UITheme.FormatCash(State.TotalAssets(s))
     ))
+    local ab = State.EnsureAdBuffs(s)
+    if sumRefs.btnAdBonus and ab then
+        local claimed = ((ab.dailyBonusClaimedDay or 0) == dNum)
+        sumRefs.btnAdBonus:SetBtnDisabled(claimed)
+        sumRefs.btnAdBonus:SetVariant(claimed and "slate" or "cyan")
+        sumRefs.btnAdBonus:SetLabel(claimed and ("已领 +¥" .. (ab.dailyBonusLastAmt or 0)) or "当日红包")
+    end
 end
 
 function NarrativeModals.OpenP1DailySummary(showToday)
@@ -1228,6 +1275,13 @@ function NarrativeModals.OpenStatGuide()
             elseif v < 50 then lbl:SetFontColor(UITheme.C.amber)
             else lbl:SetFontColor(UITheme.C.green) end
         end
+    end
+    local ab = State.EnsureAdBuffs(s)
+    if statRefs.btnAdFreeze and ab then
+        local fDays = ab.needFreezeDays or 0
+        statRefs.btnAdFreeze:SetBtnDisabled(fDays > 0)
+        statRefs.btnAdFreeze:SetVariant(fDays > 0 and "slate" or "cyan")
+        statRefs.btnAdFreeze:SetLabel(fDays > 0 and ("护体剩" .. fDays .. "天") or "5天护体")
     end
     overlays.stat_guide:SetVisible(true)
 end

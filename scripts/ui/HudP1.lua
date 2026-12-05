@@ -311,7 +311,10 @@ function HudP1.Build(actions)
                                                 width = "100%", height = 14, alignItems = "center", justifyContent = "space-between",
                                                 children = {
                                                     UI.Label { text = "当前状态", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" },
-                                                    UI.Label { text = "点击看说明?", fontSize = 9, color = UITheme.C.textDim, whiteSpace = "nowrap" },
+                                                    (function()
+                                                        refs.freezeBadge = UI.Label { text = "点击护体?", fontSize = 9, color = UITheme.C.textDim, whiteSpace = "nowrap" }
+                                                        return refs.freezeBadge
+                                                    end)(),
                                                 },
                                             },
                                             statRows[1], statRows[2], statRows[3], statRows[4], statRows[5], statRows[6],
@@ -433,6 +436,18 @@ function HudP1.Refresh()
     refs.cardLbl:SetText(string.format("¥%.0f", p1.cardBalance or 0))
     refs.cardLbl:SetFontColor((p1.cardBalance or 0) < 4 and UITheme.C.red or UITheme.C.cyan)
     refs.goldLbl:SetText(string.format("%.1f万", p1.gold or 0))
+
+    local ab = State.EnsureAdBuffs(s)
+    local fDays = ab and (ab.needFreezeDays or 0) or 0
+    if refs.freezeBadge then
+        if fDays > 0 then
+            refs.freezeBadge:SetText(string.format("护体剩%d天", fDays))
+            refs.freezeBadge:SetFontColor(UITheme.C.gold)
+        else
+            refs.freezeBadge:SetText("点击护体?")
+            refs.freezeBadge:SetFontColor(UITheme.C.textDim)
+        end
+    end
 
     for _, sd in ipairs({ "en", "fu", "mo", "he", "hy", "fm" }) do
         local raw = (sd == "fm") and State.GetFame(s) or (p1.st[sd] or 0)

@@ -146,7 +146,7 @@ local function buildTabItems(s)
         return out
     elseif curTab_ == 2 then
         local out = {}
-        local tierIcons = { "icons/cash.png", "icons/gold.png", "pc/pc_coin_pile.png" }
+        local tierIcons = { "icons/cash.png", "icons/gold.png", "Textures/ui_hd/pc/pc_coin_pile.png" }
         for ti, t in ipairs(Games.RECHARGE_TIERS or {}) do
             out[#out + 1] = {
                 kind = "recharge",
@@ -162,15 +162,16 @@ local function buildTabItems(s)
         end
         local curSeat = Seats.Get(p1.seat)
         local nCost = math.floor(curSeat.night * (p1.regularBonus and 0.85 or 1.0))
+        local canNight = (p1.cardBalance or 0) >= nCost or (s.cash or 0) >= nCost
         out[#out + 1] = {
             kind = "night",
             icon = "icons/nav_sleep.png",
-            name = p1.nightPass and "包夜中" or "刷卡包夜",
-            num = p1.nightPass and "生效" or ("卡¥" .. nCost),
+            name = p1.nightPass and "包夜中" or "办理包夜",
+            num = p1.nightPass and "生效" or ("¥" .. nCost),
             fx = curSeat.name .. " · 23:00-08:00 免时费",
-            desc = "23:00-08:00 免扣小时网费",
+            desc = "23:00-08:00 卡/现通用",
             action = p1.nightPass and "已办包夜" or ("包夜 ¥" .. nCost),
-            disabled = p1.nightPass or (p1.cardBalance or 0) < nCost,
+            disabled = p1.nightPass or (not canNight),
         }
         return out
     elseif curTab_ == 3 then
