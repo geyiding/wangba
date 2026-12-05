@@ -32,16 +32,16 @@
       "url": "https://developer.taptap.cn/forge/381865/app/1115199/operation/ad-monetization",
       "ad_spaces": [
         {
-          "id": "1054323",
+          "id": "1065044",
           "type": 1
         },
         {
-          "id": "1054324",
+          "id": "1065042",
           "type": 2
         }
       ],
       "top_on_placements": [],
-      "synced_at": "2026-12-01T07:30:33.464Z"
+      "synced_at": "2026-12-05T08:19:49.884Z"
     }
   }
 }
