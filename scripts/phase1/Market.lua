@@ -10,6 +10,8 @@ local QQBus = require("phase1/QQBus")
 
 local Market = {}
 
+Market.EN_COST = { buy = 5, sell = 2 }
+
 local DEFAULT_BOOMS = {
     gold      = { mul = 1.12, tier = "up",   label = "版本热图↑" },
     raid      = { mul = 1.00, tier = "flat", label = "平稳" },
@@ -513,6 +515,11 @@ function Market.BuyCurrency(s, curKey, wanAmount)
         State.Toast("收币需现金 ¥" .. cost)
         return false
     end
+    if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < Market.EN_COST.buy then
+        State.Toast("盯盘吃货需 5 精力，先去补状态")
+        return false
+    end
+    s.p1.st.en = State.Clamp((s.p1.st.en or 0) - Market.EN_COST.buy)
     local prevWan = Market.GetWallet(s, k)
     local prevAvg = Market.GetAvgCost(s, k)
     local oldCostSum = (prevAvg > 0 and prevWan > 0) and (prevWan * prevAvg) or (prevWan * price)
@@ -661,6 +668,9 @@ function Market.Sell(s, channel, rng, currencyKey)
         end
     end
 
+    if p1 and p1.st then
+        p1.st.en = State.Clamp((p1.st.en or 0) - Market.EN_COST.sell)
+    end
     State.Bump(s)
     return true
 end
@@ -1003,6 +1013,11 @@ function Market.SpotBuy(s, curKey, wanAmount)
         State.Toast(string.format("买入需现金 ¥%.1f", cost))
         return false
     end
+    if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < Market.EN_COST.buy then
+        State.Toast("盯盘买入需 5 精力，先去补状态")
+        return false
+    end
+    s.p1.st.en = State.Clamp((s.p1.st.en or 0) - Market.EN_COST.buy)
 
     local prevWan = Market.GetWallet(s, k)
     local prevAvg = Market.GetAvgCost(s, k)
@@ -1119,6 +1134,9 @@ function Market.SpotSell(s, curKey, wanAmount)
         State.Toast(string.format("大单滑点-%.1f%% · 兑出%.1f万%s +¥%.1f", slip * 100, wan, Market.GetCurrencyName(k), net))
     else
         State.Toast(string.format("现价¥%.2f兑出%.1f万%s +¥%.1f", price, wan, Market.GetCurrencyName(k), net))
+    end
+    if s.p1 and s.p1.st then
+        s.p1.st.en = State.Clamp((s.p1.st.en or 0) - Market.EN_COST.sell)
     end
     State.Bump(s)
     return true, {

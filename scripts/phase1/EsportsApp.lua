@@ -13,6 +13,11 @@ local EsportsApp = {}
 
 EsportsApp.CYCLE_DAYS = 3
 EsportsApp.WAIT_BEFORE_START_MIN = 60 -- 报名后等待 60 游戏分钟开赛
+EsportsApp.ROUND_EN_COST = { [1] = 12, [2] = 14, [3] = 16 }
+
+function EsportsApp.GetRoundEnergyCost(round)
+    return EsportsApp.ROUND_EN_COST[round or 1] or 12
+end
 
 EsportsApp.CUPS = {
     {
@@ -615,6 +620,16 @@ function EsportsApp.PlayCurrentRound(s, rng)
     end
     if b.status == "done" or b.playerOut then
         return false, "本届比赛已结束"
+    end
+
+    local enCost = EsportsApp.GetRoundEnergyCost(b.round)
+    local curEn = (s.p1 and s.p1.st and s.p1.st.en) or 0
+    if curEn < enCost then
+        State.Toast(string.format("出战本轮需 %d 精力，先去补状态吧！", enCost))
+        return false, "精力不足"
+    end
+    if s.p1 and s.p1.st then
+        s.p1.st.en = State.Clamp(curEn - enCost)
     end
 
     local cup = EsportsApp.GetCup(b.gameId)

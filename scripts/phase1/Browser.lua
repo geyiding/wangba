@@ -16,8 +16,22 @@ local Browser = {}
 
 Browser.MAX_INV = 12
 Browser.REFRESH_COST = 5
+Browser.DAILY_BUY_BASE = 3
+Browser.DAILY_AD_BUY_MAX = 1
+Browser.DAILY_REFRESH_LIMIT = 3
 Browser.REFURBISH_COST = 8
 Browser.DEEP_REFURB_COST = 25
+Browser.EN_COST = {
+    probe = 2,
+    haggle = 2,
+    buy = 4,
+    sell = 4,
+    refresh = 3,
+    inspect = 1,
+    refurbClean = 3,
+    refurbMod = 4,
+    verifyIntel = 2,
+}
 
 Browser.SLOT_ORDER = { "keyboard", "mouse", "headset", "cooler", "mic" }
 Browser.SLOT_LABELS = {
@@ -686,13 +700,62 @@ function Browser.Ensure(s)
         activeDeskAlert = nil,
         deskEffSlices = 0,
         alertCdSlices = 0,
+        buyQuotaDay = s.day or 1,
+        boughtToday = 0,
+        adExtraBuyToday = 0,
+        refreshToday = 0,
     }
     local br = p1.browser
     br.offers = br.offers or {}
     br.inventory = br.inventory or {}
     br.intel = br.intel or {}
     br.seq = br.seq or 0
+    local curDay = s.day or 1
+    if (br.buyQuotaDay or 0) ~= curDay then
+        br.buyQuotaDay = curDay
+        br.boughtToday = 0
+        br.adExtraBuyToday = 0
+        br.refreshToday = 0
+    end
+    br.boughtToday = br.boughtToday or 0
+    br.adExtraBuyToday = br.adExtraBuyToday or 0
+    br.refreshToday = br.refreshToday or 0
     return br
+end
+
+function Browser.GetDailyBuyQuota(s)
+    local br = Browser.Ensure(s)
+    if not br then
+        return 0, Browser.DAILY_BUY_BASE, Browser.DAILY_BUY_BASE, 0, Browser.DAILY_AD_BUY_MAX
+    end
+    local cap = Browser.DAILY_BUY_BASE + (br.adExtraBuyToday or 0)
+    local used = br.boughtToday or 0
+    local rem = math.max(0, cap - used)
+    return used, cap, rem, (br.adExtraBuyToday or 0), Browser.DAILY_AD_BUY_MAX
+end
+
+function Browser.GrantAdBuyQuota(s)
+    local br = Browser.Ensure(s)
+    if not br then return false, "数据异常" end
+    if (br.adExtraBuyToday or 0) >= Browser.DAILY_AD_BUY_MAX then
+        State.Toast("今日广告加购次数已达上限")
+        return false, "广告上限已满"
+    end
+    br.adExtraBuyToday = (br.adExtraBuyToday or 0) + 1
+    Audio.Play("wb_cash")
+    State.Toast("已解锁今日额外 +1 次闲鱼淘货机会！")
+    State.Bump(s)
+    return true
+end
+
+function Browser.GetBuyEnergyCost(price)
+    local p = tonumber(price) or 0
+    if p >= 1200 then
+        return 12
+    elseif p >= 500 then
+        return 8
+    end
+    return Browser.EN_COST.buy
 end
 
 local function nextUid(br)
@@ -874,7 +937,9 @@ local function buildOffer(br, cfg, rng)
     local rAsk = rng and rng:Next() or 0.5
     local askBase = math.floor((cfg.askMin + (cfg.askMax - cfg.askMin) * rAsk) + 0.5)
     local ask = askBase
-    if (not cfg.isRefurbDeal) and (not cfg.isBlindBox) and quality == "flaw" and rng and rng:Next() < 0.55 then
+    if cfg.steady then
+        ask = math.floor(askBase * 1.18 + 0.5)
+    elseif (not cfg.isRefurbDeal) and (not cfg.isBlindBox) and quality == "flaw" and rng and rng:Next() < 0.55 then
         ask = math.floor(askBase * 0.90 + 0.5)
     end
     local valNoise = 0.95 + (rng and rng:Next() or 0.5) * 0.12
@@ -969,11 +1034,21 @@ function Browser.RefreshOffers(s, rng, force, payCost)
         return br, nil
     end
     if payCost then
+        if (br.refreshToday or 0) >= Browser.DAILY_REFRESH_LIMIT then
+            State.Toast(string.format("今日换一批次数已用完（%d/%d）", br.refreshToday or 0, Browser.DAILY_REFRESH_LIMIT))
+            return nil, "刷新次数已用完"
+        end
         if (s.cash or 0) < Browser.REFRESH_COST then
             State.Toast("刷新闲鱼推荐需要 ¥" .. Browser.REFRESH_COST)
             return nil, "现金不足"
         end
+        if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < Browser.EN_COST.refresh then
+            State.Toast("换一批需要 3 点精力，先补状态")
+            return nil, "精力不足"
+        end
+        s.p1.st.en = State.Clamp((s.p1.st.en or 0) - Browser.EN_COST.refresh)
         s.cash = s.cash - Browser.REFRESH_COST
+        br.refreshToday = (br.refreshToday or 0) + 1
         State.RecordExpense(s, Browser.REFRESH_COST, "other")
     end
 
@@ -1052,6 +1127,11 @@ function Browser.HaggleOffer(s, uid, mode, rng)
                 State.Toast("这单已砍过价，再砍卖家就要拉黑了")
                 return false, "已砍过价"
             end
+            if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < Browser.EN_COST.haggle then
+                State.Toast("精力不足 2，砍价实在没力气")
+                return false, "精力不足"
+            end
+            s.p1.st.en = State.Clamp((s.p1.st.en or 0) - Browser.EN_COST.haggle)
             o.haggled = true
             local isHard = (mode == "cut32")
             local pct = isHard and 0.68 or 0.85
@@ -1102,6 +1182,11 @@ end
 function Browser.BuyOffer(s, uid)
     local br = Browser.Ensure(s)
     if not br then return false, "数据异常" end
+    local _, _, remToday = Browser.GetDailyBuyQuota(s)
+    if remToday <= 0 then
+        State.Toast("今日闲鱼淘货已达上限，可看广告加 1 次机会")
+        return false, "日限已满"
+    end
     if #br.inventory >= Browser.MAX_INV then
         State.Toast("我的货架已满(12件)，请先出货或卸下")
         return false, "货架已满"
@@ -1117,6 +1202,13 @@ function Browser.BuyOffer(s, uid)
                 State.Toast("现金不足 ¥" .. tostring(price))
                 return false, "现金不足"
             end
+            local buyEn = Browser.GetBuyEnergyCost(price)
+            if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < buyEn then
+                State.Toast(string.format("精力不足 %d，没力气对接下单", buyEn))
+                return false, "精力不足"
+            end
+            s.p1.st.en = State.Clamp((s.p1.st.en or 0) - buyEn)
+            br.boughtToday = (br.boughtToday or 0) + 1
             s.cash = s.cash - price
             State.RecordExpense(s, price, "invest")
             if usedCoupon then br.flipCoupon = false end
@@ -1493,6 +1585,9 @@ function Browser.AcceptBid(s, uid, bidIdx)
             if not bid then return false, "出价已失效" end
             local sellPrice = bid.price or inv.marketVal or 100
             local profit = sellPrice - (inv.cost or 0)
+            if s.p1 and s.p1.st then
+                s.p1.st.en = State.Clamp((s.p1.st.en or 0) - Browser.EN_COST.sell)
+            end
             s.cash = (s.cash or 0) + sellPrice
             s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + math.max(0, profit)
             State.RecordIncome(s, sellPrice, "other")

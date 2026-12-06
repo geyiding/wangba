@@ -9,6 +9,18 @@ local Audio = require("core/AudioService")
 
 local ItemMarket = {}
 
+ItemMarket.EN_COST = { buy = 6, sell = 3 }
+
+function ItemMarket.GetBuyEnergyCost(cost)
+    local c = tonumber(cost) or 0
+    if c >= 10000 then
+        return 18
+    elseif c >= 2000 then
+        return 12
+    end
+    return 6
+end
+
 local MAX_SESSION_POINTS = 20
 
 ItemMarket.ITEMS = {
@@ -716,6 +728,12 @@ function ItemMarket.Buy(s, itemId, qty)
         State.Toast(string.format("买入需现金 ¥%.1f", cost))
         return false
     end
+    local buyEn = ItemMarket.GetBuyEnergyCost(cost)
+    if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < buyEn then
+        State.Toast(string.format("装备行扫货需 %d 精力，先补状态", buyEn))
+        return false
+    end
+    s.p1.st.en = State.Clamp((s.p1.st.en or 0) - buyEn)
 
     local h = im.holdings[cfg.id]
     local prevQty = h.qty or 0
@@ -795,6 +813,9 @@ function ItemMarket.Sell(s, itemId, qty)
         State.Toast(string.format("抛压滑点-%.1f%% · 出手%d件%s +¥%.1f", slip * 100, q, cfg.name, net))
     else
         State.Toast(string.format("现价¥%.1f出手%d件%s +¥%.1f", px, q, cfg.name, net))
+    end
+    if s.p1 and s.p1.st then
+        s.p1.st.en = State.Clamp((s.p1.st.en or 0) - ItemMarket.EN_COST.sell)
     end
     State.Bump(s)
     return true, {

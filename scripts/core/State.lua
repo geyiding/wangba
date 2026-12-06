@@ -687,6 +687,10 @@ function State.Migrate(raw)
         base.p1.browser.offers = base.p1.browser.offers or {}
         base.p1.browser.inventory = base.p1.browser.inventory or {}
         base.p1.browser.intel = base.p1.browser.intel or {}
+        base.p1.browser.buyQuotaDay = base.p1.browser.buyQuotaDay or base.day or 1
+        base.p1.browser.boughtToday = base.p1.browser.boughtToday or 0
+        base.p1.browser.adExtraBuyToday = base.p1.browser.adExtraBuyToday or 0
+        base.p1.browser.refreshToday = base.p1.browser.refreshToday or 0
         base.p1.esports = base.p1.esports or {
             selectedGame = "gold",
             cycleIndex = 1,

@@ -590,7 +590,7 @@ function EsportsAppView.Build(stateRef, callbacks)
             UITheme.NineSlice { preset = "panel", accent = "gold" },
             UITheme.HDImage { src = ASSET_TROPHY, width = 96, height = 96 },
             UI.Label { text = "暂未报名本届赛事", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold },
-            UI.Label { text = "前往报名大厅选游戏并抽取8强签位", fontSize = 11, color = UITheme.C.muted },
+            UI.Label { text = "前往报名大厅选游戏并抽取8强签位", fontSize = 11, color = UITheme.C.textDim },
             r.emptyGoBtn,
         },
     }
@@ -858,9 +858,9 @@ function EsportsAppView.Build(stateRef, callbacks)
             slotWidget.portrait:SetRingColor({ 86, 102, 128, 120 })
             slotWidget.rankPill:SetStyle({ backgroundColor = { 46, 56, 74, 210 } })
             slotWidget.rankLbl:SetText("?")
-            slotWidget.rankLbl:SetFontColor(UITheme.C.muted)
+            slotWidget.rankLbl:SetFontColor(UITheme.C.textDim)
             slotWidget.nameLbl:SetText("待决出")
-            slotWidget.nameLbl:SetFontColor(UITheme.C.muted)
+            slotWidget.nameLbl:SetFontColor(UITheme.C.textDim)
             card:SetStyle({
                 backgroundColor = { 16, 22, 34, 195 },
                 borderWidth = 1.0,
@@ -1001,13 +1001,13 @@ function EsportsAppView.Build(stateRef, callbacks)
             r.roundBadgeLbl:SetText(string.format("本届结果：%s", b.placement or "完赛"))
             r.roundBadgeLbl:SetFontColor(UITheme.C.gold)
         elseif b.round == 1 then
-            r.roundBadgeLbl:SetText("8强赛 · 轮到你了")
+            r.roundBadgeLbl:SetText("8强赛 · 耗12精")
             r.roundBadgeLbl:SetFontColor(UITheme.C.gold)
         elseif b.round == 2 then
-            r.roundBadgeLbl:SetText("半决赛 · 轮到你了")
+            r.roundBadgeLbl:SetText("半决赛 · 耗14精")
             r.roundBadgeLbl:SetFontColor(UITheme.C.gold)
         else
-            r.roundBadgeLbl:SetText("总决赛 · 巅峰之战")
+            r.roundBadgeLbl:SetText("总决赛 · 耗16精")
             r.roundBadgeLbl:SetFontColor({ 255, 134, 112, 255 })
         end
 

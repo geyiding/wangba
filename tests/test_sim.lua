@@ -2800,6 +2800,7 @@ do
 
     -- 仓库上限(12件) & 日内限购重置
     s.cash = 50000
+    s.p1.st.en = 100
     local _, _, remBag = ItemMarket.GetBagUsage(s)
     V.assert(remBag == 10, "持有2件跨档装备时基础12件仓库应剩余10件")
     local srAk = ItemMarket.GetSeries(s, "cs_ak")
@@ -3290,7 +3291,19 @@ do
     V.assert(okLose == true and br2.status == "done" and br2.placement == "八强止步", "首轮惜败应直接完赛并推演完整赛程")
     V.assert(br2.sfWinners[1] ~= nil and br2.sfWinners[2] ~= nil and br2.championSlot ~= nil, "八强出局后半决赛与决赛胜者均应完整填充")
 
-    -- 5. PhoneModal 打开/切页/关闭不报错
+    -- 5. PhoneModal 打开/切页/关闭不报错（含未报名空态与待决出态调色板零nil检查）
+    local UITheme = require("ui/UITheme")
+    V.assert(type(UITheme.C.muted) == "table" and type(UITheme.C.textDim) == "table", "UITheme.C.muted / textDim 不可为 nil")
+    V.assert(type(UITheme.PL.amber) == "table" and type(UITheme.PL.divider) == "table", "UITheme.PL.amber / divider 不可为 nil")
+
+    local sEmpty = GameEngine.StartNewGame("street")
+    PhoneModal.OpenApp("esports", "bracket")
+    V.assert(PhoneModal.IsOpen() == true and PhoneModal.GetActiveApp() == "esports", "未报名时直达分组赛程应正常打开无nil")
+    sEmpty.cash = 500
+    EsportsApp.Register(sEmpty, "gold", { Int = function(_, lo, hi) return lo end })
+    PhoneModal.OpenApp("esports", "bracket")
+    V.assert(PhoneModal.GetActiveApp() == "esports", "报名后未开打状态（半决赛待决出）刷新赛程应无nil")
+
     PhoneModal.OpenApp("esports", "signup")
     V.assert(PhoneModal.IsOpen() == true and PhoneModal.GetActiveApp() == "esports", "PhoneModal 应能直达电竞赛事 APP")
     PhoneModal.OpenApp("esports", "bracket")
@@ -3298,4 +3311,185 @@ do
     PhoneModal.Close()
 
     print("[PASS] B22 v66 电竞赛事 APP 逻辑、提醒与双页签 UI 闭环验证通过")
+end
+
+-- ---------------------------------------------------------------------------
+-- B23) v67 每日精力分配与全副业精力消耗 + 防软死锁闭环校验
+-- ---------------------------------------------------------------------------
+do
+    local EsportsApp = W.EsportsApp or require("phase1/EsportsApp")
+    local fixedRng = { Int = function(_, lo, hi) return hi end, Next = function() return 0.1 end }
+
+    -- 1. 闲鱼淘货：砍价(-2) -> 买入(-4) -> 卖出(-4软扣) + 低精力买单拦截
+    local sBr = GameEngine.StartNewGame("street")
+    sBr.cash = 2000
+    sBr.p1.st.en = 50
+    local br = Browser.Ensure(sBr)
+    Browser.RefreshOffers(sBr, Rng.New(6701), true, false)
+    local offer1 = br.offers[1]
+    local preEn = sBr.p1.st.en
+    Browser.HaggleOffer(sBr, offer1.uid, "cut15", Rng.New(6702))
+    V.assert(sBr.p1.st.en == preEn - 2, "闲鱼砍价应消耗 2 点精力")
+    if offer1.closed then offer1 = br.offers[2] end
+    preEn = sBr.p1.st.en
+    local okBrBuy, invBr = Browser.BuyOffer(sBr, offer1.uid)
+    V.assert(okBrBuy and invBr, "闲鱼精力充足应成功买入")
+    V.assert(sBr.p1.st.en == preEn - 4, "闲鱼下单买入应消耗 4 点精力")
+    if invBr.isBlindBox and not invBr.unboxed then Browser.UnboxItem(sBr, invBr.uid, Rng.New(6703)) end
+    local bidsBr = Browser.GenerateBids(sBr, invBr.uid, Rng.New(6704))
+    V.assert(bidsBr and #bidsBr >= 1, "生成买家出价应成功")
+    preEn = sBr.p1.st.en
+    V.assert(Browser.AcceptBid(sBr, invBr.uid, 1) == true, "闲鱼卖出应成功")
+    V.assert(sBr.p1.st.en == preEn - 4, "闲鱼卖出交割应消耗 4 点精力")
+
+    -- 低精力拦截闲鱼买入，但不拦截0精力卖出防软死锁
+    sBr.p1.st.en = 3
+    local okBrLow = Browser.BuyOffer(sBr, br.offers[#br.offers].uid)
+    V.assert(okBrLow == false, "精力不足 4 时必须拦截闲鱼下单买入")
+    sBr.p1.st.en = 50
+    local okBrBuy2, invBr2 = Browser.BuyOffer(sBr, br.offers[#br.offers].uid)
+    V.assert(okBrBuy2 and invBr2, "恢复精力后闲鱼买入应成功")
+    if invBr2.isBlindBox and not invBr2.unboxed then Browser.UnboxItem(sBr, invBr2.uid, Rng.New(6705)) end
+    Browser.GenerateBids(sBr, invBr2.uid, Rng.New(6706))
+    sBr.p1.st.en = 0
+    V.assert(Browser.AcceptBid(sBr, invBr2.uid, 1) == true and sBr.p1.st.en == 0, "0精力时闲鱼卖出变现必须放行防软死锁")
+
+    -- 2. 币行现货(SpotBuy -5 / SpotSell -2) + 旧接口(BuyCurrency -5 / Sell -2) + 防死锁
+    local sMk = GameEngine.StartNewGame("street")
+    sMk.cash = 2000
+    sMk.p1.st.en = 50
+    V.assert(Market.SpotBuy(sMk, "gold", 5) == true, "SpotBuy 应成功")
+    V.assert(sMk.p1.st.en == 45, "币行 SpotBuy 应消耗 5 点精力")
+    V.assert(Market.SpotSell(sMk, "gold", 2) == true, "SpotSell 应成功")
+    V.assert(sMk.p1.st.en == 43, "币行 SpotSell 应消耗 2 点精力")
+    sMk.p1.st.en = 4
+    V.assert(Market.SpotBuy(sMk, "gold", 2) == false, "精力不足 5 时 SpotBuy 应被拦截")
+    sMk.p1.st.en = 0
+    V.assert(Market.SpotSell(sMk, "gold", 2) == true and sMk.p1.st.en == 0, "0精力时 SpotSell 变现必须放行")
+
+    -- 3. 装备行(Buy -6 / Sell -3) + 拍卖行(Rumor -3 / Buy -6 / Sell -3) + 抢注(Snipe -6 / Sell -3)
+    local sIm = GameEngine.StartNewGame("street")
+    sIm.cash = 5000
+    sIm.p1.st.en = 50
+    V.assert(ItemMarket.Buy(sIm, "cs_case", 1) == true and sIm.p1.st.en == 44, "装备行 Buy 应消耗 6 点精力")
+    V.assert(ItemMarket.Sell(sIm, "cs_case", 1) == true and sIm.p1.st.en == 41, "装备行 Sell 应消耗 3 点精力")
+    sIm.p1.st.en = 5
+    V.assert(ItemMarket.Buy(sIm, "cs_case", 1) == false, "精力不足 6 时装备行买入应被拦截")
+    sIm.p1.st.en = 50
+    ItemMarket.Buy(sIm, "cs_case", 1)
+    sIm.p1.st.en = 0
+    V.assert(ItemMarket.Sell(sIm, "cs_case", 1) == true and sIm.p1.st.en == 0, "0精力时装备行卖出变现必须放行")
+
+    local sAu = GameEngine.StartNewGame("street")
+    sAu.cash = 3000
+    sAu.p1.st.en = 50
+    local auD = AuctionFlip.Ensure(sAu, Rng.New(6707))
+    local rumId = nil
+    for k, _ in pairs(auD.rumors or {}) do rumId = k; break end
+    if rumId then
+        V.assert(AuctionFlip.InspectRumor(sAu, rumId, Rng.New(6708)) == true and sAu.p1.st.en == 47, "拍卖行查风声应消耗 3 点精力")
+    end
+    sAu.p1.st.en = 50
+    V.assert(AuctionFlip.Buy(sAu, "mat_protect", 2, Rng.New(6709)) == true and sAu.p1.st.en == 44, "拍卖行买入应消耗 6 点精力")
+    V.assert(AuctionFlip.Sell(sAu, "mat_protect", "all", Rng.New(6710)) == true and sAu.p1.st.en == 41, "拍卖行卖出应消耗 3 点精力")
+    sAu.p1.st.en = 5
+    V.assert(AuctionFlip.Buy(sAu, "mat_protect", 2, Rng.New(6711)) == false, "精力不足 6 时拍卖行买入应被拦截")
+    sAu.p1.st.en = 50
+    AuctionFlip.Buy(sAu, "mat_protect", 1, Rng.New(6712))
+    sAu.p1.st.en = 0
+    V.assert(AuctionFlip.Sell(sAu, "mat_protect", "all", Rng.New(6713)) == true and sAu.p1.st.en == 0, "0精力时拍卖行清仓变现必须放行")
+
+    local sSn = GameEngine.StartNewGame("street")
+    sSn.cash = 1500
+    sSn.p1.st.en = 50
+    local snD = IdSniper.Ensure(sSn, Rng.New(6714))
+    local snCostPre = sSn.p1.st.en
+    IdSniper.AttemptSnipe(sSn, snD.offers[1].uid, { Next = function() return 0.01 end })
+    V.assert(sSn.p1.st.en == snCostPre - 6, "新游抢注 AttemptSnipe 应消耗 6 点精力")
+    if #sSn.p1.idSniper.holdings > 0 then
+        sSn.p1.st.en = 0
+        V.assert(IdSniper.SellHolding(sSn, sSn.p1.idSniper.holdings[1].uid, fixedRng) == true and sSn.p1.st.en == 0,
+            "0精力时抢注卖号变现必须放行")
+    end
+    sSn.p1.st.en = 5
+    V.assert(IdSniper.AttemptSnipe(sSn, snD.offers[2].uid, fixedRng) == false, "精力不足 6 时抢注应被拦截")
+
+    -- 4. 电竞赛事每轮出战精力扣除 (-12 / -14 / -16) 与低精力拦截
+    local sEs = GameEngine.StartNewGame("street")
+    sEs.cash = 500
+    sEs.p1.skill.gold = 95
+    sEs.p1.talents.levels.apm_master = 5
+    sEs.p1.talents.levels.macro_ops = 5
+    sEs.p1.talents.levels.rank_carry = 5
+    local _, brEs = EsportsApp.Register(sEs, "gold", { Int = function(_, lo, hi) return lo end })
+    GameEngine.AdvanceMinutes(65)
+    sEs.p1.st.en = 10
+    local okLowEs, errLowEs = EsportsApp.PlayCurrentRound(sEs, fixedRng)
+    V.assert(okLowEs == false and errLowEs == "精力不足" and brEs.round == 1, "8强战精力不足12应拒绝出战并保留轮次")
+    sEs.p1.st.en = 50
+    V.assert(EsportsApp.PlayCurrentRound(sEs, fixedRng) == true and sEs.p1.st.en == 38, "8强赛出战应精准扣除 12 点精力")
+    V.assert(EsportsApp.PlayCurrentRound(sEs, fixedRng) == true and sEs.p1.st.en == 24, "半决赛出战应精准扣除 14 点精力")
+    V.assert(EsportsApp.PlayCurrentRound(sEs, fixedRng) == true and sEs.p1.st.en == 8,  "总决赛出战应精准扣除 16 点精力")
+
+    -- 5. 闲鱼每日限购(3+广告1) + 刷新3次上限(-3精) + 阶梯精力 + 拍卖批量/装备高价/抢注退65%
+    local AdService = W.AdService or require("core/AdService")
+    local sLim = GameEngine.StartNewGame("street")
+    sLim.day = 5
+    sLim.cash = 50000
+    sLim.p1.st.en = 100
+    local brLim = Browser.Ensure(sLim)
+    Browser.RefreshOffers(sLim, Rng.New(6715), true, false)
+
+    -- 验证主动换一批 3 次上限及每次扣 3 精力
+    for k = 1, 3 do
+        local e0 = sLim.p1.st.en
+        local rOk = Browser.RefreshOffers(sLim, Rng.New(6720 + k), true, true)
+        V.assert(rOk ~= nil and sLim.p1.st.en == e0 - 3, "第" .. k .. "次换一批应扣 3 精力")
+    end
+    local rBlock, rMsg = Browser.RefreshOffers(sLim, Rng.New(6729), true, true)
+    V.assert(rBlock == nil and rMsg == "刷新次数已用完", "第4次换一批必须被每日上限拦截")
+
+    -- 每日限淘 3 次 + 第 4 次被拦 + 看广告解锁 +1 次 + 第 5 次再拦
+    sLim.p1.st.en = 100
+    for k = 1, 3 do
+        local okK = Browser.BuyOffer(sLim, brLim.offers[1].uid)
+        V.assert(okK == true, "第" .. k .. "单基础限额内应成功买入")
+    end
+    local u0, c0, rem0 = Browser.GetDailyBuyQuota(sLim)
+    V.assert(u0 == 3 and c0 == 3 and rem0 == 0, "买满3单后日限额应显示 3/3")
+    local okOver3, msgOver3 = Browser.BuyOffer(sLim, brLim.offers[1].uid)
+    V.assert(okOver3 == false and msgOver3 == "日限已满", "第4单未经广告解锁必须拦截")
+
+    AdService.SetMockAutoComplete(true)
+    AdService.ShowRewardAd("xianyu_quota", "加1次", function(granted)
+        if granted then Browser.GrantAdBuyQuota(sLim) end
+    end)
+    AdService.SetMockAutoComplete(false)
+    local u1, c1, rem1 = Browser.GetDailyBuyQuota(sLim)
+    V.assert(u1 == 3 and c1 == 4 and rem1 == 1, "看广告后闲鱼每日限额应扩至 4")
+    V.assert(Browser.BuyOffer(sLim, brLim.offers[1].uid) == true, "广告解锁第4单应成功下单")
+    local okOver4, msgOver4 = Browser.BuyOffer(sLim, brLim.offers[1].uid)
+    V.assert(okOver4 == false and msgOver4 == "日限已满", "第5单(广告额度也用完)必须再度拦截")
+
+    -- 闲鱼大件高阶精力 + 拍卖行批量精力 + 装备行高值精力 + 抢注失败退 65%
+    V.assert(Browser.GetBuyEnergyCost(300) == 4 and Browser.GetBuyEnergyCost(800) == 8 and Browser.GetBuyEnergyCost(1500) == 12,
+        "闲鱼按货值阶梯耗精档位异常")
+    V.assert(AuctionFlip.GetBuyEnergyCost(12) == 10, "拍卖行扫货12件应需 10 精力")
+    sAu.p1.st.en = 50
+    V.assert(AuctionFlip.Buy(sAu, "mat_protect", 12, Rng.New(6730)) == true and sAu.p1.st.en == 40, "拍卖扫12件应实扣10精力")
+    V.assert(ItemMarket.GetBuyEnergyCost(2600) == 12 and ItemMarket.GetBuyEnergyCost(15000) == 18, "装备行按货值分档精力异常")
+    sIm.p1.st.en = 50
+    local srPet2 = ItemMarket.GetSeries(sIm, "cbg_pet"); srPet2.price = 2600
+    V.assert(ItemMarket.Buy(sIm, "cbg_pet", 1) == true and sIm.p1.st.en == 38, "买入 ¥2600 神兽应扣除 12 精力")
+
+    local sSnFail = GameEngine.StartNewGame("street")
+    sSnFail.cash = 1000; sSnFail.p1.st.en = 50
+    local snO = IdSniper.Ensure(sSnFail, Rng.New(6731)).offers[1]
+    local preFailCash = sSnFail.cash
+    local _, wonSn = IdSniper.AttemptSnipe(sSnFail, snO.uid, { Next = function() return 0.99 end })
+    local expRefund = math.floor(snO.cost * 0.65 + 0.5)
+    V.assert(wonSn == false and sSnFail.cash == preFailCash - (snO.cost - expRefund),
+        "新游抢注失败应退回 65% 准备金(仅损35%渠道费)")
+
+    print("[PASS] B23 v67 全副业每日精力消耗梯度、限额广告加购与防死锁闭环验证通过")
 end

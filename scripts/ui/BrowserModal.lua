@@ -12,6 +12,7 @@ local Work = require("phase1/Work")
 local Browser = require("phase1/Browser")
 local PrivateBoss = require("phase1/PrivateBoss")
 local InteractiveAlertModal = require("ui/InteractiveAlertModal")
+local AdService = require("core/AdService")
 local Audio = require("core/AudioService")
 
 local BrowserModal = {}
@@ -688,7 +689,23 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         text = "拍下", variant = "gold", flexGrow = 1.4, flexBasis = 0, height = 28, fontSize = 11.5, paddingHorizontal = 4,
         onClick = function()
             local s = stateRef and stateRef()
-            if not s or not selectedKey_ then return end
+            if not s then return end
+            local _, _, remToday, adUsed, adMax = Browser.GetDailyBuyQuota(s)
+            if remToday <= 0 then
+                if adUsed < adMax then
+                    AdService.ShowRewardAd("xianyu_quota", "今日闲鱼淘货上限 +1 次", function(ok)
+                        if ok then
+                            Browser.GrantAdBuyQuota(s)
+                            notifyDirty()
+                            BrowserModal.Refresh()
+                        end
+                    end)
+                else
+                    State.Toast("今日闲鱼淘货次数已用完")
+                end
+                return
+            end
+            if not selectedKey_ then return end
             local ok = Browser.BuyOffer(s, selectedKey_)
             if ok then selectedKey_ = nil end
             notifyDirty()
@@ -696,7 +713,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         end,
     }
     refs.btnRefreshBottom = UITheme.Button {
-        text = "换一批 ¥5", variant = "slate", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
+        text = "换一批", variant = "slate", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
         onClick = function()
             local s = stateRef and stateRef()
             if not s then return end
@@ -1252,8 +1269,9 @@ function BrowserModal.Refresh()
         setVis(refs.subRightBtn, false)
         setVis(refs.subRightLbl, true)
         if activeTab_ == "xianyu" then
-            refs.subRightLbl:SetText(br.flipCoupon and "85折券生效中" or string.format("货架 %d/%d", #(br.inventory or {}), Browser.MAX_INV))
-            refs.subRightLbl:SetFontColor(br.flipCoupon and UITheme.C.gold or UITheme.C.textSub)
+            local usedToday, capToday, remToday = Browser.GetDailyBuyQuota(s)
+            refs.subRightLbl:SetText(br.flipCoupon and "85折券生效中" or string.format("今日淘 %d/%d", usedToday, capToday))
+            refs.subRightLbl:SetFontColor(br.flipCoupon and UITheme.C.gold or (remToday <= 0 and UITheme.C.amber or UITheme.C.textSub))
         else
             refs.subRightLbl:SetText(string.format("仓%d/%d · 赚¥%d", #(br.inventory or {}), Browser.MAX_INV, math.floor(br.profitTotal or 0)))
             refs.subRightLbl:SetFontColor(UITheme.C.green)
@@ -1327,25 +1345,51 @@ function BrowserModal.Refresh()
                 refs.btnProbe:SetLabel(o.probed and "已盘道" or "盘道 2精")
             end
 
+            local usedToday, capToday, remToday, adUsed, adMax = Browser.GetDailyBuyQuota(s)
+            local refLeft = math.max(0, Browser.DAILY_REFRESH_LIMIT - (br.refreshToday or 0))
             refs.btnProbe:SetBtnDisabled(o.closed or o.probed or ((p1.st and p1.st.en) or 0) < 2)
             refs.btnCut15:SetBtnDisabled(o.closed or o.haggled)
             refs.btnCut32:SetBtnDisabled(o.closed or o.haggled)
-            refs.btnBuy:SetLabel(o.closed and "已关闭" or ("拍下 ¥" .. payP))
-            refs.btnBuy:SetBtnDisabled(o.closed or (s.cash or 0) < payP or #(br.inventory or {}) >= Browser.MAX_INV)
-            refs.btnRefreshBottom:SetBtnDisabled((s.cash or 0) < Browser.REFRESH_COST)
+            if remToday <= 0 then
+                if adUsed < adMax then
+                    refs.btnBuy:SetLabel("广告加1次")
+                    refs.btnBuy:SetVariant("gold")
+                    refs.btnBuy:SetBtnDisabled(false)
+                else
+                    refs.btnBuy:SetLabel("今日已满")
+                    refs.btnBuy:SetVariant("slate")
+                    refs.btnBuy:SetBtnDisabled(true)
+                end
+            else
+                local needBuyEn = Browser.GetBuyEnergyCost(payP)
+                refs.btnBuy:SetLabel(o.closed and "已关闭" or ("拍下 ¥" .. payP))
+                refs.btnBuy:SetVariant("gold")
+                refs.btnBuy:SetBtnDisabled(o.closed or (s.cash or 0) < payP or #(br.inventory or {}) >= Browser.MAX_INV or ((p1.st and p1.st.en) or 0) < needBuyEn)
+            end
+            refs.btnRefreshBottom:SetLabel(refLeft > 0 and ("换一批(" .. refLeft .. ")") or "刷新已满")
+            refs.btnRefreshBottom:SetBtnDisabled(refLeft <= 0 or (s.cash or 0) < Browser.REFRESH_COST or ((p1.st and p1.st.en) or 0) < Browser.EN_COST.refresh)
         else
+            local _, _, remToday, adUsed, adMax = Browser.GetDailyBuyQuota(s)
+            local refLeft = math.max(0, Browser.DAILY_REFRESH_LIMIT - (br.refreshToday or 0))
             refs.detImg:SetSource("Textures/ui_hd/gear/gear_keyboard.png", 0.25)
             refs.detBadge:SetText("空货架")
             refs.detTitle:SetText("这批已被你扫空啦")
             refs.detPrice:SetText("")
-            refs.detDesc:SetText("点「换一批 ¥5」刷12件新货，或切货架拆箱翻新")
+            refs.detDesc:SetText("点「换一批」刷12件新货，或切货架拆箱翻新")
             refs.detStat:SetText("")
             refs.btnProbe:SetBtnDisabled(true)
             refs.btnCut15:SetBtnDisabled(true)
             refs.btnCut32:SetBtnDisabled(true)
-            refs.btnBuy:SetLabel("暂无可拍")
-            refs.btnBuy:SetBtnDisabled(true)
-            refs.btnRefreshBottom:SetBtnDisabled((s.cash or 0) < Browser.REFRESH_COST)
+            if remToday <= 0 and adUsed < adMax then
+                refs.btnBuy:SetLabel("广告加1次")
+                refs.btnBuy:SetVariant("gold")
+                refs.btnBuy:SetBtnDisabled(false)
+            else
+                refs.btnBuy:SetLabel(remToday <= 0 and "今日已满" or "暂无可拍")
+                refs.btnBuy:SetBtnDisabled(true)
+            end
+            refs.btnRefreshBottom:SetLabel(refLeft > 0 and ("换一批(" .. refLeft .. ")") or "刷新已满")
+            refs.btnRefreshBottom:SetBtnDisabled(refLeft <= 0 or (s.cash or 0) < Browser.REFRESH_COST or ((p1.st and p1.st.en) or 0) < Browser.EN_COST.refresh)
         end
 
     -- -----------------------------------------------------------------------

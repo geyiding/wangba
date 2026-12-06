@@ -12,6 +12,7 @@ local Audio = require("core/AudioService")
 local IdSniper = {}
 
 IdSniper.MAX_HOLDINGS = 8
+IdSniper.EN_COST = { probe = 2, snipe = 6, polish = 5, sell = 3 }
 
 IdSniper.CAT_META = {
     short = {
@@ -209,12 +210,12 @@ function IdSniper.AttemptSnipe(s, uid, rng)
                 State.Toast("抢注准备金不足 ¥" .. o.cost)
                 return false, "现金不足"
             end
-            if ((s.p1.st and s.p1.st.en) or 0) < 4 then
-                State.Toast("卡点抢注需要 4 点精力")
+            if ((s.p1.st and s.p1.st.en) or 0) < IdSniper.EN_COST.snipe then
+                State.Toast("卡点抢注需要至少 6 点精力")
                 return false, "精力不足"
             end
 
-            s.p1.st.en = State.Clamp((s.p1.st.en or 0) - 4)
+            s.p1.st.en = State.Clamp((s.p1.st.en or 0) - IdSniper.EN_COST.snipe)
             s.cash = s.cash - o.cost
             State.RecordExpense(s, o.cost, "invest")
             o.sniped = true
@@ -251,8 +252,8 @@ function IdSniper.AttemptSnipe(s, uid, rng)
                 State.Bump(s)
                 return true, true
             else
-                -- 未抢到退回 40% 预留款，实损 60% 抢号费/代练手速费
-                local refund = math.floor(o.cost * 0.40 + 0.5)
+                -- 未抢到退回 65% 预留款，实损 35% 渠道手续费
+                local refund = math.floor(o.cost * 0.65 + 0.5)
                 if refund > 0 then s.cash = s.cash + refund end
                 local netLoss = o.cost - refund
                 s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 2)
@@ -328,6 +329,9 @@ function IdSniper.SellHolding(s, uid, rng)
             local profit = payout - (h.cost or 0)
 
             s.cash = (s.cash or 0) + payout
+            if s.p1 and s.p1.st then
+                s.p1.st.en = State.Clamp((s.p1.st.en or 0) - IdSniper.EN_COST.sell)
+            end
             if profit > 0 then
                 s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + profit
                 Skills.AddStat(s, "sniperProfit", profit)

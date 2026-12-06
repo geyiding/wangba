@@ -13,6 +13,13 @@ local Audio = require("core/AudioService")
 
 local AuctionFlip = {}
 
+AuctionFlip.EN_COST = { rumor = 3, buy = 6, sell = 3 }
+
+function AuctionFlip.GetBuyEnergyCost(qty)
+    local q = math.max(1, math.floor(tonumber(qty) or 1))
+    return 4 + math.ceil(q / 4) * 2
+end
+
 AuctionFlip.CATALOG = {
     {
         id = "mat_protect",
@@ -220,11 +227,11 @@ function AuctionFlip.InspectRumor(s, itemId, rng)
         State.Toast("该风声已验盘实锤，无需再花精力")
         return false, "已验盘"
     end
-    if ((s.p1.st and s.p1.st.en) or 0) < 2 then
-        State.Toast("交叉核验拆包风声需要 2 点精力")
+    if ((s.p1.st and s.p1.st.en) or 0) < AuctionFlip.EN_COST.rumor then
+        State.Toast("打听版本风声需要 3 点精力")
         return false, "精力不足"
     end
-    s.p1.st.en = State.Clamp((s.p1.st.en or 0) - 2)
+    s.p1.st.en = State.Clamp((s.p1.st.en or 0) - AuctionFlip.EN_COST.rumor)
     local prob = AuctionFlip.GetInspectRate(s, itemId)
     local roll = rng and rng:Next() or 0.45
     rum.verified = true
@@ -269,6 +276,12 @@ function AuctionFlip.Buy(s, itemId, qty, rng)
         count = maxAfford
         cost = px * count
     end
+    local buyEn = AuctionFlip.GetBuyEnergyCost(count)
+    if ((s.p1.st and s.p1.st.en) or 0) < buyEn then
+        State.Toast(string.format("扫货 %d 件需 %d 精力，先补状态", count, buyEn))
+        return false, "精力不足"
+    end
+    s.p1.st.en = State.Clamp((s.p1.st.en or 0) - buyEn)
 
     s.cash = s.cash - cost
     State.RecordExpense(s, cost, "invest")
@@ -355,6 +368,9 @@ function AuctionFlip.Sell(s, itemId, qtyMode, rng)
         State.Float(string.format("割肉 +¥%d(-%d)", netCash, -profit), "amber")
         State.Toast(string.format("止损抛售【%s】×%d 回款 ¥%d（净亏 ¥%d）", cfg.short, sellQty, netCash, -profit))
     end
+    if s.p1 and s.p1.st then
+        s.p1.st.en = State.Clamp((s.p1.st.en or 0) - AuctionFlip.EN_COST.sell)
+    end
     State.AddLog(s, string.format("拍卖出货【%s】×%d 实收¥%d（净%s¥%d）", cfg.short, sellQty, netCash, profit >= 0 and "+" or "-", math.abs(profit)))
     State.Bump(s)
     return true, profit
@@ -380,7 +396,7 @@ function AuctionFlip.TickSlot(s, rng)
         if isPatchDay and rum then
             local actualUp = rum.isTrue and (rum.dir == "up") or ((not rum.isTrue) and (rum.dir == "down"))
             if actualUp then
-                local mul = 1.48 + (rng and rng:Next() or 0.5) * 0.38
+                local mul = 1.32 + (rng and rng:Next() or 0.5) * 0.26
                 newP = math.floor(oldP * mul + 0.5)
                 stItem.trend = "版本暴涨↑↑"
                 bigHeadline = string.format("%s 暴涨 +%d%%（¥%d）", cfg.short, math.floor((mul - 1) * 100), newP)
