@@ -24,7 +24,7 @@ local State = require("core/State")
 local AdService = require("core/AdService")
 local GameEngine = require("core/GameEngine")
 local MiniPlayEngine = require("phase1/MiniPlayEngine")
-local PcMiniPlayStage = require("ui/PcMiniPlayStage")
+local PcAutoLootShow = require("ui/PcAutoLootShow")
 local PcLiveEventPopup = require("ui/PcLiveEventPopup")
 
 local PcDesktopModal = {}
@@ -930,7 +930,7 @@ function DesktopIconBg:Render(nvg)
 end
 
 -- ============================================================================
--- 4. NanoVG 实机游戏画面监视器
+-- 4. NanoVG 实机游戏画面监视器（内嵌自动刷怪 + 爆装光柱 + 自动吸金实况）
 -- ============================================================================
 local PcGameCanvas = UI.Widget:Extend("PcGameCanvas")
 function PcGameCanvas:Init(props)
@@ -944,368 +944,13 @@ function PcGameCanvas:Init(props)
 end
 function PcGameCanvas:Tick(dt)
     self.t = self.t + (dt or 0.016)
-end
-
-local function drawSkillHotbar(nvg, x, y, w, h, t)
-    local barW = 148
-    local bx0 = x + (w - barW) * 0.5
-    local by0 = y + h - 24
-
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, bx0 - 4, by0 - 2, barW + 8, 20, 5)
-    nvgFillColor(nvg, nvgRGBA(8, 12, 24, 210))
-    nvgFill(nvg)
-    nvgStrokeWidth(nvg, 1)
-    nvgStrokeColor(nvg, nvgRGBA(120, 175, 245, 95))
-    nvgStroke(nvg)
-
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, bx0 - 15, by0 + 8, 7)
-    nvgFillColor(nvg, nvgRGBA(215, 42, 62, 235))
-    nvgFill(nvg)
-
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, bx0 + barW + 15, by0 + 8, 7)
-    nvgFillColor(nvg, nvgRGBA(32, 135, 245, 235))
-    nvgFill(nvg)
-
-    local keys = { "Q", "W", "E", "R", "A", "S" }
-    local cols = {
-        { 255, 175, 55 }, { 80, 215, 255 }, { 255, 96, 175 },
-        { 185, 115, 255 }, { 96, 235, 155 }, { 255, 215, 85 },
-    }
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    for i = 1, 6 do
-        local sx = bx0 + (i - 1) * 24 + 3
-        local col = cols[i]
-        local cd = (t * (0.4 + i * 0.13)) % 1.0
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, sx, by0 + 1, 18, 14, 2.5)
-        nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], 150))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRect(nvg, sx, by0 + 1, 18, 14 * cd)
-        nvgFillColor(nvg, nvgRGBA(6, 10, 22, 155))
-        nvgFill(nvg)
-        nvgFontSize(nvg, 8.5)
-        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-        nvgFillColor(nvg, nvgRGBA(248, 252, 255, 240))
-        nvgText(nvg, sx + 9, by0 + 8, keys[i], nil)
-    end
-end
-
-local function drawGameSprite(nvg, key, cx, cy, size, opts)
-    opts = opts or {}
-    local shadowY = opts.shadowY or (cy + size * 0.41)
-    if opts.shadow ~= false then
-        nvgBeginPath(nvg)
-        nvgEllipse(nvg, cx, shadowY, size * 0.28, max(3, size * 0.08))
-        nvgFillColor(nvg, nvgRGBA(0, 0, 0, opts.shadowAlpha or 145))
-        nvgFill(nvg)
-    end
-    if opts.auraCol then
-        additiveBegin(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, size * 0.36)
-        nvgFillColor(nvg, nvgRGBA(opts.auraCol[1], opts.auraCol[2], opts.auraCol[3], opts.auraCol[4] or 70))
-        nvgFill(nvg)
-        additiveEnd(nvg)
-    end
-    nvgSave(nvg)
-    nvgTranslate(nvg, cx, cy)
-    if opts.rot and opts.rot ~= 0 then
-        nvgRotate(nvg, opts.rot)
-    end
-    local sx = opts.sx or 1.0
-    local sy = opts.sy or 1.0
-    if sx ~= 1.0 or sy ~= 1.0 then
-        nvgScale(nvg, sx, sy)
-    end
-    UITheme.DrawImageFit(nvg, SPR_TEX[key], -size * 0.5, -size * 0.5, size, size, opts.alpha or 1.0, "contain")
-    nvgRestore(nvg)
-end
-
-local function drawUnitHpBar(nvg, cx, topY, bw, ratio, fillCol)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, cx - bw * 0.5, topY, bw, 4, 2)
-    nvgFillColor(nvg, nvgRGBA(8, 10, 18, 210))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, cx - bw * 0.5 + 0.5, topY + 0.5, max(2, (bw - 1) * max(0.06, min(1, ratio))), 3, 1.5)
-    nvgFillColor(nvg, nvgRGBA(fillCol[1], fillCol[2], fillCol[3], 245))
-    nvgFill(nvg)
-end
-
-local function drawSlashArc(nvg, cx, cy, r, phase, col)
-    if phase >= 0.65 then return end
-    local a1 = -1.0 + phase * 1.45
-    additiveBegin(nvg)
-    nvgBeginPath(nvg)
-    nvgArc(nvg, cx, cy, r + phase * 14, a1, a1 + 1.45, NVG_CW or 2)
-    nvgStrokeWidth(nvg, 4.2)
-    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(220 * (1 - phase))))
-    nvgStroke(nvg)
-    additiveEnd(nvg)
-end
-
-local function overlayGoldDungeon(nvg, x, y, w, h, t, s, win)
-    local p1 = s and s.p1
-    local dual = p1 and p1.dualOpen
-    local wm = (win and win.mode) or (p1 and p1.workMode and p1.workMode.gold) or 1
-    local tt = t * ((wm == 2) and 1.35 or ((wm == 3) and 1.55 or 1.0))
-
-    for m = 1, 2 do
-        local cycle = (tt * 0.45 + m * 0.44) % 1.0
-        local mx = x + w * (0.83 - cycle * 0.25)
-        local my = y + h * (0.48 + (m - 1) * 0.14) - abs(sin(tt * 5.2 + m)) * 4
-        local sz = (m == 1) and 54 or 64
-        local hitShake = (cycle > 0.55) and sin(tt * 38 + m) * 2.5 or 0
-        drawGameSprite(nvg, "gold_mob", mx + hitShake, my, sz, {
-            rot = (cycle > 0.55) and 0.09 or 0,
-            auraCol = (cycle > 0.55) and { 255, 110, 95, 85 } or { 155, 70, 235, 55 },
-        })
-        drawUnitHpBar(nvg, mx, my - sz * 0.48, 30, 1 - cycle * 0.85, { 255, 78, 88 })
-    end
-
-    for c = 1, (dual and 2 or 1) do
-        local slash = (tt * 2.1 + c * 0.45) % 1.0
-        local lunge = (slash < 0.35) and sin(slash / 0.35 * pi) * 14 or 0
-        local hx = x + w * (c == 1 and 0.30 or 0.18) + lunge
-        local hy = y + h * (c == 1 and 0.54 or 0.62) - abs(sin(tt * 4 + c)) * 3
-        local sz = (c == 1) and 68 or 58
-        drawGameSprite(nvg, "gold_hero", hx, hy, sz, {
-            rot = (slash < 0.35) and 0.08 or sin(tt * 2 + c) * 0.03,
-            sx = 1 + abs(sin(tt * 3)) * 0.04,
-            auraCol = (c == 1) and { 255, 68, 72, 68 } or { 255, 196, 72, 60 },
-        })
-        drawSlashArc(nvg, hx + 22, hy - 4, 24, slash, { 255, 195, 68 })
-    end
-
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgFontSize(nvg, 13)
-    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-    local dmgY = y + h * 0.28 - ((tt * 24) % 16)
-    nvgFillColor(nvg, nvgRGBA(255, 200, 62, 245))
-    nvgText(nvg, x + w * 0.66, dmgY, "-18427", nil)
-    drawSkillHotbar(nvg, x, y, w, h, tt)
-end
-
-local function overlayRaidFps(nvg, x, y, w, h, t, s, win)
-    local p1 = s and s.p1
-    local tier = (win and win.raidTier) or (p1 and p1.raidTier) or 1
-    local prog = (t * 0.35) % 1.0
-
-    local ex = x + w * 0.69 + sin(t * 1.9) * 6
-    local ey = y + h * 0.51 + cos(t * 2.8) * 3
-    drawGameSprite(nvg, "raid_enemy", ex, ey, 68, {
-        rot = sin(t * 2.2) * 0.04,
-        auraCol = (prog > 0.72) and { 255, 92, 80, 90 } or { 255, 155, 64, 48 },
-    })
-    drawUnitHpBar(nvg, ex, ey - 33, 34, 1 - prog * 0.78, { 255, 95, 86 })
-
-    local lootPulse = 0.5 + 0.5 * sin(t * 4.2)
-    local lx = x + w * 0.26
-    local ly = y + h * 0.54 - sin(t * 3.1) * 5
-    drawGameSprite(nvg, "raid_loot", lx, ly, 42 + lootPulse * 4, {
-        shadow = false,
-        rot = sin(t * 2.4) * 0.08,
-        auraCol = { 255, 68, 86, floor(80 + lootPulse * 65) },
-    })
-
-    local rx, ry, rr = x + w - 32, y + 30, 18
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, rx, ry, rr)
-    nvgFillColor(nvg, nvgRGBA(8, 28, 20, 200))
-    nvgFill(nvg)
-    nvgStrokeWidth(nvg, 1.3)
-    nvgStrokeColor(nvg, nvgRGBA(90, 240, 160, 185))
-    nvgStroke(nvg)
-    local ang = (t * 2.6) % (pi * 2)
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, rx, ry)
-    nvgLineTo(nvg, rx + cos(ang) * rr, ry + sin(ang) * rr)
-    nvgStrokeWidth(nvg, 2)
-    nvgStrokeColor(nvg, nvgRGBA(96, 255, 175, 235))
-    nvgStroke(nvg)
-
-    local cx, cy = ex - 6 + sin(t * 4.0) * 6, ey - 8 + cos(t * 3.1) * 4
-    additiveBegin(nvg)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, 12)
-    nvgStrokeWidth(nvg, 1.4)
-    nvgStrokeColor(nvg, nvgRGBA(255, 86, 92, 175))
-    nvgStroke(nvg)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, 2.2)
-    nvgFillColor(nvg, nvgRGBA(255, 95, 95, 250))
-    nvgFill(nvg)
-    additiveEnd(nvg)
-
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x + 12, y + h - 26, 150, 18, 4)
-    nvgFillColor(nvg, nvgRGBA(8, 20, 18, 215))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x + 14, y + h - 13, 146 * prog, 3, 1.5)
-    nvgFillColor(nvg, nvgRGBA(255, 206, 72, 235))
-    nvgFill(nvg)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgFontSize(nvg, 9.5)
-    nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFillColor(nvg, nvgRGBA(165, 248, 195, 240))
-    local tNames = { "裸跑刀", "四级半装", "六套满改" }
-    nvgText(nvg, x + 16, y + h - 20, "开箱搜刮中 · " .. (tNames[tier] or "裸跑刀"), nil)
-
-    local ab = s and State.EnsureAdBuffs(s)
-    if ab and (ab.raidDoubleRounds or 0) > 0 then
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, x + 96, y + 8, 82, 20, 5)
-        nvgFillColor(nvg, nvgRGBA(215, 42, 62, 225))
-        nvgFill(nvg)
-        nvgStrokeWidth(nvg, 1)
-        nvgStrokeColor(nvg, nvgRGBA(255, 210, 72, 240))
-        nvgStroke(nvg)
-        nvgFontSize(nvg, 9.5)
-        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-        nvgFillColor(nvg, nvgRGBA(255, 232, 130, 255))
-        nvgText(nvg, x + 137, y + 18, "爆率×2·剩" .. ab.raidDoubleRounds .. "轮", nil)
-    end
-end
-
-local function overlayMobaArena(nvg, x, y, w, h, t, s, win)
-    local p1 = s and s.p1
-    local p1x, p1y = x + w * 0.30 + sin(t * 2.8) * 10, y + h * 0.53 + cos(t * 2.3) * 6
-    local p2x, p2y = x + w * 0.70 + cos(t * 2.6) * 8, y + h * 0.45 + sin(t * 2.1) * 6
-
-    local shot = (t * 2.4) % 1.0
-    additiveBegin(nvg)
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, p1x + 18, p1y - 4)
-    nvgLineTo(nvg, p1x + 18 + (p2x - p1x - 22) * shot, p1y - 4 + (p2y - p1y) * shot)
-    nvgStrokeWidth(nvg, 3.0)
-    nvgStrokeColor(nvg, nvgRGBA(72, 225, 255, 210))
-    nvgStroke(nvg)
-    additiveEnd(nvg)
-
-    drawGameSprite(nvg, "boost_hero", p1x, p1y, 64, {
-        rot = sin(t * 3.1) * 0.05,
-        auraCol = { 72, 210, 255, 72 },
-    })
-    drawGameSprite(nvg, "boost_enemy", p2x + (shot > 0.85 and 3 or 0), p2y, 60, {
-        rot = -sin(t * 2.9) * 0.05,
-        auraCol = { 215, 72, 255, 70 },
-    })
-    drawUnitHpBar(nvg, p2x, p2y - 31, 32, 1 - shot * 0.65, { 255, 92, 118 })
-
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgFontSize(nvg, 11)
-    nvgTextAlign(nvg, (NVG_ALIGN_RIGHT or 4) + (NVG_ALIGN_TOP or 8))
-    nvgFillColor(nvg, nvgRGBA(255, 224, 110, 245))
-    local leftM = floor(((win and win.boostLeft) or (p1 and p1.boostLeft) or 4) * 30)
-    nvgText(nvg, x + w - 10, y + 10, string.format("巅峰推塔中 · 剩 %d分交单", leftM), nil)
-    drawSkillHotbar(nvg, x, y, w, h, t)
-end
-
-local function overlayCompanionVoice(nvg, x, y, w, h, t)
-    local hx = x + w * 0.65
-    local hy = y + h * 0.58 - abs(sin(t * 2.5)) * 3
-    drawGameSprite(nvg, "comp_host", hx, hy, 96, {
-        shadow = false,
-        rot = sin(t * 1.8) * 0.03,
-        auraCol = { 255, 115, 205, 65 },
-    })
-
-    for r = 1, 2 do
-        local fly = (t * 0.52 + (r - 1) * 0.48) % 1.0
-        local rx = x + w * (0.14 + fly * 0.34)
-        local ry = y + h * (0.64 - fly * 0.42)
-        drawGameSprite(nvg, "comp_rocket", rx, ry, 34, {
-            shadow = false,
-            alpha = (fly < 0.85) and 1.0 or (1.0 - (fly - 0.85) / 0.15),
-            auraCol = { 255, 205, 88, 72 },
-        })
-    end
-
-    local totalW = w * 0.78
-    local startX = x + (w - totalW) * 0.5
-    local bw = totalW / 18 - 2.5
-    for i = 1, 18 do
-        local bh = 6 + 22 * abs(sin(t * 6.8 + i * 0.52) * cos(t * 2.3 - i * 0.31))
-        local bx = startX + (i - 1) * (bw + 2.5)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, bx, y + h * 0.88 - bh, bw, bh, 2)
-        nvgFillColor(nvg, (i % 2 == 0) and nvgRGBA(255, 105, 205, 215) or nvgRGBA(80, 225, 255, 215))
-        nvgFill(nvg)
-    end
-end
-
-local function overlayPrivateSabak(nvg, x, y, w, h, t)
-    local slash = (t * 2.3) % 1.0
-    local lunge = (slash < 0.35) and sin(slash / 0.35 * pi) * 16 or 0
-    local hx, hy = x + w * 0.31 + lunge, y + h * 0.54 - abs(sin(t * 3.8)) * 3
-    local bx, by = x + w * 0.70 + (slash < 0.4 and 4 or 0), y + h * 0.50
-
-    drawGameSprite(nvg, "priv_boss", bx, by, 72, {
-        rot = (slash < 0.4) and 0.07 or sin(t * 2) * 0.03,
-        auraCol = { 255, 92, 36, 75 },
-    })
-    drawUnitHpBar(nvg, bx, by - 36, 38, 1 - slash * 0.5, { 255, 128, 42 })
-
-    drawGameSprite(nvg, "priv_hero", hx, hy, 74, {
-        rot = (slash < 0.35) and 0.09 or 0,
-        auraCol = { 255, 204, 68, 80 },
-    })
-    drawSlashArc(nvg, hx + 24, hy - 6, 26, slash, { 255, 212, 62 })
-
-    local dmgY = y + h * 0.25 - ((t * 24) % 14)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgFontSize(nvg, 14)
-    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFillColor(nvg, nvgRGBA(255, 224, 72, 250))
-    nvgText(nvg, x + w * 0.68, dmgY, "烈火暴击 99999!", nil)
-    drawSkillHotbar(nvg, x, y, w, h, t)
-end
-
-local function overlayAccountTeam(nvg, x, y, w, h, t, s, win)
-    local p1 = s and s.p1
-    local acc = p1 and p1.accounts and p1.accounts[1]
-    if win and win.accountId and p1 and p1.accounts then
-        for _, cand in ipairs(p1.accounts) do
-            if cand.id == win.accountId then acc = cand; break end
+    local s = self.getState and self.getState()
+    if s and s.p1 and s.p1.pcOnline then
+        local win = Work.GetActiveWindow(s)
+        if win or s.p1.activity then
+            PcAutoLootShow.Tick(dt, s, win, GameEngine.rng)
         end
     end
-    local openCnt = (p1 and p1.multiOpen) and min(5, max(3, p1.multiOpen)) or 5
-    local bossX, bossY = x + w * 0.77, y + h * 0.49 - abs(sin(t * 3.1)) * 3
-    drawGameSprite(nvg, "acc_mob", bossX, bossY, 64, {
-        rot = sin(t * 4.5) * 0.05,
-        auraCol = { 72, 235, 165, 70 },
-    })
-    drawUnitHpBar(nvg, bossX, bossY - 32, 34, 0.25 + 0.65 * abs(cos(t * 0.8)), { 96, 235, 165 })
-
-    local slots = {
-        { 0.16, 0.45 }, { 0.29, 0.39 }, { 0.23, 0.60 }, { 0.39, 0.55 }, { 0.48, 0.44 },
-    }
-    for i = 1, openCnt do
-        local sp = slots[i]
-        local key = (i % 2 == 1) and "acc_hero1" or "acc_hero2"
-        local hx = x + w * sp[1] + sin(t * 3.2 + i) * 4
-        local hy = y + h * sp[2] - abs(sin(t * 4.1 + i * 0.9)) * 3
-        drawGameSprite(nvg, key, hx, hy, 44, {
-            auraCol = (i % 2 == 1) and { 72, 210, 255, 55 } or { 255, 195, 68, 55 },
-        })
-    end
-    drawSlashArc(nvg, bossX - 20, bossY - 4, 22, (t * 1.9) % 1.0, { 96, 225, 255 })
-
-    local prog = acc and (acc.progress / max(1, acc.target)) or 0.1
-    local bx, by, bw = x + 16, y + h - 22, w - 32
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, bx, by, bw, 8, 4)
-    nvgFillColor(nvg, nvgRGBA(10, 16, 28, 225))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, bx, by, max(8, bw * prog), 8, 4)
-    nvgFillColor(nvg, nvgRGBA(96, 240, 160, 245))
-    nvgFill(nvg)
 end
 
 function PcGameCanvas:Render(nvg)
@@ -1328,27 +973,7 @@ function PcGameCanvas:Render(nvg)
         nvgFill(nvg)
     end
 
-    if act == "gold" then overlayGoldDungeon(nvg, l.x, l.y, l.w, l.h, self.t, s, win)
-    elseif act == "raid" then overlayRaidFps(nvg, l.x, l.y, l.w, l.h, self.t, s, win)
-    elseif act == "boost" then overlayMobaArena(nvg, l.x, l.y, l.w, l.h, self.t, s, win)
-    elseif act == "companion" then overlayCompanionVoice(nvg, l.x, l.y, l.w, l.h, self.t)
-    elseif act == "private" then overlayPrivateSabak(nvg, l.x, l.y, l.w, l.h, self.t)
-    elseif act == "account" then overlayAccountTeam(nvg, l.x, l.y, l.w, l.h, self.t, s, win) end
-
-    -- 统一左上角交互入口角标：点击显示器画面直入该游戏的无脑盲盒手操舞台
-    local px, py, pw, ph = l.x + 8, l.y + 8, 82, 20
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, px, py, pw, ph, 6)
-    nvgFillColor(nvg, nvgRGBA(12, 22, 42, 218))
-    nvgFill(nvg)
-    nvgStrokeWidth(nvg, 1.1)
-    nvgStrokeColor(nvg, nvgRGBA(255, 210, 84, 235))
-    nvgStroke(nvg)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgFontSize(nvg, 10)
-    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFillColor(nvg, nvgRGBA(255, 224, 104, 255))
-    nvgText(nvg, px + pw * 0.5, py + ph * 0.5, MiniPlayEngine.GetEntryTag(act), nil)
+    PcAutoLootShow.Render(nvg, l.x, l.y, l.w, l.h, self.t, s, win)
 
     if en < 28 then
         nvgBeginPath(nvg)
@@ -1479,6 +1104,9 @@ local function prewarmPcTextures()
         if g and g.icon then
             paths[#paths + 1] = UITheme.ResolvePath("Textures/" .. g.icon)
         end
+    end
+    for _, p in ipairs(PcAutoLootShow.GetPrewarmTextures() or {}) do
+        paths[#paths + 1] = p
     end
     for _, p in ipairs(paths) do
         pcall(function() cache:GetResource("Texture2D", p) end)
@@ -1790,11 +1418,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         },
     }
     liveCanvas_ = PcGameCanvas {
-        width = "100%", height = 164, getState = stateRef, pointerEvents = "auto",
-        onClick = function()
-            Audio.Play("wb_click")
-            PcDesktopModal.OpenMiniPlay()
-        end,
+        width = "100%", height = 164, getState = stateRef, pointerEvents = "none",
     }
     screenLiveView_ = UI.Column {
         width = "100%", height = "100%",
@@ -2321,10 +1945,6 @@ function PcDesktopModal.Build(getStateFn, actions)
             monitorStand,
             UI.Panel { width = "100%", height = 6, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none" },
             deskConsole,
-            PcMiniPlayStage.Build(stateRef, function()
-                PcDesktopModal.Refresh()
-                if actionsRef and actionsRef.onAction then actionsRef.onAction() end
-            end),
             PcLiveEventPopup.Build(stateRef, function()
                 PcDesktopModal.Refresh()
                 if actionsRef and actionsRef.onAction then actionsRef.onAction() end
@@ -2380,31 +2000,20 @@ end
 
 function PcDesktopModal.Close()
     isOpen_ = false
-    if PcMiniPlayStage.IsOpen() then PcMiniPlayStage.Close() end
     if PcLiveEventPopup.IsOpen() then PcLiveEventPopup.Close() end
     if overlay_ then overlay_:SetVisible(false) end
 end
 
 function PcDesktopModal.OpenMiniPlay(gameKey)
-    local s = stateRef and stateRef()
-    local actWin = s and Work.GetActiveWindow(s)
-    local gk = gameKey or (actWin and actWin.key) or (s and s.p1 and s.p1.activity) or selectedKey_ or "gold"
-    local okPlay, reason = MiniPlayEngine.CanPlay(s, gk)
-    if not okPlay then
-        State.Toast(reason or "当前暂不可进场手操")
-        return false
-    end
-    PcMiniPlayStage.Open(gk)
-    PcDesktopModal.Refresh()
-    return true
+    -- 已升级为屏幕内自动战斗爆装演出，不再弹出手操弹窗
+    return false
 end
 
 function PcDesktopModal.HasMiniPlayOpen()
-    return isOpen_ and PcMiniPlayStage.IsOpen()
+    return false
 end
 
 function PcDesktopModal.CloseMiniPlay()
-    PcMiniPlayStage.Close()
 end
 
 function PcDesktopModal.OpenInlineLiveEvent(ev)
@@ -2453,9 +2062,6 @@ end
 function PcDesktopModal.Tick(dt)
     if isOpen_ and viewMode_ == "live" and liveCanvas_ then
         liveCanvas_:Tick(dt)
-    end
-    if isOpen_ then
-        PcMiniPlayStage.Tick(dt)
     end
 end
 
@@ -2883,7 +2489,12 @@ function PcDesktopModal.Refresh()
         end
         local logs = (actWin and actWin.sessionLogs) or p1.sessionLogs or {}
         if refs.liveLogLbls[1] then
-            refs.liveLogLbls[1]:SetText(logs[1] and formatShortLog(logs[1]) or "正在同步实时战况...")
+            local ld = actWin and actWin.lastAutoDrop
+            if ld and ld.name then
+                refs.liveLogLbls[1]:SetText(formatShortLog(string.format("爆出【%s】%s", ld.name, ld.text or "")))
+            else
+                refs.liveLogLbls[1]:SetText(logs[1] and formatShortLog(logs[1]) or "正在同步实时战况...")
+            end
         end
         if logs[2] and logs[2] ~= "" then
             refs.ambientChatterLbl:SetText(formatShortLog(logs[2]))

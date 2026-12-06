@@ -69,15 +69,15 @@ local function makeRightBtn(iconPath, labelText, hasDot, accent, onClickFn)
     local dot = hasDot and UITheme.RedDot { right = -2, top = -2 } or nil
     local btn
     btn = UI.Panel {
-        width = 48, height = 52, paddingVertical = 4, paddingHorizontal = 2,
+        width = 48, height = 46, paddingVertical = 3, paddingHorizontal = 2,
         flexDirection = "column", alignItems = "center", justifyContent = "space-between",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         overflow = "visible", transition = "scale 0.1s easeOut",
         children = {
             bg,
-            UITheme.HDImage { src = iconPath, width = 26, height = 26 },
+            UITheme.HDImage { src = iconPath, width = 23, height = 23 },
             UI.Label {
-                text = labelText, fontSize = 11, fontWeight = "bold", color = UITheme.ButtonTextColor("slate"),
+                text = labelText, fontSize = 10.5, fontWeight = "bold", color = UITheme.ButtonTextColor("slate"),
                 width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
             },
             dot,
@@ -139,10 +139,14 @@ function HudP2.Build(actions)
     local btnReport = makeRightBtn("Textures/ui_hd/icons/market.png", "日报", false, "gold", actions.onReport)
     refs.compDot = btnComp.dot
 
+    local btnBossOps = makeRightBtn("Textures/ui_hd/gear/gear_box_gpu.png", "老板台", true, "gold", actions.onBossOps)
+    local btnRival   = makeRightBtn("Textures/ui_hd/icons/game_moba.png", "商战", true, "magenta", actions.onRivalWar)
     local btnCheckin = makeRightBtn("Textures/ui_hd/icons/checkin.png", "签到", true, "green", actions.onCheckin)
     local btnAchieve = makeRightBtn("Textures/ui_hd/icons/achieve.png", "成就", false, "gold", actions.onAchieve)
     local btnExpand  = makeRightBtn("Textures/ui_hd/icons/studio.png", "扩张", false, "magenta", actions.onExpand)
     local btnSet     = makeRightBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
+    refs.bossDot = btnBossOps.dot
+    refs.rivalDot = btnRival.dot
     refs.checkinDot = btnCheckin.dot
     refs.settingsDot = btnSet.dot
 
@@ -250,8 +254,8 @@ function HudP2.Build(actions)
                             },
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
-                                width = 48, gap = 6, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnCheckin.btn, btnAchieve.btn, btnExpand.btn, btnSet.btn },
+                                width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
+                                children = { btnBossOps.btn, btnRival.btn, btnCheckin.btn, btnAchieve.btn, btnExpand.btn, btnSet.btn },
                             },
                         },
                     },
@@ -332,6 +336,9 @@ function HudP2.Refresh()
     end
 
     refs.compDot:SetVisible(#(d.complaints or {}) > 0)
+    if refs.bossDot then refs.bossDot:SetVisible(p2.mystery ~= nil or p2.pendingBox ~= nil) end
+    local rc = p2.competitor or {}
+    if refs.rivalDot then refs.rivalDot:SetVisible(rc.active and (not rc.acquired) and ((rc.priceWarDays or 0) > 0 or (rc.reviewAttackDays or 0) > 0)) end
     refs.checkinDot:SetVisible(p2.checkinDay ~= s.day)
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
 

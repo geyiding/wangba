@@ -1,6 +1,6 @@
 -- ============================================================================
 -- AudioService: 程序化音效与深夜网吧氛围 BGM（SoundSynth + SoundPlayer）
---   * 50ms SFX 节流防叠音爆音；首次手势交互后解锁；音乐/音效/振动独立开关
+--   * 50ms SFX 节流防叠音爆音；手势唤醒移动 WebAudio；DWP 异步加载真实 BGM + 程序化无缝兜底
 -- ============================================================================
 local AudioService = {}
 
@@ -8,12 +8,24 @@ local BGM_ASSET_PATH = "audio/Late_Night_Netcafe_Lo-Fi_20261203064533.mp3"
 
 local defined_ = false
 local inited_ = false
+local soundPlayerReady_ = false
 local unlocked_ = false
+local paused_ = false
+local gestureAwake_ = false
+local bgmAssetReady_ = false
+local watchdogAccum_ = 0
+
 local bgmLoop_ = nil
 local bgmSource_ = nil
 local bgmSound_ = nil
+local fallbackBgmSrc_ = nil
+local fallbackSounds_ = {}
+local fallbackVoices_ = {}
+local fallbackVoiceCursor_ = 1
 local rainLoop_ = nil
 local audioScene_ = nil
+local audioEventNode_ = nil
+local audioEventSO_ = nil
 local lastPlay_ = {}
 local nowTime_ = 0
 
@@ -195,62 +207,155 @@ local function defineSounds()
     })
 end
 
-function AudioService.Init(prefs)
-    if prefs then prefsRef = prefs end
-    if inited_ then return end
-    if not audio or not Scene then return end
-    if not tryLoadLibs() then return end
+local function ensureDeviceAwake(fromGesture)
+    if fromGesture then
+        paused_ = false
+        gestureAwake_ = true
+    end
+    if not audio then return end
 
-    local ok, err = pcall(function()
-        defineSounds()
-        audioScene_ = Scene()
-        local cam = audioScene_:CreateChild("AudioListenerNode")
-        local listener = cam:CreateComponent("SoundListener")
-        audio:SetListener(listener)
-
-        -- 优先尝试加载生成的真 Lo-Fi 成品 MP3，并用已修复的程序化 12s Lo-Fi 兜底
-        if cache then
-            pcall(function()
-                local snd = cache:GetResource("Sound", BGM_ASSET_PATH)
-                if snd then
-                    snd:SetLooped(true)
-                    local bgmNode = audioScene_:CreateChild("BgmMusicNode")
-                    local src = bgmNode:CreateComponent("SoundSource")
-                    src:SetSoundType(SOUND_MUSIC or "Music")
-                    bgmSound_ = snd
-                    bgmSource_ = src
-                end
-            end)
+    pcall(function()
+        if audio.IsInitialized and not audio:IsInitialized() and audio.SetMode then
+            audio:SetMode(100, 44100, true, true)
         end
-
-        SoundPlayer.Init({ scene = audioScene_, voices = { Dry = 8, Ambient = 4 } })
-        SoundPlayer.Register("wb_click",    { bus = "Dry", max = 3, priority = 2, gain = 0.55 })
-        SoundPlayer.Register("wb_cash",     { bus = "Dry", max = 3, priority = 5, gain = 0.75 })
-        SoundPlayer.Register("wb_bigdrop",  { bus = "Dry", max = 2, priority = 8, gain = 0.85 })
-        SoundPlayer.Register("wb_alert",    { bus = "Dry", max = 2, priority = 6, gain = 0.65 })
-        SoundPlayer.Register("wb_eat",      { bus = "Dry", max = 2, priority = 4, gain = 0.60 })
-        SoundPlayer.Register("wb_phone",    { bus = "Dry", max = 2, priority = 7, gain = 0.70 })
-        SoundPlayer.Register("wb_upgrade",  { bus = "Dry", max = 2, priority = 7, gain = 0.75 })
-        SoundPlayer.Register("wb_bgm_night",{ bus = "Ambient", gain = 0.42 })
-
-        SoundSynth.Prepare({ "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade", "wb_bigdrop", "wb_bgm_night" })
-        inited_ = true
     end)
-    if not ok then
-        print("[AudioService] init skipped: " .. tostring(err))
+
+    pcall(function()
+        if audio.SetMasterGain then
+            audio:SetMasterGain(SOUND_MASTER or "Master", 1.0)
+            audio:SetMasterGain(SOUND_MUSIC or "Music", 1.0)
+            audio:SetMasterGain("Dry", 1.0)
+            audio:SetMasterGain("Ambient", 1.0)
+        end
+    end)
+
+    pcall(function()
+        local needPlay = fromGesture or (audio.IsPlaying and not audio:IsPlaying())
+        if needPlay and audio.Play then
+            audio:Play()
+        end
+    end)
+
+    if fromGesture or (not paused_) then
+        pcall(function()
+            if audio.ResumeAll then audio:ResumeAll() end
+        end)
+        pcall(function()
+            if audio.ResumeSoundType then
+                audio:ResumeSoundType("Dry")
+                audio:ResumeSoundType("Ambient")
+                audio:ResumeSoundType(SOUND_MUSIC or "Music")
+            end
+        end)
     end
 end
 
-function AudioService.Update(dt)
-    nowTime_ = nowTime_ + math.min(math.max(dt or 0, 0), 0.05)
+local function buildFallbackPcmSound(rate, durSec, fn, looped)
+    if not VectorBuffer or not Sound then return nil end
+    local ok, snd = pcall(function()
+        local frames = math.max(64, math.floor(rate * durSec + 0.5))
+        local vb = VectorBuffer()
+        local twoPi = math.pi * 2
+        for i = 0, frames - 1 do
+            local t = i / rate
+            local sVal = fn(t, durSec, twoPi) or 0
+            if sVal > 1 then sVal = 1 elseif sVal < -1 then sVal = -1 end
+            vb:WriteShort(math.floor(sVal * 32760 + 0.5))
+        end
+        vb:Seek(0)
+        local sObj = Sound.new()
+        sObj:SetFormat(rate, true, false)
+        sObj:LoadRaw(vb)
+        if looped and sObj.SetLooped then sObj:SetLooped(true) end
+        return sObj
+    end)
+    return ok and snd or nil
 end
 
-local function refreshBgm()
+local function buildFallbackSfxBank()
+    if fallbackSounds_.wb_click then return end
+    local rate = 24000
+    fallbackSounds_.wb_click = buildFallbackPcmSound(rate, 0.045, function(t, dur, twoPi)
+        local env = math.exp(-t / 0.014) * math.min(1, t / 0.002)
+        local f = 960 + 260 * (t / dur)
+        return math.sin(twoPi * f * t) * 0.45 * env
+    end)
+    fallbackSounds_.wb_cash = buildFallbackPcmSound(rate, 0.22, function(t, _, twoPi)
+        local f = (t < 0.065) and 1174 or 1568
+        local tl = (t < 0.065) and t or (t - 0.065)
+        local env = math.exp(-tl / 0.055) * math.min(1, tl / 0.002)
+        return (math.sin(twoPi * f * t) + 0.28 * math.sin(twoPi * f * 2 * t)) * 0.52 * env
+    end)
+    fallbackSounds_.wb_bigdrop = buildFallbackPcmSound(rate, 0.42, function(t, _, twoPi)
+        local idx = math.min(4, math.floor(t / 0.075) + 1)
+        local notes = { 523.25, 659.25, 783.99, 1046.5 }
+        local tl = t - (idx - 1) * 0.075
+        local env = math.exp(-tl / 0.095) * math.min(1, tl / 0.003)
+        return math.sin(twoPi * notes[idx] * t) * 0.62 * env
+    end)
+    fallbackSounds_.wb_alert = buildFallbackPcmSound(rate, 0.24, function(t, _, twoPi)
+        local f = (t < 0.11) and (520 - 1100 * t) or (460 - 1100 * (t - 0.11))
+        local tl = (t < 0.11) and t or (t - 0.11)
+        local env = math.exp(-tl / 0.055) * math.min(1, tl / 0.003)
+        return math.sin(twoPi * f * t) * 0.50 * env
+    end)
+    fallbackSounds_.wb_eat = buildFallbackPcmSound(rate, 0.15, function(t, dur, twoPi)
+        local env = math.exp(-t / 0.045) * math.min(1, t / 0.003)
+        return math.sin(twoPi * (420 + 240 * (t / dur)) * t) * 0.45 * env
+    end)
+    fallbackSounds_.wb_phone = buildFallbackPcmSound(rate, 0.32, function(t, _, twoPi)
+        local f = (t < 0.14) and 1318 or 1760
+        local tl = (t < 0.14) and t or (t - 0.14)
+        local env = math.exp(-tl / 0.065) * math.min(1, tl / 0.003)
+        return math.sin(twoPi * f * t) * 0.50 * env
+    end)
+    fallbackSounds_.wb_upgrade = buildFallbackPcmSound(rate, 0.30, function(t, dur, twoPi)
+        local env = math.exp(-t / 0.10) * math.min(1, t / 0.003)
+        local f = 440 + 440 * (t / dur)
+        return math.sin(twoPi * f * t) * 0.55 * env
+    end)
+    -- 轻柔 4 秒 Lo-Fi 兜底和弦循环（零外部依赖，直到 MP3 或 SoundPlayer 接管）
+    fallbackSounds_.wb_bgm_night = buildFallbackPcmSound(11025, 4.0, function(t, dur, twoPi)
+        local bar = math.floor(t / 1.0) % 4
+        local roots = { 220.0, 174.61, 146.83, 164.81 }
+        local thirds = { 261.63, 220.0, 174.61, 196.0 }
+        local tl = t % 1.0
+        local env = math.exp(-tl / 0.62) * math.min(1, tl / 0.025)
+        local loopFade = math.min(1, t / 0.03) * math.min(1, (dur - t) / 0.03)
+        local sig = math.sin(twoPi * roots[bar + 1] * t) * 0.45 + math.sin(twoPi * thirds[bar + 1] * t) * 0.35
+        return sig * 0.24 * env * loopFade
+    end, true)
+
+    if audioScene_ and #fallbackVoices_ == 0 then
+        for i = 1, 6 do
+            local n = audioScene_:CreateChild("FbSfx" .. i)
+            local src = n:CreateComponent("SoundSource")
+            src:SetSoundType("Dry")
+            fallbackVoices_[i] = src
+        end
+        local bn = audioScene_:CreateChild("FbBgmNode")
+        local bsrc = bn:CreateComponent("SoundSource")
+        bsrc:SetSoundType("Ambient")
+        fallbackBgmSrc_ = bsrc
+    end
+end
+
+local function refreshBgm(forceRestart)
     if not inited_ then return end
-    if bgmSource_ and bgmSound_ then
-        if unlocked_ and prefsRef.bgmOn then
+    local wantBgm = unlocked_ and (not paused_) and (prefsRef.bgmOn == true)
+
+    if bgmAssetReady_ and bgmSource_ and bgmSound_ then
+        if bgmLoop_ then
+            pcall(function() bgmLoop_:Stop(0.25) end)
+            bgmLoop_ = nil
+        end
+        if fallbackBgmSrc_ then
+            pcall(function() fallbackBgmSrc_:SetGain(0) end)
+        end
+        if wantBgm then
             pcall(function()
-                if not bgmSource_:IsPlaying() then
+                if bgmSound_.SetLooped then bgmSound_:SetLooped(true) end
+                if forceRestart or not bgmSource_:IsPlaying() then
                     bgmSource_:Play(bgmSound_, 0, 0.38)
                 else
                     bgmSource_:SetGain(0.38)
@@ -261,57 +366,268 @@ local function refreshBgm()
         end
         return
     end
-    if not SoundPlayer then return end
-    if unlocked_ and prefsRef.bgmOn then
-        if not bgmLoop_ then
+
+    if soundPlayerReady_ and SoundPlayer then
+        if fallbackBgmSrc_ then
+            pcall(function() fallbackBgmSrc_:SetGain(0) end)
+        end
+        if wantBgm then
+            local needNew = forceRestart or (not bgmLoop_)
+            if not needNew and bgmLoop_ and bgmLoop_.IsAlive then
+                local okAlive, alive = pcall(function() return bgmLoop_:IsAlive() end)
+                if okAlive and not alive then needNew = true end
+            end
+            if needNew then
+                if bgmLoop_ then
+                    pcall(function() bgmLoop_:Stop(0.05) end)
+                    bgmLoop_ = nil
+                end
+                pcall(function()
+                    bgmLoop_ = SoundPlayer.Loop("wb_bgm_night", { gain = 0.38 })
+                end)
+            else
+                pcall(function() bgmLoop_:SetGain(0.38) end)
+            end
+        else
+            if bgmLoop_ then
+                pcall(function() bgmLoop_:SetGain(0) end)
+            end
+        end
+        return
+    end
+
+    if fallbackBgmSrc_ and fallbackSounds_.wb_bgm_night then
+        if wantBgm then
             pcall(function()
-                bgmLoop_ = SoundPlayer.Loop("wb_bgm_night", { gain = 0.42 })
+                if forceRestart or not fallbackBgmSrc_:IsPlaying() then
+                    fallbackBgmSrc_:Play(fallbackSounds_.wb_bgm_night, 0, 0.34)
+                else
+                    fallbackBgmSrc_:SetGain(0.34)
+                end
             end)
         else
-            pcall(function() bgmLoop_:SetGain(0.42) end)
-        end
-    else
-        if bgmLoop_ then
-            pcall(function() bgmLoop_:SetGain(0) end)
+            pcall(function() fallbackBgmSrc_:SetGain(0) end)
         end
     end
 end
 
-function AudioService.Unlock()
-    if unlocked_ then return end
+local function bindBgmSound(snd)
+    if not snd or not audioScene_ or not inited_ then return false end
+    local sz = (snd.GetDataSize and snd:GetDataSize()) or 0
+    local len = (snd.GetLength and snd:GetLength()) or 0
+    if sz <= 0 and len <= 0.5 then return false end
+    local ok = pcall(function()
+        if snd.SetLooped then snd:SetLooped(true) end
+        if not bgmSource_ then
+            local bgmNode = audioScene_:CreateChild("BgmMusicNode")
+            local src = bgmNode:CreateComponent("SoundSource")
+            src:SetSoundType(SOUND_MUSIC or "Music")
+            bgmSource_ = src
+        end
+        bgmSound_ = snd
+        bgmAssetReady_ = true
+    end)
+    if ok and bgmAssetReady_ then
+        refreshBgm(true)
+        return true
+    end
+    return false
+end
+
+function AudioService.Init(prefs)
+    if prefs then prefsRef = prefs end
+    if inited_ then return end
+    if not audio or not Scene then return end
+
+    local okCore, errCore = pcall(function()
+        ensureDeviceAwake(false)
+        audioScene_ = Scene()
+        local cam = audioScene_:CreateChild("AudioListenerNode")
+        local listener = cam:CreateComponent("SoundListener")
+        audio:SetListener(listener)
+        inited_ = true
+    end)
+    if not okCore then
+        print("[AudioService] core init skipped: " .. tostring(errCore))
+        return
+    end
+
+    -- 尝试加载 urhox-libs SoundPlayer/SoundSynth（部分运行环境若缺少 RandomGenerator 则自动走纯 PCM 兜底）
+    soundPlayerReady_ = false
+    if tryLoadLibs() then
+        local okSp, errSp = pcall(function()
+            defineSounds()
+            SoundPlayer.Init({ scene = audioScene_, voices = { Dry = 8, Ambient = 4 } })
+            SoundPlayer.Register("wb_click",     { bus = "Dry", max = 3, priority = 2, gain = 0.55 })
+            SoundPlayer.Register("wb_cash",      { bus = "Dry", max = 3, priority = 5, gain = 0.75 })
+            SoundPlayer.Register("wb_bigdrop",   { bus = "Dry", max = 2, priority = 8, gain = 0.85 })
+            SoundPlayer.Register("wb_alert",     { bus = "Dry", max = 2, priority = 6, gain = 0.65 })
+            SoundPlayer.Register("wb_eat",       { bus = "Dry", max = 2, priority = 4, gain = 0.60 })
+            SoundPlayer.Register("wb_phone",     { bus = "Dry", max = 2, priority = 7, gain = 0.70 })
+            SoundPlayer.Register("wb_upgrade",   { bus = "Dry", max = 2, priority = 7, gain = 0.75 })
+            SoundPlayer.Register("wb_bgm_night", { bus = "Ambient", gain = 0.38 })
+            SoundSynth.Prepare({ "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade", "wb_bigdrop", "wb_bgm_night" })
+        end)
+        if okSp then
+            soundPlayerReady_ = true
+        else
+            print("[AudioService] SoundPlayer fallback to PCM bank: " .. tostring(errSp))
+            pcall(buildFallbackSfxBank)
+        end
+    else
+        pcall(buildFallbackSfxBank)
+    end
+
+    -- 异步加载成品 MP3（移动端 DWP 下载就绪后再平滑接管 BGM）
+    if cache then
+        if cache.GetResourceAsync then
+            pcall(function()
+                cache:GetResourceAsync("Sound", BGM_ASSET_PATH, function(snd)
+                    bindBgmSound(snd)
+                end)
+            end)
+        elseif cache.GetResource then
+            pcall(function()
+                local snd = cache:GetResource("Sound", BGM_ASSET_PATH)
+                bindBgmSound(snd)
+            end)
+        end
+    end
+
+    -- 独立事件接收器：任何真实触摸/点击立即唤醒移动端 AudioContext，应用切前后台同步恢复
+    if Node then
+        pcall(function()
+            audioEventNode_ = Node()
+            audioEventSO_ = audioEventNode_:CreateScriptObject("LuaScriptObject")
+            if audioEventSO_ and audioEventSO_.SubscribeToEvent then
+                local onGesture = function() AudioService.OnUserGesture() end
+                local onBg = function() AudioService.SetPaused(true) end
+                local onFg = function()
+                    AudioService.SetPaused(false)
+                    AudioService.OnUserGesture()
+                end
+                audioEventSO_:SubscribeToEvent("TouchBegin", onGesture)
+                audioEventSO_:SubscribeToEvent("TouchEnd", onGesture)
+                audioEventSO_:SubscribeToEvent("MouseButtonDown", onGesture)
+                audioEventSO_:SubscribeToEvent("AppWillEnterBackground", onBg)
+                audioEventSO_:SubscribeToEvent("AppDidEnterBackground", onBg)
+                audioEventSO_:SubscribeToEvent("AppWillEnterForeground", onFg)
+                audioEventSO_:SubscribeToEvent("AppDidEnterForebackground", onFg)
+            end
+        end)
+    end
+
+    local isInit = audio.IsInitialized and audio:IsInitialized() or false
+    local isPlay = audio.IsPlaying and audio:IsPlaying() or false
+    local rate = audio.GetMixRate and audio:GetMixRate() or 0
+    print(string.format("[AudioService] init ok: sp=%s init=%s play=%s rate=%d",
+        tostring(soundPlayerReady_), tostring(isInit), tostring(isPlay), tonumber(rate) or 0))
+end
+
+function AudioService.Update(dt)
+    local step = math.min(math.max(dt or 0, 0), 0.05)
+    nowTime_ = nowTime_ + step
+    if not inited_ or not unlocked_ or paused_ or not prefsRef.bgmOn then
+        return
+    end
+    watchdogAccum_ = watchdogAccum_ + step
+    if watchdogAccum_ >= 1.0 then
+        watchdogAccum_ = 0
+        if audio and audio.IsPlaying and not audio:IsPlaying() then
+            ensureDeviceAwake(false)
+        end
+        if bgmAssetReady_ and bgmSource_ and bgmSound_ then
+            pcall(function()
+                if not bgmSource_:IsPlaying() then
+                    bgmSource_:Play(bgmSound_, 0, 0.38)
+                end
+            end)
+        elseif soundPlayerReady_ and not bgmLoop_ then
+            refreshBgm(false)
+        elseif (not soundPlayerReady_) and fallbackBgmSrc_ then
+            pcall(function()
+                if not fallbackBgmSrc_:IsPlaying() then
+                    refreshBgm(true)
+                end
+            end)
+        end
+    end
+end
+
+function AudioService.OnUserGesture()
+    if not inited_ then return end
+    ensureDeviceAwake(true)
     unlocked_ = true
-    refreshBgm()
+    local needRestart = bgmAssetReady_ and bgmSource_ and (prefsRef.bgmOn == true) and (not paused_)
+    if needRestart then
+        local okPlay, playing = pcall(function() return bgmSource_:IsPlaying() end)
+        refreshBgm(not (okPlay and playing))
+    else
+        refreshBgm(false)
+    end
+end
+
+function AudioService.Unlock()
+    if not inited_ then return end
+    ensureDeviceAwake(false)
+    unlocked_ = true
+    refreshBgm(false)
 end
 
 function AudioService.ApplyPrefs(prefs)
     if prefs then prefsRef = prefs end
-    refreshBgm()
+    if unlocked_ and not paused_ then
+        ensureDeviceAwake(false)
+    end
+    refreshBgm(false)
 end
 
 function AudioService.SetPaused(paused)
+    paused_ = (paused == true)
     if not audio then return end
-    pcall(function()
-        if paused then
+    if paused_ then
+        pcall(function()
             audio:PauseSoundType("Dry")
             audio:PauseSoundType("Ambient")
             audio:PauseSoundType(SOUND_MUSIC or "Music")
-        else
+        end)
+    else
+        pcall(function() if audio.ResumeAll then audio:ResumeAll() end end)
+        pcall(function()
             audio:ResumeSoundType("Dry")
             audio:ResumeSoundType("Ambient")
             audio:ResumeSoundType(SOUND_MUSIC or "Music")
-        end
-    end)
+        end)
+        pcall(function() if audio.Play then audio:Play() end end)
+    end
+    refreshBgm(false)
 end
 
 function AudioService.Play(name, gainMul)
-    AudioService.Unlock()
-    if not inited_ or not SoundPlayer or not prefsRef.sfxOn then return end
+    if not inited_ then return end
+    ensureDeviceAwake(false)
+    unlocked_ = true
+    refreshBgm(false)
+    if not prefsRef.sfxOn then return end
     local last = lastPlay_[name] or -1
     if nowTime_ - last < 0.05 then return end
     lastPlay_[name] = nowTime_
-    pcall(function()
-        SoundPlayer.Play(name, { gain = gainMul or 1 })
-    end)
+    if soundPlayerReady_ and SoundPlayer then
+        pcall(function()
+            SoundPlayer.Play(name, { gain = gainMul or 1 })
+        end)
+    else
+        local snd = fallbackSounds_[name]
+        if snd and #fallbackVoices_ > 0 then
+            pcall(function()
+                local src = fallbackVoices_[fallbackVoiceCursor_]
+                fallbackVoiceCursor_ = (fallbackVoiceCursor_ % #fallbackVoices_) + 1
+                if src then
+                    src:Play(snd, 0, 0.65 * (gainMul or 1))
+                end
+            end)
+        end
+    end
 end
 
 function AudioService.Vibrate(kind)
@@ -326,22 +642,52 @@ function AudioService.Vibrate(kind)
     end)
 end
 
+function AudioService.GetDebugStatus()
+    return {
+        inited = inited_,
+        unlocked = unlocked_,
+        paused = paused_,
+        gestureAwake = gestureAwake_,
+        bgmAssetReady = bgmAssetReady_,
+    }
+end
+
 function AudioService.Shutdown()
+    if audioEventSO_ and audioEventSO_.UnsubscribeFromAllEvents then
+        pcall(function() audioEventSO_:UnsubscribeFromAllEvents() end)
+    end
+    audioEventSO_ = nil
+    audioEventNode_ = nil
     if bgmSource_ then
         pcall(function() bgmSource_:StopImmediate() end)
     end
     bgmSource_ = nil
     bgmSound_ = nil
-    if inited_ and SoundPlayer then
+    if fallbackBgmSrc_ then
+        pcall(function() fallbackBgmSrc_:StopImmediate() end)
+    end
+    fallbackBgmSrc_ = nil
+    for _, v in ipairs(fallbackVoices_) do
+        pcall(function() v:StopImmediate() end)
+    end
+    fallbackVoices_ = {}
+    fallbackSounds_ = {}
+    if inited_ and soundPlayerReady_ and SoundPlayer then
         pcall(function()
             SoundPlayer.StopAll(0.1)
             SoundPlayer.Shutdown()
         end)
     end
+    soundPlayerReady_ = false
     bgmLoop_ = nil
     rainLoop_ = nil
     audioScene_ = nil
     inited_ = false
+    unlocked_ = false
+    paused_ = false
+    gestureAwake_ = false
+    bgmAssetReady_ = false
+    watchdogAccum_ = 0
 end
 
 return AudioService

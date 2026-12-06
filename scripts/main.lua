@@ -23,6 +23,9 @@ local NightShift = require("phase1/NightShift")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
 local CafeSim = require("phase2/CafeSim")
+local CafeMystery = require("phase2/CafeMystery")
+local Competitor = require("phase2/Competitor")
+local Expansion = require("phase2/Expansion")
 local SceneView = require("ui/SceneView")
 local TitleScreen = require("ui/TitleScreen")
 local HudP1 = require("ui/HudP1")
@@ -41,6 +44,9 @@ local SidePlayModal = require("ui/SidePlayModal")
 local NightShiftModal = require("ui/NightShiftModal")
 local SkillModal = require("ui/SkillModal")
 local BrowserModal = require("ui/BrowserModal")
+local BossOpsModal = require("ui/BossOpsModal")
+local RivalWarModal = require("ui/RivalWarModal")
+local EsportsMatchModal = require("ui/EsportsMatchModal")
 local TutorialGuide = require("ui/TutorialGuide")
 local ConsumeModal = require("ui/ConsumeModal")
 local DialogChatModal = require("ui/DialogChatModal")
@@ -87,6 +93,9 @@ local function SyncScreens()
         CornerPopupOverlay.ClearAll()
         ConsumeModal.CancelSilent()
         DialogChatModal.Close()
+        BossOpsModal.Close()
+        RivalWarModal.Close()
+        EsportsMatchModal.Close()
         TitleScreen.SetVisible(true)
         HudP1.SetVisible(false)
         HudP2.SetVisible(false)
@@ -109,6 +118,10 @@ local function SyncScreens()
             BrowserModal.CloseAlert()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
+        else
+            BossOpsModal.Close()
+            RivalWarModal.Close()
+            EsportsMatchModal.Close()
         end
         HudP1.SetVisible(not p2)
         HudP2.SetVisible(p2)
@@ -121,6 +134,7 @@ local function IsAnyModalOpen()
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
         or NightShiftModal.IsOpen() or SkillModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
         or InteractiveAlertModal.IsOpen()
+        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
         or TutorialGuide.IsBlockingModalOpen()
 end
@@ -137,6 +151,7 @@ local function IsCornerPopupAllowed()
         or SkillModal.IsOpen() or ReceptionModal.IsOpen()
         or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
         or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
+        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
         or ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
         or TutorialGuide.IsBlockingModalOpen()
@@ -162,6 +177,9 @@ local function RefreshAllHud()
     if NightShiftModal.IsOpen() then NightShiftModal.Refresh() end
     if SkillModal.IsOpen() then SkillModal.Refresh() end
     if BrowserModal.IsOpen() then BrowserModal.Refresh() end
+    if BossOpsModal.IsOpen() then BossOpsModal.Refresh() end
+    if RivalWarModal.IsOpen() then RivalWarModal.Refresh() end
+    if EsportsMatchModal.IsOpen() then EsportsMatchModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
     TutorialGuide.Refresh(
         ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
@@ -184,6 +202,7 @@ local function BuildRootUI()
         onOpenReception = function(tabIdx) ModalRouter.OpenReception(tabIdx) end,
         onOpenSocial = function() ModalRouter.OpenSocial() end,
         onOpenWork = function() ModalRouter.OpenWork() end,
+        onOpenMystery = function() ModalRouter.OpenBossOps(2); RefreshAllHud() end,
         onSelectZone = function(zoneKey)
             GameEngine.SwitchSeatDirect(zoneKey)
             ModalRouter.OpenWork()
@@ -276,6 +295,8 @@ local function BuildRootUI()
         onStaff = ModalRouter.OpenStaff,
         onMarketing = ModalRouter.OpenMarketing,
         onShop = ModalRouter.OpenShop,
+        onBossOps = function() ModalRouter.OpenBossOps(1) end,
+        onRivalWar = ModalRouter.OpenRivalWar,
         onNotice = SystemModals.OpenUpdateNotes,
         onComplaints = ModalRouter.OpenComplaints,
         onReport = function() NarrativeModals.OpenDailyReport() end,
@@ -581,6 +602,9 @@ local function BuildRootUI()
     local skillOverlay = SkillModal.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
+    local bossOpsOverlay = BossOpsModal.Build(function() RefreshAllHud() end)
+    local rivalWarOverlay = RivalWarModal.Build(function() RefreshAllHud() end)
+    local esportsMatchOverlay = EsportsMatchModal.Build(function() RefreshAllHud() end)
     local browserAlertOverlay = BrowserModal.BuildAlertOverlay()
     local tutorialCard = TutorialGuide.Build(function() RefreshAllHud() end)
     local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)
@@ -597,6 +621,9 @@ local function BuildRootUI()
             SkillModal.Close()
             BrowserModal.Close()
             BrowserModal.CloseAlert()
+            BossOpsModal.Close()
+            RivalWarModal.Close()
+            EsportsMatchModal.Close()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             SystemModals.CloseAll()
@@ -623,6 +650,9 @@ local function BuildRootUI()
             SkillModal.Close()
             BrowserModal.Close()
             BrowserModal.CloseAlert()
+            BossOpsModal.Close()
+            RivalWarModal.Close()
+            EsportsMatchModal.Close()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             NarrativeModals.Close()
@@ -660,7 +690,7 @@ local function BuildRootUI()
     toastPanel_:SetVisible(false)
 
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay, nightShiftOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -744,12 +774,20 @@ function Start()
         GameEngine = GameEngine,
         State = State,
         SaveService = SaveService,
+        AudioService = Audio,
         CafeSim = CafeSim,
+        CafeMystery = CafeMystery,
+        Competitor = Competitor,
+        Expansion = Expansion,
         TitleScreen = TitleScreen,
         HudP1 = HudP1,
         HudP2 = HudP2,
+        BossOpsModal = BossOpsModal,
+        RivalWarModal = RivalWarModal,
+        EsportsMatchModal = EsportsMatchModal,
         ModalGrid = ModalGrid,
         PcDesktopModal = PcDesktopModal,
+        PcAutoLootShow = require("ui/PcAutoLootShow"),
         MiniPlayEngine = MiniPlayEngine,
         PcMiniPlayStage = PcMiniPlayStage,
         ReceptionModal = ReceptionModal,
@@ -806,6 +844,9 @@ end
 function HandleInputFocus(eventType, eventData)
     local focused = eventData["Focus"]:GetBool()
     Audio.SetPaused(not focused)
+    if focused and Audio.OnUserGesture then
+        Audio.OnUserGesture()
+    end
     if not focused and GameEngine.mode == "playing" and GameEngine.state then
         SaveService.SaveLocal(GameEngine.state)
         if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
@@ -823,6 +864,7 @@ function HandleUpdate(eventType, eventData)
     local phoneBlocking = PhoneModal.IsOpen() and (not PhoneModal.IsNonBlockingMode())
     local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or phoneBlocking
         or CrewModal.IsOpen() or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
+        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
@@ -838,10 +880,16 @@ function HandleUpdate(eventType, eventData)
 
     if scene_ then scene_:Tick(dt) end
     PcDesktopModal.Tick(dt)
+    EsportsMatchModal.Tick(dt)
     ConsumeModal.Update(dt)
     PhoneModal.Update(dt)
     AdService.Update(dt)
     HudP1.Update(dt)
+    if State.runtime.openBossMystery then
+        State.runtime.openBossMystery = false
+        ModalRouter.OpenBossOps(2)
+        RefreshAllHud()
+    end
     local cx, cy = HudP1.GetCashTarget()
     CashFxOverlay.Update(dt, cx, cy)
     CornerPopupOverlay.Update(dt, modalBlocksPopup)

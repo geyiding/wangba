@@ -1,0 +1,170 @@
+-- ============================================================================
+-- RivalWarModal: Ch7「星耀连锁商战」（价格战反制 / 口碑压制 / 最终收购）
+-- ============================================================================
+local UI = require("urhox-libs/UI")
+local UITheme = require("ui/UITheme")
+local GameEngine = require("core/GameEngine")
+local P2Data = require("config/Phase2Data")
+local Competitor = require("phase2/Competitor")
+local Audio = require("core/AudioService")
+
+local RivalWarModal = {}
+
+local overlay_ = nil
+local isOpen_ = false
+local onDirtyCb_ = nil
+
+local refs = {
+    threatLbl = nil,
+    statusLbl = nil,
+    cards = {},
+}
+
+local function notifyDirty()
+    if onDirtyCb_ then onDirtyCb_() end
+end
+
+function RivalWarModal.Build(onDirty)
+    onDirtyCb_ = onDirty
+
+    refs.threatLbl = UI.Label { text = "威胁 45 · 击退 0/3", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, width = "100%" }
+    refs.statusLbl = UI.Label { text = "价格战: 无 · 水军: 无", fontSize = 11, color = UITheme.C.cyan, width = "100%" }
+
+    local closeBtn = UITheme.Button {
+        text = "×", variant = "slate", width = 30, height = 28, fontSize = 15,
+        onClick = function() Audio.Play("wb_click"); RivalWarModal.Close() end,
+    }
+
+    local heroStage = UI.Panel {
+        width = "100%", height = 140, padding = 8, gap = 8,
+        flexDirection = "row", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "hero" },
+            UITheme.HDImage { src = "portraits/boss_03.png", width = 124, height = 124 },
+            UI.Column {
+                flexGrow = 1, flexBasis = 0, minWidth = 0, height = "100%", justifyContent = "space-between",
+                children = {
+                    UI.Row {
+                        width = "100%", alignItems = "center", justifyContent = "space-between",
+                        children = {
+                            UI.Label { text = "星耀商战", fontSize = 16, fontWeight = "bold", color = UITheme.C.white },
+                            closeBtn,
+                        },
+                    },
+                    UI.Column {
+                        width = "100%", gap = 4,
+                        children = {
+                            UI.Label { text = "对门连锁电竞馆", fontSize = 12, color = UITheme.C.textSub },
+                            refs.threatLbl,
+                            refs.statusLbl,
+                        },
+                    },
+                },
+            },
+        },
+    }
+
+    local rows = { {}, {} }
+    for idx, act in ipairs(P2Data.RIVAL_ACTIONS or {}) do
+        local rowIdx = (idx <= 2) and 1 or 2
+        local btn = UITheme.Button {
+            text = (idx == 4) and "全网收购" or ("出招 " .. UITheme.FormatCash(act.cost)),
+            variant = (idx == 4) and "gold" or "cyan",
+            width = "100%", height = 30, fontSize = 11,
+            onClick = function()
+                local s = GameEngine.state
+                if s then Competitor.ExecuteAction(s, act.id) end
+                notifyDirty(); RivalWarModal.Refresh()
+            end,
+        }
+        local fxL = UI.Label { text = act.desc, fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 26, textAlign = "center", whiteSpace = "normal", overflow = "hidden" }
+        refs.cards[idx] = { cfg = act, btn = btn, fxL = fxL }
+        rows[rowIdx][#rows[rowIdx] + 1] = UI.Panel {
+            flexGrow = 1, flexBasis = 0, height = 148, padding = 7, gap = 4,
+            flexDirection = "column", alignItems = "center", justifyContent = "space-between",
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "cell" },
+                UITheme.HDImage { src = act.icon, width = 52, height = 52 },
+                UI.Label { text = act.name, fontSize = 12, fontWeight = "bold", color = UITheme.C.white, width = "100%", textAlign = "center" },
+                fxL,
+                btn,
+            },
+        }
+    end
+
+    local card = UI.Panel {
+        width = 344, padding = 8, gap = 8, flexDirection = "column",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        onClick = function() end,
+        children = {
+            UITheme.NineSlice { preset = "panel" },
+            heroStage,
+            UI.Row { width = "100%", gap = 6, children = rows[1] },
+            UI.Row { width = "100%", gap = 6, children = rows[2] },
+        },
+    }
+
+    overlay_ = UI.Panel {
+        position = "absolute", top = 0, left = 0, right = 0, bottom = 0, zIndex = 65,
+        backgroundColor = UITheme.C.backdropDeep,
+        justifyContent = "center", alignItems = "center",
+        paddingHorizontal = 4, paddingVertical = 4,
+        onClick = function() Audio.Play("wb_click"); RivalWarModal.Close() end,
+        children = { card },
+    }
+    overlay_:SetVisible(false)
+    return overlay_
+end
+
+function RivalWarModal.Refresh()
+    local s = GameEngine.state
+    if not s or s.phase ~= 2 or not overlay_ then return end
+    local snap = Competitor.GetSnapshot(s)
+    if snap.acquired then
+        refs.threatLbl:SetText("✓ 已吞并 · 日分红 ¥2,200")
+        refs.threatLbl:SetFontColor(UITheme.C.green)
+        refs.statusLbl:SetText("星耀馆已改为极速分店")
+    else
+        refs.threatLbl:SetText(string.format("威胁 %d/100 · 击退 %d/3 次", snap.threat, snap.countered))
+        refs.threatLbl:SetFontColor(snap.threat <= 25 and UITheme.C.green or UITheme.C.gold)
+        local pw = snap.priceWarDays > 0 and ("价格战" .. snap.priceWarDays .. "天") or "无价格战"
+        local rv = snap.reviewAttackDays > 0 and ("水军" .. snap.reviewAttackDays .. "天") or "无水军"
+        refs.statusLbl:SetText(pw .. " · " .. rv)
+    end
+
+    for _, card in ipairs(refs.cards) do
+        local c = card.cfg
+        if snap.acquired then
+            card.btn:SetLabel("已吞并")
+            card.btn:SetBtnDisabled(true)
+        elseif c.id == "acquire_rival" then
+            local okCond = snap.threat <= (c.reqThreatMax or 25) and snap.countered >= (c.reqCounterMin or 3)
+            card.btn:SetLabel(okCond and "收购 ¥6.8万" or "威胁>25")
+            card.btn:SetBtnDisabled((not okCond) or (s.cash or 0) < c.cost)
+        else
+            card.btn:SetLabel("出招 " .. UITheme.FormatCash(c.cost))
+            card.btn:SetBtnDisabled((s.cash or 0) < c.cost)
+        end
+    end
+end
+
+function RivalWarModal.Open()
+    local s = GameEngine.state
+    if not s or s.phase ~= 2 then return end
+    isOpen_ = true
+    if overlay_ then overlay_:SetVisible(true) end
+    RivalWarModal.Refresh()
+end
+
+function RivalWarModal.Close()
+    isOpen_ = false
+    if overlay_ then overlay_:SetVisible(false) end
+end
+
+function RivalWarModal.IsOpen()
+    return isOpen_
+end
+
+return RivalWarModal

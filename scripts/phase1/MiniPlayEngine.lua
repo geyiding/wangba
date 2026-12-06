@@ -175,6 +175,158 @@ local LOOT_POOLS = {
     },
 }
 
+local SHOW_TIER_WEIGHTS = {
+    gray   = 18,
+    blue   = 26,
+    purple = 30,
+    gold   = 20,
+    red    = 6,
+}
+
+local SHOW_LOOT_POOLS = {
+    gold = {
+        gray = {
+            { name = "破碎紫装散件", icon = "Textures/ui_hd/market/mkt_dnf_clone.png", quip = "分解当垫子" },
+            { name = "零散无色晶块", icon = "Textures/ui_hd/market/mkt_coin_gold.png", quip = "蚊子腿也是肉" },
+        },
+        blue = {
+            { name = "成捆无色小晶", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "稳定进账中" },
+            { name = "稀有附魔粉卡", icon = "Textures/ui_hd/market/mkt_dnf_card.png", quip = "小赚一笔!" },
+        },
+        purple = {
+            { name = "紫卡·骨戒坯", icon = "Textures/ui_hd/market/mkt_dnf_card.png", quip = "紫光一闪!" },
+            { name = "+13强增幅券", icon = "Textures/ui_hd/market/mkt_dnf_amp.png", quip = "老板狂喜!" },
+        },
+        gold = {
+            { name = "深渊双黄闪光", icon = "Textures/ui_hd/market/mkt_dnf_mythic.png", quip = "队友全酸了!" },
+            { name = "纯净黄金增幅", icon = "Textures/ui_hd/market/mkt_dnf_amp.png", quip = "金光柱冲天!" },
+        },
+        red = {
+            { name = "神话双黄大爆", icon = "Textures/ui_hd/market/mkt_dnf_mythic.png", quip = "全网吧围观!!" },
+            { name = "太初绝世神兵", icon = "Textures/ui_hd/market/mkt_dnf_card.png", quip = "这波直接毕业!" },
+        },
+    },
+    raid = {
+        gray = {
+            { name = "生锈螺丝散件", icon = "Textures/ui_hd/market/mkt_cs_case.png", quip = "破铜烂铁带走" },
+            { name = "弹匣零件杂货", icon = "Textures/ui_hd/market/mkt_coin_raid.png", quip = "顺手揣兜里" },
+        },
+        blue = {
+            { name = "绝密军用物资", icon = "Textures/ui_hd/market/mkt_cs_case.png", quip = "盒里不空!" },
+            { name = "精良战术短刀", icon = "Textures/ui_hd/market/mkt_cs_knife.png", quip = "摸到值钱货!" },
+        },
+        purple = {
+            { name = "六套满改护甲", icon = "Textures/ui_hd/market/mkt_raid_suit.png", quip = "紫光出货啦!" },
+            { name = "高纯小金块", icon = "Textures/ui_hd/market/mkt_raid_goldbar.png", quip = "沉甸甸真香!" },
+        },
+        gold = {
+            { name = "满改纯金金条", icon = "Textures/ui_hd/market/mkt_raid_goldbar.png", quip = "金砖塞满包!" },
+            { name = "绝密六套武装", icon = "Textures/ui_hd/market/mkt_raid_suit.png", quip = "满载准备撤离!" },
+        },
+        red = {
+            { name = "绝世·非洲之心", icon = "Textures/ui_hd/market/mkt_raid_heart.png", quip = "大红出货!!快撤!" },
+            { name = "天降海洋之泪", icon = "Textures/ui_hd/market/mkt_raid_heart.png", quip = "今晚加鸡腿!!" },
+        },
+    },
+    boost = {
+        gray = {
+            { name = "顺风茶水赏金", icon = "Textures/ui_hd/icons/cash.png", quip = "稳稳拿捏!" },
+            { name = "连胜排位星标", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "轻松推进一局" },
+        },
+        blue = {
+            { name = "金牌辅助赏包", icon = "Textures/ui_hd/icons/cash.png", quip = "带飞不迷路" },
+            { name = "暗金武器皮肤", icon = "Textures/ui_hd/market/mkt_cs_ak.png", quip = "手感拉满!" },
+        },
+        purple = {
+            { name = "五杀MVP战利", icon = "Textures/ui_hd/market/mkt_cs_gloves.png", quip = "全场最佳!!" },
+            { name = "省标冲榜大赏", icon = "Textures/ui_hd/market/mkt_cs_ak.png", quip = "老板发红点了!" },
+        },
+        gold = {
+            { name = "大老板加鸡腿", icon = "Textures/ui_hd/market/mkt_cs_dlore.png", quip = "老板直呼大腿!" },
+            { name = "国服车队赏金", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "一波推爆水晶!" },
+        },
+        red = {
+            { name = "国一五杀天秀", icon = "Textures/ui_hd/market/mkt_cs_dlore.png", quip = "老板狂刷大红包!" },
+            { name = "纪念龙狙奇赏", icon = "Textures/ui_hd/market/mkt_cs_knife.png", quip = "这把直接封神!" },
+        },
+    },
+    companion = {
+        gray = {
+            { name = "粉丝小心心堆", icon = "Textures/ui_hd/icons/cash.png", quip = "直播间气氛暖" },
+            { name = "弹幕荧光棒礼", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "谢谢水友捧场!" },
+        },
+        blue = {
+            { name = "炫酷墨镜打赏", icon = "Textures/ui_hd/icons/cash.png", quip = "人气稳步涨!" },
+            { name = "点歌鲜花礼篮", icon = "Textures/ui_hd/market/mkt_cbg_ring.png", quip = "声音好听加倍!" },
+        },
+        purple = {
+            { name = "炫彩超跑空降", icon = "Textures/ui_hd/market/mkt_priv_crown.png", quip = "公屏刷起来!!" },
+            { name = "房管礼炮齐鸣", icon = "Textures/ui_hd/pc/sprites/spr_comp_rocket.png", quip = "热榜飙升中!" },
+        },
+        gold = {
+            { name = "土豪浪漫马车", icon = "Textures/ui_hd/market/mkt_priv_crown.png", quip = "老板大气破费!" },
+            { name = "金钻皇冠加冕", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "直播间沸腾啦!" },
+        },
+        red = {
+            { name = "榜一超级火箭", icon = "Textures/ui_hd/pc/sprites/spr_comp_rocket.png", quip = "满屏烟花炸场!!" },
+            { name = "豪哥帝王礼盒", icon = "Textures/ui_hd/market/mkt_priv_crown.png", quip = "全服播报起飞!" },
+        },
+    },
+    private = {
+        gray = {
+            { name = "散落铜钱元宝", icon = "Textures/ui_hd/market/mkt_coin_private.png", quip = "满地叮当响" },
+            { name = "沃玛首饰堆", icon = "Textures/ui_hd/market/mkt_priv_ring.png", quip = "一刀清一屏!" },
+        },
+        blue = {
+            { name = "祖玛元宝大袋", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "元宝捡到手软" },
+            { name = "护身特戒碎片", icon = "Textures/ui_hd/market/mkt_priv_ring.png", quip = "光柱亮起来了!" },
+        },
+        purple = {
+            { name = "麻痹神戒坯子", icon = "Textures/ui_hd/market/mkt_priv_ring.png", quip = "全屏紫光柱!" },
+            { name = "赤月圣战宝甲", icon = "Textures/ui_hd/market/mkt_priv_crown.png", quip = "砍翻沙城教主!" },
+        },
+        gold = {
+            { name = "开天斩神战刃", icon = "Textures/ui_hd/market/mkt_priv_blade.png", quip = "999999暴击金柱!" },
+            { name = "沙城霸主王冠", icon = "Textures/ui_hd/market/mkt_priv_crown.png", quip = "一刀满屏元宝!" },
+        },
+        red = {
+            { name = "屠龙至尊圣刃", icon = "Textures/ui_hd/market/mkt_priv_blade.png", quip = "全服唯一大红柱!" },
+            { name = "至尊麻痹特戒", icon = "Textures/ui_hd/market/mkt_priv_ring.png", quip = "直接横扫沙巴克!" },
+        },
+    },
+    account = {
+        gray = {
+            { name = "80环装武器盒", icon = "Textures/ui_hd/market/mkt_cbg_sword.png", quip = "五开稳稳保底" },
+            { name = "精致护腕杂宝", icon = "Textures/ui_hd/market/mkt_cbg_belt.png", quip = "自动摆摊回血" },
+        },
+        blue = {
+            { name = "高伤简易宝剑", icon = "Textures/ui_hd/market/mkt_cbg_sword.png", quip = "小赚一笔货!" },
+            { name = "变异灵兽胚子", icon = "Textures/ui_hd/market/mkt_cbg_pet.png", quip = "老板爱买这种!" },
+        },
+        purple = {
+            { name = "全红善恶神宠", icon = "Textures/ui_hd/market/mkt_cbg_pet.png", quip = "紫光鉴定出货!" },
+            { name = "愤怒特效腰带", icon = "Textures/ui_hd/market/mkt_cbg_belt.png", quip = "藏宝阁秒上架!" },
+        },
+        gold = {
+            { name = "晶清极品铠甲", icon = "Textures/ui_hd/market/mkt_cbg_armor.png", quip = "五开欧气爆棚!" },
+            { name = "神链·法暴极品", icon = "Textures/ui_hd/market/mkt_cbg_neck.png", quip = "老板私聊问价!" },
+        },
+        red = {
+            { name = "150无级别神刃", icon = "Textures/ui_hd/market/mkt_cbg_blade_god.png", quip = "当场暴富!!买房!" },
+            { name = "全服第一神链", icon = "Textures/ui_hd/market/mkt_cbg_neck.png", quip = "弹窗都炸红了!" },
+        },
+    },
+}
+
+local SHOW_SCATTER_ICONS = {
+    gold      = { "Textures/ui_hd/market/mkt_coin_gold.png", "Textures/ui_hd/pc/pc_coin_pile.png", "Textures/ui_hd/market/mkt_dnf_card.png", "Textures/ui_hd/market/mkt_dnf_amp.png", "Textures/ui_hd/market/mkt_dnf_clone.png" },
+    raid      = { "Textures/ui_hd/market/mkt_coin_raid.png", "Textures/ui_hd/market/mkt_cs_case.png", "Textures/ui_hd/market/mkt_raid_goldbar.png", "Textures/ui_hd/market/mkt_raid_suit.png", "Textures/ui_hd/market/mkt_cs_knife.png" },
+    boost     = { "Textures/ui_hd/icons/cash.png", "Textures/ui_hd/pc/pc_coin_pile.png", "Textures/ui_hd/market/mkt_cs_ak.png", "Textures/ui_hd/market/mkt_cs_gloves.png" },
+    companion = { "Textures/ui_hd/icons/cash.png", "Textures/ui_hd/pc/pc_coin_pile.png", "Textures/ui_hd/pc/sprites/spr_comp_rocket.png", "Textures/ui_hd/market/mkt_priv_crown.png" },
+    private   = { "Textures/ui_hd/market/mkt_coin_private.png", "Textures/ui_hd/pc/pc_coin_pile.png", "Textures/ui_hd/market/mkt_priv_ring.png", "Textures/ui_hd/market/mkt_priv_crown.png" },
+    account   = { "Textures/ui_hd/icons/cash.png", "Textures/ui_hd/market/mkt_cbg_sword.png", "Textures/ui_hd/market/mkt_cbg_belt.png", "Textures/ui_hd/market/mkt_cbg_pet.png", "Textures/ui_hd/market/mkt_cbg_armor.png" },
+}
+
 local function randFloat(rng, lo, hi)
     local r = (rng and rng.Next) and rng:Next() or math.random()
     return lo + r * (hi - lo)
@@ -476,6 +628,147 @@ function MiniPlayEngine.TapTarget(s, sess, slotIdx, rng)
         end
         return true, "revealed", drop, nil
     end
+end
+
+function MiniPlayEngine.RollAutoShowDrop(s, gameKey, rng)
+    local cfg = MiniPlayEngine.GetConfig(gameKey)
+    local ab = s and State.EnsureAdBuffs(s) or nil
+    local raid2x = (gameKey == "raid") and ab and ((ab.raidDoubleRounds or 0) > 0)
+
+    local tiers = { "gray", "blue", "purple", "gold", "red" }
+    local weights = {}
+    local totalW = 0
+    for i, tk in ipairs(tiers) do
+        local w = SHOW_TIER_WEIGHTS[tk] or 20
+        if tk == "red" and raid2x then
+            w = w * 2
+        elseif tk == "gold" and raid2x then
+            w = math.floor(w * 1.4)
+        end
+        weights[i] = w
+        totalW = totalW + w
+    end
+
+    local roll = randFloat(rng, 0, totalW)
+    local pickedTier = "purple"
+    local acc = 0
+    for i, tk in ipairs(tiers) do
+        acc = acc + weights[i]
+        if roll <= acc then
+            pickedTier = tk
+            break
+        end
+    end
+
+    local meta = MiniPlayEngine.TIER_META[pickedTier]
+    local showPool = (SHOW_LOOT_POOLS[gameKey] and SHOW_LOOT_POOLS[gameKey][pickedTier]) or SHOW_LOOT_POOLS.gold[pickedTier]
+    local item = showPool[randInt(rng, 1, #showPool)] or showPool[1]
+
+    local microAmt, microFans, valText = 0, 0, ""
+    if gameKey == "boost" then
+        microAmt = (pickedTier == "red" and 6) or (pickedTier == "gold" and 3) or (pickedTier == "purple" and 1) or 0
+        valText = (microAmt > 0) and string.format("+¥%d", microAmt) or "推塔加速"
+    elseif cfg.currency == "companion" then
+        microAmt = (pickedTier == "red" and 8) or (pickedTier == "gold" and 4) or (pickedTier == "purple" and 2) or 1
+        microFans = (pickedTier == "red" and 5) or (pickedTier == "gold" and 3) or 1
+        valText = string.format("+¥%d · 粉+%d", microAmt, microFans)
+    elseif cfg.currency == "cash" then
+        microAmt = (pickedTier == "red" and 10) or (pickedTier == "gold" and 5) or (pickedTier == "purple" and 2) or 1
+        valText = string.format("+¥%d", microAmt)
+    else
+        local mul = (pickedTier == "red" and 1.2) or (pickedTier == "gold" and 0.6) or (pickedTier == "purple" and 0.3) or 0.1
+        microAmt = math.max(0.1, math.floor(((cfg.baseUnit or 1.0) * mul) * 10 + 0.5) / 10)
+        valText = string.format("+%.1f万", microAmt)
+    end
+
+    return {
+        tier = pickedTier,
+        tierLabel = meta.label,
+        color = meta.color,
+        name = item.name,
+        icon = item.icon,
+        quip = item.quip or "手气不错!",
+        scatterIcons = SHOW_SCATTER_ICONS[gameKey] or SHOW_SCATTER_ICONS.gold,
+        microAmount = microAmt,
+        microFans = microFans,
+        unitLabel = cfg.unitLabel,
+        text = valText,
+    }
+end
+
+function MiniPlayEngine.ApplyAutoShowMicroReward(s, gameKey, drop, win)
+    if not s or not s.p1 or not drop or not win then return false end
+    local p1 = s.p1
+    if not p1.pcOnline then return false end
+    local cfg = MiniPlayEngine.GetConfig(gameKey)
+
+    win.autoLootCount = (win.autoLootCount or 0) + 1
+    win.lastAutoDrop = {
+        tier = drop.tier,
+        tierLabel = drop.tierLabel,
+        color = drop.color,
+        name = drop.name,
+        text = drop.text,
+        quip = drop.quip,
+        icon = drop.icon,
+    }
+
+    -- 防止暂停时间白嫖：同一游戏分钟或同波次仅入账一次微额掉落，仅真正常开时发放小彩头
+    local absMin = (s.day or 1) * 1440 + (s.minute or 0)
+    if (win._lastAutoRewardMin or -1) == absMin then
+        return true
+    end
+    if gameKey == "boost" and not MiniPlayEngine.FindActiveBoostWindow(s) then
+        return true
+    end
+    win._lastAutoRewardMin = absMin
+
+    local amt = drop.microAmount or 0
+    if amt > 0 then
+        if cfg.currency == "gold" or cfg.currency == "raid" or cfg.currency == "private" then
+            Market.AddCurrency(s, cfg.currency, amt)
+            State.RecordGoldEarned(s, cfg.currency, amt)
+            win.sessionGold = (win.sessionGold or 0) + amt
+        elseif cfg.currency == "cash" or cfg.currency == "companion" then
+            local cashAmt = math.floor(amt + 0.5)
+            if cashAmt > 0 then
+                s.cash = (s.cash or 0) + cashAmt
+                p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + cashAmt
+                State.RecordIncome(s, cashAmt, gameKey)
+                win.sessionCash = (win.sessionCash or 0) + cashAmt
+            end
+            if cfg.currency == "companion" and (drop.microFans or 0) > 0 then
+                p1.companionFans = (p1.companionFans or 0) + drop.microFans
+            end
+        end
+    end
+
+    if drop.tier == "red" or drop.tier == "gold" then
+        win.sessionLogs = win.sessionLogs or {}
+        table.insert(win.sessionLogs, 1, string.format("★爆出【%s】%s", drop.name, drop.text))
+        while #win.sessionLogs > 5 do table.remove(win.sessionLogs) end
+        p1.sessionLogs = win.sessionLogs
+    end
+    return true
+end
+
+function MiniPlayEngine.GetPrewarmShowTextures()
+    local seen, out = {}, {}
+    local function add(p)
+        if p and p ~= "" and not seen[p] then
+            seen[p] = true
+            out[#out + 1] = p
+        end
+    end
+    for _, pools in pairs(SHOW_LOOT_POOLS) do
+        for _, list in pairs(pools) do
+            for _, item in ipairs(list) do add(item.icon) end
+        end
+    end
+    for _, list in pairs(SHOW_SCATTER_ICONS) do
+        for _, p in ipairs(list) do add(p) end
+    end
+    return out
 end
 
 function MiniPlayEngine.Tick(sess, dt, rng)

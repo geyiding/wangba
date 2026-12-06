@@ -261,6 +261,7 @@ local function buildEventBadges(cost, fx)
     if fx.he and fx.he ~= 0 then out[#out + 1] = string.format("健康 %+d", math.floor(fx.he)) end
     if fx.hy and fx.hy ~= 0 then out[#out + 1] = string.format("卫生 %+d", math.floor(fx.hy)) end
     if fx.rep and fx.rep ~= 0 then out[#out + 1] = string.format("口碑 %+.1f", fx.rep) end
+    if fx.authority and fx.authority ~= 0 then out[#out + 1] = string.format("威望 %+d", math.floor(fx.authority)) end
     if fx.trust_xiaoliu then out[#out + 1] = string.format("小刘好感 %+d", fx.trust_xiaoliu) end
     if fx.trust_laowang then out[#out + 1] = string.format("老王好感 %+d", fx.trust_laowang) end
     if fx.trust_laoli then out[#out + 1] = string.format("老李好感 %+d", fx.trust_laoli) end
@@ -296,6 +297,7 @@ function GameEngine.ResolveEventChoice(choiceIdx)
     else
         if fx.cash then s.cash = s.cash + fx.cash end
         if fx.rep then s.p2.reputation = math.max(1.0, math.min(5.0, s.p2.reputation + fx.rep)) end
+        if fx.authority then CafeSim.AddAuthority(s, fx.authority) end
         if fx.licenseDays then
             s.p2.licensed = true
             s.p2.licenseDays = (s.p2.licenseDays or 0) + fx.licenseDays
@@ -359,14 +361,21 @@ function GameEngine.RechargeCard(tierId)
     end
     s.cash = s.cash - tier.cost
     State.RecordExpense(s, tier.cost, "card")
-    s.p1.cardBalance = (s.p1.cardBalance or 0) + tier.total
+    local sqTrust = (s.p1.suwanqing and s.p1.suwanqing.trust) or 18
+    local sqBonus = 0
+    if sqTrust >= (Npcs.SUWANQING.rechargeBonusTrust or 65) then
+        sqBonus = math.max(2, math.floor(tier.total * (Npcs.SUWANQING.rechargeBonusRate or 0.15) + 0.5))
+    end
+    local gotTotal = tier.total + sqBonus
+    s.p1.cardBalance = (s.p1.cardBalance or 0) + gotTotal
     if (s.tutorialStep or 0) == 2 then
         s.tutorialStep = 3
     end
     Audio.Play("wb_cash")
-    State.Float(string.format("上网卡 +¥%.0f", tier.total), "cyan")
-    State.Toast(string.format("充值成功！实付 ¥%d 得卡费 ¥%d（含赠送 ¥%d）", tier.cost, tier.total, tier.bonus))
-    State.AddLog(s, string.format("前台充上网卡 ¥%d 得 ¥%d", tier.cost, tier.total))
+    State.Float(string.format("上网卡 +¥%.0f", gotTotal), "cyan")
+    local bonusNote = sqBonus > 0 and string.format("（晚晴加赠¥%d）", sqBonus) or ""
+    State.Toast(string.format("充值成功！实付 ¥%d 得卡费 ¥%d%s", tier.cost, gotTotal, bonusNote))
+    State.AddLog(s, string.format("前台充上网卡 ¥%d 得 ¥%d%s", tier.cost, gotTotal, bonusNote))
     SaveService.MarkDirty(s, true)
     State.Bump(s)
     return true
@@ -664,12 +673,33 @@ function GameEngine.ReplyQqMessage(msgId, choiceIdx)
     return true
 end
 
+local function checkSuWanqingMilestones(s, sq, prevT)
+    if not sq then return end
+    local curT = sq.trust or 18
+    if curT >= (Npcs.SUWANQING.retainTrust or 75) then
+        sq.retainUnlocked = true
+    end
+    if prevT < 35 and curT >= 35 then
+        QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「以后熬夜记得找我接免费红枣茶，少喝冰饮。」")
+    elseif prevT < 50 and curT >= 50 then
+        QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「给你记了熟客VIP，吧台一律9折，别外传~」")
+    elseif prevT < 65 and curT >= 65 then
+        QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「自己人！以后找我充卡偷偷多送15%网费。」")
+    elseif prevT < 75 and curT >= 75 then
+        QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「等你盘下网吧当老板，姐留任帮你管前台！」")
+    end
+end
+
 function GameEngine.InteractSuWanqing(action, customDelta, customFx)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
     local p1 = s.p1
-    p1.suwanqing = p1.suwanqing or { trust = 18, chattedDay = 0, giftedDay = 0, teaDay = 0 }
+    p1.suwanqing = p1.suwanqing or {
+        trust = 18, chattedDay = 0, giftedDay = 0, teaDay = 0,
+        shelfDay = 0, posDay = 0, supperDay = 0, retainUnlocked = false,
+    }
     local sq = p1.suwanqing
+    local prevT = sq.trust or 18
 
     if action == "chat" then
         if sq.chattedDay == s.day then
@@ -679,8 +709,9 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
         local delta = customDelta or 6
         local fx = customFx or { mo = 5 }
         sq.chattedDay = s.day
-        sq.trust = State.Clamp((sq.trust or 18) + delta, 0, 100)
+        sq.trust = State.Clamp(prevT + delta, 0, 100)
         Needs.ApplyFx(s, fx)
+        checkSuWanqingMilestones(s, sq, prevT)
         Audio.Play("wb_click")
         State.Float("晚晴好感+" .. tostring(delta), "cyan")
         State.Toast(string.format("与苏晚晴吧台热聊了一阵（好感+%d）", delta))
@@ -699,23 +730,20 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
         s.cash = s.cash - 12
         State.RecordExpense(s, 12, "social")
         sq.giftedDay = s.day
-        local prevT = sq.trust or 18
         sq.trust = State.Clamp(prevT + 12, 0, 100)
         Needs.ApplyFx(s, { mo = 7 })
+        checkSuWanqingMilestones(s, sq, prevT)
         Audio.Play("wb_cash")
         State.Float("晚晴好感+12", "amber")
-        local unlockNote = (sq.trust >= 50) and " · 已解锁吧台全场9折!" or ""
+        local unlockNote = (sq.trust >= 75 and " · 已锁定二阶段留任!")
+            or (sq.trust >= 65 and " · 充卡加赠15%!")
+            or (sq.trust >= 50 and " · 吧台9折!") or ""
         State.Toast("请晚晴喝了热杨枝甘露" .. unlockNote)
-        if prevT < 35 and sq.trust >= 35 then
-            QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「以后熬夜记得找我接免费红枣茶，少喝冰饮。」")
-        elseif prevT < 50 and sq.trust >= 50 then
-            QQBus.PushPatron(s, "suwanqing", "苏晚晴", "「给你记了熟客VIP，吧台一律9折，别外传~」")
-        end
         if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
         return true
     elseif action == "tea" then
-        if (sq.trust or 0) < (Npcs.SUWANQING.teaTrust or 35) then
+        if prevT < (Npcs.SUWANQING.teaTrust or 35) then
             State.Toast("晚晴好感满 35 解锁免费红枣热茶")
             return false
         end
@@ -728,6 +756,76 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
         Audio.Play("wb_eat")
         State.Float("热茶 精力+12 健康+3", "green")
         State.Toast("苏晚晴递来红枣枸杞热茶：暖暖胃！")
+        State.Bump(s)
+        return true
+    elseif action == "shelf" then
+        if sq.shelfDay == s.day then
+            State.Toast("今天吧台货架已经帮晚晴理齐啦")
+            return false
+        end
+        if ((p1.st and p1.st.en) or 0) < 10 then
+            State.Toast("精力不足 10，先歇会再搭把手")
+            return false
+        end
+        sq.shelfDay = s.day
+        GameEngine.AdvanceMinutes(15)
+        Needs.ApplyFx(s, { en = -8, mo = 4 })
+        sq.trust = State.Clamp(prevT + 7, 0, 100)
+        s.cash = (s.cash or 0) + 18
+        s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + 18
+        State.RecordIncome(s, 18, "other", "理货+¥18")
+        checkSuWanqingMilestones(s, sq, prevT)
+        Audio.Play("wb_cash")
+        State.Float("工钱+¥18 好感+7", "green")
+        State.Toast("帮晚晴理好饮料货架：工钱 ¥18，好感+7")
+        State.AddLog(s, "帮苏晚晴整理吧台货架，赚¥18")
+        if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
+        State.Bump(s)
+        return true
+    elseif action == "pos" then
+        if sq.posDay == s.day then
+            State.Toast("今天收银扫码系统已经检修顺滑啦")
+            return false
+        end
+        sq.posDay = s.day
+        GameEngine.AdvanceMinutes(15)
+        Needs.ApplyFx(s, { en = -6, mo = 5 })
+        local skVal = (p1.skill and ((p1.skill.gold or 5) + (p1.skill.boost or 5))) or 10
+        local skillBonus = math.min(6, math.floor(skVal / 10))
+        local pay = 25 + skillBonus * 2
+        local trustAdd = 8 + (skillBonus >= 2 and 1 or 0)
+        sq.trust = State.Clamp(prevT + trustAdd, 0, 100)
+        s.cash = (s.cash or 0) + pay
+        s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + pay
+        State.RecordIncome(s, pay, "other", "修收银+¥" .. pay)
+        checkSuWanqingMilestones(s, sq, prevT)
+        Audio.Play("wb_cash")
+        State.Float(string.format("修收银+¥%d 好感+%d", pay, trustAdd), "cyan")
+        State.Toast(string.format("修好前台收银扫码系统：谢礼 ¥%d，好感+%d", pay, trustAdd))
+        State.AddLog(s, string.format("帮苏晚晴修好收银机，谢礼¥%d", pay))
+        if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
+        State.Bump(s)
+        return true
+    elseif action == "supper" then
+        if sq.supperDay == s.day then
+            State.Toast("今天宵夜已经跟晚晴拼完单啦")
+            return false
+        end
+        if (s.cash or 0) < 28 then
+            State.Toast("带热烤串夜宵需要 ¥28，现金不足")
+            return false
+        end
+        s.cash = s.cash - 28
+        State.RecordExpense(s, 28, "social")
+        sq.supperDay = s.day
+        sq.trust = State.Clamp(prevT + 14, 0, 100)
+        Needs.ApplyFx(s, { fu = 18, mo = 10, he = 2 })
+        checkSuWanqingMilestones(s, sq, prevT)
+        Audio.Play("wb_eat")
+        State.Float("饱腹+18 好感+14", "amber")
+        State.Toast("深夜给晚晴捎来热烤串拼盘：好感+14，饱腹+18!")
+        State.AddLog(s, "深夜给苏晚晴带热夜宵，关系升温")
+        if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
         return true
     end

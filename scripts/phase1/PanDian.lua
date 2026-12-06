@@ -47,15 +47,25 @@ function PanDian.RecomputeTerms(s)
     local pd = s.pandian
     local price = pd.askPrice
     local down = pd.downPayment
+    local doneCount = 0
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do
         if pd.investigated[inv.key] then
             price = price - inv.discount
             down = down - inv.downCut
+            doneCount = doneCount + 1
         end
     end
+    -- 全破 4 项底牌再折 ¥4,000
+    if doneCount >= #PanDian.INVESTIGATIONS then
+        price = price - 4000
+        down = down - 2000
+        pd.allCluesDone = true
+    else
+        pd.allCluesDone = false
+    end
     local lwBonus = math.min(5000, math.floor((s.npcs.laowang.trust or 15) * 60))
-    pd.negotiatedPrice = math.max(38000, price - lwBonus)
-    pd.negotiatedDown = math.max(22000, down - math.floor(lwBonus * 0.6))
+    pd.negotiatedPrice = math.max(36000, price - lwBonus)
+    pd.negotiatedDown = math.max(20000, down - math.floor(lwBonus * 0.6))
 end
 
 function PanDian.CompleteTransfer(s, mode)
@@ -97,6 +107,16 @@ function PanDian.CompleteTransfer(s, mode)
             id = "xiaoliu_mgr", name = "小刘(店长)", role = "夜班店长", wage = 160, skill = 92, morale = 90,
         }
     end
+    -- 1b. 苏晚晴满 75 好感自动留任二阶段前台主管（0日薪、自动补货与代收）
+    local sqTrust = (s.p1.suwanqing and s.p1.suwanqing.trust) or 18
+    if sqTrust >= 75 then
+        p2.suwanqingRetained = true
+        p2.autoRestock = true
+        p2.staff[#p2.staff + 1] = {
+            id = "suwanqing_mgr", name = "苏晚晴(主管)", role = "前台主管", wage = 0, skill = 96, morale = 98, retained = true,
+        }
+        p2.reputation = math.min(4.8, p2.reputation + 0.15)
+    end
     -- 2. 挂壁经历解锁搬砖党之家路线
     if s.p1.regularBonus or (s.day >= 6) then
         p2.policyBrickFriendly = true
@@ -105,9 +125,33 @@ function PanDian.CompleteTransfer(s, mode)
     if (s.npcs.abiao.trust or 0) >= 35 then
         p2.policyAbiaoDesk = true
     end
-    -- 4. 若在工作室雇过人，老机器经验加成
-    if s.studio.pcs > 0 then
-        p2.xp = p2.xp + 120
+    -- 4. 工作室老伙计与高好感熟客继承（修复旧版 pcs 字段死判断）
+    local crewCount = 0
+    for _, bud in pairs((s.p1 and s.p1.buddies) or {}) do
+        if (bud.trust or 0) >= 50 then
+            crewCount = crewCount + 1
+        end
+    end
+    if s.p1 and s.p1.crew and #(s.p1.crew.members or {}) > crewCount then
+        crewCount = #(s.p1.crew.members or {})
+    end
+    p2.inheritedCrew = crewCount
+    if crewCount > 0 then
+        p2.reputation = math.min(4.8, p2.reputation + math.min(0.35, crewCount * 0.1))
+        p2.xp = p2.xp + crewCount * 40
+    end
+    if s.studio and (s.studio.unlocked or (s.studio.seats or s.studio.pcs or 0) > 0) then
+        p2.xp = p2.xp + 240
+        p2.authority = (p2.authority or 15) + 12
+        p2.expansion.studioDiscount = 0.25
+    end
+    -- 5. 一阶段外设继承进二阶段前台外设档位
+    local gearCount = 0
+    for _, owned in pairs((s.p1 and s.p1.gear) or {}) do
+        if owned then gearCount = gearCount + 1 end
+    end
+    if gearCount >= 2 then
+        p2.upgrades.periph = math.max(p2.upgrades.periph or 1, 2)
     end
 
     Audio.Play("wb_bigdrop")

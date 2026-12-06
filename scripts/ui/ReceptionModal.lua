@@ -193,11 +193,14 @@ local function buildTabItems(s)
         end
         return out
     else
-        local sq = p1.suwanqing or { trust = 18, chattedDay = 0, giftedDay = 0, teaDay = 0 }
+        local sq = p1.suwanqing or { trust = 18, chattedDay = 0, giftedDay = 0, teaDay = 0, shelfDay = 0, posDay = 0, supperDay = 0 }
         local chatDone = (sq.chattedDay == s.day)
         local giftDone = (sq.giftedDay == s.day)
         local teaDone = (sq.teaDay == s.day)
         local teaLocked = (sq.trust or 0) < (Npcs.SUWANQING.teaTrust or 35)
+        local shelfDone = (sq.shelfDay == s.day)
+        local posDone = (sq.posDay == s.day)
+        local supperDone = (sq.supperDay == s.day)
         local okShift, shiftReason = NightShift.CanStart(s)
         local estPay = NightShift.PreviewPay(s)
         return {
@@ -207,18 +210,18 @@ local function buildTabItems(s)
                 cover = true,
                 name = "吧台斗嘴",
                 num = chatDone and "已聊" or "+6情",
-                fx = "好感+6 · 心情+5（每日1次）",
-                desc = "跟晚晴姐闲聊几句（每日1次）",
+                fx = "好感+6 · 心情+5（35茶/50打折/65赠卡/75留任）",
+                desc = "跟晚晴唠嗑打听门道（每日1次）",
                 action = chatDone and "今天已聊" or "去搭话",
                 disabled = chatDone,
             },
             {
                 kind = "sq_gift",
-                icon = "icons/item_cola.png",
-                name = "请喝甜水",
+                icon = "icons/item_redbull.png",
+                name = "请喝奶茶",
                 num = giftDone and "已请" or "¥12",
-                fx = "好感+12 · 心情+7（50好感解锁9折）",
-                desc = "请杯热杨枝甘露，大幅涨好感",
+                fx = "好感+12 · 心情+7（每日1次）",
+                desc = "带热杨枝甘露给站吧台的她",
                 action = giftDone and "今天已请" or "请喝 ¥12",
                 disabled = giftDone or s.cash < 12,
             },
@@ -231,6 +234,36 @@ local function buildTabItems(s)
                 desc = "晚晴留的熟客热茶，回精暖胃",
                 action = teaLocked and "需好感35" or (teaDone and "今日已饮" or "喝热茶"),
                 disabled = teaLocked or teaDone,
+            },
+            {
+                kind = "sq_shelf",
+                icon = "icons/nav_bar.png",
+                name = "帮理货架",
+                num = shelfDone and "已理" or "+¥18",
+                fx = "工钱+¥18 · 好感+7 · 耗15分/精力8",
+                desc = "趁人少理齐饮料泡面赚零花（每日1次）",
+                action = shelfDone and "今日已理" or "搭手理货",
+                disabled = shelfDone or ((p1.st and p1.st.en) or 0) < 10,
+            },
+            {
+                kind = "sq_pos",
+                icon = "icons/settings.png",
+                name = "修收银机",
+                num = posDone and "已修" or "+¥25",
+                fx = "谢礼+¥25+ · 好感+8 · 耗15分/精力6",
+                desc = "检修扫码枪和卡顿收银台（每日1次）",
+                action = posDone and "今日已修" or "上手检修",
+                disabled = posDone,
+            },
+            {
+                kind = "sq_supper",
+                icon = "icons/item_pork_rice.png",
+                name = "捎热宵夜",
+                num = supperDone and "已吃" or "¥28",
+                fx = "饱腹+18 · 好感+14 · 心情+10",
+                desc = "深夜拼热烤串猪脚饭分她一半",
+                action = supperDone and "今日已吃" or "拼宵夜 ¥28",
+                disabled = supperDone or s.cash < 28,
             },
             {
                 kind = "night_shift",
@@ -405,6 +438,12 @@ function ReceptionModal.Build(getStateFn, actions)
                 actionsRef.onInteractSq("gift")
             elseif sel.kind == "sq_tea" and actionsRef.onInteractSq then
                 actionsRef.onInteractSq("tea")
+            elseif sel.kind == "sq_shelf" and actionsRef.onInteractSq then
+                actionsRef.onInteractSq("shelf")
+            elseif sel.kind == "sq_pos" and actionsRef.onInteractSq then
+                actionsRef.onInteractSq("pos")
+            elseif sel.kind == "sq_supper" and actionsRef.onInteractSq then
+                actionsRef.onInteractSq("supper")
             elseif sel.kind == "night_shift" then
                 ReceptionModal.Close()
                 if actionsRef.onOpenNightShift then
@@ -476,10 +515,27 @@ function ReceptionModal.Refresh()
 
     local sq = s.p1.suwanqing or { trust = 18 }
     local trust = math.floor(sq.trust or 18)
+    local isRetain = trust >= (Npcs.SUWANQING.retainTrust or 75)
+    local isRech = trust >= (Npcs.SUWANQING.rechargeBonusTrust or 65)
     local isVip = trust >= (Npcs.SUWANQING.vipTrust or 50)
+    local isTea = trust >= (Npcs.SUWANQING.teaTrust or 35)
     refs.trustLbl:SetText(string.format("好感 %d/100", trust))
-    refs.vipLbl:SetText(isVip and "✓ 吧台9折" or "50解锁9折")
-    refs.vipLbl:SetFontColor(isVip and UITheme.C.green or UITheme.C.cyan)
+    if isRetain then
+        refs.vipLbl:SetText("✓ 二阶留任")
+        refs.vipLbl:SetFontColor(UITheme.C.gold)
+    elseif isRech then
+        refs.vipLbl:SetText("✓ 充卡+15%")
+        refs.vipLbl:SetFontColor(UITheme.C.green)
+    elseif isVip then
+        refs.vipLbl:SetText("✓ 吧台9折")
+        refs.vipLbl:SetFontColor(UITheme.C.green)
+    elseif isTea then
+        refs.vipLbl:SetText("50打折·75留任")
+        refs.vipLbl:SetFontColor(UITheme.C.cyan)
+    else
+        refs.vipLbl:SetText("35茶 · 75留任")
+        refs.vipLbl:SetFontColor(UITheme.C.cyan)
+    end
     refs.trustBar:SetRatio(trust / 100)
     refs.speechLbl:SetText(Npcs.GetSuWanqingDialogue(s))
 

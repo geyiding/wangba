@@ -51,6 +51,8 @@ P2.ZONES = {
 }
 
 P2.STAFF_CANDIDATES = {
+    { id = "suwanqing_mgr", name = "苏晚晴(主管)", role = "前台主管", wage = 120, skill = 96, icon = "portraits/npc_suwanqing.png",
+      desc = "前台大管家，可开水吧自动补货并代收90%收银。" },
     { id = "xiaoliu_mgr", name = "小刘(老相识)", role = "店长/夜班", wage = 160, skill = 92, icon = "portraits/npc_xiaoliu.png",
       desc = "高忠诚挡下90%隐患，绝不私吞账。" },
     { id = "clerk_a", name = "前台收银小陈", role = "白班网管", wage = 120, skill = 78, icon = "icons/nav_staff.png",
@@ -111,8 +113,54 @@ P2.ACHIEVEMENTS = {
     { id = "studio_boss", name = "包厢工头",     desc = "拉齐3名好感≥82铁杆小弟包下网吧VIP包厢开启打金工作室" },
     { id = "new_boss",    name = "翻身当老板",   desc = "完成极速网吧盘店正式翻身当老板" },
     { id = "clean_house", name = "五星口碑标杆", desc = "店铺点评星级达到 4.5★ 以上" },
-    { id = "rival_win",   name = "守住一条街",   desc = "正面击退对门连锁电竞馆两次攻势" },
+    { id = "rival_win",   name = "守住一条街",   desc = "正面击退对门连锁电竞馆攻势" },
     { id = "ending_any",  name = "网吧传奇",     desc = "达成任意一条二阶段结局分支" },
+}
+
+P2.HARDWARE_BOXES = {
+    {
+        id = "diy_box",
+        name = "散件盲盒",
+        cost = 1200,
+        icon = "gear/gear_box_diy.png",
+        desc = "开散件外设，可装机或折现",
+        pool = {
+            { w = 36, tier = "normal", name = "铜牌电源散件", sellCash = 780,  icon = "gear/gear_cooler.png", desc = "折现 ¥780" },
+            { w = 28, tier = "good",   name = "高刷备件屏",   sellCash = 1650, upgradeKey = "monitor", upgradeName = "显示器", icon = "gear/gear_monitor.png", desc = "可直升显示器或卖 ¥1,650" },
+            { w = 24, tier = "good",   name = "准新轴体套",   sellCash = 1900, upgradeKey = "periph",  upgradeName = "外设套装", icon = "gear/gear_keyboard.png", desc = "可直升外设或卖 ¥1,900" },
+            { w = 12, tier = "rare",   name = "水冷主力箱",   sellCash = 3600, upgradeKey = "pc",      upgradeName = "主机配置", icon = "gear/gear_gpu_pro.png", desc = "直升主机+1级或卖 ¥3,600" },
+        },
+    },
+    {
+        id = "gpu_box",
+        name = "拆机显卡盲盒",
+        cost = 4500,
+        icon = "gear/gear_box_gpu.png",
+        desc = "高阶硬件礼盒，有机会直升主机",
+        pool = {
+            { w = 32, tier = "normal", name = "翻新亮机卡批", sellCash = 2950,  icon = "gear/gear_cooler.png", desc = "折现 ¥2,950" },
+            { w = 30, tier = "good",   name = "成色独显套",   sellCash = 6200,  upgradeKey = "pc",      upgradeName = "主机配置", icon = "gear/gear_gpu_pro.png", desc = "直升主机或卖 ¥6,200" },
+            { w = 24, tier = "good",   name = "原封曲面高刷", sellCash = 6800,  upgradeKey = "monitor", upgradeName = "显示器", icon = "gear/gear_monitor.png", desc = "直升显示器或卖 ¥6,800" },
+            { w = 14, tier = "rare",   name = "旗舰水冷整机", sellCash = 12500, upgradeKey = "pc",      upgradeName = "主机配置", icon = "gear/gear_box_vault.png", desc = "直升主机或变现 ¥12,500" },
+        },
+    },
+}
+
+P2.RIVAL_ACTIONS = {
+    { id = "member_coupon", name = "夜宵会员礼", cost = 800, icon = "icons/item_noodle_egg.png",
+      threatCut = 12, counterAdd = 1, clearsPriceWar = true, repGain = 0.03, desc = "送宵夜券稳客破价格战" },
+    { id = "esports_show",  name = "主播表演赛", cost = 1800, icon = "icons/game_moba.png",
+      threatCut = 18, counterAdd = 1, clearsReview = true, repGain = 0.08, desc = "用实况人气压制水军差评" },
+    { id = "license_banner", name = "正版合规宣", cost = 1200, icon = "icons/mat_protect.png",
+      threatCut = 15, counterAdd = 1, repGain = 0.05, desc = "商圈联合公示稳住口碑" },
+    { id = "acquire_rival", name = "收购星耀馆", cost = 68000, icon = "icons/studio.png",
+      reqThreatMax = 25, reqCounterMin = 3, desc = "威胁≤25且击退≥3次后吞并" },
+}
+
+P2.TEAM_TACTICS = {
+    { id = "rush",   name = "快攻抢节奏", winBonus = 0.06, icon = "icons/game_moba.png",  desc = "前期强开压节奏" },
+    { id = "steady", name = "稳健控资源", winBonus = 0.08, icon = "icons/mat_protect.png", desc = "运营控龙少失误" },
+    { id = "carry",  name = "双核拖后期", winBonus = 0.10, icon = "icons/achieve.png",     desc = "保核翻盘致胜" },
 }
 
 return P2

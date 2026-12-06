@@ -1068,9 +1068,10 @@ function NarrativeModals.RefreshPanDian()
     PanDian.RecomputeTerms(s)
     local pd = s.pandian
     local extra = pdRefs.findingText and ("\n线索：" .. pdRefs.findingText) or ""
+    local allBonus = pd.allCluesDone and " · 四线索齐降¥4000" or ""
     pdRefs.summary:SetText(string.format(
-        "原价¥120,000 | 全款%s | 分期首付%s(余款日息15%%)\n老王信任 %d · 现金 %s%s",
-        UITheme.FormatCash(pd.negotiatedPrice), UITheme.FormatCash(pd.negotiatedDown),
+        "原¥12万 | 全款%s | 分期%s%s\n老王信任 %d · 现金 %s%s",
+        UITheme.FormatCash(pd.negotiatedPrice), UITheme.FormatCash(pd.negotiatedDown), allBonus,
         math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash), extra
     ))
     for _, item in ipairs(pdRefs.invBtns) do

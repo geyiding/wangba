@@ -33,6 +33,19 @@ local function checkSkillFameMilestone(s, key)
     end
 end
 
+local function setPendingVisualDrop(win, tier, name, text, icon, quip)
+    if not win then return end
+    win._vSeq = (win._vSeq or 0) + 1
+    win.pendingVisualDrop = {
+        seq = win._vSeq,
+        tier = tier or "purple",
+        name = name or "战利品",
+        text = text or "",
+        icon = icon,
+        quip = quip or "整轮爆装出货!",
+    }
+end
+
 local function pushWindowLog(s, win, msg)
     if not win then return end
     win.sessionLogs = win.sessionLogs or {}
@@ -835,6 +848,11 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         if win and roundMul > 1 then
             State.Toast(string.format("毒奶粉本轮满结 +%.1f万", g))
         end
+        setPendingVisualDrop(win, roundMul > 1 and "gold" or "purple",
+            roundMul > 1 and "深渊通关双黄礼" or "深渊无色结晶堆",
+            string.format("+%.1f万", g),
+            "Textures/ui_hd/market/mkt_dnf_mythic.png",
+            "整轮打满出货!")
         logFn(string.format("代肝通关 +%.1f万无色金币 %s %s", g, boomTag, buddyTag))
 
         -- 多开封号极轻风控（替客户上号更稳，仅重度多开偶遇）
@@ -893,10 +911,14 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                     subtitle = string.format("开箱摸出【%s】成功撤离，带出 +%.1f万八宝摸金币！", itemName, baseWan),
                     t = 4.2,
                 }
+                setPendingVisualDrop(win, "red", itemName, string.format("+%.1f万", baseWan),
+                    "Textures/ui_hd/market/mkt_raid_heart.png", "绝世大红撤离!!")
                 logFn(string.format("★ 开出大红【%s】惊险撤离 +%.1f万！%s %s", itemName, baseWan, buddyTag, adTag))
             else
                 Audio.Play("wb_cash")
                 State.Float(string.format("+%.1f万摸金币", baseWan), "amber")
+                setPendingVisualDrop(win, "gold", "摸金撤离战利盒", string.format("+%.1f万", baseWan),
+                    "Textures/ui_hd/market/mkt_raid_goldbar.png", "成功摸金撤离!")
                 logFn(string.format("搜刮撤离 +%.1f万八宝摸金币(熟%.0f) %s %s", baseWan, p1.skill.raid, buddyTag, adTag))
             end
             if buddyMatched then
@@ -1009,6 +1031,11 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                     State.Toast("完单净赚 +¥" .. pay)
                     logFn(string.format("推爆水晶！赚 +¥%d%s %s", pay, feijieExtra, buddyTag))
                 end
+                setPendingVisualDrop(win, tier == "gamble" and "red" or (tier == "whale" and "gold" or "purple"),
+                    tier == "gamble" and "包赔硬单完结" or "推爆水晶赏金",
+                    "+¥" .. pay,
+                    tier == "gamble" and "Textures/ui_hd/market/mkt_cs_dlore.png" or "Textures/ui_hd/icons/cash.png",
+                    "Boss老板痛快结账!")
             else
                 State.runtime.pendingOrderResult = {
                     kind = "boost",
@@ -1131,9 +1158,13 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         if haogeRocket then
             State.Float("豪哥刷火箭 +¥" .. totalGain, "amber")
             State.Toast(string.format("榜一大哥·豪哥空降直播间连刷火箭！打赏 +¥%d（粉+%d→%d）", totalGain, fanGain, newFans))
+            setPendingVisualDrop(win, "red", "榜一·豪哥火箭雨", "+¥" .. totalGain,
+                "Textures/ui_hd/pc/sprites/spr_comp_rocket.png", "豪哥空降刷火箭!")
             logFn(string.format("★ 豪哥空降刷火箭 +¥%d！涨粉+%d（共%d粉）", totalGain, fanGain, newFans))
         elseif tip > 0 then
             State.Float("+¥" .. totalGain .. " 粉+" .. fanGain, "amber")
+            setPendingVisualDrop(win, "gold", "水友重磅打赏", "+¥" .. totalGain,
+                "Textures/ui_hd/market/mkt_priv_crown.png", "直播间氛围拉满!")
             logFn(string.format("水友打赏 +¥%d（共+¥%d）涨粉+%d（%d粉）%s", tip, totalGain, fanGain, newFans, buddyTag))
         elseif totalGain > 0 then
             State.Float("+¥" .. totalGain .. " 粉+" .. fanGain, "cyan")
@@ -1157,6 +1188,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         if win and roundMul > 1 then
             State.Toast(string.format("一刀999本轮满结 +%.1f万", wan))
         end
+        setPendingVisualDrop(win, "gold", "沙城教主大爆柱", string.format("+%.1f万", wan),
+            "Textures/ui_hd/market/mkt_priv_blade.png", "满地光柱叮当响!")
         logFn(string.format("挂机狂爆 +%.1f万贪玩元宝（记得勤出金防跑路）", wan))
         if (p1.privateDays or 0) >= 2 and rng:Next() < 0.055 then
             p1.privateInvest = 0
@@ -1198,10 +1231,14 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             Audio.Play("wb_bigdrop")
             State.Toast(string.format("★ 《梦幻东游》大爆！出【%s】直赚 +¥%d！", rareName, rareBonus))
             State.AddLog(s, string.format("《梦幻东游》掉落【%s】售出 ¥%d", rareName, rareBonus))
+            setPendingVisualDrop(win, "red", rareName, "+¥" .. rareBonus,
+                "Textures/ui_hd/market/mkt_cbg_blade_god.png", "五开鉴定出绝世神装!")
             logFn(string.format("★ 喜提【%s】暴赚 +¥%d！（常规 +¥%d）", rareName, rareBonus, cashPay))
         else
             Audio.Play("wb_cash")
             State.Float("+¥" .. cashPay, "green")
+            setPendingVisualDrop(win, "purple", "五开副本极品盒", "+¥" .. cashPay,
+                "Textures/ui_hd/market/mkt_cbg_armor.png", "藏宝阁稳稳出货!")
             logFn(string.format("五开抓鬼师门高额回报 +¥%d(熟%.0f)", cashPay, p1.skill.account))
         end
 

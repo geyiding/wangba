@@ -675,7 +675,11 @@ function NightShift.Finish(s, advanceMinutesFn, rng)
         trust_laowang = (grade == "S" and 4 or 2) + extraTrust,
     })
     if s.p1.suwanqing then
-        s.p1.suwanqing.trust = State.Clamp((s.p1.suwanqing.trust or 18) + 2 + extraTrust, 0, 100)
+        local sqBonus = ((grade == "S" or grade == "A") and 5 or 3) + extraTrust
+        s.p1.suwanqing.trust = State.Clamp((s.p1.suwanqing.trust or 18) + sqBonus, 0, 100)
+        if s.p1.suwanqing.trust >= 75 then
+            s.p1.suwanqing.retainUnlocked = true
+        end
     end
 
     s.cash = (s.cash or 0) + cashTotal

@@ -4,9 +4,18 @@
 local State = require("core/State")
 local Clock = require("core/Clock")
 local P2Data = require("config/Phase2Data")
+local CafeMystery = require("phase2/CafeMystery")
 local Audio = require("core/AudioService")
 
 local CafeSim = {}
+
+local CASH_BUBBLE_TOPICS = {
+    { label = "充卡", toast = "熟客前台充卡 +¥%d" },
+    { label = "包夜", toast = "包夜柜台结账 +¥%d" },
+    { label = "包房", toast = "五连开黑买单 +¥%d" },
+    { label = "加钟", toast = "机位续费加钟 +¥%d" },
+    { label = "水吧", toast = "水吧点餐买单 +¥%d" },
+}
 
 -- 生成气泡坐标锚点（与下移后的像素网吧三大机位区对齐）
 local BUBBLE_SPOTS = {
@@ -151,17 +160,19 @@ function CafeSim.HireStaff(s, candId)
     end
     for _, c in ipairs(P2Data.STAFF_CANDIDATES) do
         if c.id == candId then
-            local signFee = c.wage * 2
+            local isFreeRetain = (c.id == "suwanqing_mgr" and p2.suwanqingRetained)
+            local signFee = isFreeRetain and 0 or (c.wage * 2)
+            local realWage = isFreeRetain and 0 or c.wage
             if s.cash < signFee then
                 State.Toast("入职签字费需 ¥" .. signFee)
                 return false
             end
             s.cash = s.cash - signFee
             p2.staff[#p2.staff + 1] = {
-                id = c.id, name = c.name, role = c.role, wage = c.wage, skill = c.skill, morale = 85,
+                id = c.id, name = c.name, role = c.role, wage = realWage, skill = c.skill, morale = 85, retained = isFreeRetain,
             }
             Audio.Play("wb_upgrade")
-            State.Toast("聘用 " .. c.name .. "（日薪 ¥" .. c.wage .. "）")
+            State.Toast(isFreeRetain and ("留任 " .. c.name .. "（0日薪）") or ("聘用 " .. c.name .. "（日薪 ¥" .. realWage .. "）"))
             State.AddLog(s, "聘用员工：" .. c.name)
             State.Bump(s)
             return true
@@ -201,6 +212,182 @@ function CafeSim.RestockBar(s, goodKey)
         end
     end
     return false
+end
+
+function CafeSim.CanAutoRestock(s)
+    local p2 = s and s.p2
+    if not p2 then return false end
+    if p2.suwanqingRetained or p2.xiaoliuManager then return true end
+    for _, st in ipairs(p2.staff or {}) do
+        if st.id == "suwanqing_mgr" or st.id == "xiaoliu_mgr" or st.id == "barista_c" then
+            return true
+        end
+    end
+    return false
+end
+
+function CafeSim.HasAutoCashStaff(s)
+    local p2 = s and s.p2
+    if not p2 then return false end
+    if p2.suwanqingRetained or p2.xiaoliuManager then return true end
+    for _, st in ipairs(p2.staff or {}) do
+        if st.id == "suwanqing_mgr" or st.id == "xiaoliu_mgr" or st.id == "clerk_a" then
+            return true
+        end
+    end
+    return false
+end
+
+function CafeSim.ToggleAutoRestock(s)
+    local p2 = s and s.p2
+    if not p2 then return false end
+    if not CafeSim.CanAutoRestock(s) then
+        State.Toast("需聘用苏晚晴/小刘/水吧妹后解锁自动补货")
+        return false
+    end
+    p2.autoRestock = not p2.autoRestock
+    Audio.Play("wb_click")
+    State.Toast(p2.autoRestock and "已开启水吧低库存自动补货" or "已关闭水吧自动补货")
+    State.Bump(s)
+    return true
+end
+
+function CafeSim.RestockAll(s, silent)
+    local p2 = s and s.p2
+    if not p2 then return false end
+    local needList = {}
+    for _, g in ipairs(P2Data.BAR_GOODS) do
+        if (p2.barStock[g.key] or 0) < 30 then
+            needList[#needList + 1] = g
+        end
+    end
+    if #needList == 0 then
+        for _, g in ipairs(P2Data.BAR_GOODS) do needList[#needList + 1] = g end
+    end
+    local rawCost = 0
+    for _, g in ipairs(needList) do rawCost = rawCost + g.cost end
+    local discCost = math.floor(rawCost * 0.90 + 0.5)
+    if (s.cash or 0) < discCost then
+        if not silent then State.Toast("一键补齐批发款不足 ¥" .. discCost) end
+        return false
+    end
+    s.cash = s.cash - discCost
+    p2.daily.costStock = (p2.daily.costStock or 0) + discCost
+    for _, g in ipairs(needList) do
+        p2.barStock[g.key] = (p2.barStock[g.key] or 0) + g.batch
+    end
+    if not silent then
+        Audio.Play("wb_cash")
+        State.Toast(string.format("水吧一键9折补齐%d类货架（-¥%d）", #needList, discCost))
+    end
+    State.Bump(s)
+    return true, discCost
+end
+
+function CafeSim.AddAuthority(s, delta)
+    local p2 = s and s.p2
+    if not p2 then return 0 end
+    p2.authority = math.max(0, math.min(100, math.floor((p2.authority or 15) + (delta or 0) + 0.5)))
+    return p2.authority
+end
+
+function CafeSim.GetBossTitle(s)
+    local a = (s and s.p2 and s.p2.authority) or 15
+    if a >= 75 then return "电竞大亨"
+    elseif a >= 50 then return "街区话事人"
+    elseif a >= 25 then return "铁腕掌柜"
+    else return "新晋老板" end
+end
+
+local function pickWeighted(pool, rng)
+    local total = 0
+    for _, it in ipairs(pool) do total = total + (it.w or 10) end
+    local r = (rng and rng:Next() or 0.5) * total
+    local acc = 0
+    for _, it in ipairs(pool) do
+        acc = acc + (it.w or 10)
+        if r <= acc then return it end
+    end
+    return pool[1]
+end
+
+function CafeSim.OpenHardwareBox(s, boxId, rng)
+    local p2 = s and s.p2
+    if not p2 then return nil, "未在老板阶段" end
+    if p2.pendingBox then
+        State.Toast("请先处置当前已拆出的硬件")
+        return nil, "有待处理硬件"
+    end
+    if (p2.hardBoxOpenedDay or 0) ~= (s.day or 1) then
+        p2.hardBoxOpenedDay = s.day or 1
+        p2.hardBoxDayCount = 0
+    end
+    if (p2.hardBoxDayCount or 0) >= 3 then
+        State.Toast("今日硬件盲盒已达 3 次上限，明日再来")
+        return nil, "今日上限"
+    end
+    local box = nil
+    for _, b in ipairs(P2Data.HARDWARE_BOXES or {}) do
+        if b.id == boxId then box = b; break end
+    end
+    if not box then return nil, "无此礼盒" end
+    if (s.cash or 0) < box.cost then
+        State.Toast("拆箱资金不足 ¥" .. box.cost)
+        return nil, "资金不足"
+    end
+    s.cash = s.cash - box.cost
+    p2.hardBoxDayCount = (p2.hardBoxDayCount or 0) + 1
+    local drop = pickWeighted(box.pool, rng)
+    p2.pendingBox = {
+        boxId = box.id,
+        boxName = box.name,
+        cost = box.cost,
+        name = drop.name,
+        tier = drop.tier,
+        sellCash = drop.sellCash,
+        upgradeKey = drop.upgradeKey,
+        upgradeName = drop.upgradeName,
+        icon = drop.icon,
+        desc = drop.desc,
+    }
+    Audio.Play(drop.tier == "rare" and "wb_bigdrop" or "wb_cash")
+    State.Toast("拆出「" .. drop.name .. "」！选装机或折现")
+    State.Bump(s)
+    return p2.pendingBox
+end
+
+function CafeSim.ResolveHardwareBox(s, mode)
+    local p2 = s and s.p2
+    local pb = p2 and p2.pendingBox
+    if not pb then return false end
+    if mode == "install" and pb.upgradeKey then
+        local upgCfg = nil
+        for _, u in ipairs(P2Data.UPGRADES) do
+            if u.key == pb.upgradeKey then upgCfg = u; break end
+        end
+        local curLv = p2.upgrades[pb.upgradeKey] or 1
+        if upgCfg and curLv < upgCfg.maxLv then
+            p2.upgrades[pb.upgradeKey] = curLv + 1
+            p2.upgradesDone = (p2.upgradesDone or 0) + 1
+            p2.xp = (p2.xp or 0) + 65
+            p2.pendingBox = nil
+            CafeSim.GainXP(s, 45)
+            Audio.Play("wb_upgrade")
+            State.Toast(string.format("装机成功！%s升至Lv.%d", pb.upgradeName or upgCfg.name, p2.upgrades[pb.upgradeKey]))
+            State.AddLog(s, "盲盒直装升级：" .. (pb.upgradeName or upgCfg.name))
+            State.Bump(s)
+            return true, "installed"
+        end
+    end
+    local cashOut = pb.sellCash or 800
+    s.cash = (s.cash or 0) + cashOut
+    p2.daily.revOther = (p2.daily.revOther or 0) + cashOut
+    p2.pendingBox = nil
+    Audio.Play("wb_cash")
+    State.TriggerCashFx(cashOut, "硬件折现 +¥" .. cashOut)
+    State.Toast(string.format("「%s」二手转出 +¥%d", pb.name, cashOut))
+    State.Bump(s)
+    return true, "sold"
 end
 
 function CafeSim.RunMarketing(s, campId)
@@ -268,13 +455,22 @@ function CafeSim.StartDay(s)
         guests = 0, walkedAway = 0, occNow = 0, occCap = CafeSim.Capacity(s),
         bubbles = {}, complaints = {}, lastReport = p2.daily.lastReport, revDeltaPct = p2.daily.revDeltaPct or 0,
     }
+    if p2.autoRestock and CafeSim.CanAutoRestock(s) then
+        local st = p2.barStock or {}
+        if (st.drinks or 0) < 12 or (st.noodles or 0) < 12 or (st.meals or 0) < 8 then
+            local ok, cost = CafeSim.RestockAll(s, true)
+            if ok and cost then
+                State.AddLog(s, "自动补货水吧花¥" .. cost)
+            end
+        end
+    end
     CafeSim.GenerateDailyTasks(s)
     Audio.Play("wb_click")
     State.Toast("极速网吧开门营业！")
     State.Bump(s)
 end
 
-function CafeSim.CollectBubble(s, bubbleId)
+function CafeSim.CollectBubble(s, bubbleId, rng)
     local bs = s.p2.daily.bubbles or {}
     for i, b in ipairs(bs) do
         if b.id == bubbleId then
@@ -283,13 +479,28 @@ function CafeSim.CollectBubble(s, bubbleId)
                 s.cash = s.cash + b.amount
                 s.p2.daily.revOther = (s.p2.daily.revOther or 0) + b.amount
                 Audio.Play("wb_cash")
-                State.Float("+¥" .. b.amount, "amber")
-                State.Toast("收银小费/水吧加点 +¥" .. b.amount)
+                State.TriggerCashFx(b.amount, (b.label or "收银") .. " +¥" .. b.amount)
+                State.Float((b.label or "收银") .. " +¥" .. b.amount, "amber")
+                local fmt = b.toastFmt or "柜台结账收银 +¥%d"
+                State.Toast(string.format(fmt, b.amount))
+                State.Bump(s)
+                return true, "coin"
+            elseif b.kind == "mystery" then
+                if not s.p2.mystery then
+                    CafeMystery.Generate(s, rng)
+                end
+                State.runtime.openBossMystery = true
+                Audio.Play("wb_phone")
+                State.Toast("触发店内奇案！点开排查拿悬赏")
+                State.Bump(s)
+                return true, "mystery"
             elseif b.kind == "alert" then
                 if s.cash >= b.fixCost then s.cash = s.cash - b.fixCost end
                 s.p2.reputation = math.min(5.0, s.p2.reputation + 0.03)
                 Audio.Play("wb_click")
                 State.Toast("已妥善处理「" .. b.title .. "」，口碑小涨")
+                State.Bump(s)
+                return true, "alert"
             end
             State.Bump(s)
             return true
@@ -384,19 +595,26 @@ function CafeSim.StepHour(s, rng)
     s.cash = s.cash + barSales
     p2.daily.revBar = (p2.daily.revBar or 0) + barSales
 
-    -- 场景互动气泡生成（金币气泡 / 投诉气泡）
+    -- 场景互动气泡生成（前台买单气泡 / 神秘奇案气泡 / 投诉气泡）
     local bs = p2.daily.bubbles
     if #bs < 4 and rng and rng:Next() < 0.72 then
         local sp = rng:Pick(BUBBLE_SPOTS)
-        local isAlert = (rng:Next() < (p2.upgrades.pc <= 1 and 0.28 or 0.14))
+        local r = rng:Next()
         local id = (s.day * 1000) + hr * 10 + (#bs + 1)
-        if isAlert then
+        local hasMysteryB = false
+        for _, xb in ipairs(bs) do
+            if xb.kind == "mystery" then hasMysteryB = true; break end
+        end
+        if r < (p2.upgrades.pc <= 1 and 0.24 or 0.13) then
             local topic = rng:Pick(COMPLAINT_TOPICS)
             bs[#bs + 1] = { id = id, x = sp.x, y = sp.y, kind = "alert", title = topic.title, fixCost = topic.fixCost, ttl = 14 }
             p2.daily.complaints[#p2.daily.complaints + 1] = { title = topic.title, fixCost = topic.fixCost, repHit = topic.repHit }
+        elseif (not p2.mystery) and (not hasMysteryB) and r < 0.36 then
+            bs[#bs + 1] = { id = id, x = sp.x, y = sp.y, kind = "mystery", label = "奇案", title = "奇案线索", ttl = 18 }
         else
-            local tip = math.floor(10 + rng:Next() * 28)
-            bs[#bs + 1] = { id = id, x = sp.x, y = sp.y, kind = "coin", amount = tip, ttl = 14 }
+            local tp = rng:Pick(CASH_BUBBLE_TOPICS)
+            local payAmt = math.floor(18 + rng:Next() * 48)
+            bs[#bs + 1] = { id = id, x = sp.x, y = sp.y, kind = "coin", label = tp.label, toastFmt = tp.toast, amount = payAmt, ttl = 16 }
         end
     end
 
@@ -408,9 +626,25 @@ function CafeSim.FinishDay(s, rng)
     local p2 = s.p2
     local d = p2.daily
 
+    -- 若已留任苏晚晴/小刘/前台，营业结束自动代收未点气泡的 80%（含老板自身少漏单）
+    if CafeSim.HasAutoCashStaff(s) then
+        local autoCollect = 0
+        for _, b in ipairs(d.bubbles or {}) do
+            if b.kind == "coin" then
+                autoCollect = autoCollect + math.floor((b.amount or 0) * 0.85)
+            end
+        end
+        if autoCollect > 0 then
+            s.cash = s.cash + autoCollect
+            d.revOther = (d.revOther or 0) + autoCollect
+        end
+    end
+    d.bubbles = {}
+
     -- 扩张与政策被动收入
     local passive = 0
     if p2.policyAbiaoDesk then passive = passive + 350 end
+    if p2.competitor and p2.competitor.acquired then passive = passive + 2200 end
     if p2.expansion.branches > 1 then passive = passive + (p2.expansion.branches - 1) * 1950 end
     if p2.expansion.esportsHotel then passive = passive + 2400 end
     if p2.expansion.studioBranch then passive = passive + 1100 end

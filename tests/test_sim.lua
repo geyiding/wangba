@@ -2959,3 +2959,218 @@ do
         "包厢一键收菜入账与清零失败")
     print(string.format("[PASS] B19 v60 双层好感门槛与VIP包厢收菜验证通过 (24h收菜=¥%d)", gotCol))
 end
+
+-- ---------------------------------------------------------------------------
+-- B20) v61 移动端音频手势唤醒 + 电脑屏幕内嵌零点击自动战斗爆装奇观
+-- ---------------------------------------------------------------------------
+do
+    local AudioService = W.AudioService or require("core/AudioService")
+    local PcAutoLootShow = W.PcAutoLootShow or require("ui/PcAutoLootShow")
+    local MiniPlayEngine = W.MiniPlayEngine or require("phase1/MiniPlayEngine")
+
+    local stPre = AudioService.GetDebugStatus()
+    V.assert(type(stPre) == "table" and stPre.inited ~= nil, "AudioService.GetDebugStatus 应返回调试状态表")
+    AudioService.SetPaused(true)
+    V.assert(AudioService.GetDebugStatus().paused == true, "SetPaused(true) 应标记 paused=true")
+    AudioService.OnUserGesture()
+    local stAfter = AudioService.GetDebugStatus()
+    V.assert(stAfter.paused == false and (not stAfter.inited or (stAfter.unlocked and stAfter.gestureAwake)),
+        "OnUserGesture 必须清除移动端静默暂停标志并解锁音频")
+    AudioService.Play("wb_click")
+
+    -- 验证零弹窗、零点屏入口
+    V.assert(PcDesktopModal.OpenMiniPlay() == false and PcDesktopModal.HasMiniPlayOpen() == false,
+        "PcDesktopModal 严禁再触发 PcMiniPlayStage 弹窗")
+
+    -- 验证毒奶粉自动循环演出：fight -> burst -> loot -> vacuum -> 第2波
+    local s61 = GameEngine.StartNewGame("street")
+    GameEngine.VerifyIdCard()
+    GameEngine.RechargeCard("r50")
+    GameEngine.FinishOnboardingTalk()
+    s61.cash = 1000
+    s61.p1.cardBalance = 200
+    s61.p1.st.en = 100; s61.p1.st.fu = 100; s61.p1.st.he = 100; s61.p1.st.mo = 100
+    GameEngine.BootPc()
+    Work.OpenWindow(s61, "gold")
+    local win = Work.GetActiveWindow(s61)
+    V.assert(win ~= nil, "应成功打开毒奶粉窗口")
+
+    PcAutoLootShow.ResetAll()
+    local sawBurst, sawLoot, sawVacuum = false, false, false
+    local maxItems = 0
+    for _ = 1, 70 do
+        local stShow = PcAutoLootShow.Tick(0.10, s61, win, GameEngine.rng)
+        if stShow.phase == "burst" then sawBurst = true end
+        if stShow.phase == "loot" then
+            sawLoot = true
+            maxItems = math.max(maxItems, #(stShow.lootItems or {}))
+        end
+        if stShow.phase == "vacuum" then sawVacuum = true end
+        if stShow.waveNum >= 2 and stShow.phase == "fight" then break end
+    end
+    local finalShow = PcAutoLootShow.GetShowState(win, "gold")
+    V.assert(sawBurst and sawLoot and sawVacuum, "自动战斗演出未完整走完 burst -> loot -> vacuum 阶段")
+    V.assert(maxItems >= 4, "爆装阶段应在地上散落至少4件战利品道具")
+    V.assert((win.autoLootCount or 0) >= 1 and win.lastAutoDrop ~= nil, "爆装后应记录 autoLootCount 与 lastAutoDrop")
+    V.assert(finalShow and finalShow.waveNum >= 2, "自动吸金结束后应自动切换第2波怪物")
+
+    -- 验证 Work 满轮真实结算会写入 pendingVisualDrop 并立即同步到 PcAutoLootShow 爆出
+    Work.StepSlice(s61, GameEngine.rng, false)
+    Work.StepSlice(s61, GameEngine.rng, false)
+    V.assert(win.pendingVisualDrop ~= nil and win.pendingVisualDrop.name ~= nil,
+        "Work 满轮结算应生成 pendingVisualDrop 供屏幕同步爆装展示")
+    local stSync = PcAutoLootShow.Tick(0.05, s61, win, GameEngine.rng)
+    V.assert(stSync.phase == "burst" and stSync.headlineDrop and stSync.headlineDrop.name == win.pendingVisualDrop.name,
+        "PcAutoLootShow 应立即消费 pendingVisualDrop 并爆出对应装备光柱")
+
+    print("[PASS] B20 v61 移动端音频手势唤醒与零点击自动爆装展示全链路验证通过")
+end
+
+-- ---------------------------------------------------------------------------
+-- B21) v62 苏晚晴深度好感留任 + 盘店多维继承 + 二阶段四大爽点玩法与商战闭环
+-- ---------------------------------------------------------------------------
+do
+    local CafeMystery = W.CafeMystery or require("phase2/CafeMystery")
+    local Competitor = W.Competitor or require("phase2/Competitor")
+    local Expansion = W.Expansion or require("phase2/Expansion")
+    local EventsP2 = require("config/EventsP2")
+    local BossOpsModal = W.BossOpsModal or require("ui/BossOpsModal")
+    local RivalWarModal = W.RivalWarModal or require("ui/RivalWarModal")
+    local EsportsMatchModal = W.EsportsMatchModal or require("ui/EsportsMatchModal")
+
+    local s62 = GameEngine.StartNewGame("street")
+    s62.cash = 100000
+    s62.p1.st.en = 100; s62.p1.st.fu = 100; s62.p1.st.mo = 100
+
+    -- 1. 苏晚晴好感 7 项互动（chat/gift/shelf/pos/supper/tea）+ 65好感充卡加赠 + 75留任锁定
+    V.assert(GameEngine.InteractSuWanqing("chat") == true, "苏晚晴chat应成功")
+    V.assert(GameEngine.InteractSuWanqing("gift") == true, "苏晚晴gift应成功")
+    V.assert(GameEngine.InteractSuWanqing("shelf") == true, "苏晚晴帮理货架应成功")
+    V.assert(GameEngine.InteractSuWanqing("pos") == true, "苏晚晴修收银机应成功")
+    V.assert(GameEngine.InteractSuWanqing("supper") == true, "苏晚晴捎夜宵应成功")
+    V.assert((s62.p1.suwanqing.trust or 0) >= 65, "一天跑完6项互动后晚晴好感应达到65+（实际=" .. tostring(s62.p1.suwanqing.trust) .. "）")
+    V.assert(GameEngine.InteractSuWanqing("tea") == true, "好感>=35后红枣热茶应可用")
+
+    local preCardBal = s62.p1.cardBalance or 0
+    V.assert(GameEngine.RechargeCard("r50") == true, "好感>=65充卡r50应成功")
+    local gotCard = (s62.p1.cardBalance or 0) - preCardBal
+    V.assert(gotCard > 65, "晚晴好感>=65时充r50应额外赠送15%网费（实得=" .. tostring(gotCard) .. "）")
+
+    s62.p1.suwanqing.trust = 78
+    s62.p1.suwanqing.retainUnlocked = true
+    s62.studio.unlocked = true
+    s62.p1.buddies.ajie.trust = 60
+    s62.p1.gear.mouse = true
+    s62.p1.gear.headset = true
+
+    -- 2. 盘店4线索全破额外折价¥4000 + 完整二阶段继承
+    for _, inv in ipairs(PanDian.INVESTIGATIONS) do
+        PanDian.Investigate(s62, inv.key)
+    end
+    PanDian.RecomputeTerms(s62)
+    V.assert(s62.pandian.allCluesDone == true, "查清4项线索后应解锁全破底牌折价")
+    local p3Price = s62.pandian.askPrice - 4000
+    for _, inv in ipairs(PanDian.INVESTIGATIONS) do p3Price = p3Price - inv.discount end
+    V.assert(s62.pandian.negotiatedPrice <= p3Price, "全破底牌额外¥4,000应准确计入盘店价")
+
+    V.assert(GameEngine.CompletePanDian("full") == true, "盘店接手极速网吧应成功")
+    V.assert(s62.phase == 2 and s62.p2.suwanqingRetained == true, "盘店后苏晚晴应自动留任")
+    V.assert(s62.p2.xp >= 240 and s62.p2.expansion.studioDiscount == 0.25, "修复studio.unlocked继承后应得经验且享训练基地75折")
+    V.assert((s62.p2.inheritedCrew or 0) >= 1 and (s62.p2.upgrades.periph or 1) >= 2, "一阶段高好感熟客与外设应继承入二阶段")
+    local sqFound = false
+    for _, st in ipairs(s62.p2.staff) do
+        if st.id == "suwanqing_mgr" and st.wage == 0 then sqFound = true end
+    end
+    V.assert(sqFound, "留任的苏晚晴(主管)应在职且日薪为0")
+
+    -- 3. 真实收银/奇案气泡 + 打烊85%代收
+    s62.p2.daily.bubbles = {
+        { id = 9001, x = 0.4, y = 0.5, kind = "coin", label = "充卡", toastFmt = "熟客前台充卡 +¥%d", amount = 50, ttl = 14 },
+        { id = 9002, x = 0.5, y = 0.5, kind = "coin", label = "包夜", toastFmt = "包夜柜台结账 +¥%d", amount = 40, ttl = 14 },
+        { id = 9003, x = 0.6, y = 0.5, kind = "mystery", label = "奇案", title = "奇案线索", ttl = 14 },
+    }
+    local cashPreB = s62.cash
+    local okB1, kindB1 = CafeSim.CollectBubble(s62, 9001, GameEngine.rng)
+    V.assert(okB1 and kindB1 == "coin" and s62.cash == cashPreB + 50, "点击充卡收银气泡应精准到账¥50")
+    local okB3, kindB3 = CafeSim.CollectBubble(s62, 9003, GameEngine.rng)
+    V.assert(okB3 and kindB3 == "mystery" and s62.p2.mystery ~= nil, "点击奇案气泡应生成奇案并在runtime标记开启")
+    State.runtime.openBossMystery = false
+
+    -- 4. 水吧9折一键补齐与自动补货开关
+    s62.p2.barStock = { drinks = 5, noodles = 4, meals = 2 }
+    V.assert(CafeSim.CanAutoRestock(s62) == true, "留任苏晚晴后应解锁水吧自动补货")
+    local cashPreR = s62.cash
+    local okAll, costAll = CafeSim.RestockAll(s62)
+    V.assert(okAll and costAll == math.floor((55 + 70 + 110) * 0.90 + 0.5) and s62.cash == cashPreR - costAll, "水吧一键9折补齐扣款与入库异常")
+    V.assert(s62.p2.barStock.drinks == 30 and s62.p2.barStock.noodles == 24 and s62.p2.barStock.meals == 17, "一键补齐库存数量不匹配")
+
+    -- 5. 硬件盲盒（开启 + 装机/折现 + 日限3次）
+    local prePcLv = s62.p2.upgrades.pc
+    local drop = CafeSim.OpenHardwareBox(s62, "gpu_box", { Next = function() return 0.92 end })
+    V.assert(drop ~= nil and s62.p2.pendingBox ~= nil and drop.upgradeKey == "pc", "拆显卡盲盒应能开出主机直装硬件")
+    local okRes, modeRes = CafeSim.ResolveHardwareBox(s62, "install")
+    V.assert(okRes and modeRes == "installed" and s62.p2.upgrades.pc == prePcLv + 1 and s62.p2.pendingBox == nil, "盲盒装机应直接提升对应硬件等级")
+    local drop2 = CafeSim.OpenHardwareBox(s62, "diy_box", { Next = function() return 0.1 end })
+    V.assert(drop2 ~= nil, "第2次拆盲盒应成功")
+    local cashPreSell = s62.cash
+    local okSell, modeSell = CafeSim.ResolveHardwareBox(s62, "sell")
+    V.assert(okSell and modeSell == "sold" and s62.cash == cashPreSell + drop2.sellCash, "盲盒折现应全额入账")
+
+    -- 6. 奇案线索排查与破案指认
+    local mys = s62.p2.mystery
+    V.assert(mys ~= nil and mys.revealedCount == 1, "奇案初始应显示第1条线索")
+    V.assert(CafeMystery.RevealClue(s62) == true and mys.revealedCount == 2, "查线索应推进至第2条")
+    local cashPreMys = s62.cash
+    local authPreMys = s62.p2.authority or 15
+    local accRes = CafeMystery.Accuse(s62, mys.culpritIdx)
+    V.assert(accRes and accRes.win == true and s62.cash == cashPreMys + mys.rewardCash and s62.p2.authority == authPreMys + mys.rewardAuth,
+        "指认正确真凶应奖励现金与威望")
+
+    -- 7. 二阶段45条风味事件已全部升级为2选一威望抉择
+    local flavor2Choices = 0
+    for _, ev in ipairs(EventsP2.LIST) do
+        if type(ev.id) == "string" and ev.id:match("^p2_f%d+$") then
+            V.assert(#(ev.choices or {}) == 2 and (ev.choices[1].fx and ev.choices[1].fx.authority) and (ev.choices[2].fx and ev.choices[2].fx.authority),
+                "二阶段风味事件 " .. tostring(ev.id) .. " 必须拥有2个带威望的老板抉择")
+            flavor2Choices = flavor2Choices + 1
+        end
+    end
+    V.assert(flavor2Choices == 45, "二阶段45条风味事件数量应完整无缺")
+
+    -- 8. 星耀商战3招反制 + 威胁达标吞并收购 + 日分红
+    s62.chapter = 7
+    s62.p2.competitor.active = true
+    s62.p2.competitor.threat = 45
+    s62.p2.competitor.priceWarDays = 2
+    s62.p2.competitor.reviewAttackDays = 2
+    V.assert(Competitor.ExecuteAction(s62, "member_coupon") == true and s62.p2.competitor.priceWarDays == 0, "夜宵会员礼应解除价格战")
+    V.assert(Competitor.ExecuteAction(s62, "esports_show") == true and s62.p2.competitor.reviewAttackDays == 0, "主播表演赛应消除水军差评")
+    V.assert(Competitor.ExecuteAction(s62, "license_banner") == true, "正版合规宣应成功击退并降威胁")
+    local snap = Competitor.GetSnapshot(s62)
+    V.assert(snap.countered >= 3 and snap.threat <= 25, "3招反制后应达收购条件（threat=" .. tostring(snap.threat) .. "）")
+    s62.cash = 90000
+    local preBr = s62.p2.expansion.branches or 1
+    V.assert(Competitor.ExecuteAction(s62, "acquire_rival") == true and s62.p2.competitor.acquired == true, "达标后收购星耀馆应成功")
+    V.assert(s62.p2.expansion.branches == preBr + 1, "收购星耀馆后连锁分店数应+1")
+
+    -- 9. 城市联赛三局播报夺冠 + 弹窗实例状态无报错
+    s62.chapter = 8
+    s62.p2.level = 4
+    s62.cash = 120000
+    V.assert(Expansion.Buy(s62, "team") == true and s62.p2.expansion.esportsTeam == true, "组建极速电竞战队应成功")
+    local md = Expansion.PrepareTournamentMatch(s62, "carry", { Next = function() return 0.1 end })
+    V.assert(md ~= nil and #md.rounds == 3 and md.won == true, "城市赛三局预演在高胜率下应全胜")
+    V.assert(Expansion.CommitTournamentResult(s62, md) == true and s62.p2.expansion.teamWins == 1, "提交城市赛战果应推进冠军进度至1/3")
+
+    BossOpsModal.Open(1)
+    V.assert(BossOpsModal.IsOpen(), "BossOpsModal 应能正常打开")
+    BossOpsModal.Close()
+    RivalWarModal.Open()
+    V.assert(RivalWarModal.IsOpen(), "RivalWarModal 应能正常打开")
+    RivalWarModal.Close()
+    EsportsMatchModal.Open()
+    V.assert(EsportsMatchModal.IsOpen(), "EsportsMatchModal 应能正常打开")
+    EsportsMatchModal.Close()
+
+    print("[PASS] B21 v62 苏晚晴深度留任、二阶段四大爽点玩法与星耀商战全链路验证通过")
+end

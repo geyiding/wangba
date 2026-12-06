@@ -2,19 +2,27 @@
 -- Competitor: Ch7 对门连锁电竞馆 AI（价格战 / 挖人 / 刷差评 / 电竞酒店）
 -- ============================================================================
 local State = require("core/State")
+local P2Data = require("config/Phase2Data")
+local Audio = require("core/AudioService")
 
 local Competitor = {}
 
 function Competitor.TickDaily(s, rng)
     local p2 = s.p2
     local c = p2.competitor
+    if c.acquired then
+        c.threat = 0
+        c.priceWarDays = 0
+        c.reviewAttackDays = 0
+        return
+    end
     if s.chapter < 7 then return end
 
     if not c.active then
         c.active = true
         c.threat = 45
         State.AddLog(s, "对门新开「星耀连锁电竞馆」，商战打响！")
-        State.Toast("警报：对门连锁电竞馆开业了！")
+        State.Toast("警报：对门星耀电竞馆开业抢客！")
     end
 
     if (c.priceWarDays or 0) > 0 then c.priceWarDays = c.priceWarDays - 1 end
@@ -23,9 +31,11 @@ function Competitor.TickDaily(s, rng)
     local roll = rng and rng:Next() or 0.5
     if roll < 0.25 and c.priceWarDays == 0 then
         c.priceWarDays = 2
-        State.Toast("对门推「1元/小时」抢客！做活动反制")
+        c.threat = math.min(100, (c.threat or 45) + 6)
+        State.Toast("对门推「1元/小时」抢客！点右上商战反制")
     elseif roll < 0.42 and c.reviewAttackDays == 0 then
         c.reviewAttackDays = 2
+        c.threat = math.min(100, (c.threat or 45) + 6)
         State.Toast("点评平台出现疑似对门刷来的水军差评！")
     end
 
@@ -38,12 +48,88 @@ function Competitor.ApplyEffect(s, fx)
     local c = s.p2.competitor
     if fx.rivalCounter then
         c.countered = (c.countered or 0) + fx.rivalCounter
-        c.threat = math.max(10, (c.threat or 45) - 15)
+        c.threat = math.max(5, (c.threat or 45) - 15)
         if c.countered >= 2 then
             s.achievements.rival_win = true
         end
     end
     if fx.priceWar then c.priceWarDays = math.max(c.priceWarDays or 0, fx.priceWar) end
+end
+
+function Competitor.GetSnapshot(s)
+    local c = (s and s.p2 and s.p2.competitor) or {}
+    return {
+        active = c.active or (s and s.chapter and s.chapter >= 7) or false,
+        acquired = (c.acquired == true),
+        threat = math.floor(c.threat or 45),
+        priceWarDays = c.priceWarDays or 0,
+        reviewAttackDays = c.reviewAttackDays or 0,
+        countered = c.countered or 0,
+    }
+end
+
+function Competitor.ExecuteAction(s, actionId)
+    if not s or s.phase ~= 2 or not s.p2 then return false, "不在经营阶段" end
+    local p2 = s.p2
+    local c = p2.competitor
+    if c.acquired then
+        State.Toast("已吞并星耀馆，每日坐收¥2,200分红！")
+        return false, "已吞并"
+    end
+    if not c.active and s.chapter >= 7 then
+        c.active = true
+        c.threat = c.threat or 45
+    end
+    local cfg = nil
+    for _, a in ipairs(P2Data.RIVAL_ACTIONS or {}) do
+        if a.id == actionId then cfg = a; break end
+    end
+    if not cfg then return false, "未知招式" end
+
+    if actionId == "acquire_rival" then
+        if (c.threat or 45) > (cfg.reqThreatMax or 25) or (c.countered or 0) < (cfg.reqCounterMin or 3) then
+            State.Toast(string.format("需威胁≤%d且击退≥%d次方可收购", cfg.reqThreatMax or 25, cfg.reqCounterMin or 3))
+            return false, "条件不足"
+        end
+        if (s.cash or 0) < cfg.cost then
+            State.Toast("收购资金不足 ¥" .. cfg.cost)
+            return false, "现金不足"
+        end
+        s.cash = s.cash - cfg.cost
+        c.acquired = true
+        c.active = true
+        c.threat = 0
+        c.priceWarDays = 0
+        c.reviewAttackDays = 0
+        p2.authority = math.min(100, (p2.authority or 15) + 18)
+        p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.25)
+        p2.expansion.branches = math.min(5, (p2.expansion.branches or 1) + 1)
+        s.achievements.rival_win = true
+        Audio.Play("wb_bigdrop")
+        State.Toast("成功吞并星耀电竞馆！分店+1且日分红¥2,200")
+        State.AddLog(s, "商业并购成功：彻底收购对门星耀连锁馆！")
+        State.Bump(s)
+        return true
+    end
+
+    if (s.cash or 0) < cfg.cost then
+        State.Toast("行动经费不足 ¥" .. cfg.cost)
+        return false, "现金不足"
+    end
+    s.cash = s.cash - cfg.cost
+    c.active = true
+    c.countered = (c.countered or 0) + (cfg.counterAdd or 1)
+    c.threat = math.max(5, (c.threat or 45) - (cfg.threatCut or 12))
+    if cfg.clearsPriceWar then c.priceWarDays = 0 end
+    if cfg.clearsReview then c.reviewAttackDays = 0 end
+    if cfg.repGain then p2.reputation = math.min(5.0, (p2.reputation or 3.0) + cfg.repGain) end
+    p2.authority = math.min(100, (p2.authority or 15) + 4)
+    if c.countered >= 2 then s.achievements.rival_win = true end
+    Audio.Play("wb_cash")
+    State.Toast(string.format("使出「%s」，对门威胁降至 %d", cfg.name, math.floor(c.threat)))
+    State.AddLog(s, "商战反制：" .. cfg.name)
+    State.Bump(s)
+    return true
 end
 
 return Competitor

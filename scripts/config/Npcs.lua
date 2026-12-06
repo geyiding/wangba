@@ -120,9 +120,12 @@ Npcs.SUWANQING = {
     role = "极速网吧前台 · 值班主管",
     personality = "嘴硬心软 · 熬夜御姐",
     portrait = "portraits/npc_suwanqing.png",
-    vipTrust = 50,
     teaTrust = 35,
-    desc = "吧台值班美女，嘴硬心软、偷偷留热水与好机位。",
+    vipTrust = 50,
+    rechargeBonusTrust = 65,
+    retainTrust = 75,
+    rechargeBonusRate = 0.15,
+    desc = "35热茶·50打折·65加赠·75留任。",
 }
 
 function Npcs.GetSuWanqingDialogue(s)
@@ -139,16 +142,20 @@ function Npcs.GetSuWanqingDialogue(s)
         return "眼圈黑成这样还盯屏幕？快去开间房睡会儿！"
     elseif (s.cash or 0) < 15 then
         return "兜里没几个钱别乱冲高押金单，热水管够。"
+    elseif trust >= (Npcs.SUWANQING.retainTrust or 75) then
+        return "你盘下店姐就留任前台主管，管账补货全包啦~"
+    elseif trust >= (Npcs.SUWANQING.rechargeBonusTrust or 65) then
+        return "自己人待遇：前台充卡再多送15%网费，别张扬！"
     elseif m >= 2 * 60 and m < 6 * 60 then
         return "凌晨还在刷图呢？刚烧的红枣茶，来歇口气。"
-    elseif trust >= 50 then
+    elseif trust >= (Npcs.SUWANQING.vipTrust or 50) then
         return "老熟人了，吃喝吧台全场 9 折，别告诉老王~"
-    elseif trust >= 30 then
-        return "手气还行？渴了叫我，最冰可乐配热卤蛋面。"
+    elseif trust >= (Npcs.SUWANQING.teaTrust or 35) then
+        return "红枣热茶给你留好了，渴了随时来前台接。"
     elseif p1.nightPass then
         return "包夜锁到明早8点。卡顿或收垃圾喊我。"
     end
-    return "吃喝、换区都找我，少干蠢事多留神。"
+    return "吃喝、换区都找我，有空搭把手理下货架也行。"
 end
 
 -- ============================================================================
@@ -313,13 +320,28 @@ Npcs.SUWANQING_CHATS = {
         choices = {
             {
                 text = "有晚晴姐盯着心里踏实多了！",
-                reply = "少贫嘴！去加钟或吃热饭，好感满50吧台全场9折。",
+                reply = "少贫嘴！好感50打9折、65充卡加赠15%网费。",
                 trustDelta = 6, fx = { mo = 5 },
             },
             {
                 text = "攒够钱我也想盘家网吧当老板！",
-                reply = "有志气！等你盘下王哥这店，姐留下来帮你管账。",
+                reply = "有志气！好感满75等你盘下店，姐免费留任帮你管前台！",
                 trustDelta = 7, fx = { mo = 7 },
+            },
+        },
+    },
+    {
+        npcLine = "收银台扫码枪又卡纸，货架上泡面还乱成一团……",
+        choices = {
+            {
+                text = "我帮姐摆货修机，顺手的事！",
+                reply = "算你勤快！吧台理货、修收银机和带夜宵都算人情~",
+                trustDelta = 6, fx = { mo = 5 },
+            },
+            {
+                text = "姐熬夜辛苦，下班别急着走喝杯热茶。",
+                reply = "就你会疼人。真当上老板可别忘了留住姐这个老前台。",
+                trustDelta = 7, fx = { mo = 6 },
             },
         },
     },

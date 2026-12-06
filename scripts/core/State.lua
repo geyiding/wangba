@@ -281,6 +281,10 @@ function State.New(originCfg, ngPlusMeta)
                 chattedDay = 0,
                 giftedDay = 0,
                 teaDay = 0,
+                shelfDay = 0,
+                posDay = 0,
+                supperDay = 0,
+                retainUnlocked = false,
             },
             buddies = {
                 ajie   = { trust = 8, chattedDay = 0, treatedDay = 0, debt = 0 },
@@ -437,6 +441,14 @@ function State.New(originCfg, ngPlusMeta)
             policyBrickFriendly = false,
             policyAbiaoDesk = false,
             xiaoliuManager = false,
+            suwanqingRetained = false,
+            autoRestock = false,
+            authority = 15,
+            hardBoxOpenedDay = 0,
+            hardBoxDayCount = 0,
+            pendingBox = nil,
+            mystery = nil,
+            inheritedCrew = 0,
             stage = "prep",        -- "prep" | "running" | "report"
             minute = 9 * 60,       -- 营业日 09:00..24:00
             prices = {
@@ -704,6 +716,22 @@ function State.Migrate(raw)
                 inc = {}, exp = {}, gold = { gold = 0, raid = 0, private = 0 }, bigReds = 0,
             }
         end
+        base.p1.suwanqing = base.p1.suwanqing or {
+            trust = 18, chattedDay = 0, giftedDay = 0, teaDay = 0,
+            shelfDay = 0, posDay = 0, supperDay = 0, retainUnlocked = false,
+        }
+        base.p1.suwanqing.shelfDay = base.p1.suwanqing.shelfDay or 0
+        base.p1.suwanqing.posDay = base.p1.suwanqing.posDay or 0
+        base.p1.suwanqing.supperDay = base.p1.suwanqing.supperDay or 0
+        base.p1.suwanqing.retainUnlocked = (base.p1.suwanqing.retainUnlocked == true)
+    end
+    if base.p2 then
+        base.p2.suwanqingRetained = (base.p2.suwanqingRetained == true)
+        base.p2.autoRestock = (base.p2.autoRestock == true)
+        base.p2.authority = base.p2.authority or 15
+        base.p2.hardBoxOpenedDay = base.p2.hardBoxOpenedDay or 0
+        base.p2.hardBoxDayCount = base.p2.hardBoxDayCount or 0
+        base.p2.inheritedCrew = base.p2.inheritedCrew or 0
     end
     if base.studio then
         base.studio.seats = base.studio.seats or base.studio.pcs or 0
@@ -980,6 +1008,7 @@ State.runtime = {
     pendingRedPacketInvite = nil,
     pendingRedPacketDrop = nil,
     pendingFeijiePrivNotice = nil,
+    openBossMystery = false,
     cashFxQueue = {},
     logs = {},
 }
@@ -1000,6 +1029,7 @@ function State.ClearRuntime()
     State.runtime.pendingRedPacketInvite = nil
     State.runtime.pendingRedPacketDrop = nil
     State.runtime.pendingFeijiePrivNotice = nil
+    State.runtime.openBossMystery = false
     State.runtime.cashFxQueue = {}
     State.runtime.logs = {}
 end

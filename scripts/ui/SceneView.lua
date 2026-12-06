@@ -137,8 +137,11 @@ function SceneView:HandleTap(x, y)
         for _, b in ipairs(bs) do
             local bx = l.x + b.x * l.w
             local by = l.y + b.y * l.h
-            if math.abs(x - bx) < 34 and math.abs(y - by) < 24 then
-                CafeSim.CollectBubble(s, b.id)
+            if math.abs(x - bx) < 42 and math.abs(y - by) < 26 then
+                local ok, bkind = CafeSim.CollectBubble(s, b.id, GameEngine.rng)
+                if ok and bkind == "mystery" and self.onOpenMystery then
+                    self.onOpenMystery()
+                end
                 return
             end
         end
@@ -505,12 +508,12 @@ function SceneView:Render(nvg)
             end
         end
     elseif s and s.phase == 2 then
-        -- 对标参考图的头顶白色圆角金币气泡 & 橙色感叹号气泡
+        -- 真实网吧结账收银气泡 / 金色奇案线索气泡 / 投诉处理气泡
         for _, b in ipairs(s.p2.daily.bubbles or {}) do
             local bx = l.x + b.x * l.w
             local by = l.y + b.y * l.h + sin(t * 3 + b.id) * 2.5
             if b.kind == "coin" then
-                local bw, bh = 58, 22
+                local bw, bh = 74, 22
                 nvgBeginPath(nvg)
                 nvgRoundedRect(nvg, bx - bw * 0.5, by - bh * 0.5, bw, bh, 11)
                 nvgFillColor(nvg, nvgRGBA(248, 249, 255, 242))
@@ -518,12 +521,27 @@ function SceneView:Render(nvg)
                 nvgStrokeColor(nvg, nvgRGBA(36, 44, 72, 220))
                 nvgStrokeWidth(nvg, 1.4)
                 nvgStroke(nvg)
-                UITheme.DrawImageFit(nvg, "Textures/ui_hd/icons/gold.png", bx - 24, by - 8, 16, 16, 1, "contain")
+                UITheme.DrawImageFit(nvg, "Textures/ui_hd/icons/cash.png", bx - 33, by - 8, 16, 16, 1, "contain")
                 nvgFontFace(nvg, UITheme.fontFace or "sans")
-                nvgFontSize(nvg, 12)
+                nvgFontSize(nvg, 11)
                 nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
                 nvgFillColor(nvg, nvgRGBA(32, 34, 48, 255))
-                nvgText(nvg, bx - 6, by, "+" .. tostring(b.amount))
+                nvgText(nvg, bx - 15, by, (b.label or "收银") .. "+" .. tostring(b.amount))
+            elseif b.kind == "mystery" then
+                local bw, bh = 62, 24
+                nvgBeginPath(nvg)
+                nvgRoundedRect(nvg, bx - bw * 0.5, by - bh * 0.5, bw, bh, 12)
+                nvgFillColor(nvg, nvgRGBA(255, 214, 92, 248))
+                nvgFill(nvg)
+                nvgStrokeColor(nvg, nvgRGBA(120, 62, 12, 235))
+                nvgStrokeWidth(nvg, 1.6)
+                nvgStroke(nvg)
+                UITheme.DrawImageFit(nvg, "Textures/ui_hd/gear/gear_box_vault.png", bx - 27, by - 9, 18, 18, 1, "contain")
+                nvgFontFace(nvg, UITheme.fontFace or "sans")
+                nvgFontSize(nvg, 11.5)
+                nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
+                nvgFillColor(nvg, nvgRGBA(48, 24, 6, 255))
+                nvgText(nvg, bx - 6, by, "奇案")
             else
                 UITheme.DrawImageFit(nvg, "Textures/ui_hd/icons/complaint.png", bx - 16, by - 16, 32, 32, 1, "contain")
             end

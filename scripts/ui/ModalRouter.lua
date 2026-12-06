@@ -26,6 +26,9 @@ local OrderModal = require("ui/OrderModal")
 local SidePlayModal = require("ui/SidePlayModal")
 local SkillModal = require("ui/SkillModal")
 local BrowserModal = require("ui/BrowserModal")
+local BossOpsModal = require("ui/BossOpsModal")
+local RivalWarModal = require("ui/RivalWarModal")
+local EsportsMatchModal = require("ui/EsportsMatchModal")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 
@@ -228,6 +231,24 @@ end
 -- ---------------------------------------------------------------------------
 -- 第二阶段面板
 -- ---------------------------------------------------------------------------
+function ModalRouter.OpenBossOps(tabIdx)
+    local s = GameEngine.state
+    if not s or s.phase ~= 2 then return end
+    BossOpsModal.Open(tabIdx or 1)
+end
+
+function ModalRouter.OpenRivalWar()
+    local s = GameEngine.state
+    if not s or s.phase ~= 2 then return end
+    RivalWarModal.Open()
+end
+
+function ModalRouter.OpenEsportsMatch()
+    local s = GameEngine.state
+    if not s or s.phase ~= 2 then return end
+    EsportsMatchModal.Open()
+end
+
 function ModalRouter.OpenManage(defaultTab)
     local s = GameEngine.state
     if not s or s.phase ~= 2 then return end
@@ -239,8 +260,10 @@ function ModalRouter.OpenManage(defaultTab)
                 label = "日常经营",
                 items = {
                     { key = "price", icon = "ui_hd/icons/cash.png", name = "分时定价", num = "调价", fx = "大厅/电竞/包厢", desc = "调节白天/晚间/包夜各区收费", action = "调整价格" },
-                    { key = "report", icon = "ui_hd/icons/market.png", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日座费、水吧毛利、成本与会员余额负债。", action = "查看日报" },
-                    { key = "toggle_biz", icon = "ui_hd/icons/nav_work.png", name = s.p2.stage == "prep" and "开门营业" or "营业状态", num = s.p2.stage == "prep" and "待开" or "营业中", fx = "推进一天", desc = "确认好价格、货架和人员后即可开门迎客。", action = s.p2.stage == "prep" and "立即营业" or "暂停/继续" },
+                    { key = "report", icon = "ui_hd/icons/market.png", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日座费、水吧毛利与负债", action = "查看日报" },
+                    { key = "toggle_biz", icon = "ui_hd/icons/nav_work.png", name = s.p2.stage == "prep" and "开门营业" or "营业状态", num = s.p2.stage == "prep" and "待开" or "营业中", fx = "推进一天", desc = "确认价格、货架和人员后开门迎客", action = s.p2.stage == "prep" and "立即营业" or "暂停/继续" },
+                    { key = "boss_ops", icon = "gear/gear_box_gpu.png", name = "老板控制台", num = "盲盒/奇案", fx = "硬件与探案", desc = "开硬件盲盒、破网吧奇案、一键补货", action = "打开老板台" },
+                    { key = "rival_war", icon = "ui_hd/icons/game_moba.png", name = "星耀商战", num = "反制/收购", fx = "击退对门抢客", desc = "反制1元价格战、压水军、收购星耀馆", action = "进入商战" },
                 },
             },
             {
@@ -249,8 +272,9 @@ function ModalRouter.OpenManage(defaultTab)
                     local out = {}
                     local ex = s.p2.expansion
                     for _, item in ipairs(P2Data.EXPANSIONS) do
-                        local statusTxt = UITheme.FormatCash(item.cost)
-                        local dis = (s.p2.level < 4) or (s.cash < item.cost)
+                        local realCost = Expansion.GetItemCost(s, item)
+                        local statusTxt = UITheme.FormatCash(realCost)
+                        local dis = (s.p2.level < 4) or (s.cash < realCost)
                         if item.id == "branch" then
                             statusTxt = ex.branches .. "/5家"
                             if ex.branches >= 5 then dis = true end
@@ -260,15 +284,15 @@ function ModalRouter.OpenManage(defaultTab)
                         out[#out + 1] = {
                             key = "exp_" .. item.id, expId = item.id, icon = item.icon, name = item.name,
                             num = statusTxt, fx = "目标冲刺结局", desc = item.desc,
-                            action = (item.id == "team" and ex.esportsTeam) and "已组建" or ("投入 " .. UITheme.FormatCash(item.cost)),
+                            action = (item.id == "team" and ex.esportsTeam) and "已组建" or ("投入 " .. UITheme.FormatCash(realCost)),
                             disabled = dis,
                         }
                     end
                     if ex.esportsTeam then
                         out[#out + 1] = {
                             key = "play_tourney", icon = "ui_hd/icons/achieve.png", name = "出征城市赛",
-                            num = ex.teamWins .. "/3冠", fx = "夺3冠成战队老板", desc = "花 ¥1,500 参赛经费带队打城市赛！",
-                            action = "出战 ¥1500", disabled = s.cash < 1500,
+                            num = ex.teamWins .. "/3冠", fx = "夺3冠成战队老板", desc = "选战术看三局自动直播打城市赛！",
+                            action = "进赛场", disabled = s.cash < 1500,
                         }
                     end
                     return out
@@ -278,6 +302,8 @@ function ModalRouter.OpenManage(defaultTab)
         onConfirm = function(_, sel)
             if sel.key == "price" then ModalGrid.Close(); NarrativeModals.OpenPricing(); return false
             elseif sel.key == "report" then ModalGrid.Close(); NarrativeModals.OpenDailyReport(); return false
+            elseif sel.key == "boss_ops" then ModalGrid.Close(); BossOpsModal.Open(1); return false
+            elseif sel.key == "rival_war" then ModalGrid.Close(); RivalWarModal.Open(); return false
             elseif sel.key == "toggle_biz" then
                 if s.p2.stage == "prep" then CafeSim.StartDay(s)
                 elseif s.p2.stage == "running" then GameEngine.TogglePause()
@@ -286,12 +312,9 @@ function ModalRouter.OpenManage(defaultTab)
             elseif sel.expId then
                 Expansion.Buy(s, sel.expId); markDirty(); return true
             elseif sel.key == "play_tourney" then
-                if s.cash >= 1500 then
-                    s.cash = s.cash - 1500
-                    Expansion.PlayTournament(s, GameEngine.rng)
-                    markDirty()
-                end
-                return true
+                ModalGrid.Close()
+                EsportsMatchModal.Open()
+                return false
             end
             return false
         end,
@@ -362,12 +385,14 @@ function ModalRouter.OpenStaff()
             local out = {}
             for _, c in ipairs(P2Data.STAFF_CANDIDATES) do
                 local hired = hiredMap[c.id] ~= nil
+                local isFree = (c.id == "suwanqing_mgr" and s.p2.suwanqingRetained)
+                local fee = isFree and 0 or (c.wage * 2)
                 out[#out + 1] = {
                     id = c.id, hired = hired, icon = c.icon, name = c.name,
-                    num = hired and "在岗" or ("¥" .. c.wage .. "/日"),
+                    num = hired and (isFree and "留任·0薪" or "在岗") or (isFree and "0日薪(留任)" or ("¥" .. c.wage .. "/日")),
                     fx = c.role .. " · 能力" .. c.skill,
-                    desc = c.desc, action = hired and "解聘" or ("聘用(¥" .. (c.wage * 2) .. ")"),
-                    disabled = (not hired) and (s.cash < c.wage * 2),
+                    desc = c.desc, action = hired and "解聘" or (isFree and "免费上岗" or ("聘用(¥" .. fee .. ")")),
+                    disabled = (not hired) and (s.cash < fee),
                 }
             end
             return out
@@ -412,9 +437,25 @@ function ModalRouter.OpenShop()
     if not s or s.phase ~= 2 then return end
     ModalGrid.Open({
         title = "水吧批发进货",
-        subtitle = "水吧毛利极高，断货会少赚外快",
+        subtitle = "一键9折补齐更省心，水吧毛利高",
         items = function()
-            local out = {}
+            local canAuto = CafeSim.CanAutoRestock(s)
+            local out = {
+                {
+                    kind = "restock_all", icon = "ui_hd/icons/nav_shop.png", name = "一键9折补齐",
+                    num = "9折省10%", fx = "自动补足缺货品类",
+                    desc = "一键按批发价9折补齐库存不满30的货架",
+                    action = "一键补齐", disabled = false,
+                },
+                {
+                    kind = "toggle_auto", icon = "ui_hd/icons/settings.png", name = "自动补货开关",
+                    num = s.p2.autoRestock and "已开启" or "未开启",
+                    fx = canAuto and "开门前低库存自动补" or "需主管或水吧妹解锁",
+                    desc = "营业前若水吧快见底自动9折补齐",
+                    action = s.p2.autoRestock and "关闭自动" or "开启自动",
+                    disabled = not canAuto,
+                },
+            }
             for _, g in ipairs(P2Data.BAR_GOODS) do
                 local stock = s.p2.barStock[g.key] or 0
                 out[#out + 1] = {
@@ -426,7 +467,14 @@ function ModalRouter.OpenShop()
             return out
         end,
         onConfirm = function(_, sel)
-            CafeSim.RestockBar(s, sel.key); markDirty(); return true
+            if sel.kind == "restock_all" then
+                CafeSim.RestockAll(s)
+            elseif sel.kind == "toggle_auto" then
+                CafeSim.ToggleAutoRestock(s)
+            else
+                CafeSim.RestockBar(s, sel.key)
+            end
+            markDirty(); return true
         end,
     })
 end

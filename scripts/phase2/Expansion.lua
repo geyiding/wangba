@@ -9,6 +9,15 @@ local Audio = require("core/AudioService")
 
 local Expansion = {}
 
+function Expansion.GetItemCost(s, item)
+    if not item then return 0 end
+    local ex = s and s.p2 and s.p2.expansion
+    if item.id == "studio_b" and ex and (ex.studioDiscount or 0) > 0 then
+        return math.floor(item.cost * (1 - math.min(0.4, ex.studioDiscount)) + 0.5)
+    end
+    return item.cost
+end
+
 function Expansion.Buy(s, expId)
     local p2 = s.p2
     local ex = p2.expansion
@@ -28,11 +37,12 @@ function Expansion.Buy(s, expId)
                 return false
             end
 
-            if s.cash < item.cost then
-                State.Toast("扩张资金不足 ¥" .. item.cost)
+            local cost = Expansion.GetItemCost(s, item)
+            if s.cash < cost then
+                State.Toast("扩张资金不足 ¥" .. cost)
                 return false
             end
-            s.cash = s.cash - item.cost
+            s.cash = s.cash - cost
             if item.id == "branch" then
                 ex.branches = (ex.branches or 1) + 1
                 State.Toast(string.format("恭喜！第 %d 家极速连锁分店开业！", ex.branches))
@@ -47,6 +57,7 @@ function Expansion.Buy(s, expId)
                 State.Toast("极速电竞战队成立！可出征城市赛！")
             end
             p2.reputation = math.min(5.0, p2.reputation + 0.10)
+            p2.authority = math.min(100, (p2.authority or 15) + 5)
             Audio.Play("wb_bigdrop")
             State.AddLog(s, "完成扩张：" .. item.name)
             State.Bump(s)
@@ -54,6 +65,85 @@ function Expansion.Buy(s, expId)
         end
     end
     return false
+end
+
+local ROUND_LOGS = {
+    { win = "一级团抢下双河蟹建立经济优势", lose = "开局野区视野被抓，经济微落" },
+    { win = "中路一波漂亮五杀团灭直推高地", lose = "大龙团走位失误，高地塔险失" },
+    { win = "极限偷家爆水晶拿下本回合胜利！", lose = "门牙塔读秒差一刀，惜败一局" },
+}
+
+function Expansion.PrepareTournamentMatch(s, tacticId, rng, skipCost)
+    local p2 = s and s.p2
+    local ex = p2 and p2.expansion
+    if not ex or not ex.esportsTeam then
+        State.Toast("需先在「扩张」组建极速电竞战队")
+        return nil
+    end
+    if not skipCost then
+        if (s.cash or 0) < 1500 then
+            State.Toast("出征城市赛经费不足 ¥1,500")
+            return nil
+        end
+        s.cash = s.cash - 1500
+    end
+    local tactic = P2Data.TEAM_TACTICS and P2Data.TEAM_TACTICS[1] or { id = "steady", name = "稳健控资源", winBonus = 0.08 }
+    for _, t in ipairs(P2Data.TEAM_TACTICS or {}) do
+        if t.id == tacticId then tactic = t; break end
+    end
+    local winProb = math.min(0.90, 0.45 + ((p2.upgrades.pc or 1) - 1) * 0.11 + (ex.teamWins or 0) * 0.06 + (tactic.winBonus or 0.06) + ((p2.authority or 15) * 0.001))
+    local rounds = {}
+    local pWins, rWins = 0, 0
+    for r = 1, 3 do
+        local roll = rng and rng:Next() or 0.5
+        local roundWin = roll < winProb
+        if roundWin then pWins = pWins + 1 else rWins = rWins + 1 end
+        local tpl = ROUND_LOGS[r] or ROUND_LOGS[1]
+        rounds[#rounds + 1] = {
+            round = r,
+            win = roundWin,
+            log = roundWin and tpl.win or tpl.lose,
+            scoreText = string.format("%d : %d", pWins, rWins),
+        }
+    end
+    local won = pWins > rWins
+    local nextWins = won and ((ex.teamWins or 0) + 1) or (ex.teamWins or 0)
+    local prize = won and (8500 + nextWins * 3000) or 600
+    return {
+        tacticName = tactic.name,
+        winProb = winProb,
+        rounds = rounds,
+        won = won,
+        finalScore = string.format("%d : %d", pWins, rWins),
+        prize = prize,
+        nextWins = nextWins,
+    }
+end
+
+function Expansion.CommitTournamentResult(s, matchData)
+    if not s or not s.p2 or not matchData then return false end
+    local p2 = s.p2
+    local ex = p2.expansion
+    if matchData.committed then return true end
+    matchData.committed = true
+    if matchData.won then
+        ex.teamWins = (ex.teamWins or 0) + 1
+        p2.tournamentsWon = (p2.tournamentsWon or 0) + 1
+        s.cash = (s.cash or 0) + (matchData.prize or 8500)
+        p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.12)
+        p2.authority = math.min(100, (p2.authority or 15) + 8)
+        Audio.Play("wb_bigdrop")
+        State.TriggerCashFx(matchData.prize or 8500, "夺冠奖金 +¥" .. (matchData.prize or 8500))
+        State.Toast(string.format("城市联赛夺冠(%d/3)！奖金+¥%d", ex.teamWins, matchData.prize or 8500))
+        State.AddLog(s, string.format("极速战队夺得城市赛第 %d 冠", ex.teamWins))
+    else
+        s.cash = (s.cash or 0) + (matchData.prize or 600)
+        p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.03)
+        Audio.Play("wb_alert")
+        State.Toast("四强惜败，收获入围分红 +¥" .. (matchData.prize or 600))
+    end
+    State.Bump(s)
+    return true
 end
 
 function Expansion.PlayTournament(s, rng)
