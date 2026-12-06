@@ -13,7 +13,6 @@
     "category": "simulation",
     "screen_orientation": "portrait",
     "collection_type": "simulation",
-    "trial_note": "",
     "app_platforms": "1,2",
     "app_id": 1115199,
     "developer_id": 381865,
@@ -22,11 +21,15 @@
   "assets": {
     "icon": "",
     "screenshots": [],
-    "promotional_image": ""
+    "promotional_image": "",
+    "icon_url": "https://img.tapimg.com/market/images/ef4719159691d7db73760cadfc67eac4.png"
   },
   "name": "网吧搬砖模拟器",
   "description": {
     "short": "网吧搬砖模拟器",
     "long": "网吧搬砖模拟器"
+  },
+  "metadata": {
+    "updated_at": "2026-12-06T06:58:58.043Z"
   }
 }
