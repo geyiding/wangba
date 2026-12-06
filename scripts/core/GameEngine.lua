@@ -18,6 +18,7 @@ local EventsP2 = require("config/EventsP2")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Market = require("phase1/Market")
+local ItemMarket = require("phase1/ItemMarket")
 local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
 local Crew = require("phase1/Crew")
@@ -159,14 +160,13 @@ local function checkChapters()
             s.npcs.abiao.met = true
             s.npcs.qiangge.met = true
             s.npcs.bosslady.met = true
-        elseif ch == 2 and (assets >= 2800 or s.studio.unlocked) then
+        elseif ch == 2 and (assets >= 2800 or (s.studio and s.studio.unlocked)) then
             s.chapter = 3
-            s.studio.unlocked = true
             s.npcs.laoli.met = true
-            QQBus.PushNpc(s, "xiaoliu", "「积蓄起飞了！能开工作室，熟人好感够还能拉进队！」")
-            State.runtime.chapterBanner = { title = "★ 解锁城中村小工作室", subtitle = "积蓄达标，可在「出门」租房买机打金！", t = 3.5 }
-            State.AddLog(s, "积蓄达标，开启个人小工作室")
-        elseif ch == 3 and (assets >= 22000 or (s.studio.pcs >= 2 and assets >= 12000)) then
+            QQBus.PushNpc(s, "xiaoliu", "「拉3位好感≥82铁杆小弟，就能包厢收菜买网吧！」")
+            State.runtime.chapterBanner = { title = "★ 开启铁杆团队冲刺阶段", subtitle = "培养3名好感≥82小弟包VIP包厢自动收菜，攒钱盘店买网吧！", t = 3.5 }
+            State.AddLog(s, "积蓄达标，开启包厢工作室冲刺买网吧阶段")
+        elseif ch == 3 and (assets >= 22000 or ((s.studio and s.studio.unlocked) and assets >= 15000)) then
             s.chapter = 4
             s.pandian.unlocked = true
             QQBus.PushNpc(s, "laowang", "「我想转店回老家了，手头稳就抽空谈接盘价？」", {
@@ -856,6 +856,9 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         if s.p1.pcOnline and not (s.p1.sleeping and s.p1.sleepKind ~= "seat") then
             s.p1.pcSessionMinutes = (s.p1.pcSessionMinutes or 0) + 1
         end
+        if s.minute % 60 == 0 then
+            Studio.TickHour(s, GameEngine.rng)
+        end
         if s.minute >= 1440 then
             s.minute = 0
             s.day = s.day + 1
@@ -894,11 +897,16 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         if s.minute == 8 * 60 then
             s.p1.nightPass = false
             Market.RollDailyPrice(s, GameEngine.rng)
+            ItemMarket.RollDaily(s)
             Browser.OnNewDay(s, GameEngine.rng)
             local hasHotId = IdSniper.OnNewDay(s, GameEngine.rng)
             if hasHotId and s.p1.hasEverBooted then
                 State.runtime.pendingSniperNotice = { day = s.day or 1 }
             end
+        end
+        if s.minute == 20 * 60 then
+            Market.TickSession(s, "evening")
+            ItemMarket.TickSession(s, "evening")
         end
         if s.minute % 360 == 2 * 60 then
             local patched, headline = AuctionFlip.TickSlot(s, GameEngine.rng)

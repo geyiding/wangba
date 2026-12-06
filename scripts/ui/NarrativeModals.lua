@@ -1058,10 +1058,8 @@ function NarrativeModals.RefreshStudio()
 end
 
 function NarrativeModals.OpenStudio()
-    closeAll()
-    activeKind = "studio"
-    NarrativeModals.RefreshStudio()
-    overlays.studio:SetVisible(true)
+    local CrewModal = require("ui/CrewModal")
+    CrewModal.Open("studio")
 end
 
 function NarrativeModals.RefreshPanDian()

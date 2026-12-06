@@ -239,9 +239,8 @@ function Needs.RentRoom(s)
     State.RecordExpense(s, 600, "invest")
     s.p1.hasHome = true
     s.p1.rentDueDay = s.day + 30
-    s.studio.unlocked = true
     Audio.Play("wb_upgrade")
-    State.Toast("租下城中村单间！解锁「有家」与个人小工作室")
+    State.Toast("租下城中村单间！解锁安心睡觉与免丢物")
     State.AddLog(s, "租下城中村单间（月租¥600）")
     State.Bump(s)
     return true

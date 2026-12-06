@@ -108,7 +108,7 @@ P2.ACHIEVEMENTS = {
     { id = "first_pot",   name = "第一桶金",     desc = "第一阶段累积总资产突破 ¥1,000" },
     { id = "survivor_10", name = "网吧老油条",   desc = "在挂壁篇生存满 10 天" },
     { id = "big_red",     name = "摸到大红",     desc = "在《禁区撤离》中摸出高价值大红物资" },
-    { id = "studio_boss", name = "小包工头",     desc = "开启城中村小工作室并购置第1台二手机" },
+    { id = "studio_boss", name = "包厢工头",     desc = "拉齐3名好感≥82铁杆小弟包下网吧VIP包厢开启打金工作室" },
     { id = "new_boss",    name = "翻身当老板",   desc = "完成极速网吧盘店正式翻身当老板" },
     { id = "clean_house", name = "五星口碑标杆", desc = "店铺点评星级达到 4.5★ 以上" },
     { id = "rival_win",   name = "守住一条街",   desc = "正面击退对门连锁电竞馆两次攻势" },

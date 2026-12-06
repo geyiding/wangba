@@ -46,6 +46,8 @@ local function ensureMarketTables(s)
         end
     end
     m.pendingForecast = m.pendingForecast or {}
+    m.avgCost = m.avgCost or { gold = 0, raid = 0, private = 0 }
+    m.boughtWan = m.boughtWan or { gold = 0, raid = 0, private = 0 }
     return m
 end
 
@@ -72,6 +74,12 @@ function Market.SyncGold(s)
                 rem = rem - take
                 if rem <= 0.0005 then break end
             end
+        end
+    end
+    local m = s.market
+    if m and m.boughtWan then
+        for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+            m.boughtWan[k] = math.max(0, math.min(w[k] or 0, m.boughtWan[k] or 0))
         end
     end
     local total = (w.gold or 0) + (w.raid or 0) + (w.private or 0)
@@ -371,32 +379,32 @@ function Market.RollDailyPrice(s, rng)
     m.history = m.histories.gold
     m.trendLabel = m.trends.gold
 
-    if m.live and m.live.series then
-        m.live.day = s.day or 1
-        m.live.pnlDay = 0
-        m.live.tradesDay = 0
-        for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
-            local meta = Market.GetMeta(k)
-            local lo = meta.rateMin or 0.48
-            local hi = meta.rateMax or 2.85
-            local sr = m.live.series[k]
-            local nextP = m.prices[k] or meta.baseRate or 1.25
-            if sr then
-                local lastC = sr.candles and sr.candles[#sr.candles]
-                local openP = (lastC and lastC.c) or nextP
-                sr.open = nextP
-                sr.high = math.max(sr.high or nextP, nextP)
-                sr.low = math.min(sr.low or nextP, nextP)
-                sr.candles = sr.candles or {}
-                table.insert(sr.candles, {
-                    o = openP,
-                    c = nextP,
-                    h = math.min(hi, math.max(openP, nextP)),
-                    l = math.max(lo, math.min(openP, nextP)),
-                    v = 24,
-                })
-                while #sr.candles > 28 do
-                    table.remove(sr.candles, 1)
+    if m.live then
+        local live = m.live
+        live.day = s.day or 1
+        live.pnlDay = 0
+        live.tradesDay = 0
+        live.boughtTodayWan = 0
+        live.sessionSeq = (live.sessionSeq or 1) + 1
+        if live.series then
+            for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+                local meta = Market.GetMeta(k)
+                local sr = live.series[k]
+                local nextP = m.prices[k] or meta.baseRate or 1.25
+                if sr then
+                    sr.open = nextP
+                    sr.points = sr.points or {}
+                    table.insert(sr.points, nextP)
+                    while #sr.points > 20 do
+                        table.remove(sr.points, 1)
+                    end
+                    local hi, lo = nextP, nextP
+                    for _, p in ipairs(sr.points) do
+                        if p > hi then hi = p end
+                        if p < lo then lo = p end
+                    end
+                    sr.high = hi
+                    sr.low = lo
                 end
             end
         end
@@ -443,36 +451,90 @@ function Market.GetAvgCost(s, curKey)
     return m.avgCost[curKey or "gold"] or 0
 end
 
+function Market.GetBoughtWan(s, curKey)
+    local m = ensureMarketTables(s)
+    if not m or not m.boughtWan then return 0 end
+    Market.SyncGold(s)
+    return m.boughtWan[curKey or "gold"] or 0
+end
+
+function Market.GetFarmedWan(s, curKey)
+    local bal = Market.GetWallet(s, curKey)
+    local bought = Market.GetBoughtWan(s, curKey)
+    return math.max(0, bal - bought)
+end
+
+function Market.GetSpotSpread(s)
+    return math.max(0.015, 0.030 - Skills.GetLevel(s, "market_sense") * 0.003)
+end
+
+function Market.GetSpotFeeRate(s)
+    return Market.GetSpotSpread(s) * 0.6
+end
+
+function Market.GetOrderSlippage(wan)
+    local w = tonumber(wan) or 0
+    if w <= 50 then return 0 end
+    return math.min(0.04, ((w - 50) / 50) * 0.005)
+end
+
+function Market.GetSpotBuyQuote(s, curKey, wanAmount)
+    local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
+    local wan = math.max(0, tonumber(wanAmount) or 0)
+    local price = Market.GetPrice(s, k)
+    local spread = Market.GetSpotSpread(s)
+    local slip = Market.GetOrderSlippage(wan)
+    local unitCost = price * (1 + spread * 0.4 + slip)
+    local cost = (wan > 0) and math.max(0.5, math.ceil(wan * unitCost * 10) / 10) or 0
+    return cost, unitCost, slip
+end
+
+function Market.GetSpotSellQuote(s, curKey, wanAmount)
+    local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
+    local wan = math.max(0, tonumber(wanAmount) or 0)
+    local price = Market.GetPrice(s, k)
+    local spread = Market.GetSpotSpread(s)
+    local slip = Market.GetOrderSlippage(wan)
+    local unitNet = price * (1 - spread * 0.6 - slip)
+    local net = (wan > 0) and (math.floor(wan * unitNet * 10) / 10) or 0
+    return net, unitNet, slip
+end
+
 function Market.BuyCurrency(s, curKey, wanAmount)
     if not s or not s.p1 then return false end
+    local m = ensureMarketTables(s)
     local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
     local wan = tonumber(wanAmount) or 5
     if wan <= 0 then return false end
     local price = Market.GetPrice(s, k)
-    local cost = math.max(1, math.floor(wan * price * Skills.BuyCurrencyMul(s) + 0.5))
+    -- 盘口嗅觉减免 3% 交易费用，绝不低于现价防低价抄底无损套利
+    local cost = math.max(1, math.ceil(wan * price * (1 + 0.03 * Skills.BuyCurrencyMul(s))))
     if (s.cash or 0) < cost then
-        State.Toast("抄底需现金 ¥" .. cost)
+        State.Toast("收币需现金 ¥" .. cost)
         return false
     end
     local prevWan = Market.GetWallet(s, k)
     local prevAvg = Market.GetAvgCost(s, k)
     local oldCostSum = (prevAvg > 0 and prevWan > 0) and (prevWan * prevAvg) or (prevWan * price)
     local newTotalWan = prevWan + wan
-    s.market.avgCost[k] = (oldCostSum + cost) / math.max(0.1, newTotalWan)
 
     s.cash = s.cash - cost
     State.RecordExpense(s, cost, "invest")
     Market.AddCurrency(s, k, wan)
+    -- 必须在 AddCurrency 增仓之后再写入 boughtWan，否则 AddCurrency 内的 SyncGold 会按旧余额裁剪归零
+    s.market.avgCost[k] = (oldCostSum + cost) / math.max(0.1, newTotalWan)
+    m.boughtWan[k] = (m.boughtWan[k] or 0) + wan
     Audio.Play("wb_cash")
-    State.Float(string.format("抄底 +%.0f万", wan), "cyan")
+    State.Float(string.format("收币 +%.0f万", wan), "cyan")
     State.Toast(string.format("¥%.2f买入%.0f万%s(-¥%d)", price, wan, Market.GetCurrencyName(k), cost))
-    State.AddLog(s, string.format("汇价¥%.2f抄底买入 %.0f万%s（花¥%d）", price, wan, Market.GetCurrencyName(k), cost))
+    State.AddLog(s, string.format("比例¥%.2f买入 %.0f万%s（花¥%d）", price, wan, Market.GetCurrencyName(k), cost))
     State.Bump(s)
     return true
 end
 
 function Market.Sell(s, channel, rng, currencyKey)
     local p1 = s.p1
+    local m = ensureMarketTables(s)
     Market.SyncGold(s)
     local sellAll = (not currencyKey or currencyKey == "all")
     local curName = sellAll and "全部游戏币" or Market.GetCurrencyName(currencyKey)
@@ -487,7 +549,32 @@ function Market.Sell(s, channel, rng, currencyKey)
         return false
     end
 
+    -- 区分手打搬砖币 vs 交易行倒买仓：阿彪只对手打币给线下溢价，严防买币转手白嫖阿彪溢价套利
+    local farmedVal, boughtVal = 0, 0
+    if sellAll then
+        for _, ck in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+            local balK = p1.wallets[ck] or 0
+            local bgtK = math.min(balK, (m.boughtWan and m.boughtWan[ck]) or 0)
+            local frmK = math.max(0, balK - bgtK)
+            local pK = Market.GetPrice(s, ck)
+            farmedVal = farmedVal + frmK * pK
+            boughtVal = boughtVal + bgtK * pK
+        end
+    else
+        local balK = p1.wallets[currencyKey] or 0
+        local bgtK = math.min(balK, (m.boughtWan and m.boughtWan[currencyKey]) or 0)
+        local frmK = math.max(0, balK - bgtK)
+        local pK = Market.GetPrice(s, currencyKey)
+        farmedVal = frmK * pK
+        boughtVal = bgtK * pK
+    end
+
     local snapshot = { gold = p1.wallets.gold, raid = p1.wallets.raid, private = p1.wallets.private }
+    local boughtSnapshot = {
+        gold = (m.boughtWan and m.boughtWan.gold) or 0,
+        raid = (m.boughtWan and m.boughtWan.raid) or 0,
+        private = (m.boughtWan and m.boughtWan.private) or 0,
+    }
     if sellAll then
         p1.wallets.gold = 0
         p1.wallets.raid = 0
@@ -495,14 +582,22 @@ function Market.Sell(s, channel, rng, currencyKey)
         if s.market and s.market.avgCost then
             s.market.avgCost.gold = 0; s.market.avgCost.raid = 0; s.market.avgCost.private = 0
         end
+        if s.market and s.market.boughtWan then
+            s.market.boughtWan.gold = 0; s.market.boughtWan.raid = 0; s.market.boughtWan.private = 0
+        end
     else
         p1.wallets[currencyKey] = 0
         if s.market and s.market.avgCost then
             s.market.avgCost[currencyKey] = 0
         end
+        if s.market and s.market.boughtWan then
+            s.market.boughtWan[currencyKey] = 0
+        end
     end
     p1.gold = (p1.wallets.gold or 0) + (p1.wallets.raid or 0) + (p1.wallets.private or 0)
     p1.lifetimeGoldSold = (p1.lifetimeGoldSold or 0) + soldWan
+
+    local boughtSellRate = 1.0 - Market.GetSpotSpread(s) * 0.6
 
     if channel == "plat" then
         local net = val * Skills.PlatNetRate(s)
@@ -526,7 +621,7 @@ function Market.Sell(s, channel, rng, currencyKey)
             State.Toast("踩大坑了！对方收完" .. curName .. "直接删好友拉黑！")
             State.AddLog(s, "线下先货后款被骗走一批" .. curName)
         else
-            local net = val * rate
+            local net = farmedVal * rate + boughtVal * boughtSellRate
             s.cash = s.cash + net
             p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + net
             State.RecordIncome(s, net, "sell")
@@ -547,18 +642,19 @@ function Market.Sell(s, channel, rng, currencyKey)
         if not unlocked then
             State.Toast("阿彪信誉不足 30，不愿给你先款后货")
             p1.wallets = snapshot
+            if m.boughtWan then m.boughtWan = boughtSnapshot end
             p1.gold = (snapshot.gold or 0) + (snapshot.raid or 0) + (snapshot.private or 0)
             p1.lifetimeGoldSold = math.max(0, (p1.lifetimeGoldSold or 0) - soldWan)
             return false
         end
-        local net = val * 1.05
+        local net = farmedVal * 1.05 + boughtVal * boughtSellRate
         s.cash = s.cash + net
         p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + net
         State.RecordIncome(s, net, "sell")
         s.npcs.abiao.trust = State.Clamp((s.npcs.abiao.trust or 10) + 3)
         Audio.Play("wb_cash")
         State.Float(string.format("+¥%.1f", net), "amber")
-        State.Toast(string.format("阿彪先款秒收 %.1f万%s +¥%.1f！稳赚溢价", soldWan, curName, net))
+        State.Toast(string.format("阿彪先款秒收 %.1f万%s +¥%.1f！", soldWan, curName, net))
         if rng and rng:Next() < 0.03 then
             p1.bankFrozenDays = 3
             State.Toast("注意：银行卡触发异常排查冻结 3 天！")
@@ -570,38 +666,37 @@ function Market.Sell(s, channel, rng, currencyKey)
 end
 
 -- ---------------------------------------------------------------------------
--- 实时跳价盯盘（简易游戏币股市：OHLC 实时K线 / 盘口快讯 / T+0 买卖）
+-- 实时比例交易行（每日08:00/20:00两次调价 · 20场平滑波动曲线 · 五重防套利封堵）
 -- ---------------------------------------------------------------------------
-local LIVE_TICK_INTERVAL = 1.6
-local MAX_LIVE_CANDLES = 28
+local MAX_SESSION_POINTS = 20
 
 local LIVE_BETA = {
-    gold = 0.048,
-    raid = 0.068,
-    private = 0.088,
+    gold = 0.068,
+    raid = 0.092,
+    private = 0.115,
 }
 
 local CATALYST_POOL = {
-    { cur = "gold",    dir = "up",   mom = 0.80,  ticks = 5, text = "【急拉】大户扫货无色币，买盘涌入↑" },
-    { cur = "gold",    dir = "up",   mom = 0.68,  ticks = 4, text = "【缺货】工作室断货，散户抢筹无色币↑" },
-    { cur = "gold",    dir = "up",   mom = 0.90,  ticks = 6, text = "【传闻】合区在即，无色币持续翻红↑" },
-    { cur = "gold",    dir = "down", mom = -0.78, ticks = 5, text = "【急跌】大工作室集中出货砸盘无色↓" },
-    { cur = "gold",    dir = "down", mom = -0.66, ticks = 4, text = "【获利盘】无色高位回调，资金兑现↓" },
-    { cur = "gold",    dir = "down", mom = -0.85, ticks = 5, text = "【利空】风控传闻发酵，无色短线抛压↓" },
+    { cur = "gold",    dir = "up",   mom = 0.78,  ticks = 2, text = "【跨区】跨5大商扫货无色，收金比例上浮↑" },
+    { cur = "gold",    dir = "up",   mom = 0.66,  ticks = 2, text = "【版本】新团本门槛刚需，无色全区紧俏↑" },
+    { cur = "gold",    dir = "up",   mom = 0.86,  ticks = 2, text = "【合区】大区合服备战，硬通无色连续走高↑" },
+    { cur = "gold",    dir = "down", mom = -0.76, ticks = 2, text = "【甩货】工作室集中清无色，比例走低↓" },
+    { cur = "gold",    dir = "down", mom = -0.64, ticks = 2, text = "【严打】全服清查脚本产出，低价抛币↓" },
+    { cur = "gold",    dir = "down", mom = -0.82, ticks = 2, text = "【冷清】玩家陆续下线，无色接盘转冷↓" },
 
-    { cur = "raid",    dir = "up",   mom = 0.88,  ticks = 5, text = "【利好】团本开荒潮，摸金币紧俏拉升↑" },
-    { cur = "raid",    dir = "up",   mom = 0.74,  ticks = 5, text = "【抄底】摸金币回踩支撑，买盘托底↑" },
-    { cur = "raid",    dir = "up",   mom = 0.94,  ticks = 6, text = "【爆量】高玩连开大红，摸金币大涨↑" },
-    { cur = "raid",    dir = "down", mom = -0.82, ticks = 5, text = "【砸盘】摸金币大单集中抛售跳水↓" },
-    { cur = "raid",    dir = "down", mom = -0.70, ticks = 4, text = "【插针】摸金币大单撤单，短线回踩↓" },
-    { cur = "raid",    dir = "down", mom = -0.88, ticks = 5, text = "【见顶】摸金币高位放量滞涨派发↓" },
+    { cur = "raid",    dir = "up",   mom = 0.85,  ticks = 2, text = "【开荒】绝密图开荒耗资大，摸金币紧俏↑" },
+    { cur = "raid",    dir = "up",   mom = 0.72,  ticks = 2, text = "【缺货】老板连开红装耗尽库存，收币涨价↑" },
+    { cur = "raid",    dir = "up",   mom = 0.90,  ticks = 2, text = "【高爆】全服限时高爆活动，金价直线上窜↑" },
+    { cur = "raid",    dir = "down", mom = -0.80, ticks = 2, text = "【产过】周末摸金车队爆仓，市价回调↓" },
+    { cur = "raid",    dir = "down", mom = -0.68, ticks = 2, text = "【改版】爆率下调传闻发酵，商行压价收币↓" },
+    { cur = "raid",    dir = "down", mom = -0.86, ticks = 2, text = "【抛压】大老板出坑退游清仓，比例急跌↓" },
 
-    { cur = "private", dir = "up",   mom = 0.95,  ticks = 6, text = "【爆量】大佬冲榜狂收元宝，直线拉升↑" },
-    { cur = "private", dir = "up",   mom = 0.78,  ticks = 4, text = "【扫盘】攻城战临近，元宝买盘激增↑" },
-    { cur = "private", dir = "up",   mom = 0.86,  ticks = 5, text = "【反转】元宝超跌反弹，低位抢筹↑" },
-    { cur = "private", dir = "down", mom = -0.92, ticks = 5, text = "【跳水】大老板清仓元宝，盘口急跌↓" },
-    { cur = "private", dir = "down", mom = -0.74, ticks = 4, text = "【阴跌】新区开服分流，元宝买盘转冷↓" },
-    { cur = "private", dir = "down", mom = -0.84, ticks = 5, text = "【出货】元宝主力连夜派发，短线承压↓" },
+    { cur = "private", dir = "up",   mom = 0.92,  ticks = 2, text = "【攻沙】今晚跨服沙城战，土豪高价抢元宝↑" },
+    { cur = "private", dir = "up",   mom = 0.76,  ticks = 2, text = "【充值】新服战区开启，全服狂收元宝↑" },
+    { cur = "private", dir = "up",   mom = 0.84,  ticks = 2, text = "【回收】区服物价回暖，元宝兑换走强↑" },
+    { cur = "private", dir = "down", mom = -0.90, ticks = 2, text = "【滚服】新老区更替分流，元宝大幅贬值↓" },
+    { cur = "private", dir = "down", mom = -0.72, ticks = 2, text = "【放水】官方福利多倍掉元宝，比价走低↓" },
+    { cur = "private", dir = "down", mom = -0.82, ticks = 2, text = "【停收】多个大金商临时停收，比例跳水↓" },
 }
 
 local function round2(v)
@@ -627,49 +722,38 @@ end
 
 local function seedSeries(curKey, currentPrice)
     local meta = Market.GetMeta(curKey)
-    local beta = LIVE_BETA[curKey] or 0.055
+    local beta = LIVE_BETA[curKey] or 0.08
     local endP = clampPrice(curKey, currentPrice or meta.baseRate or 1.25)
 
-    local count = 24
+    local count = 14
     local offsets = {
-        -0.06, -0.02, 0.04, 0.01, -0.05, -0.08, -0.03, 0.02,
-        0.07, 0.05, -0.01, -0.04, 0.03, 0.08, 0.06, 0.02,
-        -0.03, -0.06, -0.02, 0.04, 0.07, 0.03, -0.01, 0.00,
+        -0.06, -0.02, 0.03, 0.06, 0.02, -0.04, -0.07,
+        -0.01, 0.05, 0.08, 0.03, -0.03, 0.02, 0.00,
     }
-    local phaseShift = (curKey == "raid" and 5) or (curKey == "private" and 11) or 0
-    local closes = {}
-    local scale = beta * 2.1
-    for i = 1, count do
-        if i == count then
-            closes[i] = endP
-        else
-            local idx = ((i + phaseShift - 1) % #offsets) + 1
-            closes[i] = clampPrice(curKey, endP + offsets[idx] * scale * 14)
-        end
-    end
-
-    local candles = {}
+    local phaseShift = (curKey == "raid" and 5) or (curKey == "private" and 9) or 0
+    local points = {}
+    local scale = beta * 1.8
     local hiMax, loMin = endP, endP
     for i = 1, count do
-        local o = (i == 1) and closes[1] or closes[i - 1]
-        local c = closes[i]
-        local wick = round2(beta * (0.25 + ((i * 7 + phaseShift) % 5) * 0.12))
-        local h = clampPrice(curKey, math.max(o, c) + wick)
-        local l = clampPrice(curKey, math.min(o, c) - wick * 0.85)
-        if h > hiMax then hiMax = h end
-        if l < loMin then loMin = l end
-        local bodyPct = math.abs(c - o) / math.max(0.1, o)
-        local vol = math.floor(14 + bodyPct * 420 + ((i * 13 + phaseShift) % 9) * 2)
-        candles[i] = { o = o, h = h, l = l, c = c, v = vol }
+        local p
+        if i == count then
+            p = endP
+        else
+            local idx = ((i + phaseShift - 1) % #offsets) + 1
+            p = clampPrice(curKey, endP + offsets[idx] * scale * 11)
+        end
+        points[i] = p
+        if p > hiMax then hiMax = p end
+        if p < loMin then loMin = p end
     end
 
     return {
-        open = closes[1],
+        open = points[1],
         high = hiMax,
         low = loMin,
         mom = 0,
         momTicks = 0,
-        candles = candles,
+        points = points,
     }
 end
 
@@ -683,11 +767,13 @@ local function ensureLive(s)
             day = s.day or 1,
             pnlDay = 0,
             tradesDay = 0,
-            nextNewsIn = 3,
+            boughtTodayWan = 0,
+            sessionSeq = 1,
+            nextNewsIn = 1,
             lastNewsIdx = 0,
             _seed = (s.day or 1) * 9173 + 421,
             news = {
-                text = "盘口开盘，三币实时撮合",
+                text = "每日08:00与20:00随市价调整两次",
                 curKey = "gold",
                 dir = "flat",
                 seq = 1,
@@ -696,20 +782,37 @@ local function ensureLive(s)
         }
     end
     local live = m.live
+    live.boughtTodayWan = live.boughtTodayWan or 0
+    live.sessionSeq = live.sessionSeq or 1
     live.series = live.series or {}
     for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
-        if not live.series[k] or not live.series[k].candles or #live.series[k].candles == 0 then
+        if not live.series[k] or not live.series[k].points or #live.series[k].points == 0 then
             live.series[k] = seedSeries(k, m.prices[k])
         end
     end
     if not live.news then
-        live.news = { text = "盘口开盘，三币实时撮合", curKey = "gold", dir = "flat", seq = 1 }
+        live.news = { text = "每日08:00与20:00随市价调整两次", curKey = "gold", dir = "flat", seq = 1 }
     end
     return live, m
 end
 
-function Market.GetSpotFeeRate(s)
-    return math.max(0.005, 0.015 - Skills.GetLevel(s, "market_sense") * 0.002)
+function Market.GetNextSessionText(s)
+    local mMin = ((s and s.minute) or 0) % 1440
+    return (mMin >= 480 and mMin < 1200) and "下次调价 20:00" or "下次调价 08:00"
+end
+
+function Market.GetSessionSeq(s)
+    local live = ensureLive(s)
+    return (live and live.sessionSeq) or 1
+end
+
+function Market.GetDailyBuyQuota(s)
+    local live = ensureLive(s)
+    local ch = (s and s.chapter) or 0
+    local baseCap = (ch >= 3 and 600) or (ch >= 2 and 300) or 150
+    local cap = baseCap + Skills.GetLevel(s, "frugal_living") * 50
+    local used = (live and live.boughtTodayWan) or 0
+    return used, cap, math.max(0, cap - used)
 end
 
 function Market.GetLiveSeries(s, curKey)
@@ -726,11 +829,17 @@ end
 
 function Market.GetLiveStats(s)
     local live = ensureLive(s)
+    local used, cap, rem = Market.GetDailyBuyQuota(s)
     return {
         speedMul = (live and live.speedMul) or 1,
         pnlDay = (live and live.pnlDay) or 0,
         tradesDay = (live and live.tradesDay) or 0,
+        boughtTodayWan = used,
+        buyCapWan = cap,
+        buyRemWan = rem,
+        spreadRate = Market.GetSpotSpread(s),
         feeRate = Market.GetSpotFeeRate(s),
+        sessionSeq = (live and live.sessionSeq) or 1,
     }
 end
 
@@ -749,23 +858,34 @@ function Market.GetLiveChangePct(s, curKey)
     return ((price - openP) / openP) * 100
 end
 
-function Market.TickLive(s, dt, rng)
+local function appendLivePoint(sr, curKey, nextP, m)
+    table.insert(sr.points, nextP)
+    while #sr.points > MAX_SESSION_POINTS do
+        table.remove(sr.points, 1)
+    end
+    local winHi, winLo = nextP, nextP
+    for _, p in ipairs(sr.points) do
+        if p > winHi then winHi = p end
+        if p < winLo then winLo = p end
+    end
+    sr.high = winHi
+    sr.low = winLo
+    if m and m.prices then
+        m.prices[curKey] = nextP
+        if curKey == "gold" then m.goldPrice = nextP end
+    end
+end
+
+-- 每日两次定时调价节点（08:00 早盘 / 20:00 晚盘）调用，避免读秒高频跳价刷复利
+function Market.TickSession(s, slotTag, rng)
     local live, m = ensureLive(s)
     if not live or not m then return false, nil end
 
-    local clampedDt = math.min(math.max(dt or 0, 0), 0.1)
-    local mult = (live.speedMul == 2) and 1.88 or 1.0
-    live.tickAcc = (live.tickAcc or 0) + clampedDt * mult
-    if live.tickAcc < LIVE_TICK_INTERVAL then
-        return false, nil
-    end
-    live.tickAcc = math.min(LIVE_TICK_INTERVAL * 0.9, live.tickAcc - LIVE_TICK_INTERVAL)
-
     local rand = makeLiveRandFn(live, rng)
     local spawnedNews = nil
+    local instantShockKey, instantShockVal = nil, 0
 
-    live.nextNewsIn = (live.nextNewsIn or 3) - 1
-    if live.nextNewsIn <= 0 and #CATALYST_POOL > 0 then
+    if #CATALYST_POOL > 0 and rand() < 0.72 then
         local idx = math.floor(rand() * #CATALYST_POOL) + 1
         if idx > #CATALYST_POOL then idx = #CATALYST_POOL end
         if #CATALYST_POOL > 1 and idx == (live.lastNewsIdx or 0) then
@@ -782,10 +902,21 @@ function Market.TickLive(s, dt, rng)
         spawnedNews = live.news
         local targetSr = live.series[item.cur]
         if targetSr then
-            targetSr.mom = item.mom
-            targetSr.momTicks = item.ticks
+            local betaT = LIVE_BETA[item.cur] or 0.08
+            instantShockKey = item.cur
+            instantShockVal = item.mom * betaT * 1.15
+            local rollFollow = rand()
+            if rollFollow < 0.55 then
+                targetSr.mom = item.mom * 0.55
+                targetSr.momTicks = 1
+            elseif rollFollow < 0.78 then
+                targetSr.mom = 0
+                targetSr.momTicks = 0
+            else
+                targetSr.mom = -item.mom * 0.50
+                targetSr.momTicks = 1
+            end
         end
-        live.nextNewsIn = 5 + math.floor(rand() * 4)
     end
 
     local cycleMul = (s.day and Clock.GetCycle(s.day).goldMul) or 1.0
@@ -795,82 +926,79 @@ function Market.TickLive(s, dt, rng)
         local mean = baseRate * cycleMul
         local lo = meta.rateMin or 0.48
         local hi = meta.rateMax or 2.85
-        local beta = LIVE_BETA[k] or 0.055
+        local beta = LIVE_BETA[k] or 0.08
         local sr = live.series[k]
         local prevP = m.prices[k] or baseRate
 
-        local pull = (mean - prevP) * 0.045
+        local pull = (mean - prevP) * 0.16
         if prevP <= lo + 0.14 then
-            pull = pull + beta * 0.65
+            pull = pull + beta * 0.72
         elseif prevP >= hi - 0.20 then
-            pull = pull - beta * 0.65
+            pull = pull - beta * 0.72
         end
 
+        local shock = (instantShockKey == k) and instantShockVal or 0
         local momDrift = 0
         if (sr.momTicks or 0) > 0 then
             momDrift = (sr.mom or 0) * beta * 0.85
-            sr.mom = (sr.mom or 0) * 0.80
-            sr.momTicks = sr.momTicks - 1
-        elseif rand() < 0.10 then
-            sr.mom = (rand() < 0.52) and (0.45 + rand() * 0.35) or (-(0.45 + rand() * 0.35))
-            sr.momTicks = 2 + math.floor(rand() * 2)
+            sr.mom = 0
+            sr.momTicks = 0
         end
 
-        local noise = (rand() - 0.5) * beta * 2.15
-        local nextP = clampPrice(k, prevP + pull + momDrift + noise)
-        local wickUp = beta * (0.12 + rand() * 0.55)
-        local wickDn = beta * (0.12 + rand() * 0.55)
-        local highP = clampPrice(k, math.max(prevP, nextP) + wickUp)
-        local lowP = clampPrice(k, math.min(prevP, nextP) - wickDn)
-        local moveRatio = math.abs(nextP - prevP) / math.max(0.1, prevP)
-        local vol = math.floor(12 + moveRatio * 680 + math.abs(sr.mom or 0) * 18 + rand() * 14)
+        local noise = (rand() - 0.5) * beta * 2.2
+        local nextP = clampPrice(k, prevP + pull + shock + momDrift + noise)
+        appendLivePoint(sr, k, nextP, m)
 
-        table.insert(sr.candles, { o = prevP, h = highP, l = lowP, c = nextP, v = vol })
-        while #sr.candles > MAX_LIVE_CANDLES do
-            table.remove(sr.candles, 1)
-        end
-
-        local winHi, winLo = nextP, nextP
-        for _, c in ipairs(sr.candles) do
-            if c.h > winHi then winHi = c.h end
-            if c.l < winLo then winLo = c.l end
-        end
-        sr.high = winHi
-        sr.low = winLo
-
-        m.prices[k] = nextP
         local delta = nextP - prevP
         if delta >= beta * 0.85 or nextP >= baseRate * 1.28 then
             m.trends[k] = "暴涨↑↑"
         elseif delta > 0.005 then
-            m.trends[k] = "拉升↑"
+            m.trends[k] = "上浮↑"
         elseif delta <= -beta * 0.85 or nextP <= baseRate * 0.74 then
-            m.trends[k] = "跳水↓↓"
+            m.trends[k] = "急跌↓↓"
         elseif delta < -0.005 then
             m.trends[k] = "回落↓"
         else
-            m.trends[k] = "震荡"
+            m.trends[k] = "平稳"
         end
     end
 
+    live.sessionSeq = (live.sessionSeq or 1) + 1
     m.goldPrice = m.prices.gold
     m.trendLabel = m.trends.gold
     return true, spawnedNews
 end
 
+-- 兼容保留接口：已切换为游戏内 08:00 / 20:00 两次调价，实时壁钟帧不再高频跳价
+function Market.TickLive(s, dt, rng)
+    return false, nil
+end
+
 function Market.SpotBuy(s, curKey, wanAmount)
     if not s or not s.p1 then return false end
-    local live = ensureLive(s)
+    local live, m = ensureLive(s)
     local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
     local wan = math.floor((tonumber(wanAmount) or 0) * 10 + 0.5) / 10
     if wan < 0.5 then
         State.Toast("至少买入 0.5 万游戏币")
         return false
     end
+
+    local used, cap, rem = Market.GetDailyBuyQuota(s)
+    if rem < 0.5 then
+        State.Toast(string.format("今日行内收币限额已满(%d/%d万)", math.floor(used + 0.5), math.floor(cap)))
+        return false
+    end
+    if wan > rem then
+        wan = math.floor(rem * 10) / 10
+        if wan < 0.5 then
+            State.Toast("今日剩余收币额度不足 0.5 万")
+            return false
+        end
+    end
+
     local price = Market.GetPrice(s, k)
-    local feeRate = Market.GetSpotFeeRate(s)
-    local unitCost = price * (1 + feeRate * 0.5)
-    local cost = math.max(0.5, math.ceil(wan * unitCost * 10) / 10)
+    local cost, _, slip = Market.GetSpotBuyQuote(s, k, wan)
     if (s.cash or 0) + 1e-6 < cost then
         State.Toast(string.format("买入需现金 ¥%.1f", cost))
         return false
@@ -880,28 +1008,45 @@ function Market.SpotBuy(s, curKey, wanAmount)
     local prevAvg = Market.GetAvgCost(s, k)
     local oldCostSum = (prevAvg > 0 and prevWan > 0) and (prevWan * prevAvg) or (prevWan * price)
     local newTotalWan = prevWan + wan
-    s.market.avgCost[k] = (oldCostSum + cost) / math.max(0.1, newTotalWan)
 
     s.cash = math.max(0, (s.cash or 0) - cost)
     State.RecordExpense(s, cost, "invest")
     Market.AddCurrency(s, k, wan)
-    if live then live.tradesDay = (live.tradesDay or 0) + 1 end
+    -- 必须在 AddCurrency 增仓之后再写入 boughtWan，否则 SyncGold 会按旧钱包余额裁剪归零
+    m.avgCost[k] = (oldCostSum + cost) / math.max(0.1, newTotalWan)
+    m.boughtWan[k] = (m.boughtWan[k] or 0) + wan
+    if live then
+        live.tradesDay = (live.tradesDay or 0) + 1
+        live.boughtTodayWan = math.floor(((live.boughtTodayWan or 0) + wan) * 10 + 0.5) / 10
+        if wan >= 25 and live.series and live.series[k] then
+            local impact = math.min(0.03, (wan / 100) * 0.02)
+            if impact >= 0.01 then
+                appendLivePoint(live.series[k], k, clampPrice(k, price + impact), m)
+            end
+        end
+    end
+
     Audio.Play("wb_cash")
     State.Float(string.format("买入 +%.1f万", wan), "cyan")
-    State.Toast(string.format("¥%.2f买入%.1f万%s(-¥%.1f)", price, wan, Market.GetCurrencyName(k), cost))
+    if slip > 0 then
+        State.Toast(string.format("大单滑点+%.1f%% · 买入%.1f万%s(-¥%.1f)", slip * 100, wan, Market.GetCurrencyName(k), cost))
+    else
+        State.Toast(string.format("¥%.2f买入%.1f万%s(-¥%.1f)", price, wan, Market.GetCurrencyName(k), cost))
+    end
     State.Bump(s)
     return true, {
         curKey = k,
         wan = wan,
         price = price,
         cost = cost,
-        avgCost = s.market.avgCost[k],
+        avgCost = m.avgCost[k],
+        slip = slip,
     }
 end
 
 function Market.SpotSell(s, curKey, wanAmount)
     if not s or not s.p1 then return false end
-    local live = ensureLive(s)
+    local live, m = ensureLive(s)
     Market.SyncGold(s)
     local k = (Games.CURRENCY_META and Games.CURRENCY_META[curKey]) and curKey or "gold"
     local bal = Market.GetWallet(s, k)
@@ -918,25 +1063,30 @@ function Market.SpotSell(s, curKey, wanAmount)
         wan = math.floor(wan * 10 + 0.5) / 10
     end
     if wan < 0.5 then
-        State.Toast("至少卖出 0.5 万")
+        State.Toast("至少出货 0.5 万")
         return false
     end
 
     local price = Market.GetPrice(s, k)
-    local feeRate = Market.GetSpotFeeRate(s)
-    local net = math.floor(wan * price * (1 - feeRate) * 10) / 10
+    local net, unitNet, slip = Market.GetSpotSellQuote(s, k, wan)
     local avg = Market.GetAvgCost(s, k)
-    local hadAvg = (avg > 0)
+    local prevBought = (m.boughtWan and m.boughtWan[k]) or 0
+    local hadAvg = (avg > 0 and prevBought > 0.05)
     local pnl = hadAvg and (math.floor((net - wan * avg) * 10 + 0.5) / 10) or 0
-    local pnlPct = (hadAvg and avg > 0) and (((price * (1 - feeRate)) - avg) / avg * 100) or 0
+    local pnlPct = (hadAvg and avg > 0) and ((unitNet - avg) / avg * 100) or 0
 
     local w = s.p1.wallets
     w[k] = math.max(0, (w[k] or 0) - wan)
+    if m.boughtWan then
+        m.boughtWan[k] = math.max(0, (m.boughtWan[k] or 0) - wan)
+    end
     if w[k] < 0.05 then
         w[k] = 0
-        if s.market and s.market.avgCost then
-            s.market.avgCost[k] = 0
-        end
+        if m.avgCost then m.avgCost[k] = 0 end
+        if m.boughtWan then m.boughtWan[k] = 0 end
+    elseif m.boughtWan and (m.boughtWan[k] or 0) < 0.05 then
+        m.boughtWan[k] = 0
+        if m.avgCost then m.avgCost[k] = 0 end
     end
     s.p1.gold = (w.gold or 0) + (w.raid or 0) + (w.private or 0)
     s.p1.lifetimeGoldSold = (s.p1.lifetimeGoldSold or 0) + wan
@@ -949,6 +1099,12 @@ function Market.SpotSell(s, curKey, wanAmount)
             live.pnlDay = math.floor(((live.pnlDay or 0) + pnl) * 10 + 0.5) / 10
         end
         live.tradesDay = (live.tradesDay or 0) + 1
+        if wan >= 25 and live.series and live.series[k] then
+            local impact = math.min(0.03, (wan / 100) * 0.02)
+            if impact >= 0.01 then
+                appendLivePoint(live.series[k], k, clampPrice(k, price - impact), m)
+            end
+        end
     end
 
     if pnl >= 0 then
@@ -959,7 +1115,11 @@ function Market.SpotSell(s, curKey, wanAmount)
         Audio.Play("wb_click")
         State.Float(string.format("+¥%.1f(损%.1f)", net, math.abs(pnl)), "red")
     end
-    State.Toast(string.format("现价¥%.2f卖出%.1f万%s +¥%.1f", price, wan, Market.GetCurrencyName(k), net))
+    if slip > 0 then
+        State.Toast(string.format("大单滑点-%.1f%% · 兑出%.1f万%s +¥%.1f", slip * 100, wan, Market.GetCurrencyName(k), net))
+    else
+        State.Toast(string.format("现价¥%.2f兑出%.1f万%s +¥%.1f", price, wan, Market.GetCurrencyName(k), net))
+    end
     State.Bump(s)
     return true, {
         curKey = k,
@@ -969,6 +1129,7 @@ function Market.SpotSell(s, curKey, wanAmount)
         pnl = pnl,
         pnlPct = pnlPct,
         hadAvg = hadAvg,
+        slip = slip,
     }
 end
 

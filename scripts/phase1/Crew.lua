@@ -509,22 +509,22 @@ function Crew.InteractPerson(s, personId, action)
     return false
 end
 
--- 招募小弟核心门槛：仅按在编人数阶梯考核「名气」与「好感度」（最多 6 人，不再卡死第几天或亲手几单）
+-- 招募小弟核心门槛：普通收小弟门槛相对较低；组建VIP包厢收菜工作室需铁杆好感≥82（最多 6 人）
 function Crew.GetRecruitGate(s)
     local cr = Crew.Ensure(s)
     local n = cr and #(cr.members or {}) or 0
     if n == 0 then
-        return { slot = 1, minRep = 20, trust = 60 }
+        return { slot = 1, minRep = 15, trust = 45 }
     elseif n == 1 then
-        return { slot = 2, minRep = 36, trust = 70 }
+        return { slot = 2, minRep = 28, trust = 52 }
     elseif n == 2 then
-        return { slot = 3, minRep = 54, trust = 80 }
+        return { slot = 3, minRep = 42, trust = 60 }
     elseif n == 3 then
-        return { slot = 4, minRep = 70, trust = 86 }
+        return { slot = 4, minRep = 56, trust = 68 }
     elseif n == 4 then
-        return { slot = 5, minRep = 84, trust = 92 }
+        return { slot = 5, minRep = 72, trust = 76 }
     else
-        return { slot = 6, minRep = 94, trust = 96 }
+        return { slot = 6, minRep = 86, trust = 84 }
     end
 end
 

@@ -205,10 +205,8 @@ function ModalRouter.OpenStudioOrPanDian()
     if not s then return end
     if s.chapter >= 4 or s.pandian.unlocked then
         NarrativeModals.OpenPanDian()
-    elseif s.studio.unlocked or s.chapter >= 3 then
-        NarrativeModals.OpenStudio()
     else
-        State.Toast("攒够 ¥4,500 或在「出门」租下城中村单间后解锁工作室")
+        CrewModal.Open("studio")
     end
 end
 

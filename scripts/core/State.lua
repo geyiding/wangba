@@ -345,10 +345,15 @@ function State.New(originCfg, ngPlusMeta)
 
         studio = {
             unlocked = false,
-            pcs = 0,                -- 0..5 台二手主机
-            workers = {},           -- { id, name, mood, energy, loyalty, wage, slacking, stolen }
+            seats = 0,              -- VIP包厢连座机位数 (3..5)
+            pcs = 0,                -- 兼容字段（镜像 seats）
+            assignedIds = {},       -- 入驻包厢的高好感(>=82)小弟 id 列表
+            workers = {},           -- 兼容旧档字段
+            vaultCash = 0,          -- 待收菜现金箱
+            vaultHours = 0,         -- 累计挂机未收小时 (上限24h)
+            moraleBuffHours = 0,    -- 宵夜加餐 +20% 剩余小时
             spreadAccounts = false, -- 分散账号降封号风险
-            dailyFeed = true,       -- 包泡面
+            dailyFeed = true,
             totalEarned = 0,
             lastReport = nil,
         },
@@ -657,7 +662,16 @@ function State.Migrate(raw)
         base.p1.browser.offers = base.p1.browser.offers or {}
         base.p1.browser.inventory = base.p1.browser.inventory or {}
         base.p1.browser.intel = base.p1.browser.intel or {}
-        if base.market then
+        if base.studio then
+        base.studio.seats = base.studio.seats or base.studio.pcs or 0
+        base.studio.pcs = base.studio.seats
+        base.studio.assignedIds = base.studio.assignedIds or {}
+        base.studio.workers = base.studio.workers or {}
+        base.studio.vaultCash = base.studio.vaultCash or 0
+        base.studio.vaultHours = base.studio.vaultHours or 0
+        base.studio.moraleBuffHours = base.studio.moraleBuffHours or 0
+    end
+    if base.market then
             base.market.avgCost = base.market.avgCost or { gold = 0, raid = 0, private = 0 }
             base.market.gameBooms = base.market.gameBooms or {
                 gold      = { mul = 1.12, tier = "up",   label = "版本热图↑" },
@@ -690,6 +704,15 @@ function State.Migrate(raw)
                 inc = {}, exp = {}, gold = { gold = 0, raid = 0, private = 0 }, bigReds = 0,
             }
         end
+    end
+    if base.studio then
+        base.studio.seats = base.studio.seats or base.studio.pcs or 0
+        base.studio.pcs = base.studio.seats
+        base.studio.assignedIds = base.studio.assignedIds or {}
+        base.studio.workers = base.studio.workers or {}
+        base.studio.vaultCash = base.studio.vaultCash or 0
+        base.studio.vaultHours = base.studio.vaultHours or 0
+        base.studio.moraleBuffHours = base.studio.moraleBuffHours or 0
     end
     if base.market then
         base.market.prices = base.market.prices or { gold = base.market.goldPrice or 1.25, raid = 1.42, private = 1.12 }
@@ -760,7 +783,19 @@ function State.TotalAssets(s)
             end
         end
     end
-    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal - loanOwed)
+    if s.market and s.market.itemMarket and s.market.itemMarket.holdings then
+        local im = s.market.itemMarket
+        for id, rec in pairs(im.holdings) do
+            local qty = (type(rec) == "table" and rec.qty) or 0
+            if qty > 0 then
+                local sr = im.series and im.series[id]
+                local px = (sr and sr.price) or (type(rec) == "table" and rec.avgCost) or 0
+                holdingsVal = holdingsVal + qty * px
+            end
+        end
+    end
+    local vaultVal = (s.studio and s.studio.vaultCash) or 0
+    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal + vaultVal - loanOwed)
 end
 
 function State.EnsureDailyLedger(s)

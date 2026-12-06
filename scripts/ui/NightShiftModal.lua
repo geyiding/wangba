@@ -65,7 +65,7 @@ function NightShiftModal.Build(getStateFn, callbacks)
 
     local heroBanner = UITheme.HeroBanner {
         src = "Textures/ui_hd/pc/scene_nightshift.png",
-        width = "100%", height = 104, radius = 10, scrim = true, flexShrink = 0,
+        width = "100%", height = 88, radius = 10, scrim = true, flexShrink = 0,
     }
 
     refs.roundPillLbl = UI.Label {
@@ -100,33 +100,34 @@ function NightShiftModal.Build(getStateFn, callbacks)
     -- 巡场事件主体（无外加头像框/无内套框，透明头像直浮卡片上）
     refs.evPortrait = UITheme.HDImage {
         src = "Textures/ui_hd/portraits/npc_xiaoliu.png",
-        width = 76, height = 76, flexShrink = 0,
+        width = 68, height = 68, flexShrink = 0,
     }
     refs.evTitle = UI.Label {
-        text = "突发状况", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold,
+        text = "突发状况", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.evDesc = UI.Label {
-        text = "", fontSize = 11, color = UITheme.C.text,
-        width = "100%", whiteSpace = "normal", lineHeight = 1.38,
+        text = "", fontSize = 10.5, color = UITheme.C.text,
+        width = "100%", whiteSpace = "normal", lineHeight = 1.32,
     }
 
-    for ci = 1, 2 do
+    for ci = 1, 3 do
         local isGoldBtn = (ci == 1)
+        local isFavorBtn = (ci == 2)
         local cLbl = UI.Label {
-            text = "应对方式", fontSize = 11.5, fontWeight = "bold",
+            text = "应对方式", fontSize = 11, fontWeight = "bold",
             color = isGoldBtn and UITheme.ButtonTextColor("gold") or UITheme.C.white,
-            flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "normal", lineHeight = 1.22,
+            flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
             pointerEvents = "none",
         }
         local tagLbl = UI.Label {
-            text = "技能+0%", fontSize = 10, fontWeight = "bold",
-            color = isGoldBtn and { 88, 42, 6, 245 } or UITheme.C.gold,
+            text = "特权 · 0%", fontSize = 9.5, fontWeight = "bold",
+            color = isGoldBtn and { 88, 42, 6, 245 } or (isFavorBtn and UITheme.C.cyan or UITheme.C.gold),
             flexShrink = 0, whiteSpace = "nowrap", pointerEvents = "none",
         }
         local bg = UITheme.NineSlice { preset = isGoldBtn and "btn_gold" or "btn_slate" }
         local rowBtn = UI.Panel {
-            width = "100%", height = 48, paddingHorizontal = 12, paddingVertical = 6, gap = 8,
+            width = "100%", height = 40, paddingHorizontal = 10, paddingVertical = 4, gap = 6,
             flexDirection = "row", alignItems = "center", justifyContent = "space-between",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             transition = "scale 0.1s easeOut",
@@ -146,8 +147,8 @@ function NightShiftModal.Build(getStateFn, callbacks)
     end
 
     refs.choiceBox = UI.Column {
-        width = "100%", gap = 7, flexShrink = 0,
-        children = { refs.choiceBtns[1].root, refs.choiceBtns[2].root },
+        width = "100%", gap = 5, flexShrink = 0,
+        children = { refs.choiceBtns[1].root, refs.choiceBtns[2].root, refs.choiceBtns[3].root },
     }
 
     -- 单轮结果回执区
@@ -330,14 +331,14 @@ function NightShiftModal.Refresh()
         setVis(refs.eventBox, false)
         setVis(refs.sumBox, true)
         refs.roundPillLbl:SetText("夜班完结 · 已免包夜")
-        refs.tipsLbl:SetText(string.format("实得现金 +¥%d", sm.cashTotal or 0))
+        refs.tipsLbl:SetText(string.format("威望 %d · +¥%d", sm.authority or 0, sm.cashTotal or 0))
         refs.sumStamp:SetKind((sm.grade == "B") and "amber" or "ok")
-        refs.sumTitle:SetText(string.format("夜班【%s级】结算 · +¥%d", sm.grade or "A", sm.cashTotal or 0))
+        refs.sumTitle:SetText(string.format("【%s】%s级 · +¥%d", sm.authorityTitle or "夜班长", sm.grade or "A", sm.cashTotal or 0))
         refs.sumMetrics:SetText(string.format(
-            "底薪 ¥%d + 绩效 ¥%d + 小费 ¥%d\n消耗：精力 -%d · 健康 -%d（生活技能已减免）",
-            sm.basePay or 0, sm.bonus or 0, sm.tips or 0, sm.enDrain or 20, sm.heDrain or 3))
+            "底薪 ¥%d + 绩效 ¥%d + 小费 ¥%d\n解压心情 +%d · 精力 -%d · 健康 -%d",
+            sm.basePay or 0, sm.bonus or 0, sm.tips or 0, sm.moodGain or 4, sm.enDrain or 20, sm.heDrain or 3))
         refs.sumSidePc:SetText(string.format(
-            "吧台副机：%s +%.1f万 · 好感提升",
+            "吧台副机：%s +%.1f万 · 好感/威望提升",
             sm.curName or "无色币", sm.sideWan or 0))
         return
     end
@@ -346,7 +347,7 @@ function NightShiftModal.Refresh()
     setVis(refs.sumBox, false)
     local showRound = act.lastStep and act.lastStep.round or act.round or 1
     refs.roundPillLbl:SetText(string.format("夜班巡场 %d/%d", showRound, act.maxRounds or 3))
-    refs.tipsLbl:SetText(string.format("绩效 %d分 · 小费 ¥%d", act.score or 0, act.tips or 0))
+    refs.tipsLbl:SetText(string.format("威望 %d · 小费 ¥%d", act.authority or 0, act.tips or 0))
 
     local ev = act.events[showRound] or act.events[1]
     if ev then
@@ -360,24 +361,24 @@ function NightShiftModal.Refresh()
         setVis(refs.choiceBox, false)
         setVis(refs.stepBox, true)
         refs.stepStamp:SetKind(ls.ok and "ok" or "fail")
-        refs.stepSub:SetText(string.format("%s（成率%d%%）· 绩效+%d%s",
-            ls.ok and "处置稳妥" or "小幅失误",
-            ls.probPct or 60, ls.scoreGain or 0,
-            (ls.tipGain or 0) > 0 and (" · 小费+¥" .. ls.tipGain) or ""))
-        refs.stepSub:SetFontColor(ls.ok and UITheme.C.green or UITheme.C.red)
+        refs.stepSub:SetText(string.format("%s·%s（%d%%）· 威望+%d%s",
+            ls.powerTag or "特权", ls.ok and "爽" or "稳",
+            ls.probPct or 70, ls.authAdd or 20,
+            (ls.tipGain or 0) > 0 and (" · +¥" .. ls.tipGain) or ""))
+        refs.stepSub:SetFontColor(ls.ok and UITheme.C.green or UITheme.C.amber)
         refs.stepMsg:SetText(ls.msg or "")
         refs.nextBtn:SetLabel(act.finished and "5小时班次结束 · 领薪下班 ›" or ("进入第 " .. tostring(act.round) .. "/3 轮巡场 ›"))
     else
         setVis(refs.choiceBox, true)
         setVis(refs.stepBox, false)
-        for ci = 1, 2 do
+        for ci = 1, 3 do
             local ch = ev and ev.choices and ev.choices[ci]
             local btnObj = refs.choiceBtns[ci]
             if ch and btnObj then
                 setVis(btnObj.root, true)
-                local prob, tag = NightShift.GetChoiceWinRate(s, ch)
-                btnObj.lbl:SetText(ch.label or "处理")
-                btnObj.tag:SetText(string.format("%s · %d%%", tag, math.floor(prob * 100 + 0.5)))
+                local prob = NightShift.GetChoiceWinRate(s, ch)
+                btnObj.lbl:SetText(ch.label or "行使特权")
+                btnObj.tag:SetText(string.format("%s · %d%%", ch.powerTag or "特权", math.floor(prob * 100 + 0.5)))
             elseif btnObj then
                 setVis(btnObj.root, false)
             end

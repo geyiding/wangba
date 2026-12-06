@@ -8,6 +8,7 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local Crew = require("phase1/Crew")
+local Studio = require("phase1/Studio")
 local Audio = require("core/AudioService")
 
 local CrewModal = {}
@@ -37,10 +38,25 @@ local refs = {
     repLbl = nil,
     tabMap = nil,
     tabPayout = nil,
+    tabStudio = nil,
     payoutDot = nil,
+    studioDot = nil,
     mapView = nil,
     payoutView = nil,
+    studioView = nil,
     negView = nil,
+    stuLockBox = nil,
+    stuRunBox = nil,
+    stuUnlockBtn = nil,
+    stuProgRows = {},
+    stuCandRows = {},
+    stuVaultAmtLbl = nil,
+    stuVaultMetaLbl = nil,
+    stuCollectBtn = nil,
+    stuSeatRows = {},
+    stuExpandBtn = nil,
+    stuFeedBtn = nil,
+    stuSpreadBtn = nil,
     zoneBtns = {},
     seatCells = {},
     pagePrevBtn = nil,
@@ -211,12 +227,12 @@ function CrewModal.Build(getStateFn, callbacks)
     }
 
     refs.tabMap = UITheme.Button {
-        text = "网吧俯视图(0)", variant = "gold", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 3,
+        text = "机位(0)", variant = "gold", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11, paddingHorizontal = 2,
         onClick = function() Audio.Play("wb_click"); subStage_ = nil; activeTab_ = "map"; CrewModal.Refresh() end,
     }
-    refs.payoutDot = UITheme.RedDot { right = 6, top = 4 }
+    refs.payoutDot = UITheme.RedDot { right = 4, top = 4 }
     refs.tabPayout = UITheme.Button {
-        text = "打手·发薪", variant = "slate", width = "100%", height = 30, fontSize = 11.5, paddingHorizontal = 3,
+        text = "打手·发薪", variant = "slate", width = "100%", height = 30, fontSize = 11, paddingHorizontal = 2,
         onClick = function()
             Audio.Play("wb_click")
             subStage_ = nil
@@ -231,9 +247,18 @@ function CrewModal.Build(getStateFn, callbacks)
         flexGrow = 1, flexBasis = 0, height = 30, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         children = { refs.tabPayout, refs.payoutDot },
     }
+    refs.studioDot = UITheme.RedDot { right = 4, top = 4 }
+    refs.tabStudio = UITheme.Button {
+        text = "包厢工作室", variant = "slate", width = "100%", height = 30, fontSize = 11, paddingHorizontal = 2,
+        onClick = function() Audio.Play("wb_click"); subStage_ = nil; activeTab_ = "studio"; CrewModal.Refresh() end,
+    }
+    local studioWrap = UI.Panel {
+        flexGrow = 1.08, flexBasis = 0, height = 30, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
+        children = { refs.tabStudio, refs.studioDot },
+    }
     local tabBar = UI.Row {
-        width = "100%", height = 30, gap = 6, paddingHorizontal = 2, flexShrink = 0,
-        children = { refs.tabMap, payoutWrap },
+        width = "100%", height = 30, gap = 5, paddingHorizontal = 2, flexShrink = 0,
+        children = { refs.tabMap, payoutWrap, studioWrap },
     }
 
     -- -----------------------------------------------------------------------
@@ -793,6 +818,191 @@ function CrewModal.Build(getStateFn, callbacks)
         children = { refs.payoutRosterBox, refs.payoutSwitchBar, refs.payoutCardBox, refs.payoutInspectorBox, refs.payoutEmptyLbl },
     }
 
+    -- -----------------------------------------------------------------------
+    -- 3. 网吧 VIP 包厢打金工作室（双层好感门槛 ≥82 · 挂机收菜回买网吧主线）
+    -- -----------------------------------------------------------------------
+    local stuHero = UI.Row {
+        width = "100%", height = 84, gap = 10, alignItems = "center", paddingHorizontal = 4, flexShrink = 0,
+        children = {
+            UI.Panel {
+                width = 76, height = 76, justifyContent = "center", alignItems = "center",
+                borderWidth = 0, backgroundColor = UITheme.C.transparent, flexShrink = 0,
+                children = { UITheme.HDImage { src = "Textures/ui_hd/icons/studio.png", width = 68, height = 68 } },
+            },
+            UI.Column {
+                flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 4, justifyContent = "center",
+                children = {
+                    UI.Label { text = "网吧 VIP 包厢工作室", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+                    UI.Label { text = "3位好感≥82小弟进包厢自动收菜！", fontSize = 10.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "normal", lineHeight = 1.3 },
+                },
+            },
+        },
+    }
+
+    local progSpecs = {
+        { key = "crew",  label = "在编小弟", col = UITheme.C.cyan },
+        { key = "elite", label = "铁杆好感≥82", col = UITheme.C.neonPink },
+        { key = "cash",  label = "VIP包厢押金", col = UITheme.C.gold },
+    }
+    local progNodes = {}
+    for pi, sp in ipairs(progSpecs) do
+        local pLbl = UI.Label { text = sp.label, fontSize = 10.5, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap" }
+        local pVal = UI.Label { text = "0/3", fontSize = 11, fontWeight = "bold", color = sp.col, whiteSpace = "nowrap", flexShrink = 0 }
+        local pBar = CrewStatBar { width = "100%", height = 6, ratio = 0.0, color = sp.col }
+        refs.stuProgRows[sp.key] = { val = pVal, bar = pBar, defaultCol = sp.col }
+        progNodes[pi] = UI.Column {
+            width = "100%", gap = 2,
+            children = { UI.Row { width = "100%", alignItems = "center", children = { pLbl, pVal } }, pBar },
+        }
+    end
+
+    local candNodes = {}
+    for ci = 1, 4 do
+        local av = UITheme.HDImage { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 26, height = 26, flexShrink = 0 }
+        local nm = UI.Label { text = "", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+        local trL = UI.Label { text = "好感 0/82", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.neonPink, whiteSpace = "nowrap", flexShrink = 0 }
+        local actBtn = UITheme.Button {
+            text = "请红牛¥12", variant = "cyan", width = 76, height = 24, fontSize = 9.5, paddingHorizontal = 3, flexShrink = 0,
+            onClick = function()
+                local s = stateRef and stateRef()
+                local row = refs.stuCandRows[ci]
+                if s and row and row._memberId then
+                    Crew.TreatBeforeTalk(s, row._memberId)
+                    notifyDirty(); CrewModal.Refresh()
+                end
+            end,
+        }
+        local rowP = UI.Panel {
+            width = "100%", height = 34, paddingHorizontal = 8, paddingVertical = 3, gap = 6,
+            flexDirection = "row", alignItems = "center", flexShrink = 0,
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = { UITheme.NineSlice { preset = "cell" }, av, nm, trL, actBtn },
+        }
+        refs.stuCandRows[ci] = { panel = rowP, av = av, nm = nm, trL = trL, btn = actBtn, _memberId = nil }
+        candNodes[ci] = rowP
+    end
+
+    refs.stuUnlockBtn = UITheme.Button {
+        text = "包下VIP包厢 · 开工作室 (¥3200)", variant = "gold", width = "100%", height = 40, fontSize = 12,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s and Studio.UnlockBooth(s) then
+                notifyDirty(); CrewModal.Refresh()
+            end
+        end,
+    }
+
+    refs.stuLockBox = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 7, justifyContent = "space-between",
+        children = {
+            stuHero,
+            UI.Column { width = "100%", gap = 6, paddingHorizontal = 2, flexShrink = 0, children = progNodes },
+            UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider, flexShrink = 0 },
+            UI.Column { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 4, children = candNodes },
+            refs.stuUnlockBtn,
+        },
+    }
+
+    refs.stuVaultAmtLbl = UI.Label {
+        text = "待收菜 ¥0", fontSize = 17, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.stuVaultMetaLbl = UI.Label {
+        text = "时产 ¥0/h · 0/5席 · 囤菜 0/24h", fontSize = 10.5, color = UITheme.C.cyan,
+        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.stuCollectBtn = UITheme.Button {
+        text = "一键收菜", variant = "gold", width = 88, height = 38, fontSize = 12, paddingHorizontal = 4, flexShrink = 0,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s and Studio.CollectVault(s) then
+                notifyDirty(); CrewModal.Refresh()
+            end
+        end,
+    }
+    local vaultCard = UI.Panel {
+        width = "100%", height = 74, paddingHorizontal = 10, paddingVertical = 8, gap = 8,
+        flexDirection = "row", alignItems = "center", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "cell_sel" },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/studio.png", width = 46, height = 46, flexShrink = 0 },
+            UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3, children = { refs.stuVaultAmtLbl, refs.stuVaultMetaLbl } },
+            refs.stuCollectBtn,
+        },
+    }
+
+    local seatNodes = {}
+    for si = 1, 6 do
+        local av = UITheme.HDImage { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 28, height = 28, flexShrink = 0 }
+        local nm = UI.Label { text = "", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+        local stL = UI.Label { text = "", fontSize = 10, fontWeight = "bold", color = UITheme.C.green, whiteSpace = "nowrap", flexShrink = 0 }
+        local btn = UITheme.Button {
+            text = "进包厢", variant = "cyan", width = 72, height = 26, fontSize = 10, paddingHorizontal = 2, flexShrink = 0,
+            onClick = function()
+                local s = stateRef and stateRef()
+                local row = refs.stuSeatRows[si]
+                if not s or not row or not row._memberId then return end
+                if row._action == "treat" then
+                    Crew.TreatBeforeTalk(s, row._memberId)
+                else
+                    Studio.ToggleAssign(s, row._memberId)
+                end
+                notifyDirty(); CrewModal.Refresh()
+            end,
+        }
+        local rp = UI.Panel {
+            width = "100%", height = 38, paddingHorizontal = 8, paddingVertical = 4, gap = 6,
+            flexDirection = "row", alignItems = "center", flexShrink = 0,
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = { UITheme.NineSlice { preset = "cell" }, av, nm, stL, btn },
+        }
+        refs.stuSeatRows[si] = { panel = rp, av = av, nm = nm, stL = stL, btn = btn, _memberId = nil, _action = "assign" }
+        seatNodes[si] = rp
+    end
+
+    refs.stuExpandBtn = UITheme.Button {
+        text = "扩席 ¥1800", variant = "slate", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 10.5, paddingHorizontal = 2,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s and Studio.ExpandSeat(s) then notifyDirty(); CrewModal.Refresh() end
+        end,
+    }
+    refs.stuFeedBtn = UITheme.Button {
+        text = "宵夜 +20%", variant = "green", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 10.5, paddingHorizontal = 2,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s and Studio.FeedWorkers(s) then notifyDirty(); CrewModal.Refresh() end
+        end,
+    }
+    refs.stuSpreadBtn = UITheme.Button {
+        text = "防封号 ¥300", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 10.5, paddingHorizontal = 2,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s and Studio.ToggleSpread(s) then notifyDirty(); CrewModal.Refresh() end
+        end,
+    }
+
+    refs.stuRunBox = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6, justifyContent = "space-between",
+        children = {
+            vaultCard,
+            UI.ScrollView {
+                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
+                children = { UI.Column { width = "100%", gap = 4, children = seatNodes } },
+            },
+            UI.Row {
+                width = "100%", height = 34, gap = 5, flexShrink = 0,
+                children = { refs.stuExpandBtn, refs.stuFeedBtn, refs.stuSpreadBtn },
+            },
+        },
+    }
+
+    refs.studioView = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
+        children = { refs.stuLockBox, refs.stuRunBox },
+    }
+
     local card = UI.Panel {
         width = "94%", maxWidth = 368, height = 572, padding = 10, gap = 6,
         flexDirection = "column", flexShrink = 0,
@@ -804,6 +1014,7 @@ function CrewModal.Build(getStateFn, callbacks)
             tabBar,
             refs.mapView,
             refs.payoutView,
+            refs.studioView,
             refs.negView,
         },
     }
@@ -833,10 +1044,14 @@ function CrewModal.Open(tab, stage)
     subStage_ = (stage == "negotiate") and "negotiate" or nil
     if tab == "payout" then
         activeTab_ = "payout"
+    elseif tab == "studio" then
+        activeTab_ = "studio"
     elseif tab == "map" or tab == "team" then
         activeTab_ = "map"
     elseif cr and #(cr.pendingPayouts or {}) > 0 then
         activeTab_ = "payout"
+    elseif Studio.HasCollectAlert(s) then
+        activeTab_ = "studio"
     else
         activeTab_ = "map"
     end
@@ -858,7 +1073,8 @@ end
 
 function CrewModal.HasAlert(s)
     local cr = s and s.p1 and s.p1.crew
-    return cr ~= nil and #(cr.pendingPayouts or {}) > 0
+    if cr ~= nil and #(cr.pendingPayouts or {}) > 0 then return true end
+    return Studio.HasCollectAlert(s)
 end
 
 function CrewModal.Refresh()
@@ -883,17 +1099,27 @@ function CrewModal.Refresh()
     end
 
     refs.repLbl:SetText("名气 " .. tostring(math.floor(cr.rep or 8)))
-    refs.tabMap:SetLabel(string.format("网吧俯视图(%d/%d)", presentCnt, totalCnt))
-    refs.tabPayout:SetLabel(#payouts > 0 and string.format("打手·发薪(%d)", #payouts) or "打手·发薪")
+    refs.tabMap:SetLabel(string.format("机位(%d/%d)", presentCnt, totalCnt))
+    refs.tabPayout:SetLabel(#payouts > 0 and string.format("发薪(%d)", #payouts) or "打手·发薪")
     refs.payoutDot:SetVisible(#payouts > 0)
+    local stuAlert = Studio.HasCollectAlert(s)
+    if refs.studioDot then refs.studioDot:SetVisible(stuAlert) end
+    local stObj = Studio.Ensure(s)
+    if stObj and stObj.unlocked and (stObj.vaultCash or 0) >= 1 then
+        refs.tabStudio:SetLabel(string.format("包厢¥%d", math.floor(stObj.vaultCash)))
+    else
+        refs.tabStudio:SetLabel("包厢工作室")
+    end
 
     local inNeg = (subStage_ == "negotiate")
     refs.tabMap:SetVariant((not inNeg and activeTab_ == "map") and "gold" or "slate")
     refs.tabPayout:SetVariant((not inNeg and activeTab_ == "payout") and "gold" or "slate")
+    refs.tabStudio:SetVariant((not inNeg and activeTab_ == "studio") and "gold" or "slate")
 
     setVis(refs.negView, inNeg)
     setVis(refs.mapView, (not inNeg) and activeTab_ == "map")
     setVis(refs.payoutView, (not inNeg) and activeTab_ == "payout")
+    setVis(refs.studioView, (not inNeg) and activeTab_ == "studio")
 
     if inNeg then
         local cand = Crew.GetRosterPerson(selectedPersonId_) or Crew.ROSTER[1]
@@ -1160,6 +1386,131 @@ function CrewModal.Refresh()
                 refs.btnRosterAssign:SetLabel(selM.activeOrder and "查看进度" or "去订单派活")
                 refs.btnRosterAssign:SetVariant("gold")
             end
+        end
+    elseif activeTab_ == "studio" then
+        local st = Studio.Ensure(s)
+        local elig = Studio.GetEligibility(s)
+        setVis(refs.stuLockBox, not st.unlocked)
+        setVis(refs.stuRunBox, st.unlocked)
+
+        if not st.unlocked then
+            local rCrew = refs.stuProgRows.crew
+            rCrew.val:SetText(string.format("%d/%d%s", elig.crewCount, elig.needCrew, elig.crewCount >= elig.needCrew and " ✓" or ""))
+            rCrew.val:SetFontColor(elig.crewCount >= elig.needCrew and UITheme.C.green or rCrew.defaultCol)
+            rCrew.bar:SetProgress(elig.crewCount / elig.needCrew, elig.crewCount >= elig.needCrew and UITheme.C.green or rCrew.defaultCol)
+
+            local rEl = refs.stuProgRows.elite
+            rEl.val:SetText(string.format("%d/%d%s", elig.eliteCount, elig.needCrew, elig.eliteCount >= elig.needCrew and " ✓" or ""))
+            rEl.val:SetFontColor(elig.eliteCount >= elig.needCrew and UITheme.C.green or rEl.defaultCol)
+            rEl.bar:SetProgress(elig.eliteCount / elig.needCrew, elig.eliteCount >= elig.needCrew and UITheme.C.green or rEl.defaultCol)
+
+            local rCash = refs.stuProgRows.cash
+            local cashVal = math.floor(s.cash or 0)
+            rCash.val:SetText(string.format("¥%d/%d%s", math.min(cashVal, elig.deposit), elig.deposit, elig.cashOk and " ✓" or ""))
+            rCash.val:SetFontColor(elig.cashOk and UITheme.C.green or rCash.defaultCol)
+            rCash.bar:SetProgress(cashVal / elig.deposit, elig.cashOk and UITheme.C.green or rCash.defaultCol)
+
+            local rows = elig.memberRows or {}
+            for ci = 1, 4 do
+                local crRow = refs.stuCandRows[ci]
+                local mr = rows[ci]
+                if mr then
+                    local m = mr.member
+                    setVis(crRow.panel, true)
+                    crRow._memberId = m.id
+                    crRow.av:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"))
+                    crRow.nm:SetText(m.name .. " · " .. (m.specialtyName or "小弟"))
+                    crRow.trL:SetText(string.format("好感 %d/82", mr.trust))
+                    crRow.trL:SetFontColor(mr.trustOk and UITheme.C.green or UITheme.C.neonPink)
+                    setVis(crRow.btn, true)
+                    if mr.trustOk then
+                        crRow.btn:SetLabel("已达铁杆 ✓")
+                        crRow.btn:SetVariant("green")
+                        crRow.btn:SetBtnDisabled(true)
+                    else
+                        local vs = Crew.GetVisitorState(s, m.id)
+                        local treated = (vs and vs.treatedDay == (s.day or 1))
+                        crRow.btn:SetLabel(treated and "今日已请" or "请红牛¥12")
+                        crRow.btn:SetVariant("cyan")
+                        crRow.btn:SetBtnDisabled(treated or (s.cash or 0) < 12)
+                    end
+                elseif ci == 1 and #rows == 0 then
+                    setVis(crRow.panel, true)
+                    crRow._memberId = nil
+                    crRow.av:SetSource("Textures/ui_hd/portraits/buddy_ajie.png")
+                    crRow.nm:SetText("先去「机位」招收小弟")
+                    crRow.trL:SetText("普通好感45+即可")
+                    crRow.trL:SetFontColor(UITheme.C.amber)
+                    setVis(crRow.btn, false)
+                else
+                    crRow._memberId = nil
+                    setVis(crRow.panel, false)
+                end
+            end
+
+            refs.stuUnlockBtn:SetLabel(elig.canUnlock and "包下VIP包厢 · 开工作室 (¥3200)" or (elig.reason or "条件不足"))
+            refs.stuUnlockBtn:SetBtnDisabled(not elig.canUnlock)
+        else
+            local rate, activeCnt = Studio.CalcHourlyRate(s)
+            local vaultAmt = math.floor((st.vaultCash or 0) + 0.5)
+            refs.stuVaultAmtLbl:SetText(string.format("待收菜 ¥%d", vaultAmt))
+            refs.stuVaultMetaLbl:SetText(string.format("时产 ¥%.0f/h · %d/%d席 · 囤 %d/24h%s",
+                rate, activeCnt, st.seats or 3, math.floor(st.vaultHours or 0),
+                (st.moraleBuffHours or 0) > 0 and " · 宵夜+20%" or ""))
+            refs.stuCollectBtn:SetLabel(vaultAmt > 0 and ("收菜 ¥" .. vaultAmt) or "产币中")
+            refs.stuCollectBtn:SetBtnDisabled(vaultAmt <= 0)
+
+            local rows = elig.memberRows or {}
+            for si = 1, 6 do
+                local sr = refs.stuSeatRows[si]
+                local mr = rows[si]
+                if mr then
+                    local m = mr.member
+                    setVis(sr.panel, true)
+                    sr._memberId = m.id
+                    sr.av:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"))
+                    sr.nm:SetText(string.format("%s（情%d）", m.name, mr.trust))
+                    if mr.inBooth then
+                        sr._action = "assign"
+                        sr.stL:SetText("包厢挂机中")
+                        sr.stL:SetFontColor(UITheme.C.gold)
+                        sr.btn:SetLabel("撤出")
+                        sr.btn:SetVariant("slate")
+                        sr.btn:SetBtnDisabled(false)
+                    elseif mr.trustOk then
+                        sr._action = "assign"
+                        sr.stL:SetText("铁杆待命")
+                        sr.stL:SetFontColor(UITheme.C.green)
+                        sr.btn:SetLabel("进包厢")
+                        sr.btn:SetVariant("gold")
+                        sr.btn:SetBtnDisabled(#(st.assignedIds or {}) >= (st.seats or 3))
+                    else
+                        sr._action = "treat"
+                        sr.stL:SetText("需好感≥82")
+                        sr.stL:SetFontColor(UITheme.C.neonPink)
+                        local vs = Crew.GetVisitorState(s, m.id)
+                        local treated = (vs and vs.treatedDay == (s.day or 1))
+                        sr.btn:SetLabel(treated and "已请水" or "请红牛¥12")
+                        sr.btn:SetVariant("cyan")
+                        sr.btn:SetBtnDisabled(treated or (s.cash or 0) < 12)
+                    end
+                else
+                    sr._memberId = nil
+                    setVis(sr.panel, false)
+                end
+            end
+
+            local canExp = (st.seats or 3) < Studio.MAX_SEATS and (s.cash or 0) >= Studio.SEAT_PRICE
+            refs.stuExpandBtn:SetLabel((st.seats or 3) >= Studio.MAX_SEATS and "包厢已满5席" or ("扩席 ¥" .. Studio.SEAT_PRICE))
+            refs.stuExpandBtn:SetBtnDisabled(not canExp)
+
+            local feedCost = math.max(1, #(st.assignedIds or {})) * 18
+            refs.stuFeedBtn:SetLabel("宵夜 ¥" .. feedCost)
+            refs.stuFeedBtn:SetBtnDisabled(#(st.assignedIds or {}) == 0 or (s.cash or 0) < feedCost)
+
+            refs.stuSpreadBtn:SetLabel(st.spreadAccounts and "防封池(已开)" or "防封池 ¥300")
+            refs.stuSpreadBtn:SetVariant(st.spreadAccounts and "slate" or "cyan")
+            refs.stuSpreadBtn:SetBtnDisabled(not st.spreadAccounts and (s.cash or 0) < 300)
         end
     end
 end

@@ -13,6 +13,7 @@ local Games = require("config/Games")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Market = require("phase1/Market")
+local ItemMarket = require("phase1/ItemMarket")
 local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
 local Crew = W.Crew or require("phase1/Crew")
@@ -294,16 +295,23 @@ do
     V.assert(Needs.Sleep(s, "bath", GameEngine.rng), "洗浴中心休息失败")
     GameEngine.AdvanceMinutes(480)
 
-    -- Ch3 工作室 & Ch4 盘店
+    -- Ch3 包厢工作室（租单间不自动解锁；需3名铁杆好感≥82小弟+¥3200）& Ch4 盘店
     s.cash = 105000
     s.npcs.xiaoliu.trust = 55
     s.npcs.abiao.trust = 40
     V.assert(Needs.RentRoom(s), "租城中村单间失败")
-    V.assert(Studio.BuyPC(s), "购买工作室二手机失败")
-    V.assert(Studio.HireWorker(s), "雇佣工作室员工失败")
-    Studio.FeedWorkers(s)
+    V.assert(s.studio.unlocked == false, "租城中村单间不应自动解锁VIP包厢工作室!")
+    State.AddFame(s, 70)
+    for _, cid in ipairs({ "ajie", "dapeng", "xiaoya" }) do
+        Crew.AddCandidateTrust(s, cid, 90)
+        Crew.Recruit(s, cid, "fair", GameEngine.rng)
+    end
+    V.assert(Studio.UnlockBooth(s), "包下VIP包厢开启工作室失败")
+    local hYield = Studio.TickHour(s, Rng.New(77))
+    V.assert(hYield > 0 and s.studio.vaultCash > 0, "包厢工作室每小时未产菜")
     local rep = Studio.SettleDaily(s, Rng.New(77))
-    V.assert(rep ~= nil and type(rep.gross) == "number", "工作室日结失败")
+    V.assert(rep ~= nil and type(rep.gross) == "number", "包厢工作室日结失败")
+    V.assert(Studio.CollectVault(s), "VIP包厢一键收菜失败")
 
     s.chapter = 4
     for _, key in ipairs({ "ledger", "pcs", "xiaoliu", "lease" }) do
@@ -521,7 +529,7 @@ do
     Crew.AddCandidateTrust(s, "ajie", 80)
     State.AddFame(s, 10 - State.GetFame(s))
     local okEarly, earlyReason = Crew.CanNegotiate(s, "ajie", "fair")
-    V.assert(okEarly == false and earlyReason == "需名气20", "名气未达20不应提前解锁招募小弟!")
+    V.assert(okEarly == false and earlyReason == "需名气15", "名气未达15不应提前解锁招募小弟!")
     State.AddFame(s, 22 - State.GetFame(s))
     local okRec, mAjie = Crew.Recruit(s, "ajie", "fair", GameEngine.rng)
     V.assert(okRec and mAjie and mAjie.contractId == "fair", "名气与好感达标后招募阿杰签五五分成失败")
@@ -838,7 +846,7 @@ do
     s.p1.st.en = 100
     Browser.RefreshOffers(s, rng, true, false)
     local br = Browser.Ensure(s)
-    V.assert(#br.offers == 6, "闲鱼应刷出6件同城二手")
+    V.assert(#br.offers == 12, "闲鱼应刷出12件4赛道同城二手")
 
     -- 1. 外设自用替换校验 vs 硬件禁止上桌校验
     local perOffer, hwOffer = nil, nil
@@ -2129,6 +2137,22 @@ V.atFrame(270, function()
     local iAu = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iAu == 0, "手机「拍卖倒爷」App存在裁字: " .. table.concat(iAu, "; "))
     PhoneModal.Close()
+    CrewModal.Open("studio")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(274, function()
+    local iStu = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iStu == 0, "网吧「包厢工作室」页签存在裁字: " .. table.concat(iStu, "; "))
+    CrewModal.Close()
+    PhoneModal.OpenApp("xianyu", "gacha")
+    if W.RefreshAllHud then W.RefreshAllHud() end
+end)
+
+V.atFrame(278, function()
+    local iXg = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iXg == 0, "闲鱼「盲盒/修」分类页面存在裁字: " .. table.concat(iXg, "; "))
+    PhoneModal.Close()
 
     -- B10) v39 六项体验优化自动化断言
     -- 1. 更新公告极简字数检验
@@ -2587,60 +2611,95 @@ do
 end
 
 -- ============================================================================
--- B15. v51 实时跳价盯盘（OHLC 实时 K 线 / 盘口快讯 / T+0 买卖防套利闭环）
+-- B15. v54 游戏交易大厅 · 游戏币区（每日 08/20 点两次调价 / 20场曲线 / 五重防套利）
 -- ============================================================================
 do
     GameEngine.StartNewGame()
     local s = GameEngine.state
-    s.cash = 1000
+    s.cash = 2000
 
     local sr = Market.GetLiveSeries(s, "gold")
-    V.assert(sr and sr.candles and #sr.candles == 24, "实时K线应初始化24根历史蜡烛")
+    V.assert(sr and sr.points and #sr.points == 14, "币种波动曲线应初始化14场(7天早晚)点位")
     local goldMeta = Market.GetMeta("gold")
-    for _, c in ipairs(sr.candles) do
-        V.assert(c.l <= c.c and c.h >= c.c and c.l >= goldMeta.rateMin and c.h <= goldMeta.rateMax,
-            "初始K线高低收必须在币种汇价合法区间内")
+    for _, p in ipairs(sr.points) do
+        V.assert(p >= goldMeta.rateMin and p <= goldMeta.rateMax,
+            "初始波动曲线点位必须在币种兑换比例合法区间内")
     end
 
-    -- 实时跳价与加速、快讯催化、上限28根限制
+    -- 验证：壁钟 TickLive 不再高频跳价，仅每日 08:00 / 20:00 两次调价并控窗 20 场
+    local seq0 = Market.GetSessionSeq(s)
+    local liveTicked = Market.TickLive(s, 1.0, GameEngine.rng)
+    V.assert(liveTicked == false and Market.GetSessionSeq(s) == seq0, "壁钟TickLive不得再高频跳价刷复利")
+
+    s.minute = 10 * 60
+    V.assert(Market.GetNextSessionText(s) == "下次调价 20:00", "白天应提示下次调价 20:00")
+    s.minute = 21 * 60
+    V.assert(Market.GetNextSessionText(s) == "下次调价 08:00", "晚盘后应提示下次调价 08:00")
+
     local newsCount = 0
-    for _ = 1, 10 do
-        for _ = 1, 20 do
-            local ticked, news = Market.TickLive(s, 0.1, GameEngine.rng)
-            if news then newsCount = newsCount + 1 end
-            if ticked then break end
-        end
+    for _ = 1, 6 do
+        local _, nw = Market.TickSession(s, "evening")
+        if nw then newsCount = newsCount + 1 end
+        Market.RollDailyPrice(s, GameEngine.rng)
     end
     local srAfter = Market.GetLiveSeries(s, "gold")
-    V.assert(#srAfter.candles == 28, "连续跳价后K线视窗应稳控在28根")
-    V.assert(newsCount >= 1, "连续跳价期间应触发盘口催化快讯")
+    V.assert(#srAfter.points == 20 and Market.GetSessionSeq(s) > seq0, "连续早晚调价后曲线应稳控在20个节点")
+    V.assert(newsCount >= 1, "早晚调价节点期间应触发游戏金商快讯")
 
-    Market.SetLiveSpeed(s, 2)
-    V.assert(Market.GetLiveStats(s).speedMul == 2, "切换2x倍速应生效")
-    local fastTicked = false
-    for _ = 1, 10 do
-        local tk = Market.TickLive(s, 0.1, GameEngine.rng)
-        if tk then fastTicked = true; break end
-    end
-    V.assert(fastTicked == true, "2x倍速下1秒内应完成至少1次跳价")
-
-    -- 同价买+卖防刷钱验证（含点差，不能套利）
+    -- 防漏洞1：同价即买即卖（即便满级盘口嗅觉）必亏双边点差，禁止无风险套利
+    Skills.Ensure(s).levels.market_sense = 5
+    V.assert(Market.GetSpotSpread(s) <= 0.0151, "满级盘口嗅觉下点差应降至1.5%底线")
     s.market.prices.gold = 1.25
-    s.p1.wallets.gold = 0; s.market.avgCost.gold = 0; Market.SyncGold(s)
+    s.p1.wallets.gold = 0; s.market.avgCost.gold = 0; s.market.boughtWan.gold = 0; Market.SyncGold(s)
     local c0 = s.cash
     local okBuy0, buyRes0 = Market.SpotBuy(s, "gold", 10)
     V.assert(okBuy0 and buyRes0 and math.abs(Market.GetWallet(s, "gold") - 10) < 0.01, "T+0买入10万应成功")
+    V.assert(math.abs(Market.GetBoughtWan(s, "gold") - 10) < 0.01, "boughtWan应精确记录买入仓位")
     local okSell0, sellRes0 = Market.SpotSell(s, "gold", 10)
     V.assert(okSell0 and sellRes0 and sellRes0.net < buyRes0.cost and sellRes0.pnl < 0 and s.cash < c0,
-        "同价即买即卖必须扣除点差略亏，禁止无风险刷钱套利")
-    V.assert(Market.GetWallet(s, "gold") == 0 and Market.GetAvgCost(s, "gold") == 0, "一键清仓后持仓与均价应归零")
+        "满级盘口嗅觉下同价买卖仍必须亏损点差，严禁套利")
+    V.assert(Market.GetWallet(s, "gold") == 0 and Market.GetAvgCost(s, "gold") == 0 and Market.GetBoughtWan(s, "gold") == 0,
+        "清仓后仓位、均价与boughtWan应同时归零")
+
+    -- 防漏洞2：禁止买币转卖阿彪白嫖+24%线下溢价（纯手打币保留全部阿彪溢价）
+    s.npcs.abiao.trust = 100
+    s.market.prices.gold = 1.25
+    local cCross0 = s.cash
+    V.assert(Market.SpotBuy(s, "gold", 20) == true, "跨渠道防套利买入失败")
+    local safeAbiaoRng = { Next = function() return 0.99 end } -- 不触发被骗与冻卡，纯测数值闭环
+    V.assert(Market.Sell(s, "offline_after", safeAbiaoRng, "gold") == true, "阿彪收金应成功")
+    V.assert(s.cash < cCross0, "买来的币卖给阿彪禁止吃高溢价，跨渠道倒卖必须亏损")
+    V.assert(Market.SpotBuy(s, "gold", 20) == true, "二次买入用于测试先款渠道")
+    local cFirstBefore = s.cash
+    V.assert(Market.Sell(s, "offline_first", safeAbiaoRng, "gold") == true, "阿彪先款渠道应成功")
+    V.assert(s.cash - cFirstBefore < 20 * 1.25, "买来的币走阿彪先款也不能大于原价套利")
+
+    -- 验证纯手打搬砖币仍正常享受阿彪高价溢价
+    s.p1.wallets.gold = 0; s.market.boughtWan.gold = 0; Market.SyncGold(s)
+    Market.AddCurrency(s, "gold", 20)
+    V.assert(Market.GetFarmedWan(s, "gold") >= 19.9, "手打产币应计入手打仓位")
+    local cFarmBefore = s.cash
+    V.assert(Market.Sell(s, "offline_after", safeAbiaoRng, "gold") == true, "纯手打币卖阿彪失败")
+    V.assert(s.cash - cFarmBefore > 20 * 1.25 * 1.10, "纯手打搬砖币应继续享受阿彪线下溢价")
+
+    -- 防漏洞3：旧 BuyCurrency 在满级盘口嗅觉下不得低于现价打折买入
+    local cOld0 = s.cash
+    V.assert(Market.BuyCurrency(s, "gold", 10) == true, "旧BuyCurrency接口回归测试失败")
+    local oldCostPaid = cOld0 - s.cash
+    V.assert(oldCostPaid > 10 * 1.25, "满级盘口嗅觉下BuyCurrency成本不得低于现价")
+    local _, sellOldRes = Market.SpotSell(s, "gold", 10)
+    V.assert(sellOldRes and sellOldRes.net < oldCostPaid, "BuyCurrency买入后立刻SpotSell不得套利")
+
+    -- 防漏洞4：大单滑点机制验证（>50万触发滑点）
+    V.assert(Market.GetOrderSlippage(40) == 0 and Market.GetOrderSlippage(80) > 0, "超过50万大单应触发滑点保护")
 
     -- 低吸高抛波段盈利全流程（部分卖出 + 清仓）
-    s.cash = 500
+    Skills.Ensure(s).levels.market_sense = 0
+    s.cash = 800
     s.market.prices.raid = 1.20
     local okB, resB = Market.SpotBuy(s, "raid", 20)
-    V.assert(okB and resB, "抄底买入20万摸金币失败")
-    s.market.prices.raid = 1.56 -- 涨 +30%
+    V.assert(okB and resB, "低位买入20万摸金币失败")
+    s.market.prices.raid = 1.60 -- 上涨 +33%
     local okS1, resS1 = Market.SpotSell(s, "raid", 10)
     V.assert(okS1 and resS1 and resS1.pnl > 0 and math.abs(Market.GetWallet(s, "raid") - 10) < 0.05,
         "高位卖半仓应实现止盈且保留剩余仓位")
@@ -2649,9 +2708,254 @@ do
         "二次清仓后应止盈落袋并归零持仓")
     V.assert(Market.GetLiveStats(s).pnlDay > 0 and Market.GetLiveStats(s).tradesDay >= 4, "日内盈亏与成交笔数应累计")
 
-    -- 次日开盘重置日内统计并同步新K线
-    Market.RollDailyPrice(s, GameEngine.rng)
-    V.assert(Market.GetLiveStats(s).pnlDay == 0 and Market.GetLiveStats(s).tradesDay == 0, "次日应重置盯盘日内统计")
+    -- 防漏洞5：日内买入额度上限与次日重置验证
+    s.cash = 5000
+    local _, _, remBefore = Market.GetDailyBuyQuota(s)
+    V.assert(Market.SpotBuy(s, "private", remBefore) == true, "买入剩余全部日内额度应成功")
+    local _, _, remAfter = Market.GetDailyBuyQuota(s)
+    V.assert(remAfter < 0.1 and Market.SpotBuy(s, "private", 5) == false, "日内额度耗尽后应拒绝继续买入")
 
-    print("[PASS] B15 v51 实时跳价盯盘(OHLC K线/快讯/T+0防套利波段)全链路验证通过")
+    Market.RollDailyPrice(s, GameEngine.rng)
+    V.assert(Market.GetLiveStats(s).pnlDay == 0 and Market.GetLiveStats(s).tradesDay == 0 and Market.GetLiveStats(s).boughtTodayWan == 0,
+        "次日开盘应重置日内盈亏、成交笔数与今日买入额度")
+
+    print("[PASS] B15 v52 实时比例交易行(波动曲线/全服快讯/五重防套利封堵)全链路验证通过")
+end
+
+-- ============================================================================
+-- B16. v56 游戏交易大厅 · 24档跨游戏装备梯度（¥18 ~ ¥88,000 · 08/20调价 · 单件买卖）
+-- ============================================================================
+do
+    GameEngine.StartNewGame()
+    local s = GameEngine.state
+    s.cash = 200000
+
+    V.assert(#ItemMarket.ITEMS == 24, "装备道具区应囊括24档跨游戏梯度装备")
+    V.assert(ItemMarket.ITEMS[1].base <= 25 and ItemMarket.ITEMS[#ItemMarket.ITEMS].base >= 80000,
+        "装备价位梯度应从二十元档平滑跨度到八万元级神兵")
+    for idx = 2, #ItemMarket.ITEMS do
+        V.assert(ItemMarket.ITEMS[idx].base > ItemMarket.ITEMS[idx - 1].base,
+            "24档装备基准价应严格递增: " .. ItemMarket.ITEMS[idx].id)
+    end
+    V.assert(ItemMarket.GetMeta("cbg_neck").base >= 30000 and ItemMarket.GetMeta("cbg_blade_god").base >= 80000,
+        "高阶神装应囊括至数万元级一件")
+
+    for _, cfg in ipairs(ItemMarket.ITEMS) do
+        local sr = ItemMarket.GetSeries(s, cfg.id)
+        V.assert(sr and sr.points and #sr.points == 14, "装备道具应初始化14场历史曲线: " .. cfg.id)
+        for _, p in ipairs(sr.points) do
+            V.assert(p >= cfg.minP and p <= cfg.maxP, "初始道具价格超出合法区间: " .. cfg.id)
+        end
+    end
+
+    -- 验证：壁钟 TickLive 不再高频跳价，每日 08:00 / 20:00 两次调价并控窗 20 场
+    local seq0 = ItemMarket.GetSessionSeq(s)
+    V.assert(ItemMarket.TickLive(s, 1.0) == false and ItemMarket.GetSessionSeq(s) == seq0,
+        "装备区壁钟TickLive不得再高频跳价")
+
+    local newsHits = 0
+    for _ = 1, 6 do
+        local _, nw = ItemMarket.TickSession(s, "evening")
+        if nw then newsHits = newsHits + 1 end
+        ItemMarket.RollDaily(s)
+    end
+    local srDlore = ItemMarket.GetSeries(s, "cs_dlore")
+    V.assert(#srDlore.points == 20 and ItemMarket.GetSessionSeq(s) > seq0, "连续调价后装备曲线应稳控在20个点")
+    V.assert(newsHits >= 1, "早晚调价期间应触发跨游戏装备快讯")
+
+    -- 防套利：满级盘口嗅觉下同价买1件+卖1件纪念龙狙必亏佣金点差
+    Skills.Ensure(s).levels.market_sense = 5
+    srDlore.price = 22000
+    local cBefore = s.cash
+    local okB0, resB0 = ItemMarket.Buy(s, "cs_dlore", 1)
+    V.assert(okB0 and resB0 and ItemMarket.GetHolding(s, "cs_dlore") == 1, "买入1件纪念龙狙失败")
+    local okS0, resS0 = ItemMarket.Sell(s, "cs_dlore", 1)
+    V.assert(okS0 and resS0 and resS0.net < resB0.cost and resS0.pnl < 0 and s.cash < cBefore,
+        "满级盘口嗅觉下高价神装同价单件买卖仍必须亏损点差，禁止套利")
+
+    -- 平价入门(¥18) + 中阶神宠(¥2600) + 高阶千伤剑(¥88000) 三档跨游戏单件买入与实时估值
+    Skills.Ensure(s).levels.market_sense = 0
+    s.cash = 150000
+    local srCase = ItemMarket.GetSeries(s, "cs_case")
+    local srPet = ItemMarket.GetSeries(s, "cbg_pet")
+    local srGod = ItemMarket.GetSeries(s, "cbg_blade_god")
+    srCase.price = 18
+    srPet.price = 2600
+    srGod.price = 88000
+    V.assert(ItemMarket.Buy(s, "cs_case", 1) == true, "买入1件平价武器箱钥匙失败")
+    V.assert(ItemMarket.Buy(s, "cbg_pet", 1) == true, "买入1件中阶满技能神兽失败")
+    V.assert(ItemMarket.Buy(s, "cbg_blade_god", 1) == true, "买入1件8.8万绝世千伤剑失败")
+    local heldList = ItemMarket.GetHeldList(s)
+    V.assert(#heldList == 3, "我购买的区应同时收录三档已购装备")
+    local assetsWithGear = State.TotalAssets(s)
+    V.assert(assetsWithGear > s.cash + 80000, "State.TotalAssets应计入八万元级神兵实时估值")
+
+    -- 晚盘调涨后单件止盈出手
+    srGod.price = 114400 -- +30%
+    local okSell1, sell1 = ItemMarket.Sell(s, "cbg_blade_god", 1)
+    local leftQty, leftAvg = ItemMarket.GetHolding(s, "cbg_blade_god")
+    V.assert(okSell1 and sell1 and sell1.pnl > 15000 and leftQty == 0 and leftAvg == 0,
+        "顶级神兵单件止盈出手后应真实盈利入账并归零")
+    V.assert(ItemMarket.GetStats(s).pnlDay > 0, "装备区日内已实现盈亏应大于0")
+
+    -- 仓库上限(12件) & 日内限购重置
+    s.cash = 50000
+    local _, _, remBag = ItemMarket.GetBagUsage(s)
+    V.assert(remBag == 10, "持有2件跨档装备时基础12件仓库应剩余10件")
+    local srAk = ItemMarket.GetSeries(s, "cs_ak")
+    srAk.price = 50
+    for _ = 1, 10 do
+        V.assert(ItemMarket.Buy(s, "cs_ak", 1) == true, "逐件买入填满12件仓库失败")
+    end
+    V.assert(ItemMarket.Buy(s, "cs_ak", 1) == false, "仓库满12件后必须禁止继续买入")
+
+    ItemMarket.RollDaily(s)
+    local stAfter = ItemMarket.GetStats(s)
+    V.assert(stAfter.pnlDay == 0 and stAfter.tradesDay == 0 and stAfter.boughtTodayQty == 0,
+        "次日08:00应重置装备区日内盈亏与限购额度")
+
+    print("[PASS] B16 v56 游戏交易大厅24档装备梯度(¥18~¥8.8万/08&20点调价/单件买卖)全链路验证通过")
+end
+
+-- ---------------------------------------------------------------------------
+-- B17) v58 闲鱼多分类(22品/4赛道) + 拆盲盒 + 烤机精修台专项测试
+-- ---------------------------------------------------------------------------
+do
+    local s = State.New(Origins.Get("lucky"))
+    local rng = Rng.New(202658)
+    s.day = 4; s.cash = 8000; s.p1.st.en = 100
+    Browser.RefreshOffers(s, rng, true, false)
+    local br = Browser.Ensure(s)
+    V.assert(#br.offers == 12, "闲鱼每次应刷出12件4赛道货品，实际=" .. tostring(#br.offers))
+
+    local cntPer, cntSt, cntBox, cntRf = 0, 0, 0, 0
+    local boxOffer, rfOffer, stOffer = nil, nil, nil
+    for _, o in ipairs(br.offers) do
+        if o.cat == "periph" then cntPer = cntPer + 1
+        elseif o.cat == "steady" then cntSt = cntSt + 1; stOffer = stOffer or o
+        elseif o.cat == "blindbox" then cntBox = cntBox + 1; boxOffer = boxOffer or o
+        elseif o.cat == "refurb" then cntRf = cntRf + 1; rfOffer = rfOffer or o
+        end
+        if o.steady then
+            V.assert(o.quality ~= "flaw", "确定性稳健商品不应出生即暗病坑人: " .. tostring(o.id))
+        end
+    end
+    V.assert(cntPer == 3 and cntSt == 4 and cntBox == 3 and cntRf == 2,
+        string.format("闲鱼4赛道配比异常: periph=%d steady=%d box=%d rf=%d", cntPer, cntSt, cntBox, cntRf))
+
+    -- 盲盒掂重量 + 拍下 -> 未拆不可卖 -> 当场拆箱
+    V.assert(Browser.ProbeOffer(s, boxOffer.uid) and boxOffer.luckyBoost == 0.08, "盲盒掂重量未附加+8%大漏率")
+    local okBuyBox, invBox = Browser.BuyOffer(s, boxOffer.uid)
+    V.assert(okBuyBox and invBox and invBox.isBlindBox and not invBox.unboxed, "拍下盲盒状态异常")
+    local bFail, errFail = Browser.GenerateBids(s, invBox.uid, rng)
+    V.assert(bFail == nil and errFail ~= nil, "未拆封盲盒竟然允许直接生成买家出价!")
+    local okUnbox, _, tier = Browser.UnboxItem(s, invBox.uid, { Next = function() return 0.05 end })
+    V.assert(okUnbox and invBox.unboxed and tier == "bigfind" and invBox.marketVal > invBox.cost * 2, "盲盒欧皇大漏拆箱收益异常")
+    local bOk = Browser.GenerateBids(s, invBox.uid, rng)
+    V.assert(bOk and #bOk == 2, "拆封后的盲盒货物应可正常上架卖")
+
+    -- 待翻新捡漏件 -> 烤机精修台救活/升级验证
+    local okBuyRf, invRf = Browser.BuyOffer(s, rfOffer.uid)
+    V.assert(okBuyRf and invRf and invRf.isRefurbDeal, "买入待翻新件失败")
+    Browser.InspectInventory(s, invRf.uid)
+    local preValRf = invRf.marketVal
+    local okDeep = Browser.RefurbishItem(s, invRf.uid, "deep", { Next = function() return 0.10 end })
+    V.assert(okDeep and invRf.refurbished and invRf.marketVal > preValRf + 40, "烤机精修台成功后估价未大幅跃升")
+
+    -- N=60 盲盒拆箱期望蒙特卡洛验算（均值0.90x~1.50x，且存在bigfind与brick分化）
+    local totCost, totVal, jCnt, brCnt = 0, 0, 0, 0
+    local bRng = Rng.New(9958)
+    for _ = 1, 60 do
+        local bs = State.New(Origins.Get("street"))
+        bs.cash = 1000
+        Browser.RefreshOffers(bs, bRng, true, false)
+        for _, o in ipairs(bs.p1.browser.offers) do
+            if o.isBlindBox then
+                local _, bi = Browser.BuyOffer(bs, o.uid)
+                local _, _, t = Browser.UnboxItem(bs, bi.uid, bRng)
+                totCost = totCost + bi.cost
+                totVal = totVal + bi.marketVal
+                if t == "bigfind" then jCnt = jCnt + 1
+                elseif t == "brick" then brCnt = brCnt + 1 end
+                break
+            end
+        end
+    end
+    local ratio = totVal / math.max(1, totCost)
+    V.assert(ratio >= 0.85 and ratio <= 1.65 and jCnt >= 2 and brCnt >= 2,
+        string.format("盲盒N=60分布/回报异常: ratio=%.2f jackpot=%d brick=%d", ratio, jCnt, brCnt))
+    print(string.format("[PASS] B17 v58 闲鱼22品4赛道+拆盲盒+烤机精修通过 (N=60盲盒均返=%.2fx 漏%d/砖%d)", ratio, jCnt, brCnt))
+end
+
+-- ---------------------------------------------------------------------------
+-- B18) v59 顶夜班12奇葩事件 + 3路线网管特权称号 + 解压正心情回血
+-- ---------------------------------------------------------------------------
+do
+    V.assert(#NightShift.EVENTS == 12, "顶夜班奇葩事件池数量应为12，实际=" .. tostring(#NightShift.EVENTS))
+    for i, ev in ipairs(NightShift.EVENTS) do
+        V.assert(#(ev.choices or {}) == 3, string.format("夜班事件#%d选项数应为3", i))
+    end
+    local ns = State.New(Origins.Get("lucky"))
+    ns.day = 3; ns.minute = 21 * 60 + 20; ns.cash = 500; ns.p1.st.en = 95; ns.p1.st.mo = 50
+    ns.npcs.xiaoliu.trust = 25
+    local winRng = { Next = function() return 0.05 end }
+    NightShift.Start(ns, GameEngine.rng)
+    for _ = 1, 3 do
+        local stp = NightShift.ResolveRound(ns, 1, winRng)
+        V.assert(stp and stp.powerTag and stp.authAdd > 0, "夜班回合未生成网管特权标签与威望")
+    end
+    local sm = NightShift.Finish(ns, nil, winRng)
+    V.assert(sm and sm.authorityTitle == "拔网线判官" and sm.authority >= 60 and sm.moodGain >= 4,
+        "全走铁腕特权路线未获评「拔网线判官」或未正回心情")
+    V.assert(ns.p1.st.mo > 50, "行使网管权力收工后心情未净增长")
+    print("[PASS] B18 v59 顶夜班12奇葩事件与网管特权称号验证通过")
+end
+
+-- ---------------------------------------------------------------------------
+-- B19) v60 双层好感度门槛(招小弟低门 vs VIP包厢≥82) + 包厢挂机收菜回主线
+-- ---------------------------------------------------------------------------
+do
+    local s60 = State.New(Origins.Get("lucky"))
+    s60.day = 4; s60.cash = 8000
+    State.AddFame(s60, 60)
+    -- 仅需 45 好感即可招募第 1 位小弟，但不能立刻进包厢或解锁工作室
+    Crew.AddCandidateTrust(s60, "ajie", 48 - Crew.GetCandidateTrust(s60, "ajie"))
+    V.assert(Crew.Recruit(s60, "ajie", "fair", GameEngine.rng) ~= nil, "好感48应满足低门槛招第1小弟")
+    Crew.AddCandidateTrust(s60, "dapeng", 55 - Crew.GetCandidateTrust(s60, "dapeng"))
+    V.assert(Crew.Recruit(s60, "dapeng", "fair", GameEngine.rng) ~= nil, "好感55应满足招第2小弟")
+    Crew.AddCandidateTrust(s60, "xiaoya", 64 - Crew.GetCandidateTrust(s60, "xiaoya"))
+    V.assert(Crew.Recruit(s60, "xiaoya", "fair", GameEngine.rng) ~= nil, "好感64应满足招第3小弟")
+
+    local eligLow = Studio.GetEligibility(s60)
+    V.assert(eligLow.crewCount == 3 and eligLow.eliteCount == 0 and eligLow.canUnlock == false,
+        "3名小弟好感未满82时严禁解锁VIP包厢工作室!")
+    V.assert(Studio.UnlockBooth(s60) == false, "未达82好感双层门槛应拦截开包厢")
+
+    -- 将 3 人好感提升至 >= 82，解锁 VIP 包厢并验证 24h 上限与一键收菜、存档往返
+    Crew.AddCandidateTrust(s60, "ajie", 40)
+    Crew.AddCandidateTrust(s60, "dapeng", 35)
+    Crew.AddCandidateTrust(s60, "xiaoya", 25)
+    local eligOk = Studio.GetEligibility(s60)
+    V.assert(eligOk.eliteCount == 3 and eligOk.canUnlock == true, "3名铁杆达82后应可开启包厢工作室")
+    local cashPreBooth = s60.cash
+    V.assert(Studio.UnlockBooth(s60) and s60.studio.unlocked and #s60.studio.assignedIds == 3, "开启VIP包厢失败")
+    V.assert(s60.cash == cashPreBooth - Studio.BOOTH_DEPOSIT, "包厢押金扣款不准")
+
+    for _ = 1, 26 do
+        Studio.TickHour(s60, { Next = function() return 0.9 end })
+    end
+    V.assert(s60.studio.vaultHours == Studio.VAULT_CAP_HOURS and s60.studio.vaultCash > 200,
+        "包厢挂机应封顶24小时并累计待收菜资金")
+    V.assert(State.TotalAssets(s60) >= s60.cash + math.floor(s60.studio.vaultCash) - 1,
+        "TotalAssets应实时计入包厢待收菜余额")
+
+    local ser = State.Deserialize(cjson.decode(cjson.encode(State.Serialize(s60))))
+    V.assert(ser.studio.unlocked and #ser.studio.assignedIds == 3 and math.floor(ser.studio.vaultCash) == math.floor(s60.studio.vaultCash),
+        "VIP包厢工作室存档JSON往返丢失")
+
+    local preColCash = s60.cash
+    local okCol, gotCol = Studio.CollectVault(s60)
+    V.assert(okCol and gotCol > 200 and s60.cash == preColCash + gotCol and s60.studio.vaultCash == 0,
+        "包厢一键收菜入账与清零失败")
+    print(string.format("[PASS] B19 v60 双层好感门槛与VIP包厢收菜验证通过 (24h收菜=¥%d)", gotCol))
 end

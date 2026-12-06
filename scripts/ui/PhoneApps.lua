@@ -278,19 +278,25 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         return tile
     end
 
-    -- 上排桌面应用（4枚大图标对称排满手机宽度：闲鱼淘货 / 贴吧招单 / 抢注靓号 / 拍卖倒爷）
+    -- 上排桌面应用（闲鱼淘货 / 贴吧招单；抢注靓号与拍卖材料已并入下方「交易大厅」）
+    local function makeEmptySlot()
+        return UI.Panel {
+            flexGrow = 1, flexBasis = 0, height = 82,
+            borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none",
+        }
+    end
     local upperRow = UI.Row {
         width = "100%", height = 84, gap = 6, paddingHorizontal = 6, justifyContent = "space-between", alignItems = "center",
         flexShrink = 0, overflow = "visible",
         children = {
-            makeAppTile({ id = "xianyu",  title = "闲鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png",  hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeAppTile({ id = "tieba",   title = "贴吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",   hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeAppTile({ id = "sniper",  title = "抢注靓号", icon = "Textures/ui_hd/phone_apps/app_sniper.png",  hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeAppTile({ id = "auction", title = "拍卖倒爷", icon = "Textures/ui_hd/phone_apps/app_auction.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "xianyu", title = "闲鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "tieba",  title = "贴吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",  hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeEmptySlot(),
+            makeEmptySlot(),
         },
     }
 
-    -- 底部毛玻璃 Dock 栏（4大核心 App 对齐上排撑满边框：企鹅QQ / 订单中心 / 行情出金 / 收支账本）
+    -- 底部毛玻璃 Dock 栏（4大核心 App：企鹅QQ / 订单中心 / 交易大厅 / 收支账本）
     local dockBar = UI.Panel {
         width = "100%", height = 94, paddingHorizontal = 6, paddingVertical = 6,
         flexDirection = "row", alignItems = "center", justifyContent = "space-between", gap = 6,
@@ -299,7 +305,7 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
             PhoneGlassCard { mode = "dock", radius = 22 },
             makeAppTile({ id = "qq",     title = "企鹅QQ",   icon = "Textures/ui_hd/phone_apps/app_qq.png",     hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeAppTile({ id = "orders", title = "订单中心", icon = "Textures/ui_hd/phone_apps/app_orders.png", hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeAppTile({ id = "market", title = "行情出金", icon = "Textures/ui_hd/phone_apps/app_market.png", hasDot = false, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "market", title = "交易大厅", icon = "Textures/ui_hd/phone_apps/app_market.png", hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeAppTile({ id = "ledger", title = "收支账本", icon = "Textures/ui_hd/phone_apps/app_ledger.png", hasDot = false, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
         },
     }
@@ -360,14 +366,13 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         end
         if r.appCards.qq and r.appCards.qq.dot then r.appCards.qq.dot:SetVisible(hasQq) end
 
-        -- 2. 闲鱼 / 贴吧 / 抢注靓号均为自由可选玩法，绝不强挂逼人点的红点
+        -- 2. 闲鱼 / 贴吧均为自由可选玩法，绝不强挂逼人点的红点
         if r.appCards.xianyu and r.appCards.xianyu.dot then r.appCards.xianyu.dot:SetVisible(false) end
         if r.appCards.tieba and r.appCards.tieba.dot then r.appCards.tieba.dot:SetVisible(false) end
-        if r.appCards.sniper and r.appCards.sniper.dot then r.appCards.sniper.dot:SetVisible(false) end
 
-        -- 3. 拍卖倒爷（仅持仓遇版本更新可出货时亮一次，点开即消）& 订单中心（新单未看时亮一次，点开即消）
-        if r.appCards.auction and r.appCards.auction.dot then
-            r.appCards.auction.dot:SetVisible(AuctionFlip and AuctionFlip.HasAlert and AuctionFlip.HasAlert(s) or false)
+        -- 3. 交易大厅（材料持仓遇版本更新可出货时亮红点）& 订单中心
+        if r.appCards.market and r.appCards.market.dot then
+            r.appCards.market.dot:SetVisible(AuctionFlip and AuctionFlip.HasAlert and AuctionFlip.HasAlert(s) or false)
         end
         if r.appCards.orders and r.appCards.orders.dot then
             r.appCards.orders.dot:SetVisible(Crew.HasOrderAlert(s))

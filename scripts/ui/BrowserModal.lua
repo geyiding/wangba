@@ -72,6 +72,7 @@ local refs = {
     btnRefreshBottom = nil,
     -- 货架按钮
     btnInspectOrRefurb = nil,
+    btnDeepRefurb = nil,
     btnSellMode = nil,
     btnEquip = nil,
     invHintLbl = nil,
@@ -344,12 +345,13 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
     refs.tabRow = UI.Row { width = "100%", height = 28, flexShrink = 0, gap = 5, children = tabNodes }
     local tabRow = refs.tabRow
 
-    -- 分类筛选条 + 右侧刷新/总效统计 (height = 26)
+    -- 分类筛选条 + 右侧状态提示 (height = 26)
     local filterNodes = {}
-    for fi = 1, 3 do
+    local filterMap = { "all", "periph", "steady", "gacha" }
+    for fi = 1, 4 do
         local fb = UITheme.Button {
             text = "全部", variant = (fi == 1) and "gold" or "slate",
-            width = 60, height = 24, fontSize = 10, paddingHorizontal = 2, flexShrink = 0,
+            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 24, fontSize = 9.5, paddingHorizontal = 2,
             onClick = function()
                 Audio.Play("wb_click")
                 if activeTab_ == "tieba" then
@@ -364,7 +366,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
                         filterMode_ = "market"
                     end
                 else
-                    filterMode_ = (fi == 1) and "all" or ((fi == 2) and "periph" or "hw")
+                    filterMode_ = filterMap[fi] or "all"
                 end
                 curPage_ = 1
                 selectedKey_ = nil
@@ -375,11 +377,11 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         filterNodes[fi] = fb
     end
     refs.subRightLbl = UI.Label {
-        text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
-        flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden",
+        text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold,
+        flexShrink = 0, textAlign = "right", whiteSpace = "nowrap",
     }
     refs.subRightBtn = UITheme.Button {
-        text = "换一批 ¥5", variant = "cyan", width = 82, height = 24, fontSize = 10.5, paddingHorizontal = 4, flexShrink = 0,
+        text = "换一批 ¥5", variant = "cyan", width = 76, height = 24, fontSize = 10, paddingHorizontal = 4, flexShrink = 0,
         onClick = function()
             local s = stateRef and stateRef()
             if not s then return end
@@ -390,9 +392,10 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
             BrowserModal.Refresh()
         end,
     }
+    setVis(refs.subRightBtn, false)
     local subRow = UI.Row {
-        width = "100%", height = 26, flexShrink = 0, gap = 5, alignItems = "center",
-        children = { filterNodes[1], filterNodes[2], filterNodes[3], refs.subRightLbl, refs.subRightBtn },
+        width = "100%", height = 26, flexShrink = 0, gap = 4, alignItems = "center",
+        children = { filterNodes[1], filterNodes[2], filterNodes[3], filterNodes[4], refs.subRightLbl, refs.subRightBtn },
     }
 
     -- 主展示舞台 (height = 226 FIXED)：3×2 纯大图主从网格（0行文字，详情全在下方底座呈现） + 翻页条
@@ -714,7 +717,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
 
     -- 货架操作行
     refs.btnInspectOrRefurb = UITheme.Button {
-        text = "清灰翻新", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 2,
+        text = "清灰翻新", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10, paddingHorizontal = 2,
         onClick = function()
             local s = stateRef and stateRef()
             if not s or not selectedKey_ then return end
@@ -724,28 +727,40 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
                 if it.uid == selectedKey_ then inv = it; break end
             end
             if not inv then return end
-            if not inv.inspected then
+            if inv.isBlindBox and not inv.unboxed then
+                Browser.UnboxItem(s, inv.uid, getRng())
+            elseif not inv.inspected then
                 Browser.InspectInventory(s, inv.uid)
             else
-                Browser.RefurbishItem(s, inv.uid)
+                Browser.RefurbishItem(s, inv.uid, "clean", getRng())
             end
             notifyDirty()
             BrowserModal.Refresh()
         end,
     }
-    refs.btnSellMode = UITheme.Button {
-        text = "上架卖", variant = "gold", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 11, paddingHorizontal = 2,
+    refs.btnDeepRefurb = UITheme.Button {
+        text = "精修 ¥25", variant = "magenta", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10, paddingHorizontal = 2,
         onClick = function()
             local s = stateRef and stateRef()
             if not s or not selectedKey_ then return end
-            Browser.GenerateBids(s, selectedKey_, getRng())
-            bidModeUid_ = selectedKey_
+            Browser.RefurbishItem(s, selectedKey_, "deep", getRng())
+            notifyDirty()
+            BrowserModal.Refresh()
+        end,
+    }
+    refs.btnSellMode = UITheme.Button {
+        text = "上架卖", variant = "gold", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 2,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if not s or not selectedKey_ then return end
+            local bds = Browser.GenerateBids(s, selectedKey_, getRng())
+            if bds then bidModeUid_ = selectedKey_ end
             notifyDirty()
             BrowserModal.Refresh()
         end,
     }
     refs.btnEquip = UITheme.Button {
-        text = "装上桌", variant = "green", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 2,
+        text = "装上桌", variant = "green", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10, paddingHorizontal = 2,
         onClick = function()
             local s = stateRef and stateRef()
             if not s or not selectedKey_ then return end
@@ -761,7 +776,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
     refs.actRows.inv = UI.Column {
         width = "100%", height = 64, gap = 3, justifyContent = "space-between",
         children = {
-            UI.Row { width = "100%", height = 28, gap = 4, children = { refs.btnInspectOrRefurb, refs.btnEquip, refs.btnSellMode } },
+            UI.Row { width = "100%", height = 28, gap = 4, children = { refs.btnInspectOrRefurb, refs.btnDeepRefurb, refs.btnEquip, refs.btnSellMode } },
             refs.invHintLbl,
         },
     }
@@ -976,10 +991,15 @@ function BrowserModal.BuildEmbedded(getStateFn, callbacks)
             else
                 tiebaSubMode_ = "post"
             end
+            filterMode_ = "all"
         else
             activeTab_ = (subTab == "inv" or subTab == "desk") and subTab or "xianyu"
+            if subTab == "periph" or subTab == "steady" or subTab == "gacha" then
+                filterMode_ = subTab
+            else
+                filterMode_ = "all"
+            end
         end
-        filterMode_ = "all"
         curPage_ = 1
         selectedKey_ = nil
         bidModeUid_ = nil
@@ -1190,11 +1210,11 @@ function BrowserModal.Refresh()
 
     -- SubRow 筛选条动态同步
     if activeTab_ == "desk" then
-        for i = 1, 3 do setVis(refs.filterBtns[i], false) end
+        for i = 1, 4 do setVis(refs.filterBtns[i], false) end
         setVis(refs.subRightBtn, false)
         setVis(refs.subRightLbl, true)
         local pb = Browser.GetPeripheralBonuses(s)
-        refs.subRightLbl:SetText(string.format("仅外设可上桌 · 总效率+%.1f%%（%d/5槽）", (pb.effBonus or 0) * 100, pb.equippedCount))
+        refs.subRightLbl:SetText(string.format("仅外设可上桌 · 效率+%.1f%%（%d/5槽）", (pb.effBonus or 0) * 100, pb.equippedCount))
         refs.subRightLbl:SetFontColor(UITheme.C.gold)
     elseif activeTab_ == "tieba" then
         local tLabels = { "发帖招单", "今日情报", "行情线索" }
@@ -1208,6 +1228,7 @@ function BrowserModal.Refresh()
             refs.filterBtns[i]:SetLabel(tLabels[i])
             refs.filterBtns[i]:SetVariant(tSel[i] and "gold" or "slate")
         end
+        setVis(refs.filterBtns[4], false)
         setVis(refs.subRightBtn, false)
         setVis(refs.subRightLbl, true)
         if tiebaSubMode_ == "post" then
@@ -1217,27 +1238,44 @@ function BrowserModal.Refresh()
             refs.subRightLbl:SetFontColor(live and UITheme.C.green or UITheme.C.gold)
         else
             local hasPending = s.market and s.market.pendingForecast and next(s.market.pendingForecast) ~= nil
-            refs.subRightLbl:SetText(hasPending and "已锁定明早风向" or (br.flipCoupon and "持有85折捡漏券" or "查真伪赚差价"))
+            refs.subRightLbl:SetText(hasPending and "已锁明早风向" or (br.flipCoupon and "持有85折券" or "查真伪赚差价"))
             refs.subRightLbl:SetFontColor(hasPending and UITheme.C.gold or UITheme.C.cyan)
         end
     else
-        local gLabels = { "全部", "外设", "硬件" }
-        local gKeys = { "all", "periph", "hw" }
-        for i = 1, 3 do
+        local gLabels = { "全部", "外设", "稳健", "盲盒/修" }
+        local gKeys = { "all", "periph", "steady", "gacha" }
+        for i = 1, 4 do
             setVis(refs.filterBtns[i], true)
             refs.filterBtns[i]:SetLabel(gLabels[i])
             refs.filterBtns[i]:SetVariant((filterMode_ == gKeys[i]) and "gold" or "slate")
         end
-        setVis(refs.subRightBtn, activeTab_ == "xianyu")
+        setVis(refs.subRightBtn, false)
         setVis(refs.subRightLbl, true)
         if activeTab_ == "xianyu" then
             refs.subRightLbl:SetText(br.flipCoupon and "85折券生效中" or string.format("货架 %d/%d", #(br.inventory or {}), Browser.MAX_INV))
             refs.subRightLbl:SetFontColor(br.flipCoupon and UITheme.C.gold or UITheme.C.textSub)
-            refs.subRightBtn:SetBtnDisabled((s.cash or 0) < Browser.REFRESH_COST)
         else
-            refs.subRightLbl:SetText(string.format("仓%d/%d · 净赚¥%d", #(br.inventory or {}), Browser.MAX_INV, math.floor(br.profitTotal or 0)))
+            refs.subRightLbl:SetText(string.format("仓%d/%d · 赚¥%d", #(br.inventory or {}), Browser.MAX_INV, math.floor(br.profitTotal or 0)))
             refs.subRightLbl:SetFontColor(UITheme.C.green)
         end
+    end
+
+    local function matchBrowserFilter(it)
+        if filterMode_ == "all" then return true end
+        local cat = it.cat or (it.isPeripheral and "periph" or "steady")
+        if filterMode_ == "periph" then return it.isPeripheral == true end
+        if filterMode_ == "steady" then return (not it.isPeripheral) and (cat == "steady") end
+        if filterMode_ == "gacha" or filterMode_ == "hw" then
+            return (cat == "blindbox" or cat == "refurb" or it.isBlindBox or it.isRefurbDeal)
+        end
+        return true
+    end
+
+    local function pickItemGlow(it)
+        if it.isBlindBox then return { 215, 100, 255 } end
+        if it.isRefurbDeal then return { 255, 128, 64 } end
+        if it.isPeripheral then return { 80, 220, 255 } end
+        return { 255, 196, 76 }
     end
 
     -- -----------------------------------------------------------------------
@@ -1247,24 +1285,16 @@ function BrowserModal.Refresh()
         showOnlyActionRow("xianyu")
         local entries = {}
         for _, o in ipairs(br.offers or {}) do
-            local match = (filterMode_ == "all")
-                or (filterMode_ == "periph" and o.isPeripheral)
-                or (filterMode_ == "hw" and not o.isPeripheral)
-            if match then
+            if matchBrowserFilter(o) then
                 local payP = Browser.GetOfferPayPrice(s, o)
                 entries[#entries + 1] = {
                     raw = o,
                     selectKey = o.uid,
                     icon = o.icon,
                     alpha = o.closed and 0.35 or 1.0,
-                    tagText = o.isPeripheral and "外设" or "硬件",
-                    tagCol = o.isPeripheral and UITheme.C.cyan or UITheme.C.amber,
-                    stateText = o.closed and "已黑" or (o.probed and (o.qualityShort or "已验") or "未验"),
-                    stateCol = o.closed and UITheme.C.red or (o.probed and (o.quality == "flaw" and UITheme.C.red or UITheme.C.green) or UITheme.C.textDim),
                     shortName = o.shortName,
-                    priceText = o.closed and "已关闭" or ("¥" .. payP),
-                    priceCol = o.closed and UITheme.C.textDim or UITheme.C.gold,
-                    glowCol = o.isPeripheral and { 80, 220, 255 } or { 255, 190, 72 },
+                    glowCol = pickItemGlow(o),
+                    payPrice = payP,
                 }
             end
         end
@@ -1273,16 +1303,30 @@ function BrowserModal.Refresh()
         if o then
             local payP, hasCoupon = Browser.GetOfferPayPrice(s, o)
             refs.detImg:SetSource(o.icon, o.closed and 0.4 or 1.0)
-            refs.detBadge:SetText(o.probed and o.qualityLabel or ("信用 " .. tostring(o.credit or 750)))
-            refs.detBadge:SetFontColor(o.probed and (o.quality == "flaw" and UITheme.C.red or UITheme.C.green) or UITheme.C.cyan)
+            if o.isBlindBox then
+                refs.detBadge:SetText(o.probed and "已掂重(+8%)" or "未拆盲盒")
+                refs.detBadge:SetFontColor(o.probed and UITheme.C.gold or UITheme.C.neonPink)
+            elseif o.isRefurbDeal then
+                refs.detBadge:SetText(o.probed and o.qualityLabel or "待翻新捡漏")
+                refs.detBadge:SetFontColor(o.probed and (o.quality == "flaw" and UITheme.C.red or UITheme.C.amber) or UITheme.C.amber)
+            else
+                refs.detBadge:SetText(o.probed and o.qualityLabel or ("信用 " .. tostring(o.credit or 750)))
+                refs.detBadge:SetFontColor(o.probed and (o.quality == "flaw" and UITheme.C.red or UITheme.C.green) or UITheme.C.cyan)
+            end
             refs.detTitle:SetText(o.name)
             refs.detPrice:SetText(o.closed and "已下架" or (hasCoupon and ("85折 ¥" .. payP) or ("¥" .. payP)))
             refs.detPrice:SetFontColor(o.closed and UITheme.C.red or UITheme.C.gold)
             refs.detDesc:SetText("卖家：" .. (o.pitch or ""))
-            refs.detStat:SetText("线索：" .. (o.clue or "") .. (o.probed and string.format("（估¥%d）", o.marketVal) or ""))
-            refs.detStat:SetFontColor(o.probed and UITheme.C.gold or UITheme.C.amber)
+            if o.isBlindBox then
+                refs.detStat:SetText("开箱惊喜 · 拍下回货架当场拆封" .. (o.probed and "（大漏+8%）" or ""))
+                refs.detStat:SetFontColor(o.probed and UITheme.C.gold or UITheme.C.neonPink)
+                refs.btnProbe:SetLabel(o.probed and "已掂重" or "掂重量 2精")
+            else
+                refs.detStat:SetText("线索：" .. (o.clue or "") .. (o.probed and string.format("（估¥%d）", o.marketVal) or ""))
+                refs.detStat:SetFontColor(o.probed and UITheme.C.gold or UITheme.C.amber)
+                refs.btnProbe:SetLabel(o.probed and "已盘道" or "盘道 2精")
+            end
 
-            refs.btnProbe:SetLabel(o.probed and "已盘道" or "盘道 2精")
             refs.btnProbe:SetBtnDisabled(o.closed or o.probed or ((p1.st and p1.st.en) or 0) < 2)
             refs.btnCut15:SetBtnDisabled(o.closed or o.haggled)
             refs.btnCut32:SetBtnDisabled(o.closed or o.haggled)
@@ -1294,7 +1338,7 @@ function BrowserModal.Refresh()
             refs.detBadge:SetText("空货架")
             refs.detTitle:SetText("这批已被你扫空啦")
             refs.detPrice:SetText("")
-            refs.detDesc:SetText("点「换一批 ¥5」刷6件新货，或切货架翻新出货")
+            refs.detDesc:SetText("点「换一批 ¥5」刷12件新货，或切货架拆箱翻新")
             refs.detStat:SetText("")
             refs.btnProbe:SetBtnDisabled(true)
             refs.btnCut15:SetBtnDisabled(true)
@@ -1310,23 +1354,14 @@ function BrowserModal.Refresh()
     elseif activeTab_ == "inv" then
         local entries = {}
         for _, inv in ipairs(br.inventory or {}) do
-            local match = (filterMode_ == "all")
-                or (filterMode_ == "periph" and inv.isPeripheral)
-                or (filterMode_ == "hw" and not inv.isPeripheral)
-            if match then
+            if matchBrowserFilter(inv) then
                 entries[#entries + 1] = {
                     raw = inv,
                     selectKey = inv.uid,
                     icon = inv.icon,
                     alpha = 1.0,
-                    tagText = inv.isPeripheral and "外设" or "硬件",
-                    tagCol = inv.isPeripheral and UITheme.C.cyan or UITheme.C.amber,
-                    stateText = inv.refurbished and "已翻新" or (inv.inspected and (inv.qualityShort or "已验") or "待验"),
-                    stateCol = inv.refurbished and UITheme.C.gold or (inv.inspected and (inv.quality == "flaw" and UITheme.C.red or UITheme.C.green) or UITheme.C.textSub),
                     shortName = inv.shortName,
-                    priceText = inv.inspected and ("估¥" .. (inv.marketVal or 0)) or ("进¥" .. (inv.cost or 0)),
-                    priceCol = inv.inspected and UITheme.C.gold or UITheme.C.cyan,
-                    glowCol = inv.isPeripheral and { 96, 240, 160 } or { 255, 190, 72 },
+                    glowCol = pickItemGlow(inv),
                 }
             end
         end
@@ -1352,42 +1387,78 @@ function BrowserModal.Refresh()
         elseif inv then
             showOnlyActionRow("inv")
             refs.detImg:SetSource(inv.icon, 1.0)
-            refs.detBadge:SetText(inv.inspected and (inv.qualityLabel or "已验") or "待烤机验货")
-            refs.detBadge:SetFontColor(inv.inspected and (inv.quality == "flaw" and UITheme.C.red or UITheme.C.green) or UITheme.C.amber)
-            refs.detTitle:SetText(inv.name)
-            refs.detPrice:SetText(inv.inspected and ("估¥" .. inv.marketVal .. " (本¥" .. inv.cost .. ")") or ("进价 ¥" .. inv.cost))
-            refs.detPrice:SetFontColor(UITheme.C.gold)
-            refs.detDesc:SetText(Browser.GetItemSpecText(inv))
-            if not inv.inspected then
-                refs.detStat:SetText("提示：先花1点精力烤机验明真实成色与行价")
-                refs.detStat:SetFontColor(UITheme.C.cyan)
-                refs.btnInspectOrRefurb:SetLabel("验机 1精")
-                refs.btnInspectOrRefurb:SetBtnDisabled(((p1.st and p1.st.en) or 0) < 1)
-            elseif inv.refurbished or inv.quality == "mint" or inv.quality == "flaw" then
-                local stTxt = (inv.quality == "flaw") and "暗病件建议尽快挂出止损"
-                    or (inv.refurbished and "已完成清灰换硅脂升档，售价大涨！" or "已是九九新极品成色！")
-                refs.detStat:SetText(stTxt)
-                refs.detStat:SetFontColor(inv.quality == "flaw" and UITheme.C.red or UITheme.C.green)
-                refs.btnInspectOrRefurb:SetLabel(inv.quality == "flaw" and "不可翻新" or "已顶配")
-                refs.btnInspectOrRefurb:SetBtnDisabled(true)
-            else
-                refs.detStat:SetText("可花3精+¥8清灰换硅脂翻新，估价可再涨约18%！")
-                refs.detStat:SetFontColor(UITheme.C.amber)
-                refs.btnInspectOrRefurb:SetLabel("翻新 ¥8")
-                refs.btnInspectOrRefurb:SetBtnDisabled(((p1.st and p1.st.en) or 0) < 3 or (s.cash or 0) < Browser.REFURBISH_COST)
-            end
+            local isSealedBox = (inv.isBlindBox == true and not inv.unboxed)
+            if isSealedBox then
+                refs.detBadge:SetText("未拆盲盒")
+                refs.detBadge:SetFontColor(UITheme.C.neonPink)
+                refs.detTitle:SetText(inv.name)
+                refs.detPrice:SetText("入手 ¥" .. (inv.cost or 0))
+                refs.detPrice:SetFontColor(UITheme.C.cyan)
+                refs.detDesc:SetText(Browser.GetItemSpecText(inv))
+                refs.detStat:SetText("点击「当场拆箱！」揭晓里面是欧皇大漏还是战损砖")
+                refs.detStat:SetFontColor(UITheme.C.gold)
 
-            refs.btnSellMode:SetBtnDisabled(false)
-            if inv.isPeripheral then
-                refs.btnEquip:SetLabel("装上桌")
-                refs.btnEquip:SetVariant("green")
-                refs.btnEquip:SetBtnDisabled(false)
-                refs.invHintLbl:SetText("外设：可装上桌提效或上架转卖")
+                refs.btnInspectOrRefurb:SetLabel("当场拆箱！")
+                refs.btnInspectOrRefurb:SetVariant("gold")
+                refs.btnInspectOrRefurb:SetBtnDisabled(false)
+                setVis(refs.btnDeepRefurb, false)
+                setVis(refs.btnEquip, false)
+                refs.btnSellMode:SetLabel("先拆箱")
+                refs.btnSellMode:SetBtnDisabled(true)
+                refs.invHintLbl:SetText("未拆封盲盒需当场拆箱后再挂卖或进烤机台")
             else
-                refs.btnEquip:SetLabel("仅卖")
-                refs.btnEquip:SetVariant("slate")
-                refs.btnEquip:SetBtnDisabled(true)
-                refs.invHintLbl:SetText("硬件不可上桌，翻新后转卖赚差价")
+                refs.detBadge:SetText(inv.inspected and (inv.qualityLabel or "已验") or "待烤机验货")
+                refs.detBadge:SetFontColor(inv.inspected and (inv.quality == "flaw" and UITheme.C.red or UITheme.C.green) or UITheme.C.amber)
+                refs.detTitle:SetText(inv.name)
+                refs.detPrice:SetText(inv.inspected and ("估¥" .. inv.marketVal .. " (本¥" .. inv.cost .. ")") or ("进价 ¥" .. inv.cost))
+                refs.detPrice:SetFontColor(UITheme.C.gold)
+                refs.detDesc:SetText(Browser.GetItemSpecText(inv))
+                if not inv.inspected then
+                    refs.detStat:SetText("提示：先花1点精力烤机验明真实成色与行价")
+                    refs.detStat:SetFontColor(UITheme.C.cyan)
+                    refs.btnInspectOrRefurb:SetLabel("验机 1精")
+                    refs.btnInspectOrRefurb:SetVariant("cyan")
+                    refs.btnInspectOrRefurb:SetBtnDisabled(((p1.st and p1.st.en) or 0) < 1)
+                elseif inv.refurbished or inv.quality == "mint" then
+                    local stTxt = (inv.quality == "flaw") and "报废/暗病件建议尽快挂出止损"
+                        or (inv.refurbished and "已完成清灰/烤机精修升档！" or "已是九九新极品成色！")
+                    refs.detStat:SetText(stTxt)
+                    refs.detStat:SetFontColor(inv.quality == "flaw" and UITheme.C.red or UITheme.C.green)
+                    refs.btnInspectOrRefurb:SetLabel(inv.refurbished and "已精修" or "已顶配")
+                    refs.btnInspectOrRefurb:SetVariant("slate")
+                    refs.btnInspectOrRefurb:SetBtnDisabled(true)
+                elseif inv.quality == "flaw" then
+                    refs.detStat:SetText("硬件暗病！普通清灰无效，点「精修 ¥25」抢救翻盘")
+                    refs.detStat:SetFontColor(UITheme.C.red)
+                    refs.btnInspectOrRefurb:SetLabel("需烤机修")
+                    refs.btnInspectOrRefurb:SetVariant("slate")
+                    refs.btnInspectOrRefurb:SetBtnDisabled(true)
+                else
+                    refs.detStat:SetText("清灰¥8稳升一档，或烤机精修¥25搏九九新极品！")
+                    refs.detStat:SetFontColor(UITheme.C.amber)
+                    refs.btnInspectOrRefurb:SetLabel("清灰 ¥8")
+                    refs.btnInspectOrRefurb:SetVariant("cyan")
+                    refs.btnInspectOrRefurb:SetBtnDisabled(((p1.st and p1.st.en) or 0) < 3 or (s.cash or 0) < Browser.REFURBISH_COST)
+                end
+
+                refs.btnSellMode:SetLabel("上架卖")
+                refs.btnSellMode:SetBtnDisabled(false)
+                if inv.isPeripheral then
+                    setVis(refs.btnDeepRefurb, false)
+                    setVis(refs.btnEquip, true)
+                    refs.btnEquip:SetLabel("装上桌")
+                    refs.btnEquip:SetVariant("green")
+                    refs.btnEquip:SetBtnDisabled(false)
+                    refs.invHintLbl:SetText("外设：可装上桌提效或上架转卖")
+                else
+                    setVis(refs.btnEquip, false)
+                    setVis(refs.btnDeepRefurb, true)
+                    local canDeep = inv.inspected and (not inv.refurbished) and (inv.quality ~= "mint")
+                        and ((p1.st and p1.st.en) or 0) >= 4 and (s.cash or 0) >= Browser.DEEP_REFURB_COST
+                    refs.btnDeepRefurb:SetLabel("精修 ¥25")
+                    refs.btnDeepRefurb:SetBtnDisabled(not canDeep)
+                    refs.invHintLbl:SetText("烤机精修 ¥25+4精：可救暗病/冲击极品高价")
+                end
             end
         else
             showOnlyActionRow("inv")
@@ -1395,12 +1466,16 @@ function BrowserModal.Refresh()
             refs.detBadge:SetText("货架为空")
             refs.detTitle:SetText("还没有囤货")
             refs.detPrice:SetText("")
-            refs.detDesc:SetText("去「闲鱼淘货」捡漏，翻新倒卖或装上桌")
+            refs.detDesc:SetText("去「闲鱼淘货」挑稳健硬通货、拆盲盒或收待翻新件")
             refs.detStat:SetText("")
             refs.btnInspectOrRefurb:SetLabel("验机/翻新")
+            refs.btnInspectOrRefurb:SetVariant("cyan")
             refs.btnInspectOrRefurb:SetBtnDisabled(true)
+            setVis(refs.btnDeepRefurb, false)
+            setVis(refs.btnEquip, true)
             refs.btnEquip:SetLabel("装上桌")
             refs.btnEquip:SetBtnDisabled(true)
+            refs.btnSellMode:SetLabel("上架卖")
             refs.btnSellMode:SetBtnDisabled(true)
             refs.invHintLbl:SetText("")
         end
@@ -1679,6 +1754,13 @@ function BrowserModal.Refresh()
         refs.deskHintLbl:SetText(string.format("外设加成：效率 +%.1f%%（%d/5 槽）",
             (pb.effBonus or 0) * 100, pb.equippedCount))
     end
+end
+
+function BrowserModal.SetFilter(fMode)
+    filterMode_ = fMode or "all"
+    curPage_ = 1
+    selectedKey_ = nil
+    BrowserModal.Refresh()
 end
 
 return BrowserModal

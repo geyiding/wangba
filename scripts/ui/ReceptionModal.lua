@@ -237,9 +237,9 @@ local function buildTabItems(s)
                 icon = "icons/shift_badge.png",
                 name = "顶夜班网管",
                 num = okShift and ("¥" .. estPay .. "+") or "未开档",
-                fx = okShift and string.format("21:00-03:00 · 底薪¥%d+副机打币", estPay) or (shiftReason or "条件未足"),
+                fx = okShift and string.format("21:00-03:00 · 底薪¥%d+行使特权", estPay) or (shiftReason or "条件未足"),
                 desc = okShift
-                    and "看夜班处理3轮突发，免包夜+副机打币"
+                    and "奇葩事件/行网管特权/免包夜+高薪"
                     or string.format("21:00-03:00开放（%s）", shiftReason or "好感未满"),
                 action = okShift and ("顶夜班 ¥" .. estPay) or (shiftReason or "未满足"),
                 disabled = not okShift,

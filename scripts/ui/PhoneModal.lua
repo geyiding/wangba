@@ -11,6 +11,7 @@ local Npcs = require("config/Npcs")
 local Origins = require("config/Origins")
 local Clock = require("core/Clock")
 local Market = require("phase1/Market")
+local ItemMarket = require("phase1/ItemMarket")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local State = require("core/State")
@@ -53,11 +54,10 @@ local loanPanelOpen_ = false
 
 local homeAppApi_ = nil
 local marketAppApi_ = nil
+local lastMktSeq_ = -1
 local ledgerAppApi_ = nil
 local browserAppApi_ = nil
 local ordersAppApi_ = nil
-local sniperAppApi_ = nil
-local auctionAppApi_ = nil
 local groupChatApi_ = nil
 local rpGroupApi_ = nil
 
@@ -2072,20 +2072,6 @@ function PhoneModal.Build(getStateFn, callbacks)
             if callbacksRef.onAction then callbacksRef.onAction() end
         end,
     })
-    sniperAppApi_ = PhoneApps.BuildSniperApp(stateRef, {
-        onAction = function()
-            if callbacksRef.onAction then callbacksRef.onAction() end
-            PhoneModal.Refresh()
-        end,
-        getRng = callbacksRef.getRng,
-    })
-    auctionAppApi_ = PhoneApps.BuildAuctionApp(stateRef, {
-        onAction = function()
-            if callbacksRef.onAction then callbacksRef.onAction() end
-            PhoneModal.Refresh()
-        end,
-        getRng = callbacksRef.getRng,
-    })
     browserAppApi_ = BrowserModal.BuildEmbedded(stateRef, {
         onAction = function()
             if callbacksRef.onAction then callbacksRef.onAction() end
@@ -2198,8 +2184,6 @@ function PhoneModal.Build(getStateFn, callbacks)
             ledgerAppApi_.view,
             browserAppApi_.view,
             ordersAppApi_.view,
-            sniperAppApi_.view,
-            auctionAppApi_.view,
         },
     }
 
@@ -2222,8 +2206,6 @@ function PhoneModal.Build(getStateFn, callbacks)
     setVis(ledgerAppApi_.view, false)
     setVis(browserAppApi_.view, false)
     setVis(ordersAppApi_.view, false)
-    setVis(sniperAppApi_.view, false)
-    setVis(auctionAppApi_.view, false)
     setVis(refs.chatView, false)
     setVis(refs.crewChatView, false)
     setVis(refs.patronChatView, false)
@@ -2244,11 +2226,14 @@ function PhoneModal.Update(dt)
     if activeApp_ == "market" then
         local s = stateRef and stateRef()
         if s and s.phase == 1 then
-            local ticked = Market.TickLive(s, dt, ge().rng)
+            local seq = (Market.GetSessionSeq and Market.GetSessionSeq(s) or 0)
+                + (ItemMarket.GetSessionSeq and ItemMarket.GetSessionSeq(s) or 0)
+            local changed = (lastMktSeq_ >= 0 and seq ~= lastMktSeq_)
+            lastMktSeq_ = seq
             if marketAppApi_ and marketAppApi_.tickLive then
-                marketAppApi_.tickLive(dt, ticked)
+                marketAppApi_.tickLive(dt, changed)
             end
-            if ticked and marketAppApi_ and marketAppApi_.refresh then
+            if changed and marketAppApi_ and marketAppApi_.refresh then
                 marketAppApi_.refresh()
             end
         end
@@ -2347,8 +2332,35 @@ function PhoneModal.OpenApp(appId, arg1, arg2)
         return
     elseif appId == "market" then
         activeApp_ = "market"
-        if marketAppApi_ and marketAppApi_.setMode and arg2 then marketAppApi_.setMode(arg2) end
-        if marketAppApi_ and marketAppApi_.setCurrency then marketAppApi_.setCurrency(arg1) end
+        local isItemArg = false
+        if arg1 then
+            for _, it in ipairs(ItemMarket.ITEMS or {}) do
+                if it.id == arg1 then isItemArg = true; break end
+            end
+        end
+        if arg1 == "owned" then
+            if marketAppApi_ and marketAppApi_.setTopTab then marketAppApi_.setTopTab("owned", arg2) end
+        elseif arg1 == "items" or arg1 == "item" then
+            if marketAppApi_ and marketAppApi_.setTopTab then marketAppApi_.setTopTab("hall") end
+            if marketAppApi_ and marketAppApi_.setHallSub then marketAppApi_.setHallSub("item") end
+        elseif arg1 == "mat" or arg1 == "auction" then
+            if marketAppApi_ and marketAppApi_.setTopTab then marketAppApi_.setTopTab("hall") end
+            if marketAppApi_ and marketAppApi_.setHallSub then marketAppApi_.setHallSub("mat") end
+            if arg2 and marketAppApi_ and marketAppApi_.setMaterial then marketAppApi_.setMaterial(arg2) end
+        elseif arg1 == "sniper" then
+            if marketAppApi_ and marketAppApi_.setTopTab then marketAppApi_.setTopTab("hall") end
+            if marketAppApi_ and marketAppApi_.setHallSub then marketAppApi_.setHallSub("sniper") end
+            if arg2 and marketAppApi_ and marketAppApi_.setSniper then marketAppApi_.setSniper(arg2) end
+        elseif isItemArg then
+            if marketAppApi_ and marketAppApi_.setTopTab then marketAppApi_.setTopTab("hall") end
+            if marketAppApi_ and marketAppApi_.setHallSub then marketAppApi_.setHallSub("item") end
+            if marketAppApi_ and marketAppApi_.setItem then marketAppApi_.setItem(arg1) end
+        else
+            if marketAppApi_ and marketAppApi_.setTopTab then marketAppApi_.setTopTab("hall") end
+            if marketAppApi_ and marketAppApi_.setHallSub then marketAppApi_.setHallSub("coin") end
+            if marketAppApi_ and marketAppApi_.setMode and arg2 then marketAppApi_.setMode(arg2) end
+            if marketAppApi_ and marketAppApi_.setCurrency then marketAppApi_.setCurrency(arg1) end
+        end
     elseif appId == "ledger" then
         activeApp_ = "ledger"
         if ledgerAppApi_ and ledgerAppApi_.setMode then ledgerAppApi_.setMode(arg1 ~= false) end
@@ -2359,13 +2371,19 @@ function PhoneModal.OpenApp(appId, arg1, arg2)
         activeApp_ = "tieba"
         if browserAppApi_ and browserAppApi_.openMode then browserAppApi_.openMode("tieba", arg1) end
     elseif appId == "sniper" then
-        activeApp_ = "sniper"
+        activeApp_ = "market"
         CornerPopupOverlay.ClearByKey("id_sniper")
-        if sniperAppApi_ and sniperAppApi_.markRead then sniperAppApi_.markRead() end
+        if s.p1 and s.p1.idSniper then s.p1.idSniper.unread = false end
+        if marketAppApi_ and marketAppApi_.setTopTab then marketAppApi_.setTopTab("hall") end
+        if marketAppApi_ and marketAppApi_.setHallSub then marketAppApi_.setHallSub("sniper") end
+        if arg1 and marketAppApi_ and marketAppApi_.setSniper then marketAppApi_.setSniper(arg1) end
     elseif appId == "auction" then
-        activeApp_ = "auction"
+        activeApp_ = "market"
         CornerPopupOverlay.ClearByKey("auction_flip")
-        if auctionAppApi_ and auctionAppApi_.markRead then auctionAppApi_.markRead() end
+        if s.p1 and s.p1.auction then s.p1.auction.unread = false end
+        if marketAppApi_ and marketAppApi_.setTopTab then marketAppApi_.setTopTab("hall") end
+        if marketAppApi_ and marketAppApi_.setHallSub then marketAppApi_.setHallSub("mat") end
+        if arg1 and marketAppApi_ and marketAppApi_.setMaterial then marketAppApi_.setMaterial(arg1) end
         if callbacksRef.onAction then callbacksRef.onAction() end
     elseif appId == "orders" then
         activeApp_ = "orders"
@@ -2762,8 +2780,6 @@ function PhoneModal.Refresh()
     local isLedger = (activeApp_ == "ledger")
     local isBrowser = (activeApp_ == "xianyu" or activeApp_ == "tieba")
     local isOrders = (activeApp_ == "orders")
-    local isSniper = (activeApp_ == "sniper")
-    local isAuction = (activeApp_ == "auction")
 
     if not isOrders and ordersAppApi_ and ordersAppApi_.close then
         ordersAppApi_.close()
@@ -2775,10 +2791,8 @@ function PhoneModal.Refresh()
     setVis(ledgerAppApi_ and ledgerAppApi_.view, isLedger)
     setVis(browserAppApi_ and browserAppApi_.view, isBrowser)
     setVis(ordersAppApi_ and ordersAppApi_.view, isOrders)
-    setVis(sniperAppApi_ and sniperAppApi_.view, isSniper)
-    setVis(auctionAppApi_ and auctionAppApi_.view, isAuction)
 
-    local showTopBar = isMarket or isLedger or isBrowser or isOrders or isSniper or isAuction or (isQQ and viewMode_ == "list")
+    local showTopBar = isMarket or isLedger or isBrowser or isOrders or (isQQ and viewMode_ == "list")
     setVis(refs.appTopBar, showTopBar)
     if showTopBar then
         local lightBar = (not isBrowser) and (not isOrders) and (not isMarket)
@@ -2790,13 +2804,9 @@ function PhoneModal.Refresh()
         elseif isOrders then
             refs.appTitleLbl:SetText("订单中心 · 接单交付")
         elseif isMarket then
-            refs.appTitleLbl:SetText("行情盯盘 · 实时K线")
+            refs.appTitleLbl:SetText("游戏交易大厅")
         elseif isLedger then
             refs.appTitleLbl:SetText("收支账本 · 流水复盘")
-        elseif isSniper then
-            refs.appTitleLbl:SetText("抢注靓号 · 开服狙击")
-        elseif isAuction then
-            refs.appTitleLbl:SetText("拍卖倒爷 · 版本材料")
         elseif activeApp_ == "xianyu" then
             refs.appTitleLbl:SetText("闲鱼淘货 · 二手数码")
         else
@@ -2815,12 +2825,6 @@ function PhoneModal.Refresh()
         return
     elseif isLedger then
         if ledgerAppApi_ and ledgerAppApi_.refresh then ledgerAppApi_.refresh() end
-        return
-    elseif isSniper then
-        if sniperAppApi_ and sniperAppApi_.refresh then sniperAppApi_.refresh() end
-        return
-    elseif isAuction then
-        if auctionAppApi_ and auctionAppApi_.refresh then auctionAppApi_.refresh() end
         return
     elseif isBrowser then
         if browserAppApi_ and browserAppApi_.refresh then browserAppApi_.refresh() end
