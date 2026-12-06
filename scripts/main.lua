@@ -22,6 +22,7 @@ local RedPacketGroup = require("phase1/RedPacketGroup")
 local NightShift = require("phase1/NightShift")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
+local EsportsApp = require("phase1/EsportsApp")
 local CafeSim = require("phase2/CafeSim")
 local CafeMystery = require("phase2/CafeMystery")
 local Competitor = require("phase2/Competitor")
@@ -51,6 +52,7 @@ local TutorialGuide = require("ui/TutorialGuide")
 local ConsumeModal = require("ui/ConsumeModal")
 local DialogChatModal = require("ui/DialogChatModal")
 local CashFxOverlay = require("ui/CashFxOverlay")
+local LootDropOverlay = require("ui/LootDropOverlay")
 local CornerPopupOverlay = require("ui/CornerPopupOverlay")
 local InteractiveAlertModal = require("ui/InteractiveAlertModal")
 local Npcs = require("config/Npcs")
@@ -91,6 +93,7 @@ local function SyncScreens()
         BrowserModal.Close()
         BrowserModal.CloseAlert()
         CornerPopupOverlay.ClearAll()
+        LootDropOverlay.Clear()
         ConsumeModal.CancelSilent()
         DialogChatModal.Close()
         BossOpsModal.Close()
@@ -698,6 +701,7 @@ local function BuildRootUI()
     for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = toastPanel_
     rootChildren[#rootChildren + 1] = CornerPopupOverlay.Build()
+    rootChildren[#rootChildren + 1] = LootDropOverlay.Build()
     rootChildren[#rootChildren + 1] = CashFxOverlay.Build(function() HudP1.PulseCash() end)
     rootChildren[#rootChildren + 1] = AdService.BuildOverlay()
 
@@ -810,6 +814,7 @@ function Start()
         ConsumeModal = ConsumeModal,
         DialogChatModal = DialogChatModal,
         CashFxOverlay = CashFxOverlay,
+        LootDropOverlay = LootDropOverlay,
         CornerPopupOverlay = CornerPopupOverlay,
         InteractiveAlertModal = InteractiveAlertModal,
         NarrativeModals = NarrativeModals,
@@ -820,6 +825,7 @@ function Start()
         ModalRouter = ModalRouter,
         AdService = AdService,
         RedPacketGroup = RedPacketGroup,
+        EsportsApp = EsportsApp,
         IsCornerPopupAllowed = IsCornerPopupAllowed,
         SyncScreens = SyncScreens,
         RefreshAllHud = RefreshAllHud,
@@ -892,6 +898,16 @@ function HandleUpdate(eventType, eventData)
     end
     local cx, cy = HudP1.GetCashTarget()
     CashFxOverlay.Update(dt, cx, cy)
+    local ltx, lty = PcDesktopModal.GetCoinTarget()
+    if not ltx then ltx, lty = cx, cy end
+    if State.runtime.pendingLootCard then
+        local lc = State.runtime.pendingLootCard
+        State.runtime.pendingLootCard = nil
+        if sNow and sNow.phase == 1 and PcDesktopModal.IsOpen() then
+            LootDropOverlay.Enqueue(lc)
+        end
+    end
+    LootDropOverlay.Update(dt, ltx, lty)
     CornerPopupOverlay.Update(dt, modalBlocksPopup)
 
     if signal == "order_result" and not NarrativeModals.IsOpen() then
@@ -901,6 +917,9 @@ function HandleUpdate(eventType, eventData)
     elseif signal == "must_rest" and not NarrativeModals.IsOpen() then
         State.runtime.pendingRestPrompt = false
         NarrativeModals.OpenRestPrompt()
+    elseif signal == "low_hunger" and not NarrativeModals.IsOpen() then
+        State.runtime.pendingLowHungerAlert = false
+        NarrativeModals.OpenLowHungerAlert()
     elseif signal == "live_event" and popupAllowed then
         local ev = State.runtime.pendingLiveEvent
         State.runtime.pendingLiveEvent = nil
@@ -1112,6 +1131,28 @@ function HandleUpdate(eventType, eventData)
                 duration = 12,
                 onOpen = function()
                     PhoneModal.OpenRedPacketGroup()
+                    RefreshAllHud()
+                end,
+            }, modalBlocksPopup)
+        end
+    end
+    if rt.pendingEsportsNotice then
+        local en = rt.pendingEsportsNotice
+        rt.pendingEsportsNotice = nil
+        if not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "esports") then
+            CornerPopupOverlay.Enqueue({
+                kind = "esports",
+                priority = 1,
+                dedupeKey = "esports_ready",
+                tag = "电竞赛事 · 即将开打",
+                icon = "Textures/ui_hd/phone_apps/app_esports.png",
+                title = en.title or "网吧争霸赛 · 即将开打",
+                sub = en.sub or "轮到你出场！点击立即前往赛程出战",
+                openLabel = "前往参赛",
+                closeLabel = "稍后",
+                duration = 20,
+                onOpen = function()
+                    PhoneModal.OpenApp("esports", "bracket")
                     RefreshAllHud()
                 end,
             }, modalBlocksPopup)

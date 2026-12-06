@@ -24,6 +24,7 @@ CornerPopupOverlay.COOLDOWN_SEC = 6.0
 
 local PRIORITY_BY_KIND = {
     sys     = 1,
+    esports = 1,
     live    = 1,
     phone   = 2,
     sniper  = 2,
@@ -131,6 +132,17 @@ local KIND_STYLE = {
         tagCol = UITheme.C.gold,
         openTxt = "去盯盘",
         closeTxt = "略过",
+        openVar = "gold",
+        fillCol = UITheme.C.gold,
+    },
+    esports = {
+        defaultTag = "电竞赛事 · 即将开打",
+        defaultIcon = "Textures/ui_hd/phone_apps/app_esports.png",
+        accent = "gold",
+        tagBg = { 172, 114, 18, 240 },
+        tagCol = UITheme.C.gold,
+        openTxt = "前往参赛",
+        closeTxt = "稍后",
         openVar = "gold",
         fillCol = UITheme.C.gold,
     },

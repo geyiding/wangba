@@ -529,7 +529,7 @@ do
     Crew.AddCandidateTrust(s, "ajie", 80)
     State.AddFame(s, 10 - State.GetFame(s))
     local okEarly, earlyReason = Crew.CanNegotiate(s, "ajie", "fair")
-    V.assert(okEarly == false and earlyReason == "需名气15", "名气未达15不应提前解锁招募小弟!")
+    V.assert(okEarly == false and earlyReason == "需名气20", "名气未达20不应提前解锁招募小弟!")
     State.AddFame(s, 22 - State.GetFame(s))
     local okRec, mAjie = Crew.Recruit(s, "ajie", "fair", GameEngine.rng)
     V.assert(okRec and mAjie and mAjie.contractId == "fair", "名气与好感达标后招募阿杰签五五分成失败")
@@ -2916,23 +2916,23 @@ end
 -- ---------------------------------------------------------------------------
 do
     local s60 = State.New(Origins.Get("lucky"))
-    s60.day = 4; s60.cash = 8000
+    s60.day = 4; s60.cash = 20000
     State.AddFame(s60, 60)
-    -- 仅需 45 好感即可招募第 1 位小弟，但不能立刻进包厢或解锁工作室
+    -- 仅需 48 好感即可招募第 1 位小弟，但不能立刻进包厢或解锁工作室
     Crew.AddCandidateTrust(s60, "ajie", 48 - Crew.GetCandidateTrust(s60, "ajie"))
     V.assert(Crew.Recruit(s60, "ajie", "fair", GameEngine.rng) ~= nil, "好感48应满足低门槛招第1小弟")
-    Crew.AddCandidateTrust(s60, "dapeng", 55 - Crew.GetCandidateTrust(s60, "dapeng"))
-    V.assert(Crew.Recruit(s60, "dapeng", "fair", GameEngine.rng) ~= nil, "好感55应满足招第2小弟")
-    Crew.AddCandidateTrust(s60, "xiaoya", 64 - Crew.GetCandidateTrust(s60, "xiaoya"))
-    V.assert(Crew.Recruit(s60, "xiaoya", "fair", GameEngine.rng) ~= nil, "好感64应满足招第3小弟")
+    Crew.AddCandidateTrust(s60, "dapeng", 56 - Crew.GetCandidateTrust(s60, "dapeng"))
+    V.assert(Crew.Recruit(s60, "dapeng", "fair", GameEngine.rng) ~= nil, "好感56应满足招第2小弟")
+    Crew.AddCandidateTrust(s60, "xiaoya", 66 - Crew.GetCandidateTrust(s60, "xiaoya"))
+    V.assert(Crew.Recruit(s60, "xiaoya", "fair", GameEngine.rng) ~= nil, "好感66应满足招第3小弟")
 
     local eligLow = Studio.GetEligibility(s60)
     V.assert(eligLow.crewCount == 3 and eligLow.eliteCount == 0 and eligLow.canUnlock == false,
-        "3名小弟好感未满82时严禁解锁VIP包厢工作室!")
-    V.assert(Studio.UnlockBooth(s60) == false, "未达82好感双层门槛应拦截开包厢")
+        "3名小弟好感未满85时严禁解锁VIP包厢工作室!")
+    V.assert(Studio.UnlockBooth(s60) == false, "未达85好感双层门槛应拦截开包厢")
 
-    -- 将 3 人好感提升至 >= 82，解锁 VIP 包厢并验证 24h 上限与一键收菜、存档往返
-    Crew.AddCandidateTrust(s60, "ajie", 40)
+    -- 将 3 人好感提升至 >= 85，解锁 VIP 包厢并验证 24h 上限与一键收菜、存档往返
+    Crew.AddCandidateTrust(s60, "ajie", 42)
     Crew.AddCandidateTrust(s60, "dapeng", 35)
     Crew.AddCandidateTrust(s60, "xiaoya", 25)
     local eligOk = Studio.GetEligibility(s60)
@@ -3039,18 +3039,23 @@ do
     local EsportsMatchModal = W.EsportsMatchModal or require("ui/EsportsMatchModal")
 
     local s62 = GameEngine.StartNewGame("street")
-    s62.cash = 100000
+    s62.cash = 250000
     s62.p1.st.en = 100; s62.p1.st.fu = 100; s62.p1.st.mo = 100
 
-    -- 1. 苏晚晴好感 7 项互动（chat/gift/shelf/pos/supper/tea）+ 65好感充卡加赠 + 75留任锁定
+    -- 1. 苏晚晴好感长线节拍（每天限2次+放慢涨幅：chat+2/gift+4/shelf+3/pos+3/supper+5）+ 65加赠 + 75留任
     V.assert(GameEngine.InteractSuWanqing("chat") == true, "苏晚晴chat应成功")
     V.assert(GameEngine.InteractSuWanqing("gift") == true, "苏晚晴gift应成功")
-    V.assert(GameEngine.InteractSuWanqing("shelf") == true, "苏晚晴帮理货架应成功")
-    V.assert(GameEngine.InteractSuWanqing("pos") == true, "苏晚晴修收银机应成功")
-    V.assert(GameEngine.InteractSuWanqing("supper") == true, "苏晚晴捎夜宵应成功")
-    V.assert((s62.p1.suwanqing.trust or 0) >= 65, "一天跑完6项互动后晚晴好感应达到65+（实际=" .. tostring(s62.p1.suwanqing.trust) .. "）")
-    V.assert(GameEngine.InteractSuWanqing("tea") == true, "好感>=35后红枣热茶应可用")
+    V.assert(GameEngine.InteractSuWanqing("shelf") == false, "苏晚晴同天第3次有好感互动应被节拍限制拦下")
+    V.assert((s62.p1.suwanqing.trust or 0) == 24, "chat+2与gift+4后晚晴好感应为24（实际=" .. tostring(s62.p1.suwanqing.trust) .. "）")
+    s62.day = s62.day + 1
+    V.assert(GameEngine.InteractSuWanqing("shelf") == true, "次日苏晚晴帮理货架应成功")
+    V.assert(GameEngine.InteractSuWanqing("pos") == true, "次日苏晚晴修收银机应成功")
+    s62.day = s62.day + 1
+    V.assert(GameEngine.InteractSuWanqing("supper") == true, "第3日苏晚晴捎夜宵应成功")
+    V.assert((s62.p1.suwanqing.trust or 0) == 35, "放慢曲线3日互动后好感应精准到达35（实际=" .. tostring(s62.p1.suwanqing.trust) .. "）")
+    V.assert(GameEngine.InteractSuWanqing("tea") == true, "好感>=35后红枣热茶应可用（不占每日2次好感次数）")
 
+    s62.p1.suwanqing.trust = 66
     local preCardBal = s62.p1.cardBalance or 0
     V.assert(GameEngine.RechargeCard("r50") == true, "好感>=65充卡r50应成功")
     local gotCard = (s62.p1.cardBalance or 0) - preCardBal
@@ -3063,15 +3068,15 @@ do
     s62.p1.gear.mouse = true
     s62.p1.gear.headset = true
 
-    -- 2. 盘店4线索全破额外折价¥4000 + 完整二阶段继承
+    -- 2. 盘店4线索全破额外折价¥6000 + 完整二阶段继承
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do
         PanDian.Investigate(s62, inv.key)
     end
     PanDian.RecomputeTerms(s62)
     V.assert(s62.pandian.allCluesDone == true, "查清4项线索后应解锁全破底牌折价")
-    local p3Price = s62.pandian.askPrice - 4000
+    local p3Price = s62.pandian.askPrice - 6000
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do p3Price = p3Price - inv.discount end
-    V.assert(s62.pandian.negotiatedPrice <= p3Price, "全破底牌额外¥4,000应准确计入盘店价")
+    V.assert(s62.pandian.negotiatedPrice <= p3Price, "全破底牌额外¥6,000应准确计入盘店价")
 
     V.assert(GameEngine.CompletePanDian("full") == true, "盘店接手极速网吧应成功")
     V.assert(s62.phase == 2 and s62.p2.suwanqingRetained == true, "盘店后苏晚晴应自动留任")
@@ -3156,7 +3161,7 @@ do
     -- 9. 城市联赛三局播报夺冠 + 弹窗实例状态无报错
     s62.chapter = 8
     s62.p2.level = 4
-    s62.cash = 120000
+    s62.cash = 160000
     V.assert(Expansion.Buy(s62, "team") == true and s62.p2.expansion.esportsTeam == true, "组建极速电竞战队应成功")
     local md = Expansion.PrepareTournamentMatch(s62, "carry", { Next = function() return 0.1 end })
     V.assert(md ~= nil and #md.rounds == 3 and md.won == true, "城市赛三局预演在高胜率下应全胜")
@@ -3172,5 +3177,125 @@ do
     V.assert(EsportsMatchModal.IsOpen(), "EsportsMatchModal 应能正常打开")
     EsportsMatchModal.Close()
 
+    -- 10. 首次饱腹 < 20 警示弹窗仅触发一次 + 弹窗控制检验
+    local sHunger = State.New(Origins.LIST[1])
+    V.assert(sHunger.p1.seenLowHungerAlert == false, "初始 seenLowHungerAlert 应为 false")
+    State.runtime.pendingLowHungerAlert = false
+    Needs.ApplyFx(sHunger, { fu = -30 }) -- 45 -> 15 (< 20)
+    V.assert(sHunger.p1.seenLowHungerAlert == true and State.runtime.pendingLowHungerAlert == true,
+        "首次饱腹跌破 20 应置位 seenLowHungerAlert 与 pendingLowHungerAlert")
+    State.runtime.pendingLowHungerAlert = false
+    Needs.ApplyFx(sHunger, { fu = -5 })  -- 15 -> 10 (< 20 again)
+    V.assert(State.runtime.pendingLowHungerAlert == false, "第二次饱腹低于 20 不应重复弹提醒")
+    NarrativeModals.OpenLowHungerAlert()
+    V.assert(NarrativeModals.IsOpen() == true, "OpenLowHungerAlert 应能打开")
+    NarrativeModals.Close()
+
+    -- 11. 居中免点击大爆装飞卡 LootDropOverlay 验证
+    local LootDropOverlay = W.LootDropOverlay or require("ui/LootDropOverlay")
+    LootDropOverlay.Clear()
+    V.assert(LootDropOverlay.Enqueue({
+        header = "恭喜打败【格兰迪领主】",
+        name = "+13强增幅券",
+        icon = "Textures/ui_hd/market/mkt_dnf_mythic.png",
+        tier = "gold",
+        estCash = 48.5,
+        subText = "+2.4万无色",
+    }) == true, "LootDropOverlay.Enqueue 应入队成功")
+    LootDropOverlay.Update(0.05, 80, 440)
+    V.assert(LootDropOverlay.IsActive() == true, "0.05s 时爆装大卡应在屏幕居中展示")
+    for _ = 1, 50 do
+        LootDropOverlay.Update(0.05, 80, 440)
+    end
+    V.assert(LootDropOverlay.IsActive() == false, "飞入金币且波纹消散后 LootDropOverlay 应自动归静")
+
     print("[PASS] B21 v62 苏晚晴深度留任、二阶段四大爽点玩法与星耀商战全链路验证通过")
+end
+
+-- ---------------------------------------------------------------------------
+-- B22) v66 手机【电竞赛事 APP】报名、倒计时提醒、3轮淘汰树与奖励闭环
+-- ---------------------------------------------------------------------------
+do
+    local EsportsApp = W.EsportsApp or require("phase1/EsportsApp")
+    local CornerPopupOverlay = W.CornerPopupOverlay or require("ui/CornerPopupOverlay")
+    local PhoneModal = W.PhoneModal or require("ui/PhoneModal")
+    local Skills = require("phase1/Skills")
+
+    local sE = GameEngine.StartNewGame("street")
+    sE.cash = 500
+    sE.p1.skill.gold = 95
+    sE.p1.talents.levels.apm_master = 5
+    sE.p1.talents.levels.macro_ops = 5
+    sE.p1.talents.levels.rank_carry = 5
+
+    -- 1. 报名扣费与8强半区生成
+    local preCash = sE.cash
+    local okReg, br = EsportsApp.Register(sE, "gold", { Int = function(_, lo, hi) return lo end })
+    V.assert(okReg == true and br ~= nil, "EsportsApp.Register 应成功生成8强签表")
+    V.assert(sE.cash == preCash - 50, "报名毒奶粉争霸赛应扣除 ¥50")
+    V.assert(br.playerSlot == 3 and br.slots[3].isPlayer == true and #br.slots == 8, "应固定8名参赛选手且玩家在3号位")
+    V.assert(br.drama == "死亡半区" or br.drama == "硬仗半区" or br.drama == "天胡上签", "应计算半区节目效果标签")
+    V.assert(br.status == "registered" and EsportsApp.HasAlert(sE) == false, "刚报名应处于倒计时等待状态")
+
+    -- 2. 推进 65 分钟触发 TickMinute -> ready + 推送右下角角标
+    State.runtime.pendingEsportsNotice = nil
+    GameEngine.AdvanceMinutes(65)
+    V.assert(br.status == "ready" and EsportsApp.HasAlert(sE) == true, "65分钟后比赛应变为 ready 且亮起红点")
+    V.assert(State.runtime.pendingEsportsNotice ~= nil, "到点应写入 pendingEsportsNotice")
+    CornerPopupOverlay.Enqueue({
+        kind = "esports",
+        dedupeKey = "esports_ready",
+        title = State.runtime.pendingEsportsNotice.title,
+        sub = State.runtime.pendingEsportsNotice.sub,
+    }, false)
+    V.assert(CornerPopupOverlay.GetCurrentPayload() ~= nil and CornerPopupOverlay.GetCurrentPayload().kind == "esports",
+        "右下角应成功弹出 esports 赛事提醒角标")
+    CornerPopupOverlay.ClearAll()
+
+    -- 3. 满战力横扫 8强 -> 半决赛 -> 总决赛夺冠
+    local highRollRng = { Int = function(_, lo, hi) return hi end }
+    local okR1 = EsportsApp.PlayCurrentRound(sE, highRollRng)
+    V.assert(okR1 == true and br.round == 2 and br.qfWinners[2] == 3 and br.status == "playing", "8强赛胜出应晋级半决赛")
+    local okR2 = EsportsApp.PlayCurrentRound(sE, highRollRng)
+    V.assert(okR2 == true and br.round == 3 and br.sfWinners[1] == 3, "半决赛胜出应晋级总决赛")
+    local cashBeforeFin = sE.cash
+    local fameBeforeFin = State.GetFame(sE)
+    local okR3 = EsportsApp.PlayCurrentRound(sE, highRollRng)
+    V.assert(okR3 == true and br.status == "done" and br.championSlot == 3 and br.placement == "冠军", "总决赛胜出应夺冠完赛")
+    V.assert(sE.cash == cashBeforeFin + 1200 and State.GetFame(sE) == fameBeforeFin + 10, "夺冠应到账 ¥1200 与 +10 名气")
+    V.assert(sE.p1.esports.titlesWon == 1 and sE.p1.tournament.titlesWon == 1, "夺冠次数与成就统计应同步累加")
+
+    -- 4. 第4天自动开启下一届轮替，低战力首轮出局也能完整推演赛程
+    sE.day = 4
+    sE.p1.skill.boost = 5
+    sE.p1.talents.levels.apm_master = 0
+    sE.p1.talents.levels.macro_ops = 0
+    sE.p1.talents.levels.rank_carry = 0
+    local esNew = EsportsApp.Ensure(sE)
+    V.assert(esNew.cycleIndex == 2 and esNew.bracket == nil, "第4天应自动刷新至第2届并允许新报名")
+    local okReg2, br2 = EsportsApp.Register(sE, "boost", highRollRng)
+    V.assert(okReg2 == true and br2 ~= nil, "第2届报名王者荣耀杯应成功")
+    GameEngine.AdvanceMinutes(65)
+    -- 仅对玩家给极低点(1)，AI全给90+确保稳健出局检验完整赛程树
+    local seq = 0
+    local loseRng = {
+        Int = function(_, lo, hi)
+            seq = seq + 1
+            return (seq == 3) and lo or hi
+        end,
+    }
+    -- 强制将4号位设为魔王级，确保即使第1/2滚点玩家也必然惜败
+    br2.slots[4].strength = 95
+    local okLose = EsportsApp.PlayCurrentRound(sE, { Int = function(_, lo, hi) return 50 end })
+    V.assert(okLose == true and br2.status == "done" and br2.placement == "八强止步", "首轮惜败应直接完赛并推演完整赛程")
+    V.assert(br2.sfWinners[1] ~= nil and br2.sfWinners[2] ~= nil and br2.championSlot ~= nil, "八强出局后半决赛与决赛胜者均应完整填充")
+
+    -- 5. PhoneModal 打开/切页/关闭不报错
+    PhoneModal.OpenApp("esports", "signup")
+    V.assert(PhoneModal.IsOpen() == true and PhoneModal.GetActiveApp() == "esports", "PhoneModal 应能直达电竞赛事 APP")
+    PhoneModal.OpenApp("esports", "bracket")
+    V.assert(PhoneModal.GetActiveApp() == "esports", "切换分组赛程应保持正常打开")
+    PhoneModal.Close()
+
+    print("[PASS] B22 v66 电竞赛事 APP 逻辑、提醒与双页签 UI 闭环验证通过")
 end

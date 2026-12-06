@@ -16,6 +16,13 @@ local Audio = require("core/AudioService")
 
 local Work = {}
 
+local function gainSkill(p1, key, baseGain, s)
+    if not p1 or not p1.skill or not key then return end
+    local sk = p1.skill[key] or 5
+    local tierMul = (sk < 30 and 0.80) or ((sk < 65) and 0.50 or 0.25)
+    p1.skill[key] = math.min(100, sk + baseGain * tierMul * Skills.ProfGainMul(s))
+end
+
 local function checkSkillFameMilestone(s, key)
     local p1 = s and s.p1
     if not p1 or not p1.skill or not key then return end
@@ -388,7 +395,8 @@ function Work.Practice(s, key, advanceMinutesFn)
         hy = pr.hy or 0,
     })
     local prevSk = p1.skill[key] or 5
-    local nextSk = math.min(100, prevSk + (pr.skillGain or 4))
+    local tierMul = (prevSk < 30 and 0.80) or ((prevSk < 65) and 0.55 or 0.30)
+    local nextSk = math.min(100, prevSk + (pr.skillGain or 4) * tierMul)
     p1.skill[key] = nextSk
     checkSkillFameMilestone(s, key)
     pushSessionLog(s, string.format("【练习】%s 熟练度+%.0f→%.0f", pr.name, nextSk - prevSk, nextSk))
@@ -841,7 +849,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         Market.AddCurrency(s, "gold", g)
         State.RecordGoldEarned(s, "gold", g)
         addGoldYield(g)
-        p1.skill.gold = math.min(100, (p1.skill.gold or 10) + 1.1 * (1 - (p1.skill.gold or 10) / 130) * Skills.ProfGainMul(s))
+        gainSkill(p1, "gold", 1.1, s)
         checkSkillFameMilestone(s, "gold")
         if roundMul > 1 then Skills.AddStat(s, "roundsDone", 1) end
         State.Float(string.format("+%.1f万无色币", g), "amber")
@@ -882,7 +890,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local gearBonus = (p1.gear.mouse and 0.06 or 0) + (pb.raidWinBonus or 0)
         local kshenBuff = (p1.phoneBuffs and (p1.phoneBuffs.kshenSlices or 0) > 0)
         local winRate = math.min(0.92, (0.54 + sk * 0.0033 + gearBonus + (kshenBuff and 0.06 or 0)) * (0.85 + 0.15 * eff) * math.min(1.10, seat.techBonus))
-        p1.skill.raid = math.min(100, sk + 1.25 * (1 - sk / 120) * Skills.ProfGainMul(s))
+        gainSkill(p1, "raid", 1.25, s)
         checkSkillFameMilestone(s, "raid")
 
         local ab = State.EnsureAdBuffs(s)
@@ -950,7 +958,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         else
             p1.boostLeft = left
         end
-        p1.skill.boost = math.min(100, (p1.skill.boost or 5) + 1.0 * (1 - (p1.skill.boost or 5) / 125) * Skills.ProfGainMul(s))
+        gainSkill(p1, "boost", 1.0, s)
         checkSkillFameMilestone(s, "boost")
         if win and win.managedByCrewOrder then
             if left > 0 then
@@ -1076,7 +1084,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             logFn("心情见底嗓子哑了，暂停连麦接单")
             return
         end
-        p1.skill.companion = math.min(100, (p1.skill.companion or 5) + 0.85 * Skills.ProfGainMul(s))
+        gainSkill(p1, "companion", 0.85, s)
         checkSkillFameMilestone(s, "companion")
         local fans = p1.companionFans or 0
         local moodFactor = math.max(0, ((p1.st.mo or 50) - 40) / 60.0)
@@ -1179,7 +1187,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local subMul = ((sameActCount or 1) >= 2 and win and win ~= p1.windows[1]) and 0.85 or 1.0
         local skBonus = 1 + (p1.skill.private or 0) * 0.003
         local wan = (11 + rng:Next() * 8) * roundMul * skBonus * eff * buddyMul * boomMul * (winEffMul or 1.0) * subMul
-        p1.skill.private = math.min(100, (p1.skill.private or 0) + 0.8)
+        gainSkill(p1, "private", 0.80, s)
         checkSkillFameMilestone(s, "private")
         Market.AddCurrency(s, "private", wan)
         State.RecordGoldEarned(s, "private", wan)
@@ -1214,7 +1222,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local sk = p1.skill.account or 5
         local basePay = (18 + sk * 0.12) * roundMul * seat.eff * eff * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20)
         local cashPay = math.floor(basePay + 0.5)
-        p1.skill.account = math.min(100, sk + 0.9 * (1 - sk / 125))
+        gainSkill(p1, "account", 0.90, s)
         checkSkillFameMilestone(s, "account")
 
         local luckyDrop = rng:Next() < (0.038 * math.min(2.0, roundMul))

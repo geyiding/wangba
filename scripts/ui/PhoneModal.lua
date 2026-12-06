@@ -28,6 +28,8 @@ local OrderModal = require("ui/OrderModal")
 local OrderGroupChatView = require("ui/OrderGroupChatView")
 local RedPacketGroup = require("phase1/RedPacketGroup")
 local RedPacketGroupView = require("ui/RedPacketGroupView")
+local EsportsApp = require("phase1/EsportsApp")
+local EsportsAppView = require("ui/EsportsAppView")
 local AdService = require("core/AdService")
 local AuctionFlip = require("phase1/AuctionFlip")
 local CornerPopupOverlay = require("ui/CornerPopupOverlay")
@@ -58,6 +60,7 @@ local lastMktSeq_ = -1
 local ledgerAppApi_ = nil
 local browserAppApi_ = nil
 local ordersAppApi_ = nil
+local esportsAppApi_ = nil
 local groupChatApi_ = nil
 local rpGroupApi_ = nil
 
@@ -2049,6 +2052,12 @@ function PhoneModal.Build(getStateFn, callbacks)
         end,
     })
     ledgerAppApi_ = PhoneApps.BuildLedgerApp(stateRef)
+    esportsAppApi_ = EsportsAppView.Build(stateRef, {
+        onAction = function()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+            PhoneModal.Refresh()
+        end,
+    })
     ordersAppApi_ = OrderModal.BuildEmbedded(stateRef, {
         onAction = function()
             if callbacksRef.onAction then callbacksRef.onAction() end
@@ -2184,6 +2193,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             ledgerAppApi_.view,
             browserAppApi_.view,
             ordersAppApi_.view,
+            esportsAppApi_.view,
         },
     }
 
@@ -2206,6 +2216,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     setVis(ledgerAppApi_.view, false)
     setVis(browserAppApi_.view, false)
     setVis(ordersAppApi_.view, false)
+    setVis(esportsAppApi_.view, false)
     setVis(refs.chatView, false)
     setVis(refs.crewChatView, false)
     setVis(refs.patronChatView, false)
@@ -2389,6 +2400,20 @@ function PhoneModal.OpenApp(appId, arg1, arg2)
         activeApp_ = "orders"
         if ordersAppApi_ and ordersAppApi_.open then ordersAppApi_.open() end
         if callbacksRef.onAction then callbacksRef.onAction() end
+    elseif appId == "esports" then
+        activeApp_ = "esports"
+        local es = EsportsApp.Ensure(s)
+        if arg1 == "signup" or arg1 == "bracket" then
+            if esportsAppApi_ and esportsAppApi_.setTab then esportsAppApi_.setTab(arg1) end
+        elseif es and es.bracket then
+            if esportsAppApi_ and esportsAppApi_.setTab then esportsAppApi_.setTab("bracket") end
+        else
+            if esportsAppApi_ and esportsAppApi_.setTab then esportsAppApi_.setTab("signup") end
+        end
+        if CornerPopupOverlay and CornerPopupOverlay.ClearByKey then
+            CornerPopupOverlay.ClearByKey("esports_ready")
+        end
+        if callbacksRef.onAction then callbacksRef.onAction() end
     else
         PhoneModal.OpenHome()
         return
@@ -2559,6 +2584,7 @@ function PhoneModal.HasAnyAppAlert(s)
     if PhoneModal.HasAlert(s) then return true end
     if Crew and Crew.HasOrderAlert and Crew.HasOrderAlert(s) then return true end
     if AuctionFlip and AuctionFlip.HasAlert and AuctionFlip.HasAlert(s) then return true end
+    if EsportsApp and EsportsApp.HasAlert and EsportsApp.HasAlert(s) then return true end
     return false
 end
 
@@ -2783,6 +2809,7 @@ function PhoneModal.Refresh()
     local isLedger = (activeApp_ == "ledger")
     local isBrowser = (activeApp_ == "xianyu" or activeApp_ == "tieba")
     local isOrders = (activeApp_ == "orders")
+    local isEsports = (activeApp_ == "esports")
 
     if not isOrders and ordersAppApi_ and ordersAppApi_.close then
         ordersAppApi_.close()
@@ -2794,11 +2821,12 @@ function PhoneModal.Refresh()
     setVis(ledgerAppApi_ and ledgerAppApi_.view, isLedger)
     setVis(browserAppApi_ and browserAppApi_.view, isBrowser)
     setVis(ordersAppApi_ and ordersAppApi_.view, isOrders)
+    setVis(esportsAppApi_ and esportsAppApi_.view, isEsports)
 
-    local showTopBar = isMarket or isLedger or isBrowser or isOrders or (isQQ and viewMode_ == "list")
+    local showTopBar = isMarket or isLedger or isBrowser or isOrders or isEsports or (isQQ and viewMode_ == "list")
     setVis(refs.appTopBar, showTopBar)
     if showTopBar then
-        local lightBar = (not isBrowser) and (not isOrders) and (not isMarket)
+        local lightBar = (not isBrowser) and (not isOrders) and (not isMarket) and (not isEsports)
         if refs.appBackBtn and refs.appBackBtn.SetVariant then refs.appBackBtn:SetVariant(lightBar and "light_slate" or "slate") end
         if refs.appCloseBtn and refs.appCloseBtn.SetVariant then refs.appCloseBtn:SetVariant(lightBar and "light_slate" or "slate") end
         refs.appTitleLbl:SetFontColor(lightBar and UITheme.PL.text or UITheme.C.gold)
@@ -2806,6 +2834,8 @@ function PhoneModal.Refresh()
             refs.appTitleLbl:SetText("企鹅 QQ · 联系人与打手")
         elseif isOrders then
             refs.appTitleLbl:SetText("订单中心 · 接单交付")
+        elseif isEsports then
+            refs.appTitleLbl:SetText("电竞赛事 · 网吧争霸")
         elseif isMarket then
             refs.appTitleLbl:SetText("游戏交易大厅")
         elseif isLedger then
@@ -2822,6 +2852,9 @@ function PhoneModal.Refresh()
         return
     elseif isOrders then
         if ordersAppApi_ and ordersAppApi_.refresh then ordersAppApi_.refresh() end
+        return
+    elseif isEsports then
+        if esportsAppApi_ and esportsAppApi_.refresh then esportsAppApi_.refresh() end
         return
     elseif isMarket then
         if marketAppApi_ and marketAppApi_.refresh then marketAppApi_.refresh() end

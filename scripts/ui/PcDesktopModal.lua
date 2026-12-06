@@ -16,7 +16,6 @@ local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Market = require("phase1/Market")
 local Browser = require("phase1/Browser")
-local PrivateBoss = require("phase1/PrivateBoss")
 local Crew = require("phase1/Crew")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
@@ -1022,21 +1021,10 @@ local refs = {
     bootGoRechargeBtn = nil,
 
     winTabs = {},
+    winHairDiv = nil,
     addWinBtn = nil,
     addWinLbl = nil,
-    folderTabBtn = nil,
-    folderTabLbl = nil,
-    browserTabBtn = nil,
-    browserTabDot = nil,
 
-    railGameBtn = nil,
-    railQqBtn = nil,
-    railQqDot = nil,
-    railBrowserBtn = nil,
-    railBrowserDot = nil,
-    railTiebaBtn = nil,
-    railTiebaLbl = nil,
-    railTiebaDot = nil,
     cleanTrashBtn = nil,
     explorerWin = nil,
     qqWin = nil,
@@ -1191,65 +1179,6 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = { refs.bootZoneTitleLbl, refs.bootPriceBigLbl, refs.bootCardBalLbl, lockChip },
     }
 
-    refs.railGameBtn = UI.Panel {
-        width = 48, height = 39, gap = 1, flexDirection = "column", alignItems = "center", justifyContent = "center",
-        borderRadius = 5, backgroundColor = { 58, 155, 245, 76 },
-        children = {
-            PcMiniIcon { kind = "folder", width = 16, height = 14 },
-            UI.Label { text = "游戏", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" },
-        },
-        onClick = function() Audio.Play("wb_click"); subView_ = "explorer"; PcDesktopModal.Refresh() end,
-    }
-    refs.railQqDot = UITheme.RedDot { right = 3, top = 1, size = 9 }
-    refs.railQqBtn = UI.Panel {
-        width = 48, height = 39, gap = 1, flexDirection = "column", alignItems = "center", justifyContent = "center",
-        borderRadius = 5, overflow = "visible",
-        children = {
-            PcMiniIcon { kind = "qq", width = 16, height = 14 },
-            UI.Label { text = "企鹅QQ", fontSize = 8.5, color = UITheme.C.white, whiteSpace = "nowrap" },
-            refs.railQqDot,
-        },
-        onClick = function()
-            Audio.Play("wb_click")
-            if actionsRef.onOpenQQ then actionsRef.onOpenQQ() else subView_ = "qq"; PcDesktopModal.Refresh() end
-        end,
-    }
-    refs.railBrowserDot = UITheme.RedDot { right = 3, top = 1, size = 9 }
-    refs.railBrowserDot:SetVisible(false)
-    refs.railBrowserBtn = UI.Panel {
-        width = 48, height = 39, gap = 1, flexDirection = "column", alignItems = "center", justifyContent = "center",
-        borderRadius = 5, backgroundColor = { 24, 52, 78, 145 }, overflow = "visible",
-        children = {
-            UITheme.HDImage { src = "Textures/ui_hd/icons/market.png", width = 15, height = 15 },
-            UI.Label { text = "闲鱼", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" },
-            refs.railBrowserDot,
-        },
-        onClick = function()
-            Audio.Play("wb_click")
-            if actionsRef.onOpenBrowser then actionsRef.onOpenBrowser("xianyu") end
-        end,
-    }
-    refs.railTiebaDot = UITheme.RedDot { right = 3, top = 1, size = 9 }
-    refs.railTiebaDot:SetVisible(false)
-    refs.railTiebaLbl = UI.Label { text = "贴吧", fontSize = 8.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
-    refs.railTiebaBtn = UI.Panel {
-        width = 48, height = 39, gap = 1, flexDirection = "column", alignItems = "center", justifyContent = "center",
-        borderRadius = 5, backgroundColor = { 54, 42, 18, 145 }, overflow = "visible",
-        children = {
-            UITheme.HDImage { src = "Textures/ui_hd/icons/notice.png", width = 15, height = 15 },
-            refs.railTiebaLbl,
-            refs.railTiebaDot,
-        },
-        onClick = function()
-            Audio.Play("wb_click")
-            if actionsRef.onOpenBrowser then actionsRef.onOpenBrowser("tieba") end
-        end,
-    }
-    local desktopRail = UI.Column {
-        width = 48, height = 177, flexShrink = 0, justifyContent = "space-between", alignItems = "center",
-        children = { refs.railGameBtn, refs.railQqBtn, refs.railBrowserBtn, refs.railTiebaBtn },
-    }
-
     refs.cleanTrashBtn = UITheme.Button {
         text = "桌干净", variant = "slate", width = 52, height = 17, fontSize = 8, paddingHorizontal = 2, paddingBottom = 1, flexShrink = 0,
         onClick = function() if actionsRef.onCleanTrash then actionsRef.onCleanTrash() end; PcDesktopModal.Refresh() end,
@@ -1367,13 +1296,13 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = {
             UI.Row {
                 width = "100%", height = 185, padding = 4, gap = 5, alignItems = "center",
-                children = { desktopRail, refs.explorerWin, refs.qqWin },
+                children = { refs.explorerWin, refs.qqWin },
             },
             WindowsTaskbarWidget { width = "100%", height = 22, flexShrink = 0, getState = stateRef, getViewMode = function() return viewMode_ end },
         },
     }
 
-    refs.liveClientIcon = UITheme.HDImage { src = "Textures/ui_hd/icons/game_dungeon.png", width = 14, height = 14 }
+    refs.liveClientIcon = UITheme.HDImage { src = "Textures/ui_hd/icons/cover_gold.png", width = 14, height = 14 }
     refs.liveClientTitle = UI.Label {
         text = "《毒奶粉·搬砖记》", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.white,
         height = 15, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
@@ -1560,11 +1489,12 @@ function PcDesktopModal.Build(getStateFn, actions)
         topBarKids[#topBarKids + 1] = tabCard
     end
 
-    topBarKids[#topBarKids + 1] = makeHairDivider(18)
+    refs.winHairDiv = makeHairDivider(18)
+    topBarKids[#topBarKids + 1] = refs.winHairDiv
 
     refs.addWinLbl = UI.Label { text = "+ 新建", fontSize = 12, fontWeight = "normal", color = UITheme.C.white, whiteSpace = "nowrap" }
     refs.addWinBtn = UI.Panel {
-        flexGrow = 0.85, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 28,
+        flexGrow = 0.95, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 28,
         justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { refs.addWinLbl },
         onClick = function()
@@ -1575,43 +1505,6 @@ function PcDesktopModal.Build(getStateFn, actions)
         end,
     }
     topBarKids[#topBarKids + 1] = refs.addWinBtn
-
-    topBarKids[#topBarKids + 1] = makeHairDivider(18)
-
-    refs.folderTabLbl = UI.Label { text = "游戏", fontSize = 12, fontWeight = "normal", color = UITheme.C.white, whiteSpace = "nowrap" }
-    refs.folderTabBtn = UI.Panel {
-        flexGrow = 0.80, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 28, gap = 4,
-        flexDirection = "row", alignItems = "center", justifyContent = "center",
-        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { PcMiniIcon { kind = "folder", width = 13, height = 12 }, refs.folderTabLbl },
-        onClick = function()
-            Audio.Play("wb_click")
-            viewMode_ = "desktop"
-            subView_ = "explorer"
-            PcDesktopModal.Refresh()
-        end,
-    }
-    topBarKids[#topBarKids + 1] = refs.folderTabBtn
-
-    topBarKids[#topBarKids + 1] = makeHairDivider(18)
-
-    refs.browserTabDot = UITheme.RedDot { right = 0, top = 2, size = 8 }
-    refs.browserTabDot:SetVisible(false)
-    refs.browserTabBtn = UI.Panel {
-        flexGrow = 1.05, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 28, gap = 4,
-        flexDirection = "row", alignItems = "center", justifyContent = "center",
-        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
-        children = {
-            UITheme.HDImage { src = "Textures/ui_hd/icons/market.png", width = 13, height = 13 },
-            UI.Label { text = "闲鱼贴吧", fontSize = 11.5, fontWeight = "normal", color = UITheme.C.white, whiteSpace = "nowrap" },
-            refs.browserTabDot,
-        },
-        onClick = function()
-            Audio.Play("wb_click")
-            if actionsRef.onOpenBrowser then actionsRef.onOpenBrowser("xianyu") end
-        end,
-    }
-    topBarKids[#topBarKids + 1] = refs.browserTabBtn
 
     local topStrip = UI.Panel {
         width = "100%", height = 38, flexShrink = 0, paddingHorizontal = 7, gap = 4,
@@ -2147,30 +2040,18 @@ function PcDesktopModal.Refresh()
         end
     end
     local maxW = Games.MAX_WINDOWS or 4
+    if refs.winHairDiv then setVis(refs.winHairDiv, #wins > 0) end
     if #wins >= maxW then
-        refs.addWinLbl:SetText("已满")
-        refs.addWinLbl:SetFontColor(UITheme.C.textDim)
+        refs.addWinLbl:SetText("选游戏")
+        refs.addWinLbl:SetFontColor((not isLive) and UITheme.C.gold or UITheme.C.textSub)
     else
         refs.addWinLbl:SetText("+ 新建")
-        refs.addWinLbl:SetFontColor(UITheme.C.white)
+        refs.addWinLbl:SetFontColor((not isLive) and UITheme.C.gold or UITheme.C.white)
     end
-    refs.folderTabLbl:SetFontColor((not isLive) and UITheme.C.gold or UITheme.C.white)
-    if refs.browserTabDot then refs.browserTabDot:SetVisible(false) end
-    if refs.railBrowserDot then refs.railBrowserDot:SetVisible(false) end
-    if refs.railTiebaDot then refs.railTiebaDot:SetVisible(false) end
 
     if not isLive then
         setVis(refs.explorerWin, true)
         setVis(refs.qqWin, false)
-        refs.railGameBtn:SetStyle({ backgroundColor = { 58, 155, 245, 76 } })
-        refs.railQqBtn:SetStyle({ backgroundColor = UITheme.C.transparent })
-        local hasQqAlert = (actionsRef.hasQqAlert and actionsRef.hasQqAlert()) or false
-        if refs.railQqDot then refs.railQqDot:SetVisible(hasQqAlert) end
-
-        local postLive = PrivateBoss.HasActivePost(s)
-        refs.railTiebaBtn:SetStyle({ backgroundColor = postLive and { 28, 132, 168, 150 } or { 54, 42, 18, 145 } })
-        refs.railTiebaLbl:SetText(postLive and "贴吧·招" or "贴吧")
-        refs.railTiebaLbl:SetFontColor(postLive and UITheme.C.cyan or UITheme.C.gold)
 
         local trash = p1.deskTrash or 0
         refs.cleanTrashBtn:SetVisible(true)
@@ -2505,6 +2386,16 @@ function PcDesktopModal.Refresh()
         end
         refs.hideActionLbl:SetText("后台挂机 ›")
     end
+end
+
+function PcDesktopModal.GetCoinTarget()
+    if isOpen_ and viewMode_ == "live" and refs.liveHeroImg and refs.liveHeroImg.GetAbsoluteLayout then
+        local l = refs.liveHeroImg:GetAbsoluteLayout()
+        if l and l.w > 4 and l.h > 4 then
+            return l.x + l.w * 0.5, l.y + l.h * 0.5
+        end
+    end
+    return nil, nil
 end
 
 return PcDesktopModal

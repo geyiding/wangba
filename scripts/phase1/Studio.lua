@@ -11,9 +11,10 @@ local Audio = require("core/AudioService")
 local Studio = {}
 
 Studio.MIN_CREW = 3
-Studio.MIN_MEMBER_TRUST = 82
-Studio.BOOTH_DEPOSIT = 3200
-Studio.SEAT_PRICE = 1800
+Studio.MIN_MEMBER_TRUST = 85
+Studio.MIN_FAME = 50
+Studio.BOOTH_DEPOSIT = 12000
+Studio.SEAT_PRICE = 4200
 Studio.PC_PRICE = Studio.SEAT_PRICE -- 兼容别名
 Studio.MAX_SEATS = 5
 Studio.MAX_PCS = Studio.MAX_SEATS   -- 兼容别名
@@ -81,11 +82,14 @@ function Studio.GetEligibility(s)
     end
     local crewCount = #members
     local eliteCount = #eliteMembers
+    local fameVal = State.GetFame(s)
+    local fameOk = fameVal >= Studio.MIN_FAME
     local cash = (s and s.cash) or 0
     local cashOk = cash >= Studio.BOOTH_DEPOSIT
     local canUnlock = (st ~= nil) and (not st.unlocked)
         and (crewCount >= Studio.MIN_CREW)
         and (eliteCount >= Studio.MIN_CREW)
+        and fameOk
         and cashOk
 
     local reason
@@ -95,6 +99,8 @@ function Studio.GetEligibility(s)
         reason = string.format("需先招募 %d 名小弟（当前 %d/%d）", Studio.MIN_CREW, crewCount, Studio.MIN_CREW)
     elseif eliteCount < Studio.MIN_CREW then
         reason = string.format("需 %d 名铁杆小弟好感≥%d（当前 %d/%d）", Studio.MIN_CREW, Studio.MIN_MEMBER_TRUST, eliteCount, Studio.MIN_CREW)
+    elseif not fameOk then
+        reason = string.format("包下VIP包厢需名气≥%d（当前 %d）", Studio.MIN_FAME, fameVal)
     elseif not cashOk then
         reason = string.format("向老王包VIP包厢需押金 ¥%d", Studio.BOOTH_DEPOSIT)
     else

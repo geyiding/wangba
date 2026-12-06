@@ -7,13 +7,13 @@ local Audio = require("core/AudioService")
 local PanDian = {}
 
 PanDian.INVESTIGATIONS = {
-    { key = "ledger",  name = "核查三年账本", cost = 0,   discount = 5000, downCut = 3000,
+    { key = "ledger",  name = "核查三年账本", cost = 0,   discount = 9000,  downCut = 5000,
       finding = "把节日峰值当均值！水吧赚但上座率有水分。" },
-    { key = "pcs",     name = "挨排开机验机", cost = 0,   discount = 8000, downCut = 5000,
+    { key = "pcs",     name = "挨排开机验机", cost = 0,   discount = 14000, downCut = 8000,
       finding = "28台机有9台电源鼓包，接手就得大换！" },
-    { key = "xiaoliu", name = "私下问小刘客流", cost = 50,  discount = 4500, downCut = 2500,
+    { key = "xiaoliu", name = "私下问小刘客流", cost = 50,  discount = 8000,  downCut = 4500,
       finding = "对门连锁下月考察租铺，但小刘愿留当店长！" },
-    { key = "lease",   name = "查房东剩余租约", cost = 0,   discount = 3500, downCut = 2000,
+    { key = "lease",   name = "查房东剩余租约", cost = 0,   discount = 7000,  downCut = 4000,
       finding = "租约剩3年，但带现成《网吧许可证》过户！" },
 }
 
@@ -55,17 +55,17 @@ function PanDian.RecomputeTerms(s)
             doneCount = doneCount + 1
         end
     end
-    -- 全破 4 项底牌再折 ¥4,000
+    -- 全破 4 项底牌再折 ¥6,000
     if doneCount >= #PanDian.INVESTIGATIONS then
-        price = price - 4000
-        down = down - 2000
+        price = price - 6000
+        down = down - 3500
         pd.allCluesDone = true
     else
         pd.allCluesDone = false
     end
-    local lwBonus = math.min(5000, math.floor((s.npcs.laowang.trust or 15) * 60))
-    pd.negotiatedPrice = math.max(36000, price - lwBonus)
-    pd.negotiatedDown = math.max(20000, down - math.floor(lwBonus * 0.6))
+    local lwBonus = math.min(8000, math.floor((s.npcs.laowang.trust or 15) * 90))
+    pd.negotiatedPrice = math.max(76000, price - lwBonus)
+    pd.negotiatedDown = math.max(46000, down - math.floor(lwBonus * 0.6))
 end
 
 function PanDian.CompleteTransfer(s, mode)

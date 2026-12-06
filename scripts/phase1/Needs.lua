@@ -79,6 +79,10 @@ function Needs.ApplyFx(s, fx)
     local frozen = Needs.IsThreeStatFrozen(s)
     if fx.en then st.en = clamp(st.en + fx.en) end
     if fx.fu and (not frozen or fx.fu > 0) then st.fu = clamp(st.fu + fx.fu) end
+    if (st.fu or 0) < 20 and s.p1 and (not s.p1.seenLowHungerAlert) and (not s.p1.sleeping) then
+        s.p1.seenLowHungerAlert = true
+        State.runtime.pendingLowHungerAlert = true
+    end
     if fx.mo and (not frozen or fx.mo > 0) then st.mo = clamp(st.mo + fx.mo) end
     if fx.he then st.he = clamp(st.he + fx.he) end
     if fx.hy and (not frozen or fx.hy > 0) then st.hy = clamp(st.hy + fx.hy) end
@@ -406,6 +410,10 @@ function Needs.StepSlice(s, rng)
         if not frozen then
             st.fu = clamp(st.fu - (night and 2.8 or 2.4) * Skills.HungerDrainMul(s))
             st.hy = clamp(st.hy - ((p1.deskTrash or 0) >= 3 and 1.2 or 0.8) * Skills.HygieneDrainMul(s))
+        end
+        if (st.fu or 0) < 20 and (not p1.seenLowHungerAlert) and (not p1.sleeping) then
+            p1.seenLowHungerAlert = true
+            State.runtime.pendingLowHungerAlert = true
         end
         p1.continuousSitSlices = (p1.continuousSitSlices or 0) + 1
         if (p1.continuousSitSlices % 4) == 0 and (p1.deskTrash or 0) < 4 then

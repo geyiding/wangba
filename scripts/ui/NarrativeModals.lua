@@ -86,7 +86,7 @@ local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, foo
         onClick = function() if not noBackdropClose then closeAll() end end,
         children = {
             UI.Panel {
-                width = widthVal or "92%", maxWidth = 358, height = heightVal,
+                width = widthVal or "92%", maxWidth = 358, height = heightVal, maxHeight = "92%",
                 padding = 12, gap = 8, flexDirection = "column", flexShrink = 0,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 onClick = function() end,
@@ -794,7 +794,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
             end)
         end,
     }
-    built[#built + 1] = makeShell("stat_guide", "状态与名气说明", "92%", 468, statListBody, {
+    built[#built + 1] = makeShell("stat_guide", "状态与名气说明", "92%", nil, statListBody, {
         statRefs.btnAdFreeze,
         UITheme.Button { text = "知道了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
     }, false)
@@ -857,7 +857,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
 
     -- K. 精力归零周期结算 + 收支对账单 + 纯文选择过夜方式（保留项目外框，复刻概念对账单排版）
     restRefs.title = UI.Label {
-        text = "第1周期 · 收支对账单", fontSize = 15.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "你累倒了，需要休息", fontSize = 15.5, fontWeight = "bold", color = UITheme.C.gold,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     restRefs.netLbl = UI.Label {
@@ -897,7 +897,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 width = "100%", height = 16, gap = 6, alignItems = "center",
                 children = {
                     UI.Panel { flexGrow = 1, flexBasis = 0, height = 1, backgroundColor = { 216, 174, 86, 95 } },
-                    UI.Label { text = "精力耗尽 · 选择过夜方式", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
+                    UI.Label { text = "选择过夜方式", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
                     UI.Panel { flexGrow = 1, flexBasis = 0, height = 1, backgroundColor = { 216, 174, 86, 95 } },
                 },
             },
@@ -913,6 +913,42 @@ function NarrativeModals.BuildAll(onActionRefresh)
     restOv:SetVisible(false)
     overlays.must_rest = restOv
     built[#built + 1] = restOv
+
+    -- L. 首次饱腹低于 20 警示弹窗（精力双倍扣除提示 + 一键去前台）
+    if cache and cache.GetResource then
+        pcall(function() cache:GetResource("Texture2D", "Textures/ui_hd/icons/stat_fu.png") end)
+    end
+    built[#built + 1] = makeShell("low_hunger", "肚子饿瘪了", "88%", nil, {
+        UI.Column {
+            width = "100%", paddingVertical = 4, gap = 8, alignItems = "center",
+            children = {
+                UITheme.HDImage { src = "Textures/ui_hd/icons/stat_fu.png", width = 96, height = 96, flexShrink = 0 },
+                UI.Label {
+                    text = "饱腹低于 20，精力双倍扣除！",
+                    fontSize = 15, fontWeight = "bold", color = UITheme.C.red,
+                    width = "100%", textAlign = "center", whiteSpace = "normal",
+                },
+                UI.Label {
+                    text = "快去前台吃口热饭稳住状态",
+                    fontSize = 13.5, fontWeight = "normal", color = UITheme.C.textSub,
+                    width = "100%", textAlign = "center", whiteSpace = "normal",
+                },
+            },
+        },
+    }, {
+        UITheme.Button {
+            text = "稍后再说", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38,
+            onClick = function() Audio.Play("wb_click"); closeAll() end,
+        },
+        UITheme.Button {
+            text = "去前台", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 38,
+            onClick = function()
+                Audio.Play("wb_click")
+                closeAll()
+                if onActionRefresh then onActionRefresh("reception") end
+            end,
+        },
+    }, false, 68)
 
     return built
 end
@@ -1354,7 +1390,7 @@ function NarrativeModals.OpenRestPrompt()
     local expTotal = math.floor(snap.expense or 0)
     local net = incTotal - expTotal
 
-    restRefs.title:SetText(string.format("第%d周期 · 收支对账单", cycNo))
+    restRefs.title:SetText("你累倒了，需要休息")
     restRefs.netLbl:SetText(string.format("%s %s¥%d", net >= 0 and "净赚" or "净亏", net >= 0 and "+" or "-", math.abs(net)))
     restRefs.netLbl:SetFontColor(net >= 0 and UITheme.C.gold or UITheme.C.red)
 
@@ -1410,6 +1446,12 @@ function NarrativeModals.OpenRestPrompt()
         end
     end
     overlays.must_rest:SetVisible(true)
+end
+
+function NarrativeModals.OpenLowHungerAlert()
+    closeAll()
+    activeKind = "low_hunger"
+    if overlays.low_hunger then overlays.low_hunger:SetVisible(true) end
 end
 
 function NarrativeModals.Close()

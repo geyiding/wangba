@@ -86,13 +86,13 @@ P2.MARKETING = {
 }
 
 P2.EXPANSIONS = {
-    { id = "branch", name = "开设连锁分店", cost = 120000, maxCount = 5, icon = "icons/nav_shop.png",
+    { id = "branch", name = "开设连锁分店", cost = 180000, maxCount = 5, icon = "icons/nav_shop.png",
       desc = "每家分店日收¥1,800+；5家达连锁结局！" },
-    { id = "hotel", name = "升级电竞酒店楼层", cost = 150000, once = true, icon = "icons/nav_sleep.png",
+    { id = "hotel", name = "升级电竞酒店楼层", cost = 220000, once = true, icon = "icons/nav_sleep.png",
       desc = "改建楼上主题房，日净利+¥2,400！" },
-    { id = "studio_b", name = "合规代练训练基地", cost = 85000, once = true, icon = "icons/studio.png",
+    { id = "studio_b", name = "合规代练训练基地", cost = 120000, once = true, icon = "icons/studio.png",
       desc = "正规化并入网吧，每日分红 ¥1,100。" },
-    { id = "team", name = "组建极速电竞战队", cost = 95000, once = true, icon = "icons/game_moba.png",
+    { id = "team", name = "组建极速电竞战队", cost = 135000, once = true, icon = "icons/game_moba.png",
       desc = "征战城市联赛！赢3场达战队老板结局。" },
 }
 

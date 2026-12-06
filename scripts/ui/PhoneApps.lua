@@ -18,6 +18,7 @@ local QQBus = require("phase1/QQBus")
 local OrderGroup = require("phase1/OrderGroup")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
+local EsportsApp = require("phase1/EsportsApp")
 local Skills = require("phase1/Skills")
 local Audio = require("core/AudioService")
 local MarketDeskApp = require("ui/MarketDeskApp")
@@ -291,7 +292,7 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         children = {
             makeAppTile({ id = "xianyu", title = "闲鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeAppTile({ id = "tieba",  title = "贴吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",  hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeEmptySlot(),
+            makeAppTile({ id = "esports", title = "电竞赛事", icon = "Textures/ui_hd/phone_apps/app_esports.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeEmptySlot(),
         },
     }
@@ -366,9 +367,12 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         end
         if r.appCards.qq and r.appCards.qq.dot then r.appCards.qq.dot:SetVisible(hasQq) end
 
-        -- 2. 闲鱼 / 贴吧均为自由可选玩法，绝不强挂逼人点的红点
+        -- 2. 闲鱼 / 贴吧均为自由可选玩法，绝不强挂逼人点的红点；电竞赛事待出战时亮红点
         if r.appCards.xianyu and r.appCards.xianyu.dot then r.appCards.xianyu.dot:SetVisible(false) end
         if r.appCards.tieba and r.appCards.tieba.dot then r.appCards.tieba.dot:SetVisible(false) end
+        if r.appCards.esports and r.appCards.esports.dot then
+            r.appCards.esports.dot:SetVisible(EsportsApp.HasAlert(s))
+        end
 
         -- 3. 交易大厅（材料持仓遇版本更新可出货时亮红点）& 订单中心
         if r.appCards.market and r.appCards.market.dot then

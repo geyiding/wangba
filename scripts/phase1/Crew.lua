@@ -464,10 +464,10 @@ function Crew.InteractPerson(s, personId, action)
             return false
         end
         vs.chattedDay = curDay
-        Crew.AddCandidateTrust(s, p, 3)
+        Crew.AddCandidateTrust(s, p, 2)
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 3)
         Audio.Play("wb_click")
-        State.Toast(string.format("和%s聊近况：好感提升，心情+3", p.name))
+        State.Toast(string.format("和%s聊近况：好感+2，心情+3", p.name))
         State.Bump(s)
         return true
     elseif action == "treat" then
@@ -482,10 +482,10 @@ function Crew.InteractPerson(s, personId, action)
         s.cash = s.cash - 10
         State.RecordExpense(s, 10, "social")
         vs.treatedDay = curDay
-        Crew.AddCandidateTrust(s, p, 5)
+        Crew.AddCandidateTrust(s, p, 3)
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 4)
         Audio.Play("wb_eat")
-        State.Toast(string.format("请%s喝冰可乐(-¥10)：好感大涨!", p.name))
+        State.Toast(string.format("请%s喝冰可乐(-¥10)：好感+3!", p.name))
         State.Bump(s)
         return true
     elseif action == "squad" then
@@ -514,17 +514,17 @@ function Crew.GetRecruitGate(s)
     local cr = Crew.Ensure(s)
     local n = cr and #(cr.members or {}) or 0
     if n == 0 then
-        return { slot = 1, minRep = 15, trust = 45 }
+        return { slot = 1, minRep = 20, trust = 48 }
     elseif n == 1 then
-        return { slot = 2, minRep = 28, trust = 52 }
+        return { slot = 2, minRep = 36, trust = 56 }
     elseif n == 2 then
-        return { slot = 3, minRep = 42, trust = 60 }
+        return { slot = 3, minRep = 52, trust = 66 }
     elseif n == 3 then
-        return { slot = 4, minRep = 56, trust = 68 }
+        return { slot = 4, minRep = 66, trust = 74 }
     elseif n == 4 then
-        return { slot = 5, minRep = 72, trust = 76 }
+        return { slot = 5, minRep = 78, trust = 82 }
     else
-        return { slot = 6, minRep = 86, trust = 84 }
+        return { slot = 6, minRep = 90, trust = 88 }
     end
 end
 

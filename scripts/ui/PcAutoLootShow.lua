@@ -4,6 +4,7 @@
 --   * 全数据驱动 6 大题材：毒奶粉 / 八宝粥 / 农药 / 连麦PK / 一刀999 / 梦幻五开
 -- ============================================================================
 local MiniPlayEngine = require("phase1/MiniPlayEngine")
+local Market = require("phase1/Market")
 local State = require("core/State")
 local Audio = require("core/AudioService")
 local UITheme = require("ui/UITheme")
@@ -37,6 +38,7 @@ local SPR_TEX = {
 local GAME_SHOW_META = {
     gold = {
         statusFmt = "自动刷图 · %d波",
+        headerFmt = "恭喜打败【%s】",
         burstText = "深渊爆闪!",
         targets = { "深渊柱·光头", "格兰迪领主", "牛头械王", "裂隙使徒" },
         dmgPool = { "-18427", "暴击-49200", "-27610", "觉醒-88400!" },
@@ -48,6 +50,7 @@ local GAME_SHOW_META = {
     },
     raid = {
         statusFmt = "自动搜箱 · %d房",
+        headerFmt = "恭喜破开【%s】",
         burstText = "破箱出货!",
         targets = { "核心保险柜", "机密军需箱", "黑市航空箱", "总裁暗格" },
         dmgPool = { "破锁中!", "剪开暗扣", "扫描成功", "出货了!!" },
@@ -59,6 +62,7 @@ local GAME_SHOW_META = {
     },
     boost = {
         statusFmt = "自动上分 · %d局",
+        headerFmt = "恭喜推爆【%s】",
         burstText = "水晶爆炸!",
         targets = { "高地水晶塔", "暗影主宰", "风暴龙王", "敌方野王" },
         dmgPool = { "五杀!!", "推塔-3200", "顺风碾压", "水晶爆啦!" },
@@ -70,6 +74,7 @@ local GAME_SHOW_META = {
     },
     companion = {
         statusFmt = "自动连麦 · %d轮",
+        headerFmt = "恭喜炸翻【%s】",
         burstText = "炸场打赏!",
         targets = { "PK连麦榜", "豪哥贵宾席", "水友点歌台", "黄金巅峰赛" },
         dmgPool = { "热度+666", "小心心×99", "榜一来了!", "火箭升空!" },
@@ -81,6 +86,7 @@ local GAME_SHOW_META = {
     },
     private = {
         statusFmt = "自动爆装 · %d波",
+        headerFmt = "恭喜斩杀【%s】",
         burstText = "光柱满屏!",
         targets = { "沙巴克教主", "赤月恶魔", "暗之触龙神", "祖玛教皇" },
         dmgPool = { "-99999!", "烈火-18万", "刀刀切割!", "-666666!" },
@@ -92,6 +98,7 @@ local GAME_SHOW_META = {
     },
     account = {
         statusFmt = "五开出货 · %d轮",
+        headerFmt = "恭喜通关【%s】",
         burstText = "副本大爆!",
         targets = { "九幽魔王", "千年狐妖", "天罡星首领", "秘境宝箱怪" },
         dmgPool = { "连击-5400", "必杀-9800", "五开集火!", "出无级别?" },
@@ -224,6 +231,32 @@ local function spawnLootFountain(st, s, win, drop, rng)
 
     if win and s then
         MiniPlayEngine.ApplyAutoShowMicroReward(s, st.gameKey, drop, win)
+    end
+    if tier == "purple" or tier == "gold" or tier == "red" then
+        local meta = GAME_SHOW_META[st.gameKey] or GAME_SHOW_META.gold
+        local cfg = MiniPlayEngine.GetConfig(st.gameKey)
+        local curKey = cfg and cfg.currency
+        local numVal = drop.microAmount or 0
+        if numVal <= 0 and drop.text then
+            numVal = tonumber(string.match(tostring(drop.text), "[%d%.]+")) or 0
+        end
+        local estCash = 0
+        if numVal > 0 then
+            if curKey == "gold" or curKey == "raid" or curKey == "private" then
+                estCash = numVal * ((s and Market.GetPrice(s, curKey)) or 1.25)
+            else
+                estCash = numVal
+            end
+        end
+        State.runtime.pendingLootCard = {
+            header = string.format(meta.headerFmt or "恭喜打败【%s】", st.bossName or "副本领主"),
+            name = drop.name or "稀世战利品",
+            icon = drop.icon or "Textures/ui_hd/market/mkt_dnf_mythic.png",
+            tier = tier,
+            estCash = math.max(1.0, estCash),
+            subText = (drop.text and drop.text ~= "") and (drop.text .. (curKey == "gold" and "无色" or ((curKey == "raid" and "摸金币") or ((curKey == "private" and "元宝") or "")))) or "",
+            color = tierCol,
+        }
     end
     if tier == "red" or tier == "gold" then
         Audio.Play("wb_bigdrop")
@@ -603,40 +636,9 @@ local function drawLootExplosionLayer(nvg, x, y, w, h, t, st)
         nvgRestore(nvg)
     end
 
-    -- 4. 顶中「极简爆装横幅」（仅loot期稳定展示，一眼看懂爆了啥好玩东西）
+    -- 4. 稀世大爆已迁移至屏外居中庆贺大卡（LootDropOverlay），屏内保留吸金阶段轻量飘字
     local hd = st.headlineDrop
-    if hd and (st.phase == "loot" or st.phase == "burst") then
-        local c = hd.color or { 255, 204, 68 }
-        local bannerA = (st.phase == "burst") and min(1.0, st.phaseT / 0.22) or min(1.0, (LOOT_DUR - st.phaseT) * 2.2)
-        bannerA = max(0.0, min(1.0, bannerA))
-        local bw = min(w - 28, 224)
-        local bh = 32
-        local bx = x + (w - bw) * 0.5
-        local by = y + 32
-
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, bx, by, bw, bh, 9)
-        nvgFillColor(nvg, nvgRGBA(10, 14, 24, floor(228 * bannerA)))
-        nvgFill(nvg)
-        nvgStrokeWidth(nvg, 1.35)
-        nvgStrokeColor(nvg, nvgRGBA(c[1], c[2], c[3], floor(238 * bannerA)))
-        nvgStroke(nvg)
-
-        if hd.icon then
-            UITheme.DrawImageFit(nvg, hd.icon, bx + 6, by + 4, 24, 24, bannerA, "contain")
-        end
-
-        nvgFontFace(nvg, UITheme.fontFace or "sans")
-        nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
-        nvgFontSize(nvg, 10.5)
-        nvgFillColor(nvg, nvgRGBA(c[1], c[2], c[3], floor(255 * bannerA)))
-        local topLine = string.format("%s · %s", hd.name or "宝物", hd.text or "")
-        nvgText(nvg, bx + 34, by + 10.5, topLine, nil)
-
-        nvgFontSize(nvg, 9.0)
-        nvgFillColor(nvg, nvgRGBA(224, 234, 248, floor(235 * bannerA)))
-        nvgText(nvg, bx + 34, by + 23, hd.quip or "手气不错!", nil)
-    elseif st.phase == "vacuum" then
+    if st.phase == "vacuum" then
         local vx, vy = x + w * 0.27, y + h * 0.27 - (st.phaseT / VACUUM_DUR) * 10
         local vacTxt = "已自动拾取入包 " .. ((hd and hd.text) or "")
         nvgBeginPath(nvg)

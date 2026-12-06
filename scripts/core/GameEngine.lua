@@ -32,6 +32,7 @@ local PrivateBoss = require("phase1/PrivateBoss")
 local NightShift = require("phase1/NightShift")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
+local EsportsApp = require("phase1/EsportsApp")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
@@ -697,31 +698,42 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
     local p1 = s.p1
     p1.suwanqing = p1.suwanqing or {
         trust = 18, chattedDay = 0, giftedDay = 0, teaDay = 0,
-        shelfDay = 0, posDay = 0, supperDay = 0, retainUnlocked = false,
+        shelfDay = 0, posDay = 0, supperDay = 0,
+        dailyActionDay = 0, dailyActions = 0, retainUnlocked = false,
     }
     local sq = p1.suwanqing
+    if (sq.dailyActionDay or 0) ~= (s.day or 1) then
+        sq.dailyActionDay = s.day or 1
+        sq.dailyActions = 0
+    end
     local prevT = sq.trust or 18
+
+    if action ~= "tea" and (sq.dailyActions or 0) >= 2 then
+        State.Toast("今天已和晚晴互动2次，明天再来吧")
+        return false
+    end
 
     if action == "chat" then
         if sq.chattedDay == s.day then
             State.Toast("今天聊过啦，有事喊我拿泡面")
             return false
         end
-        local delta = customDelta or 6
-        local fx = customFx or { mo = 5 }
+        local delta = customDelta and math.max(1, math.min(3, math.floor(customDelta * 0.5 + 0.5))) or 2
+        local fx = customFx or { mo = 4 }
         sq.chattedDay = s.day
+        sq.dailyActions = (sq.dailyActions or 0) + 1
         sq.trust = State.Clamp(prevT + delta, 0, 100)
         Needs.ApplyFx(s, fx)
         checkSuWanqingMilestones(s, sq, prevT)
         Audio.Play("wb_click")
         State.Float("晚晴好感+" .. tostring(delta), "cyan")
-        State.Toast(string.format("与苏晚晴吧台热聊了一阵（好感+%d）", delta))
+        State.Toast(string.format("与苏晚晴吧台闲聊（好感+%d）", delta))
         if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
         return true
     elseif action == "gift" then
         if sq.giftedDay == s.day then
-            State.Toast("今天已经请晚晴喝过小甜水啦，别破费")
+            State.Toast("今天已经请晚晴喝过饮品啦，别破费")
             return false
         end
         if s.cash < 12 then
@@ -731,15 +743,16 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
         s.cash = s.cash - 12
         State.RecordExpense(s, 12, "social")
         sq.giftedDay = s.day
-        sq.trust = State.Clamp(prevT + 12, 0, 100)
-        Needs.ApplyFx(s, { mo = 7 })
+        sq.dailyActions = (sq.dailyActions or 0) + 1
+        sq.trust = State.Clamp(prevT + 4, 0, 100)
+        Needs.ApplyFx(s, { mo = 6 })
         checkSuWanqingMilestones(s, sq, prevT)
         Audio.Play("wb_cash")
-        State.Float("晚晴好感+12", "amber")
+        State.Float("晚晴好感+4", "amber")
         local unlockNote = (sq.trust >= 75 and " · 已锁定二阶段留任!")
             or (sq.trust >= 65 and " · 充卡加赠15%!")
             or (sq.trust >= 50 and " · 吧台9折!") or ""
-        State.Toast("请晚晴喝了热杨枝甘露" .. unlockNote)
+        State.Toast("请晚晴喝热杨枝甘露(好感+4)" .. unlockNote)
         if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
         return true
@@ -769,16 +782,17 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
             return false
         end
         sq.shelfDay = s.day
+        sq.dailyActions = (sq.dailyActions or 0) + 1
         GameEngine.AdvanceMinutes(15)
         Needs.ApplyFx(s, { en = -8, mo = 4 })
-        sq.trust = State.Clamp(prevT + 7, 0, 100)
+        sq.trust = State.Clamp(prevT + 3, 0, 100)
         s.cash = (s.cash or 0) + 18
         s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + 18
         State.RecordIncome(s, 18, "other", "理货+¥18")
         checkSuWanqingMilestones(s, sq, prevT)
         Audio.Play("wb_cash")
-        State.Float("工钱+¥18 好感+7", "green")
-        State.Toast("帮晚晴理好饮料货架：工钱 ¥18，好感+7")
+        State.Float("工钱+¥18 好感+3", "green")
+        State.Toast("帮晚晴理好饮料货架：工钱 ¥18，好感+3")
         State.AddLog(s, "帮苏晚晴整理吧台货架，赚¥18")
         if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
@@ -789,12 +803,13 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
             return false
         end
         sq.posDay = s.day
+        sq.dailyActions = (sq.dailyActions or 0) + 1
         GameEngine.AdvanceMinutes(15)
         Needs.ApplyFx(s, { en = -6, mo = 5 })
         local skVal = (p1.skill and ((p1.skill.gold or 5) + (p1.skill.boost or 5))) or 10
         local skillBonus = math.min(6, math.floor(skVal / 10))
         local pay = 25 + skillBonus * 2
-        local trustAdd = 8 + (skillBonus >= 2 and 1 or 0)
+        local trustAdd = 3
         sq.trust = State.Clamp(prevT + trustAdd, 0, 100)
         s.cash = (s.cash or 0) + pay
         s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + pay
@@ -819,12 +834,13 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
         s.cash = s.cash - 28
         State.RecordExpense(s, 28, "social")
         sq.supperDay = s.day
-        sq.trust = State.Clamp(prevT + 14, 0, 100)
-        Needs.ApplyFx(s, { fu = 18, mo = 10, he = 2 })
+        sq.dailyActions = (sq.dailyActions or 0) + 1
+        sq.trust = State.Clamp(prevT + 5, 0, 100)
+        Needs.ApplyFx(s, { fu = 18, mo = 8, he = 2 })
         checkSuWanqingMilestones(s, sq, prevT)
         Audio.Play("wb_eat")
-        State.Float("饱腹+18 好感+14", "amber")
-        State.Toast("深夜给晚晴捎来热烤串拼盘：好感+14，饱腹+18!")
+        State.Float("饱腹+18 好感+5", "amber")
+        State.Toast("深夜给晚晴捎来热烤串拼盘：好感+5，饱腹+18!")
         State.AddLog(s, "深夜给苏晚晴带热夜宵，关系升温")
         if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
@@ -1025,6 +1041,7 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
         PrivateBoss.TickMinute(s, GameEngine.rng)
         Crew.TickMinute(s, GameEngine.rng)
+        EsportsApp.TickMinute(s, GameEngine.rng)
         if allowRandomEvents then
             RedPacketGroup.TickMinute(s, GameEngine.rng, State.runtime.viewingRedPacketGroup == true)
             if s.p1.pcOnline and not s.p1.sleeping and #(s.p1.windows or {}) > 0 then
@@ -1948,6 +1965,9 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
         if rt.pendingRestPrompt and not s.p1.sleeping then
             return "must_rest"
         end
+        if rt.pendingLowHungerAlert and not s.p1.sleeping then
+            return "low_hunger"
+        end
         if allowRandomEvents and rt.pendingLiveEvent then
             return "live_event"
         end
@@ -1968,6 +1988,9 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
             end
             if rt.pendingRestPrompt and not s.p1.sleeping then
                 return "must_rest"
+            end
+            if rt.pendingLowHungerAlert and not s.p1.sleeping then
+                return "low_hunger"
             end
             if allowRandomEvents and rt.pendingLiveEvent then
                 return "live_event"

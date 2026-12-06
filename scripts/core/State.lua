@@ -90,6 +90,7 @@ function State.New(originCfg, ngPlusMeta)
                 seeded = false,
             },
             mustRest = false,       -- 精力耗尽必须休息回满标记
+            seenLowHungerAlert = false, -- 首次饱腹<20精力双扣弹窗标记
             loan = {                -- 豹哥高利贷借款账本
                 principal = 0,
                 totalOwed = 0,
@@ -217,6 +218,15 @@ function State.New(originCfg, ngPlusMeta)
                 deskEffSlices = 0,
                 alertCdSlices = 0,
             },
+            esports = {             -- 手机【电竞赛事】APP 状态
+                selectedGame = "gold",
+                cycleIndex = 1,
+                bracket = nil,
+                lastResult = nil,
+                titlesWon = 0,
+                totalPrize = 0,
+                playedCount = 0,
+            },
             npcDaily = {},          -- 每日微信联系人聊过/动作冷却标记
             gold = 0,
             wallets = {
@@ -284,6 +294,8 @@ function State.New(originCfg, ngPlusMeta)
                 shelfDay = 0,
                 posDay = 0,
                 supperDay = 0,
+                dailyActionDay = 0,
+                dailyActions = 0,
                 retainUnlocked = false,
             },
             buddies = {
@@ -365,10 +377,10 @@ function State.New(originCfg, ngPlusMeta)
         pandian = {
             unlocked = false,
             investigated = { ledger = false, pcs = false, xiaoliu = false, lease = false },
-            askPrice = 68000,
-            downPayment = 42000,
-            negotiatedPrice = 68000,
-            negotiatedDown = 42000,
+            askPrice = 128000,
+            downPayment = 76000,
+            negotiatedPrice = 128000,
+            negotiatedDown = 76000,
             debtLeft = 0,
             installmentRate = 0.15,
             bargained = false,
@@ -595,6 +607,7 @@ function State.Migrate(raw)
         og.seq = og.seq or 0
         og.seeded = (og.seeded == true)
         base.p1.mustRest = (base.p1.mustRest == true)
+        base.p1.seenLowHungerAlert = (base.p1.seenLowHungerAlert == true)
         base.p1.loan = base.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
         base.p1.phoneLogs = base.p1.phoneLogs or {}
         base.p1.phoneShakeDay = base.p1.phoneShakeDay or 0
@@ -674,6 +687,15 @@ function State.Migrate(raw)
         base.p1.browser.offers = base.p1.browser.offers or {}
         base.p1.browser.inventory = base.p1.browser.inventory or {}
         base.p1.browser.intel = base.p1.browser.intel or {}
+        base.p1.esports = base.p1.esports or {
+            selectedGame = "gold",
+            cycleIndex = 1,
+            bracket = nil,
+            lastResult = nil,
+            titlesWon = 0,
+            totalPrize = 0,
+            playedCount = 0,
+        }
         if base.studio then
         base.studio.seats = base.studio.seats or base.studio.pcs or 0
         base.studio.pcs = base.studio.seats
@@ -723,6 +745,8 @@ function State.Migrate(raw)
         base.p1.suwanqing.shelfDay = base.p1.suwanqing.shelfDay or 0
         base.p1.suwanqing.posDay = base.p1.suwanqing.posDay or 0
         base.p1.suwanqing.supperDay = base.p1.suwanqing.supperDay or 0
+        base.p1.suwanqing.dailyActionDay = base.p1.suwanqing.dailyActionDay or 0
+        base.p1.suwanqing.dailyActions = base.p1.suwanqing.dailyActions or 0
         base.p1.suwanqing.retainUnlocked = (base.p1.suwanqing.retainUnlocked == true)
     end
     if base.p2 then
@@ -999,6 +1023,8 @@ State.runtime = {
     chapterBanner = nil,   -- { title, subtitle, t }
     pendingOrderResult = nil,
     pendingRestPrompt = false,
+    pendingLowHungerAlert = false,
+    pendingLootCard = nil,
     pendingLiveEvent = nil,
     pendingDeskAlert = nil,
     pendingGroupNotice = nil,
@@ -1008,6 +1034,7 @@ State.runtime = {
     pendingRedPacketInvite = nil,
     pendingRedPacketDrop = nil,
     pendingFeijiePrivNotice = nil,
+    pendingEsportsNotice = nil,
     openBossMystery = false,
     cashFxQueue = {},
     logs = {},
@@ -1020,6 +1047,8 @@ function State.ClearRuntime()
     State.runtime.chapterBanner = nil
     State.runtime.pendingOrderResult = nil
     State.runtime.pendingRestPrompt = false
+    State.runtime.pendingLowHungerAlert = false
+    State.runtime.pendingLootCard = nil
     State.runtime.pendingLiveEvent = nil
     State.runtime.pendingDeskAlert = nil
     State.runtime.pendingGroupNotice = nil
@@ -1029,6 +1058,7 @@ function State.ClearRuntime()
     State.runtime.pendingRedPacketInvite = nil
     State.runtime.pendingRedPacketDrop = nil
     State.runtime.pendingFeijiePrivNotice = nil
+    State.runtime.pendingEsportsNotice = nil
     State.runtime.openBossMystery = false
     State.runtime.cashFxQueue = {}
     State.runtime.logs = {}
