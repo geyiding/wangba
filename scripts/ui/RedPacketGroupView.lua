@@ -241,6 +241,8 @@ function RedPacketGroupView.Build(stateRef, callbacks)
     local activePacketId_ = nil
     local spinning_ = false
     local spinElapsed_ = 0
+    local pendingScrollBottomFrames_ = 0
+    local lastMsgCount_ = 0
 
     local titleLbl = UI.Label {
         text = "大佬庆功红包群", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
@@ -633,12 +635,21 @@ function RedPacketGroupView.Build(stateRef, callbacks)
     end
 
     function RedPacketGroupView.TickLive(dt)
+        if pendingScrollBottomFrames_ > 0 and feedScroll then
+            if feedScroll.UpdateContentSize then feedScroll:UpdateContentSize() end
+            if feedScroll.ScrollToBottom then feedScroll:ScrollToBottom() end
+            pendingScrollBottomFrames_ = pendingScrollBottomFrames_ - 1
+        end
         if not spinning_ then return end
         spinElapsed_ = spinElapsed_ + math.min(math.max(dt or 0, 0), 0.05)
         if refs.covGrabCoin then refs.covGrabCoin:SetSpinning(true, spinElapsed_) end
         if spinElapsed_ >= 0.68 then
             completeSpinClaim()
         end
+    end
+
+    function RedPacketGroupView.ScrollToBottom()
+        pendingScrollBottomFrames_ = 5
     end
 
     function RedPacketGroupView.OpenPacketModal(pktId, stage)
@@ -666,6 +677,10 @@ function RedPacketGroupView.Build(stateRef, callbacks)
             or string.format("%d/%d轮", rp.sentRounds or 0, rp.totalRounds or 12))
 
         local msgs = rp.messages or {}
+        if #msgs ~= lastMsgCount_ then
+            lastMsgCount_ = #msgs
+            pendingScrollBottomFrames_ = math.max(pendingScrollBottomFrames_, 4)
+        end
         local startIdx = math.max(1, #msgs - MAX_SLOTS + 1)
         for i = 1, MAX_SLOTS do
             local sl = refs.slots[i]
@@ -772,6 +787,7 @@ function RedPacketGroupView.Build(stateRef, callbacks)
         view = root,
         refresh = RedPacketGroupView.Refresh,
         tickLive = RedPacketGroupView.TickLive,
+        scrollToBottom = RedPacketGroupView.ScrollToBottom,
         openPacketModal = RedPacketGroupView.OpenPacketModal,
         closePopup = function() spinning_ = false; overlayStage_ = "none"; RedPacketGroupView.Refresh() end,
     }

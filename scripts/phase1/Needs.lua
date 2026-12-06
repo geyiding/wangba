@@ -111,7 +111,13 @@ function Needs.ApplyFx(s, fx)
     for k, v in pairs(fx) do
         if type(k) == "string" and k:sub(1, 6) == "trust_" then
             local npcId = k:sub(7)
-            if s.npcs[npcId] then
+            if npcId == "suwanqing" and s.p1 and s.p1.suwanqing then
+                local dv = (v > 0) and math.max(1, math.floor(v * Skills.TrustGainMul(s) + 0.5)) or v
+                s.p1.suwanqing.trust = clamp((s.p1.suwanqing.trust or 18) + dv, 0, 100)
+                if s.p1.suwanqing.trust >= 75 then
+                    s.p1.suwanqing.retainUnlocked = true
+                end
+            elseif s.npcs[npcId] then
                 local dv = (v > 0) and math.max(1, math.floor(v * Skills.TrustGainMul(s) + 0.5)) or v
                 s.npcs[npcId].trust = clamp((s.npcs[npcId].trust or 0) + dv, 0, 100)
             end

@@ -17,6 +17,7 @@ local PanDian = require("phase1/PanDian")
 local Market = require("phase1/Market")
 local CafeSim = require("phase2/CafeSim")
 local Expansion = require("phase2/Expansion")
+local CycleLedgerWidget = require("ui/CycleLedgerWidget")
 local Audio = require("core/AudioService")
 
 local NarrativeModals = {}
@@ -733,62 +734,59 @@ function NarrativeModals.BuildAll(onActionRefresh)
     sumRefs.title = sumTitle
     built[#built + 1] = sumOv
 
-    -- I. 左上角五维状态条交互说明弹窗（点左状态条直弹，无滚动条）
+    -- I. 左上角五维状态条交互说明弹窗（严格复刻概念图：纯属性含义解释，无道具罗列）
     local STAT_GUIDE_META = {
-        { key = "en", name = "精力", icon = "Textures/ui_hd/icons/item_redbull.png",   col = UITheme.C.gold,
-          gain = "↑ 前台红牛(+25) / 免费红枣茶(+12) / 休息回满100",
-          low  = "↓ ≥80(105%) <45(92%) <30(80%) <15(60%) 归0停工休息" },
-        { key = "fu", name = "饱腹", icon = "Textures/ui_hd/icons/item_pork_rice.png", col = UITheme.C.amber,
-          gain = "↑ 前台泡面(+30) / 加肠面(+45) / 炒饭(+60) / 猪脚饭(+75)",
-          low  = "↓ ≤5 饿晕无法开工；<15 每半小时持续掉健康" },
-        { key = "mo", name = "心情", icon = "Textures/ui_hd/icons/item_cola.png",      col = UITheme.C.green,
-          gain = "↑ 冰可乐 / 猪脚饭 / 电脑「听歌」缓降 / 聊熟人",
-          low  = "↓ <45 接不了陪玩，且明显拉低打赏红包与搬砖效率" },
-        { key = "he", name = "健康", icon = "Textures/ui_hd/icons/item_water.png",     col = UITheme.C.neonPink,
-          gain = "↑ 洗浴或出租屋过夜 / 矿泉水 / 猪脚饭与红枣茶缓回",
-          low  = "↓ <30 效率跌25%；<20 禁打工，过低高烧送诊所花¥65" },
-        { key = "hy", name = "卫生", icon = "Textures/ui_hd/icons/nav_sleep.png",      col = UITheme.C.cyan,
-          gain = "↑ 电脑「清桌」(+8) / 洗浴过夜回满（高配机免清内存）",
-          low  = "↓ <25 全游戏效率降8%，大厅老机卡顿未清内存效率-22%" },
-        { key = "fm", name = "名气", icon = "Textures/ui_hd/icons/star.png",           col = UITheme.C.neonPink,
-          gain = "↑ 交付QQ高价单 / 熟练破20档 / 夺冠 / 连麦涨粉",
-          low  = "★ 名气越高，QQ断单越短·大老板单越多·可收小弟" },
+        { key = "en", name = "精力", icon = "Textures/ui_hd/icons/stat_en.png",
+          desc = "干活体力，过低降速，归零强制休息。" },
+        { key = "fu", name = "饱腹", icon = "Textures/ui_hd/icons/stat_fu.png",
+          desc = "饥饿程度，过低持续掉健康甚至饿晕。" },
+        { key = "mo", name = "心情", icon = "Textures/ui_hd/icons/stat_mo.png",
+          desc = "心态状态，过低无法接陪玩且减收。" },
+        { key = "he", name = "健康", icon = "Textures/ui_hd/icons/stat_he.png",
+          desc = "身体底子，过低效率大跌需看病花钱。" },
+        { key = "hy", name = "卫生", icon = "Textures/ui_hd/icons/stat_hy.png",
+          desc = "整洁度，过低降全效率并易触发卡顿。" },
+        { key = "fm", name = "名气", icon = "Textures/ui_hd/icons/stat_fm.png",
+          desc = "江湖口碑，越高大单越多且早收小弟。" },
     }
     statRefs.rows = {}
-    local statGuideCards = {}
+    local statListBody = {}
     for idx, gm in ipairs(STAT_GUIDE_META) do
-        local vLbl = UI.Label { text = "68/100", fontSize = 12, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" }
-        statRefs.rows[gm.key] = vLbl
-        statGuideCards[idx] = UI.Panel {
-            width = "100%", height = 60, paddingHorizontal = 9, paddingVertical = 4, gap = 2,
-            flexDirection = "column", justifyContent = "center",
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        local vLbl = UI.Label { text = "68", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
+        local maxLbl = UI.Label { text = "/100", fontSize = 11, color = UITheme.C.textDim, whiteSpace = "nowrap" }
+        local bar = CycleLedgerWidget.StatGaugeBar {
+            statKey = gm.key, value = 0.68, flexGrow = 1, flexBasis = 0, height = 10,
+        }
+        statRefs.rows[gm.key] = { lbl = vLbl, bar = bar }
+        statListBody[#statListBody + 1] = UI.Row {
+            width = "100%", height = 50, gap = 10, alignItems = "center",
             children = {
-                UITheme.NineSlice { preset = "cell" },
-                UI.Row {
-                    width = "100%", height = 18, alignItems = "center", justifyContent = "space-between",
+                UITheme.HDImage { src = gm.icon, width = 36, height = 36, flexShrink = 0 },
+                UI.Column {
+                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 4, justifyContent = "center",
                     children = {
                         UI.Row {
-                            gap = 5, alignItems = "center",
+                            width = "100%", height = 18, alignItems = "center", gap = 8,
                             children = {
-                                UITheme.HDImage { src = gm.icon, width = 16, height = 16, flexShrink = 0 },
-                                UI.Label { text = gm.name, fontSize = 12, fontWeight = "bold", color = gm.col, whiteSpace = "nowrap" },
+                                UI.Label { text = gm.name, fontSize = 14, fontWeight = "bold", color = UITheme.C.white, width = 32, flexShrink = 0, whiteSpace = "nowrap" },
+                                bar,
+                                UI.Row {
+                                    alignItems = "baseline", flexShrink = 0,
+                                    children = { vLbl, maxLbl },
+                                },
                             },
                         },
-                        vLbl,
+                        UI.Label { text = gm.desc, fontSize = 11.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
                     },
                 },
-                UI.Label { text = gm.gain, fontSize = 10, color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
-                UI.Label { text = gm.low,  fontSize = 10, color = (gm.key == "fm") and UITheme.C.amber or UITheme.C.red, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
             },
         }
+        if idx < #STAT_GUIDE_META then
+            statListBody[#statListBody + 1] = UI.Panel { width = "100%", height = 1, backgroundColor = { 110, 148, 206, 48 } }
+        end
     end
-    local statListBody = {
-        UI.Label { text = "五维定效率，名气关乎QQ派单与收人", fontSize = 11, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
-    }
-    for _, c in ipairs(statGuideCards) do statListBody[#statListBody + 1] = c end
     statRefs.btnAdFreeze = UITheme.Button {
-        text = "5天护体", variant = "cyan", flexGrow = 1.25, flexBasis = 0, height = 38, fontSize = 11.5,
+        text = "5天护体", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 12,
         onClick = function()
             AdService.ShowRewardAd("need_freeze", "连续5天不掉饱腹/心情/卫生", function()
                 GameEngine.ActivateNeedFreezeAd()
@@ -796,9 +794,9 @@ function NarrativeModals.BuildAll(onActionRefresh)
             end)
         end,
     }
-    built[#built + 1] = makeShell("stat_guide", "身体状态与名气指南", "93%", 520, statListBody, {
+    built[#built + 1] = makeShell("stat_guide", "状态与名气说明", "92%", 468, statListBody, {
         statRefs.btnAdFreeze,
-        UITheme.Button { text = "记住了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
+        UITheme.Button { text = "知道了", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, onClick = function() closeAll() end },
     }, false)
 
     -- J. 《农药峡谷》代练结单结果弹窗（成功/失败明晰账目与押金规则）
@@ -857,22 +855,26 @@ function NarrativeModals.BuildAll(onActionRefresh)
     ordRefs.title = ordTitle
     built[#built + 1] = ordOv
 
-    -- K. 精力归零周期结算 + 必须选择休息方式弹窗（结算本周期收支 -> 选休息 -> 推进时间回满100）
-    restRefs.cycleLbl = UI.Label {
-        text = "本周期收支：收入 +¥0 · 支出 -¥0 · 净 +¥0", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold,
-        width = "100%", whiteSpace = "normal", lineHeight = 1.32, textAlign = "center",
+    -- K. 精力归零周期结算 + 收支对账单 + 纯文选择过夜方式（保留项目外框，复刻概念对账单排版）
+    restRefs.title = UI.Label {
+        text = "第1周期 · 收支对账单", fontSize = 15.5, fontWeight = "bold", color = UITheme.C.gold,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
-    restRefs.subLbl = UI.Label {
-        text = "精力耗尽已下机，选一档休息回满", fontSize = 11, color = UITheme.C.cyan,
-        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+    restRefs.netLbl = UI.Label {
+        text = "净赚 +¥0", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap",
     }
+    local netBadge = UI.Panel {
+        height = 26, paddingHorizontal = 10, justifyContent = "center", alignItems = "center", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { UITheme.NineSlice { preset = "pill" }, restRefs.netLbl },
+    }
+    restRefs.ledgerTable = CycleLedgerWidget.CycleLedgerTable { width = "100%", height = 290 }
     restRefs.btns = {}
     local restBtnsCol = {}
     for _, opt in ipairs(SleepCfg.OPTIONS) do
-        local optIcon = UITheme.HDImage { src = UITheme.ResolvePath(opt.icon or "icons/nav_sleep.png"), width = 28, height = 28, flexShrink = 0 }
         local b = UITheme.Button {
-            text = opt.name, flexGrow = 1, flexBasis = 0, height = 38, fontSize = 11.5, paddingHorizontal = 6,
-            variant = (opt.id == "seat") and "slate" or ((opt.id == "bath") and "gold" or "cyan"),
+            text = opt.name, width = "100%", height = 34, fontSize = 12, paddingHorizontal = 8,
+            variant = (opt.id == "bath") and "gold" or ((opt.id == "seat") and "slate" or "cyan"),
             onClick = function()
                 if GameEngine.RestAndAdvance(opt.id) then
                     closeAll()
@@ -880,29 +882,36 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 end
             end,
         }
-        local row = UI.Row { width = "100%", height = 38, gap = 8, alignItems = "center", children = { optIcon, b } }
-        restRefs.btns[opt.id] = { opt = opt, btn = b, row = row }
-        restBtnsCol[#restBtnsCol + 1] = row
+        restRefs.btns[opt.id] = { opt = opt, btn = b }
+        restBtnsCol[#restBtnsCol + 1] = b
     end
-    local restOv, restTitle = makeShell("must_rest", "本周期结算 · 选休息", "90%", nil, {
-        UI.Panel {
-            width = "100%", paddingHorizontal = 4, paddingVertical = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = { restRefs.cycleLbl },
+    local restCard = UI.Panel {
+        width = "94%", maxWidth = 358, padding = 10, gap = 7, flexDirection = "column", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        onClick = function() end,
+        children = {
+            UITheme.NineSlice { preset = "panel" },
+            UI.Row { width = "100%", height = 28, alignItems = "center", gap = 6, children = { restRefs.title, netBadge } },
+            restRefs.ledgerTable,
+            UI.Row {
+                width = "100%", height = 16, gap = 6, alignItems = "center",
+                children = {
+                    UI.Panel { flexGrow = 1, flexBasis = 0, height = 1, backgroundColor = { 216, 174, 86, 95 } },
+                    UI.Label { text = "精力耗尽 · 选择过夜方式", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
+                    UI.Panel { flexGrow = 1, flexBasis = 0, height = 1, backgroundColor = { 216, 174, 86, 95 } },
+                },
+            },
+            UI.Column { width = "100%", gap = 6, children = restBtnsCol },
         },
-        UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider },
-        restRefs.subLbl,
-        UI.Column { width = "100%", gap = 6, children = restBtnsCol },
-    }, {
-        UITheme.Button {
-            text = "先去前台补给", variant = "slate", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 12,
-            onClick = function()
-                Audio.Play("wb_click")
-                closeAll()
-                if onActionRefresh then onActionRefresh("reception") end
-            end,
-        },
-    }, true, 70)
-    restRefs.title = restTitle
+    }
+    local restOv = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
+        zIndex = 70,
+        children = { restCard },
+    }
+    restOv:SetVisible(false)
+    overlays.must_rest = restOv
     built[#built + 1] = restOv
 
     return built
@@ -1262,17 +1271,23 @@ function NarrativeModals.OpenStatGuide()
     closeAll()
     activeKind = "stat_guide"
     local st = s.p1.st or {}
-    for k, lbl in pairs(statRefs.rows or {}) do
+    for k, row in pairs(statRefs.rows or {}) do
         local raw = (k == "fm") and State.GetFame(s) or (st[k] or 0)
-        local v = math.floor(raw + 0.5)
-        lbl:SetText(string.format("%d / 100", v))
-        if k == "fm" then
-            if v >= 60 then lbl:SetFontColor(UITheme.C.gold)
-            else lbl:SetFontColor(UITheme.C.cyan) end
-        else
-            if v < 25 then lbl:SetFontColor(UITheme.C.red)
-            elseif v < 50 then lbl:SetFontColor(UITheme.C.amber)
-            else lbl:SetFontColor(UITheme.C.green) end
+        local v = math.max(0, math.min(100, math.floor(raw + 0.5)))
+        if row.lbl then
+            row.lbl:SetText(tostring(v))
+            if k == "fm" then
+                row.lbl:SetFontColor(v >= 60 and UITheme.C.gold or UITheme.C.cyan)
+            elseif v < 25 then
+                row.lbl:SetFontColor(UITheme.C.red)
+            elseif v < 50 then
+                row.lbl:SetFontColor(UITheme.C.amber)
+            else
+                row.lbl:SetFontColor(UITheme.C.green)
+            end
+        end
+        if row.bar and row.bar.SetValue then
+            row.bar:SetValue(v / 100)
         end
     end
     local ab = State.EnsureAdBuffs(s)
@@ -1335,23 +1350,61 @@ function NarrativeModals.OpenRestPrompt()
     local p1 = s.p1
     local snap = p1.lastCycleSummary or p1.dailyLedger or {}
     local cycNo = snap.cycle or (p1.cycleIndex or 1)
-    local inc = math.floor(snap.income or 0)
-    local exp = math.floor(snap.expense or 0)
-    local net = inc - exp
+    local incTotal = math.floor(snap.income or 0)
+    local expTotal = math.floor(snap.expense or 0)
+    local net = incTotal - expTotal
+
+    restRefs.title:SetText(string.format("第%d周期 · 收支对账单", cycNo))
+    restRefs.netLbl:SetText(string.format("%s %s¥%d", net >= 0 and "净赚" or "净亏", net >= 0 and "+" or "-", math.abs(net)))
+    restRefs.netLbl:SetFontColor(net >= 0 and UITheme.C.gold or UITheme.C.red)
+
+    local incMap = snap.inc or {}
+    local incGroups = {
+        { label = "出金/行情变现", val = math.floor((incMap.sell or 0) + 0.5) },
+        { label = "代练/号池零工", val = math.floor((incMap.boost or 0) + (incMap.account or 0) + (incMap.job or 0) + 0.5) },
+        { label = "陪玩/工作/其他", val = math.floor((incMap.companion or 0) + (incMap.studio or 0) + (incMap.loan or 0) + (incMap.other or 0) + 0.5) },
+    }
+    local incRows = {}
+    for _, g in ipairs(incGroups) do
+        if g.val > 0 then incRows[#incRows + 1] = g end
+    end
+    if #incRows == 0 then incRows = { { label = "本期暂无收入", val = 0 } } end
+
+    local expMap = snap.exp or {}
+    local expGroups = {
+        { label = "充上网卡/机费", val = math.floor((expMap.card or 0) + (expMap.seat or 0) + 0.5) },
+        { label = "水吧餐饮吃喝", val = math.floor((expMap.food or 0) + 0.5) },
+        { label = "过夜/外设/其他", val = math.floor((expMap.sleep or 0) + (expMap.gear or 0) + (expMap.invest or 0) + (expMap.social or 0) + (expMap.studio or 0) + (expMap.other or 0) + 0.5) },
+    }
+    local expRows = {}
+    for _, g in ipairs(expGroups) do
+        if g.val > 0 then expRows[#expRows + 1] = g end
+    end
+    if #expRows == 0 then expRows = { { label = "本期暂无支出", val = 0 } } end
+
     local gm = snap.gold or {}
-    local coinNote = string.format("无色%.1f万 · 摸金%.1f万 · 元宝%.1f万", gm.gold or 0, gm.raid or 0, gm.private or 0)
-    restRefs.cycleLbl:SetText(string.format("第%d精力周期结束：入+¥%d / 出-¥%d / 净%s¥%d\n打币：%s",
-        cycNo, inc, exp, net >= 0 and "+" or "", net, coinNote))
-    restRefs.subLbl:SetText("选一档休息推进时间，精力回满 100 开启下轮")
+    local goldText = string.format("无色 %.1f万  |  摸金 %.1f万  |  元宝 %.1f万", gm.gold or 0, gm.raid or 0, gm.private or 0)
+    if restRefs.ledgerTable and restRefs.ledgerTable.SetData then
+        restRefs.ledgerTable:SetData({
+            incRows = incRows,
+            incTotal = incTotal,
+            expRows = expRows,
+            expTotal = expTotal,
+            goldText = goldText,
+            cashVal = s.cash or 0,
+            cardVal = p1.cardBalance or 0,
+        })
+    end
+
     for id, item in pairs(restRefs.btns or {}) do
         local opt = item.opt
         local isHome = (id == "home")
         if isHome and not p1.hasHome then
-            if item.row then setVis(item.row, false) else item.btn:SetVisible(false) end
+            setVis(item.btn, false)
         else
-            if item.row then setVis(item.row, true) else item.btn:SetVisible(true) end
+            setVis(item.btn, true)
             local costTxt = (opt.cost or 0) > 0 and ("¥" .. opt.cost) or "免费"
-            local extra = (id == "bath") and "·饱腹卫生" or ((id == "hostel") and "·卫生+40" or ((id == "home") and "·心情+12" or "·省钱"))
+            local extra = (id == "bath") and "·饱腹卫生" or ((id == "hostel") and "·卫生+40" or ((id == "home") and "·心情+12" or ""))
             item.btn:SetLabel(string.format("%s · %s (%dh回满%s)", opt.name, costTxt, opt.hours or 6, extra))
             item.btn:SetBtnDisabled((opt.cost or 0) > 0 and (s.cash or 0) < opt.cost)
         end

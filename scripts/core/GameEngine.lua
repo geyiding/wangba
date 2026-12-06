@@ -263,6 +263,7 @@ local function buildEventBadges(cost, fx)
     if fx.rep and fx.rep ~= 0 then out[#out + 1] = string.format("口碑 %+.1f", fx.rep) end
     if fx.authority and fx.authority ~= 0 then out[#out + 1] = string.format("威望 %+d", math.floor(fx.authority)) end
     if fx.trust_xiaoliu then out[#out + 1] = string.format("小刘好感 %+d", fx.trust_xiaoliu) end
+    if fx.trust_suwanqing then out[#out + 1] = string.format("晚晴好感 %+d", fx.trust_suwanqing) end
     if fx.trust_laowang then out[#out + 1] = string.format("老王好感 %+d", fx.trust_laowang) end
     if fx.trust_laoli then out[#out + 1] = string.format("老李好感 %+d", fx.trust_laoli) end
     if fx.trust_mom then out[#out + 1] = string.format("妈妈好感 %+d", fx.trust_mom) end

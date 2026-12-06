@@ -2505,6 +2505,9 @@ function PhoneModal.OpenRedPacketGroup(packetId)
     elseif rpGroupApi_ and rpGroupApi_.closePopup then
         rpGroupApi_.closePopup()
     end
+    if rpGroupApi_ and rpGroupApi_.scrollToBottom then
+        rpGroupApi_.scrollToBottom()
+    end
     PhoneModal.Refresh()
 end
 

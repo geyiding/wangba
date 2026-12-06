@@ -8,7 +8,7 @@ local EventsP1 = {}
 local CORE = {
     {
         id = "p1_outage", title = "全场断网", portrait = "portraits/npc_xiaoliu.png", minDay = 1, cd = 8,
-        body = "电信断网，大厅瞬间掉线一片哀嚎。",
+        body = "电信断网，夜班网管小刘忙着重启路由器。",
         choices = {
             { label = "趴桌眯30分", fx = { en = 8, actStop = true }, toast = "趁断网小憩片刻，精力+8" },
             { label = "用手机热点顶", cost = 8, fx = { mo = -2 }, toast = "花¥8买流量包继续挂机" },
@@ -32,11 +32,11 @@ local CORE = {
         },
     },
     {
-        id = "p1_found_card", title = "捡到一张网卡", portrait = "portraits/avatar_p1.png", minDay = 1, cd = 14,
-        body = "机箱缝卡着张旧网卡，里面还剩 ¥22 网费。",
+        id = "p1_found_card", title = "捡到一张网卡", portrait = "portraits/npc_suwanqing.png", minDay = 1, cd = 14,
+        body = "机箱缝卡着旧网卡，还剩 ¥22 网费。",
         choices = {
-            { label = "交给网管小刘", fx = { mo = 6, trust_xiaoliu = 12 }, toast = "小刘记你一个人情！信任+12" },
-            { label = "悄悄充自己账上", fx = { cash = 22, mo = -2 }, toast = "省下 ¥22 网费，心里略微心虚" },
+            { label = "交给前台苏晚晴", fx = { mo = 6, trust_suwanqing = 8 }, toast = "苏晚晴点赞：回头给你留好机位！" },
+            { label = "悄悄充自己账上", fx = { cash = 22, mo = -2 }, toast = "省下 ¥22，心里略微心虚" },
         },
     },
     {
@@ -50,9 +50,9 @@ local CORE = {
     {
         id = "p1_hall_fight", title = "大厅打架报警", portrait = "portraits/npc_xiaoliu.png", minDay = 3, cd = 12,
         cond = function(s) return s.p1.seat == "hall" end,
-        body = "两小伙因抢蓝打起来，小刘报警停机查证。",
+        body = "两小伙起争执，夜班网管小刘忙着拉架。",
         choices = {
-            { label = "帮小刘拉架", fx = { en = -8, trust_xiaoliu = 15, trust_laowang = 8 }, toast = "老王和小刘对你刮目相看" },
+            { label = "帮小刘劝架解围", fx = { en = -8, trust_xiaoliu = 15, trust_laowang = 8 }, toast = "夜班网管小刘和老王对你刮目相看" },
             { label = "躲角落看戏", fx = { mo = 4, actStop = true }, toast = "吃瓜半小时，开工被打断" },
         },
     },
@@ -83,9 +83,9 @@ local CORE = {
         },
     },
     {
-        id = "p1_smelly_neighbor", title = "邻座嫌弃眼神", portrait = "portraits/avatar_p1.png", minDay = 2, cd = 8,
+        id = "p1_smelly_neighbor", title = "邻座嫌弃眼神", portrait = "portraits/npc_xiaoliu.png", minDay = 2, cd = 8,
         cond = function(s) return s.p1.st.hy < 30 end,
-        body = "刚坐下的妹子捂鼻挪位，小刘朝你使眼色。",
+        body = "刚坐下妹子掩鼻挪位，夜班网管小刘使眼色。",
         choices = {
             { label = "马上去洗个澡(¥35)", cost = 35, fx = { hy = 55, mo = 6 }, toast = "找青旅冲了澡，神清气爽" },
             { label = "厚着脸皮继续", fx = { mo = -8, trust_xiaoliu = -3 }, toast = "自尊心受挫，心情-8" },
@@ -164,11 +164,11 @@ local CORE = {
         },
     },
     {
-        id = "p1_share_charger", title = "小刘借你快充头", portrait = "portraits/npc_xiaoliu.png", minDay = 2, cd = 10,
-        body = "手机快关机，小刘丢来 65W 快充：「用完还。」",
+        id = "p1_share_charger", title = "夜班网管借快充", portrait = "portraits/npc_xiaoliu.png", minDay = 2, cd = 10,
+        body = "手机快关机，夜班网管小刘丢来 65W 快充。",
         choices = {
-            { label = "顺手请他喝瓶可乐(¥4)", cost = 4, fx = { mo = 8, trust_xiaoliu = 12 }, toast = "小刘笑嘻了：以后给你留靠窗好机位" },
-            { label = "道谢记在心里", fx = { mo = 4, trust_xiaoliu = 4 }, toast = "有熟人照应真暖心" },
+            { label = "请小刘喝冰可乐(¥4)", cost = 4, fx = { mo = 8, trust_xiaoliu = 12 }, toast = "夜班网管小刘：以后给你留靠窗好位！" },
+            { label = "道谢记在心里", fx = { mo = 4, trust_xiaoliu = 4 }, toast = "有店员照应真暖心" },
         },
     },
     {
@@ -187,11 +187,11 @@ local CORE = {
         },
     },
     {
-        id = "p1_keyboard_sticky", title = "借到别人泼过可乐的键盘", portrait = "portraits/avatar_p1.png", minDay = 1, cd = 10,
+        id = "p1_keyboard_sticky", title = "泼过可乐的键盘", portrait = "portraits/npc_suwanqing.png", minDay = 1, cd = 10,
         cond = function(s) return s.p1.seat == "hall" end,
         body = "大厅空格键黏糊糊回弹极慢，像洒过饮料。",
         choices = {
-            { label = "找小刘换一套备用", fx = { en = -2, trust_xiaoliu = 4 }, toast = "小刘给换了干净键盘" },
+            { label = "找前台晚晴换备用", fx = { en = -2, trust_suwanqing = 4 }, toast = "苏晚晴拿来备用键盘：好感+4" },
             { label = "纸巾擦擦凑合用", fx = { mo = -5, hy = -3 }, toast = "手感难受，心情-5" },
         },
     },
@@ -207,7 +207,7 @@ local CORE = {
     {
         id = "p1_regular_perk", title = "老顾客特权解锁", portrait = "portraits/npc_xiaoliu.png", minDay = 6, cd = 999,
         cond = function(s) return s.npcs.xiaoliu.trust >= 45 and not s.p1.regularBonus end,
-        body = "小刘：「老板给你老客价：免1h网费还留窗位！」",
+        body = "夜班网管小刘：「老板给你老客 85 折卡！」",
         choices = {
             { label = "谢谢刘哥！", fx = { regularBonus = true, mo = 12 }, toast = "解锁「老顾客」身份：网费享受85折优惠！" },
         },
@@ -234,7 +234,7 @@ local FLAVORS = {
     { "p1_f16", "椅子液压杆轻微晃动", "转椅吱呀响，调低一格居然稳住了。", -1, 0, 0, 0 },
     { "p1_f17", "熟人发来游戏攻略", "老哥发来新本速刷路线，手顺不少。", 5, 0, 0, 18 },
     { "p1_f18", "路边发小传单", "塞了张按摩传单，瞄了眼价格默默收好。", 2, 0, 0, 0 },
-    { "p1_f19", "前台多找两块零钱", "买水多找了两块，老实退回小刘，赞。", 5, 0, 0, 0 },
+    { "p1_f19", "吧台多找两块零钱", "买水多找两块，退回前台晚晴获赞。", 5, 0, 0, 0 },
     { "p1_f20", "老李教你蹭热点秘籍", "老李偷授哪家热水最烫、洗浴领免费券。", 6, 0, 0, 0 },
     { "p1_f21", "群里晒工资条破防", "老同学晒年终奖，默默切回游戏多刷。", -7, 4, 0, 0 },
     { "p1_f22", "半夜肚子咕咕闹脾气", "太久没吃热正餐，胃反酸少啃点面。", -3, 0, -4, 0 },
