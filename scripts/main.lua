@@ -48,6 +48,9 @@ local BrowserModal = require("ui/BrowserModal")
 local BossOpsModal = require("ui/BossOpsModal")
 local RivalWarModal = require("ui/RivalWarModal")
 local EsportsMatchModal = require("ui/EsportsMatchModal")
+local EsportsBattleModal = require("ui/EsportsBattleModal")
+local SleepCutsceneOverlay = require("ui/SleepCutsceneOverlay")
+local PanDianGoalModal = require("ui/PanDianGoalModal")
 local TutorialGuide = require("ui/TutorialGuide")
 local ConsumeModal = require("ui/ConsumeModal")
 local DialogChatModal = require("ui/DialogChatModal")
@@ -99,6 +102,9 @@ local function SyncScreens()
         BossOpsModal.Close()
         RivalWarModal.Close()
         EsportsMatchModal.Close()
+        EsportsBattleModal.Close()
+        SleepCutsceneOverlay.Close()
+        PanDianGoalModal.Close()
         TitleScreen.SetVisible(true)
         HudP1.SetVisible(false)
         HudP2.SetVisible(false)
@@ -121,6 +127,9 @@ local function SyncScreens()
             BrowserModal.CloseAlert()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
+            EsportsBattleModal.Close()
+            SleepCutsceneOverlay.Close()
+            PanDianGoalModal.Close()
         else
             BossOpsModal.Close()
             RivalWarModal.Close()
@@ -138,8 +147,27 @@ local function IsAnyModalOpen()
         or NightShiftModal.IsOpen() or SkillModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
         or InteractiveAlertModal.IsOpen()
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
+        or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
         or TutorialGuide.IsBlockingModalOpen()
+end
+
+-- 仅当玩家当前「独占浏览网吧电脑屏」且上方没有任何覆盖弹窗时返回 true（用于隔离爆装浮窗，绝不抢占其他界面）
+local function IsPcDesktopExclusive()
+    if GameEngine.mode ~= "playing" or not PcDesktopModal.IsOpen() then return false end
+    if PhoneModal.IsOpen() or SkillModal.IsOpen() or ReceptionModal.IsOpen()
+        or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
+        or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
+        or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
+        or InteractiveAlertModal.IsOpen() or EsportsBattleModal.IsOpen()
+        or PanDianGoalModal.IsOpen() or SleepCutsceneOverlay.IsOpen()
+        or ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
+        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or AdService.IsShowing()
+        or TutorialGuide.IsBlockingModalOpen()
+    then
+        return false
+    end
+    return true
 end
 
 -- 右下角随机事件与提示角标情景白名单：
@@ -155,6 +183,7 @@ local function IsCornerPopupAllowed()
         or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
         or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
+        or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
         or ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
         or TutorialGuide.IsBlockingModalOpen()
@@ -183,6 +212,7 @@ local function RefreshAllHud()
     if BossOpsModal.IsOpen() then BossOpsModal.Refresh() end
     if RivalWarModal.IsOpen() then RivalWarModal.Refresh() end
     if EsportsMatchModal.IsOpen() then EsportsMatchModal.Refresh() end
+    if PanDianGoalModal.IsOpen() then PanDianGoalModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
     TutorialGuide.Refresh(
         ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
@@ -274,7 +304,7 @@ local function BuildRootUI()
         end,
         onBar = function() ModalRouter.OpenBar(1) end,
         onRecharge = function() ModalRouter.OpenReception(2) end,
-        onSell = function(k) PhoneModal.OpenApp("market", k); RefreshAllHud() end,
+        onSell = function(k) PhoneModal.OpenApp("market", "owned", k); RefreshAllHud() end,
         onSeat = ModalRouter.OpenSeat,
         onSleep = ModalRouter.OpenSleep,
         onOut = ModalRouter.OpenOut,
@@ -298,6 +328,10 @@ local function BuildRootUI()
         onStaff = ModalRouter.OpenStaff,
         onMarketing = ModalRouter.OpenMarketing,
         onShop = ModalRouter.OpenShop,
+        onShares = function()
+            ModalRouter.OpenChapterGoal()
+            RefreshAllHud()
+        end,
         onBossOps = function() ModalRouter.OpenBossOps(1) end,
         onRivalWar = ModalRouter.OpenRivalWar,
         onNotice = SystemModals.OpenUpdateNotes,
@@ -377,7 +411,7 @@ local function BuildRootUI()
         end,
         onOpenBar = function() ModalRouter.OpenBar(1) end,
         onOpenReception = function(tabIdx) ModalRouter.OpenReception(tabIdx) end,
-        onOpenMarket = function(curKey) PhoneModal.OpenApp("market", curKey); RefreshAllHud() end,
+        onOpenMarket = function(curKey) PhoneModal.OpenApp("market", "owned", curKey); RefreshAllHud() end,
         onCleanTrash = function()
             GameEngine.CleanDeskTrash()
             RefreshAllHud()
@@ -452,7 +486,9 @@ local function BuildRootUI()
             RefreshAllHud()
         end,
         onSleep = function(optId)
-            GameEngine.StartSleep(optId)
+            if GameEngine.RestAndAdvance(optId) then
+                SleepCutsceneOverlay.Play(optId, nil, RefreshAllHud)
+            end
             RefreshAllHud()
         end,
         onOpenSqChat = function()
@@ -569,6 +605,19 @@ local function BuildRootUI()
             end
             return false
         end,
+        onStartEsportsBattle = function(s2)
+            EsportsBattleModal.OpenBattle(s2, GameEngine.rng)
+            RefreshAllHud()
+        end,
+    })
+    local esportsBattleOverlay = EsportsBattleModal.Build(function() return GameEngine.state end, {
+        onDirty = function() RefreshAllHud() end,
+        onDone = function() RefreshAllHud() end,
+        onGoSkills = function()
+            PhoneModal.Close()
+            ModalRouter.OpenSkills()
+            RefreshAllHud()
+        end,
     })
     OrderModal.SetPhoneRedirect(function()
         PhoneModal.OpenApp("orders")
@@ -608,6 +657,17 @@ local function BuildRootUI()
     local bossOpsOverlay = BossOpsModal.Build(function() RefreshAllHud() end)
     local rivalWarOverlay = RivalWarModal.Build(function() RefreshAllHud() end)
     local esportsMatchOverlay = EsportsMatchModal.Build(function() RefreshAllHud() end)
+    local panDianGoalOverlay = PanDianGoalModal.Build(function() return GameEngine.state end, {
+        onOpenPanDian = function()
+            NarrativeModals.OpenPanDian()
+            RefreshAllHud()
+        end,
+        onBuyShares = function(pct)
+            local ok, info = GameEngine.BuyCafeShares(pct)
+            RefreshAllHud()
+            return ok, info
+        end,
+    })
     local browserAlertOverlay = BrowserModal.BuildAlertOverlay()
     local tutorialCard = TutorialGuide.Build(function() RefreshAllHud() end)
     local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)
@@ -627,6 +687,9 @@ local function BuildRootUI()
             BossOpsModal.Close()
             RivalWarModal.Close()
             EsportsMatchModal.Close()
+            EsportsBattleModal.Close()
+            SleepCutsceneOverlay.Close()
+            PanDianGoalModal.Close()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             SystemModals.CloseAll()
@@ -656,6 +719,9 @@ local function BuildRootUI()
             BossOpsModal.Close()
             RivalWarModal.Close()
             EsportsMatchModal.Close()
+            EsportsBattleModal.Close()
+            SleepCutsceneOverlay.Close()
+            PanDianGoalModal.Close()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             NarrativeModals.Close()
@@ -693,7 +759,7 @@ local function BuildRootUI()
     toastPanel_:SetVisible(false)
 
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -704,6 +770,7 @@ local function BuildRootUI()
     rootChildren[#rootChildren + 1] = LootDropOverlay.Build()
     rootChildren[#rootChildren + 1] = CashFxOverlay.Build(function() HudP1.PulseCash() end)
     rootChildren[#rootChildren + 1] = AdService.BuildOverlay()
+    rootChildren[#rootChildren + 1] = SleepCutsceneOverlay.Build()
 
     return UI.Panel {
         id = "root", width = "100%", height = "100%",
@@ -826,6 +893,10 @@ function Start()
         AdService = AdService,
         RedPacketGroup = RedPacketGroup,
         EsportsApp = EsportsApp,
+        EsportsBattleModal = EsportsBattleModal,
+        SleepCutsceneOverlay = SleepCutsceneOverlay,
+        PanDianGoalModal = PanDianGoalModal,
+        IsPcDesktopExclusive = IsPcDesktopExclusive,
         IsCornerPopupAllowed = IsCornerPopupAllowed,
         SyncScreens = SyncScreens,
         RefreshAllHud = RefreshAllHud,
@@ -871,6 +942,7 @@ function HandleUpdate(eventType, eventData)
     local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or phoneBlocking
         or CrewModal.IsOpen() or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
+        or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
@@ -889,6 +961,8 @@ function HandleUpdate(eventType, eventData)
     EsportsMatchModal.Tick(dt)
     ConsumeModal.Update(dt)
     PhoneModal.Update(dt)
+    EsportsBattleModal.Update(dt)
+    SleepCutsceneOverlay.Update(dt)
     AdService.Update(dt)
     HudP1.Update(dt)
     if State.runtime.openBossMystery then
@@ -900,24 +974,38 @@ function HandleUpdate(eventType, eventData)
     CashFxOverlay.Update(dt, cx, cy)
     local ltx, lty = PcDesktopModal.GetCoinTarget()
     if not ltx then ltx, lty = cx, cy end
+    local pcExclusive = IsPcDesktopExclusive()
+    LootDropOverlay.SetSuppressed(not pcExclusive)
     if State.runtime.pendingLootCard then
         local lc = State.runtime.pendingLootCard
         State.runtime.pendingLootCard = nil
-        if sNow and sNow.phase == 1 and PcDesktopModal.IsOpen() then
+        if sNow and sNow.phase == 1 and pcExclusive then
             LootDropOverlay.Enqueue(lc)
         end
     end
     LootDropOverlay.Update(dt, ltx, lty)
+    if State.runtime.clearRpDropPopup or (sNow and sNow.phase == 1 and not RedPacketGroup.HasOpenPacket(sNow)) then
+        State.runtime.clearRpDropPopup = false
+        CornerPopupOverlay.ClearByKey("rp_drop")
+    end
+    if State.runtime.clearGroupOrderPopup or (sNow and sNow.phase == 1 and OrderGroup.CountOpenOffers(sNow) == 0) then
+        State.runtime.clearGroupOrderPopup = false
+        CornerPopupOverlay.ClearByKey("qq_group")
+    end
     CornerPopupOverlay.Update(dt, modalBlocksPopup)
 
-    if signal == "order_result" and not NarrativeModals.IsOpen() then
+    local canModalInterrupt = not NarrativeModals.IsOpen() and not SleepCutsceneOverlay.IsOpen()
+        and not PanDianGoalModal.IsOpen() and not EsportsBattleModal.IsOpen()
+        and not AdService.IsShowing() and not InteractiveAlertModal.IsOpen()
+        and not SystemModals.IsOpen() and not ModalGrid.IsOpen()
+    if signal == "order_result" and canModalInterrupt then
         local res = State.runtime.pendingOrderResult
         State.runtime.pendingOrderResult = nil
         if res then NarrativeModals.OpenOrderResult(res) end
-    elseif signal == "must_rest" and not NarrativeModals.IsOpen() then
+    elseif signal == "must_rest" and canModalInterrupt then
         State.runtime.pendingRestPrompt = false
         NarrativeModals.OpenRestPrompt()
-    elseif signal == "low_hunger" and not NarrativeModals.IsOpen() then
+    elseif signal == "low_hunger" and canModalInterrupt then
         State.runtime.pendingLowHungerAlert = false
         NarrativeModals.OpenLowHungerAlert()
     elseif signal == "live_event" and popupAllowed then
@@ -1001,7 +1089,7 @@ function HandleUpdate(eventType, eventData)
         local viewingGroup = PhoneModal.IsViewingGroup and PhoneModal.IsViewingGroup()
         local gn = rt.pendingGroupNotice
         rt.pendingGroupNotice = nil
-        if not viewingGroup then
+        if sNow and OrderGroup.CountOpenOffers(sNow) > 0 and not viewingGroup then
             local isFlash = (gn.tier == "lightning")
             CornerPopupOverlay.Enqueue({
                 kind = "phone",
@@ -1117,7 +1205,7 @@ function HandleUpdate(eventType, eventData)
     if rt.pendingRedPacketDrop then
         local rpd = rt.pendingRedPacketDrop
         rt.pendingRedPacketDrop = nil
-        if not (PhoneModal.IsViewingRedPacketGroup and PhoneModal.IsViewingRedPacketGroup()) then
+        if sNow and RedPacketGroup.HasOpenPacket(sNow) and not (PhoneModal.IsViewingRedPacketGroup and PhoneModal.IsViewingRedPacketGroup()) then
             CornerPopupOverlay.Enqueue({
                 kind = "phone",
                 priority = 1,

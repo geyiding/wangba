@@ -2057,6 +2057,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             if callbacksRef.onAction then callbacksRef.onAction() end
             PhoneModal.Refresh()
         end,
+        onStartBattle = callbacksRef.onStartEsportsBattle,
     })
     ordersAppApi_ = OrderModal.BuildEmbedded(stateRef, {
         onAction = function()
@@ -2502,6 +2503,16 @@ function PhoneModal.OpenGroup()
     if not s or s.phase ~= 1 then return end
     ge().CheckFriendUnlocks(s)
     OrderGroup.MarkRead(s)
+    State.runtime.pendingGroupNotice = nil
+    State.runtime.clearGroupOrderPopup = true
+    local bd = s.p1 and s.p1.boostDispatch
+    if bd and bd.offers then
+        for _, o in ipairs(bd.offers) do
+            if (o.snatchRealSecLeft or 0) > 0 and (o.snatchRealSecLeft or 0) < 6.0 then
+                o.snatchRealSecLeft = 6.0
+            end
+        end
+    end
     activeApp_ = "qq"
     viewMode_ = "group"
     pickingTopic_ = false
@@ -2519,6 +2530,8 @@ function PhoneModal.OpenRedPacketGroup(packetId)
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
     RedPacketGroup.MarkRead(s)
+    State.runtime.pendingRedPacketDrop = nil
+    State.runtime.clearRpDropPopup = true
     activeApp_ = "qq"
     viewMode_ = "redpacket_group"
     pickingTopic_ = false

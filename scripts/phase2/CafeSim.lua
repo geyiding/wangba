@@ -5,6 +5,7 @@ local State = require("core/State")
 local Clock = require("core/Clock")
 local P2Data = require("config/Phase2Data")
 local CafeMystery = require("phase2/CafeMystery")
+local PanDian = require("phase1/PanDian")
 local Audio = require("core/AudioService")
 
 local CafeSim = {}
@@ -292,7 +293,11 @@ function CafeSim.AddAuthority(s, delta)
 end
 
 function CafeSim.GetBossTitle(s)
+    local sharePct = (s and s.pandian and s.pandian.sharePct) or 0
     local a = (s and s.p2 and s.p2.authority) or 15
+    if sharePct <= 50 then
+        return (a >= 35) and "金牌管理员" or "网吧管理员"
+    end
     if a >= 75 then return "电竞大亨"
     elseif a >= 50 then return "街区话事人"
     elseif a >= 25 then return "铁腕掌柜"
@@ -670,14 +675,16 @@ function CafeSim.FinishDay(s, rng)
     local grossRev = (d.revSeat or 0) + (d.revBar or 0) + (d.revOther or 0)
     local netProfit = grossRev - totalCost
 
-    -- 若还有老王盘店欠款，从日流水还 15%
-    local debtPay = 0
-    if (s.pandian.debtLeft or 0) > 0 and netProfit > 0 then
-        debtPay = math.min(s.pandian.debtLeft, math.floor(netProfit * (s.pandian.installmentRate or 0.15)))
-        s.cash = s.cash - debtPay
-        s.pandian.debtLeft = s.pandian.debtLeft - debtPay
+    -- 未满 100% 股权时，老王按未持股比例与当前话语权抽成今日营业净利
+    local ownerCut = 0
+    local sharePct = (s.pandian and s.pandian.sharePct) or 100
+    local cutRate = PanDian.GetLaoWangCutRate(s)
+    if cutRate > 0 and netProfit > 0 then
+        ownerCut = math.floor(netProfit * cutRate)
+        s.cash = s.cash - ownerCut
     end
-    d.costDebt = debtPay
+    d.costOwnerCut = ownerCut
+    d.costDebt = ownerCut
 
     -- 口碑计算（硬件 + 未处理投诉 + 走客惩罚）
     local repDelta = 0.02
@@ -708,25 +715,35 @@ function CafeSim.FinishDay(s, rng)
         if p2.promoDays <= 0 then p2.promoActive = nil end
     end
 
+    p2.stage = "report"
+    p2.cafeDay = (p2.cafeDay or 1) + 1
+    s.day = (s.day or 1) + 1
+
+    -- 股份制每 5 天分红核算
+    local retainedProfit = math.max(0, netProfit - ownerCut)
+    local divPaid, divAmt = PanDian.OnDayPassed(s, retainedProfit, rng)
+    State.RecordAssetSnapshot(s)
+
     d.lastReport = {
-        cafeDay = p2.cafeDay,
+        cafeDay = p2.cafeDay - 1,
         grossRev = math.floor(grossRev),
         revSeat = math.floor(d.revSeat or 0),
         revBar = math.floor(d.revBar or 0),
         revRecharge = math.floor(d.revRecharge or 0),
         revOther = math.floor(d.revOther or 0),
-        totalCost = math.floor(totalCost + debtPay),
-        netProfit = math.floor(netProfit - debtPay),
+        totalCost = math.floor(totalCost + ownerCut),
+        ownerCut = math.floor(ownerCut),
+        netProfit = math.floor(netProfit - ownerCut),
         memberLiability = math.floor(p2.memberLiability or 0),
         debtLeft = math.floor(s.pandian.debtLeft or 0),
+        sharePct = math.floor(sharePct),
+        dividendPaid = math.floor(divPaid and (divAmt or 0) or 0),
+        dividendDaysLeft = math.max(1, PanDian.DIVIDEND_CYCLE_DAYS - ((s.pandian and s.pandian.dividendDays) or 0)),
         guests = d.guests or 0,
         walkedAway = d.walkedAway or 0,
         rep = p2.reputation,
         repDelta = repDelta,
     }
-    p2.stage = "report"
-    p2.cafeDay = (p2.cafeDay or 1) + 1
-    s.day = (s.day or 1) + 1
     Audio.Play("wb_cash")
     State.Bump(s)
     return d.lastReport

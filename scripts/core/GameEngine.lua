@@ -85,6 +85,7 @@ function GameEngine.StartNewGame(originId)
     Browser.OnNewDay(s, GameEngine.rng)
     IdSniper.RefreshDaily(s, GameEngine.rng, true)
     AuctionFlip.Ensure(s, GameEngine.rng)
+    State.RecordAssetSnapshot(s)
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
     State.Toast("先找前台苏晚晴核验身份证开卡")
@@ -167,14 +168,14 @@ local function checkChapters()
             QQBus.PushNpc(s, "xiaoliu", "「拉3位好感≥82铁杆小弟，就能包厢收菜买网吧！」")
             State.runtime.chapterBanner = { title = "★ 开启铁杆团队冲刺阶段", subtitle = "培养3名好感≥82小弟包VIP包厢自动收菜，攒钱盘店买网吧！", t = 3.5 }
             State.AddLog(s, "积蓄达标，开启包厢工作室冲刺买网吧阶段")
-        elseif ch == 3 and (assets >= 22000 or ((s.studio and s.studio.unlocked) and assets >= 15000)) then
+        elseif ch == 3 and (assets >= 15000 or ((s.pandian and (s.pandian.sharePct or 0) >= 5)) or ((s.studio and s.studio.unlocked) and assets >= 12000)) then
             s.chapter = 4
             s.pandian.unlocked = true
-            QQBus.PushNpc(s, "laowang", "「我想转店回老家了，手头稳就抽空谈接盘价？」", {
-                toastShort = "老王有意转店，速来QQ看消息",
+            QQBus.PushNpc(s, "laowang", "「老王松口愿意放股了：先尽调压估值，超10%就能当管理员！」", {
+                toastShort = "老王松口放股，速来QQ看消息",
             })
-            State.runtime.chapterBanner = { title = "★ 达到盘店谈判门槛", subtitle = "老王有意转店，去「盘店」尽调谈价准备当老板！", t = 3.8 }
-            State.AddLog(s, "达到盘店门槛，进入谈判阶段")
+            State.runtime.chapterBanner = { title = "★ 开启网吧股份认购期", subtitle = "持股>10%当管理员进二阶段，>50%当老板，每5天分红！", t = 3.8 }
+            State.AddLog(s, "资产达标，开启极速网吧尽调与股份认购")
         end
         if GameEngine.CheckFriendUnlocks then
             GameEngine.CheckFriendUnlocks(s)
@@ -252,6 +253,9 @@ local function buildEventBadges(cost, fx)
     if not fx then return out end
     if fx.cash and fx.cash ~= 0 then
         out[#out + 1] = string.format("现金 %s¥%d", fx.cash > 0 and "+" or "-", math.abs(math.floor(fx.cash)))
+    end
+    if fx.cardBalance and fx.cardBalance ~= 0 then
+        out[#out + 1] = string.format("网卡 %s¥%d", fx.cardBalance > 0 and "+" or "-", math.abs(math.floor(fx.cardBalance)))
     end
     if fx.gold and fx.gold ~= 0 then
         out[#out + 1] = string.format("无色币 %s%.1f万", fx.gold > 0 and "+" or "", fx.gold)
@@ -619,6 +623,7 @@ function GameEngine.RestAndAdvance(optId)
     Crew.OnNewCycle(s, GameEngine.rng)
     RedPacketGroup.OnEnergyCycleEnd(s)
     LiveEvents.RefreshFlips(s, GameEngine.rng, true)
+    State.RecordAssetSnapshot(s)
     SaveService.MarkDirty(s, true)
     State.Bump(s)
     return true
@@ -1007,6 +1012,8 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
             Studio.SettleDaily(s, GameEngine.rng)
             Crew.OnNewDay(s, GameEngine.rng)
             if GameEngine.TickLoanDaily then GameEngine.TickLoanDaily(s) end
+            PanDian.OnDayPassed(s, 0, GameEngine.rng)
+            State.RecordAssetSnapshot(s)
             SaveService.MarkDirty(s, true)
         end
         if s.minute == 8 * 60 then
@@ -1889,15 +1896,34 @@ function GameEngine.AnswerNight(yes)
     State.Bump(s)
 end
 
+function GameEngine.BuyCafeShares(pct)
+    local s = GameEngine.state
+    if not s then return false end
+    local ok, info = PanDian.BuyShares(s, pct)
+    if ok then
+        if info and info.enteredPhase2 then
+            SaveService.SaveLocal(s)
+            if onPhaseChangedCb then onPhaseChangedCb(s) end
+        else
+            SaveService.MarkDirty(s, true)
+        end
+    end
+    return ok, info
+end
+
 function GameEngine.CompletePanDian(mode)
     local s = GameEngine.state
     if not s then return false end
-    local ok = PanDian.CompleteTransfer(s, mode)
+    local ok, info = PanDian.CompleteTransfer(s, mode)
     if ok then
-        SaveService.SaveLocal(s)
-        if onPhaseChangedCb then onPhaseChangedCb(s) end
+        if info and info.enteredPhase2 then
+            SaveService.SaveLocal(s)
+            if onPhaseChangedCb then onPhaseChangedCb(s) end
+        else
+            SaveService.MarkDirty(s, true)
+        end
     end
-    return ok
+    return ok, info
 end
 
 function GameEngine.RedeemCode(rawCode)

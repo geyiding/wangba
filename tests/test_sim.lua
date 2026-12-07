@@ -1955,6 +1955,7 @@ V.atFrame(250, function()
     s3.p1.hasEverBooted = true
     s3.p1.st.en = 90
     s3.npcs.xiaoliu.trust = 25
+    s3.p1.suwanqing.trust = 36
 
     -- 技能联动对比：未加点 vs 加点后概率/税率/仓位变化
     local basePay0 = NightShift.PreviewPay(s3)
@@ -2034,6 +2035,7 @@ V.atFrame(250, function()
         local simS = State.New(Origins.Get("street"))
         simS.day = 3; simS.minute = 21 * 60 + 15; simS.cash = 1000; simS.p1.st.en = 95
         simS.npcs.xiaoliu.trust = 25
+        simS.p1.suwanqing.trust = 36
         NightShift.Start(simS, mcRng)
         for _ = 1, 3 do NightShift.ResolveRound(simS, 1, mcRng) end
         local sm = NightShift.Finish(simS, nil, mcRng)
@@ -2096,6 +2098,7 @@ V.atFrame(250, function()
     sUi.p1.hasEverBooted = true
     sUi.p1.st.en = 90
     sUi.npcs.xiaoliu.trust = 25
+    sUi.p1.suwanqing.trust = 36
     IdSniper.Ensure(sUi, GameEngine.rng)
     AuctionFlip.Ensure(sUi, GameEngine.rng)
     if W.SyncScreens then W.SyncScreens() end
@@ -2899,6 +2902,7 @@ do
     local ns = State.New(Origins.Get("lucky"))
     ns.day = 3; ns.minute = 21 * 60 + 20; ns.cash = 500; ns.p1.st.en = 95; ns.p1.st.mo = 50
     ns.npcs.xiaoliu.trust = 25
+    ns.p1.suwanqing.trust = 36
     local winRng = { Next = function() return 0.05 end }
     NightShift.Start(ns, GameEngine.rng)
     for _ = 1, 3 do
@@ -3069,15 +3073,15 @@ do
     s62.p1.gear.mouse = true
     s62.p1.gear.headset = true
 
-    -- 2. 盘店4线索全破额外折价¥6000 + 完整二阶段继承
+    -- 2. 盘店4线索全破额外折价¥20,000 + 完整二阶段继承
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do
         PanDian.Investigate(s62, inv.key)
     end
     PanDian.RecomputeTerms(s62)
     V.assert(s62.pandian.allCluesDone == true, "查清4项线索后应解锁全破底牌折价")
-    local p3Price = s62.pandian.askPrice - 6000
+    local p3Price = s62.pandian.askPrice - 20000
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do p3Price = p3Price - inv.discount end
-    V.assert(s62.pandian.negotiatedPrice <= p3Price, "全破底牌额外¥6,000应准确计入盘店价")
+    V.assert(s62.pandian.negotiatedPrice <= p3Price, "全破底牌额外¥20,000应准确计入盘店价")
 
     V.assert(GameEngine.CompletePanDian("full") == true, "盘店接手极速网吧应成功")
     V.assert(s62.phase == 2 and s62.p2.suwanqingRetained == true, "盘店后苏晚晴应自动留任")
@@ -3492,4 +3496,340 @@ do
         "新游抢注失败应退回 65% 准备金(仅损35%渠道费)")
 
     print("[PASS] B23 v67 全副业每日精力消耗梯度、限额广告加购与防死锁闭环验证通过")
+end
+
+-- ---------------------------------------------------------------------------
+-- B24) v68 红包群解散清角标回归 + 电竞赛事仪式感对战弹窗与胜负反馈闭环
+-- ---------------------------------------------------------------------------
+do
+    local RedPacketGroup = W.RedPacketGroup
+    local CornerPopupOverlay = W.CornerPopupOverlay
+    local EsportsApp = W.EsportsApp
+    local EsportsBattleModal = W.EsportsBattleModal
+    local State = W.State
+    local Rng = { New = function(seed)
+        local x = seed or 12345
+        return {
+            Next = function()
+                x = (x * 1664525 + 1013904223) % 4294967296
+                return x / 4294967296
+            end,
+            Int = function(_, lo, hi)
+                x = (x * 1664525 + 1013904223) % 4294967296
+                local u = x / 4294967296
+                return lo + math.floor(u * (hi - lo + 1))
+            end,
+        }
+    end }
+
+    -- 1. 红包群解散后绝不残留 rp_drop 右下角弹窗（含排队中被阻塞场景）
+    CornerPopupOverlay.ClearAll()
+    State.ClearRuntime()
+    local sRp = GameEngine.StartNewGame("street")
+    sRp.day = 3; sRp.minute = 14 * 60
+    RedPacketGroup.JoinAfterAd(sRp, Rng.New(6801))
+    local pkt1 = RedPacketGroup.DropPacket(sRp, Rng.New(6802), true)
+    V.assert(pkt1 ~= nil and RedPacketGroup.HasOpenPacket(sRp) == true, "发包后应存在待领红包")
+    V.assert(State.runtime.pendingRedPacketDrop ~= nil, "应产生 pendingRedPacketDrop")
+    State.runtime.pendingRedPacketDrop = nil
+    CornerPopupOverlay.Enqueue({
+        kind = "phone", priority = 1, dedupeKey = "rp_drop",
+        tag = "大佬庆功群 · 新红包", title = "测试包", sub = "抢包",
+    }, true) -- 阻塞态入队
+    V.assert(CornerPopupOverlay.GetQueueSize() >= 1, "阻塞态下 rp_drop 应暂存队列")
+
+    RedPacketGroup.OnEnergyCycleEnd(sRp)
+    V.assert(RedPacketGroup.HasOpenPacket(sRp) == false, "周期解散后 HasOpenPacket 必须为 false")
+    V.assert(State.runtime.pendingRedPacketDrop == nil and State.runtime.clearRpDropPopup == true,
+        "周期解散后必须清除待推红包并标记清角标")
+    if State.runtime.clearRpDropPopup or not RedPacketGroup.HasOpenPacket(sRp) then
+        State.runtime.clearRpDropPopup = false
+        CornerPopupOverlay.ClearByKey("rp_drop")
+    end
+    CornerPopupOverlay.Update(0.1, false)
+    V.assert(CornerPopupOverlay.GetQueueSize() == 0 and CornerPopupOverlay.GetCurrentPayload() == nil,
+        "解散并解除阻塞后绝不可再弹出残留 rp_drop")
+
+    -- 2. 超时过期场景（末轮发出后不再发新包）同样清空 unread 与角标标记
+    State.ClearRuntime()
+    local sExp = GameEngine.StartNewGame("street")
+    sExp.day = 3; sExp.minute = 14 * 60
+    RedPacketGroup.JoinAfterAd(sExp, Rng.New(6803))
+    local pktExp = RedPacketGroup.DropPacket(sExp, Rng.New(6804), true)
+    V.assert(pktExp ~= nil and RedPacketGroup.HasOpenPacket(sExp) == true, "开包后应有活跃红包")
+    sExp.p1.redPacketGroup.sentRounds = sExp.p1.redPacketGroup.totalRounds
+    sExp.minute = 16 * 60
+    RedPacketGroup.TickMinute(sExp, Rng.New(6805), false)
+    V.assert(RedPacketGroup.HasOpenPacket(sExp) == false and sExp.p1.redPacketGroup.unread == false,
+        "红包超时过期后 unread 与 HasOpenPacket 均应归零")
+    V.assert(State.runtime.clearRpDropPopup == true, "红包全过期应置 clearRpDropPopup")
+    State.ClearRuntime()
+
+    -- 3. EsportsApp PrepareRoundBattle / CommitRoundBattle 悬念分段与逐轮名气验证
+    local sB = GameEngine.StartNewGame("street")
+    sB.cash = 1000
+    sB.p1.st.en = 100
+    sB.p1.skill.gold = 95
+    sB.p1.talents.levels.apm_master = 5
+    sB.p1.talents.levels.macro_ops = 5
+    sB.p1.talents.levels.rank_carry = 5
+    local hiRng = { Int = function(_, lo, hi) return hi end }
+    local okReg, brB = EsportsApp.Register(sB, "gold", hiRng)
+    V.assert(okReg and brB ~= nil, "v68 毒奶粉报名应成功")
+    GameEngine.AdvanceMinutes(65)
+
+    local f0 = State.GetFame(sB)
+    local okP1, plan1 = EsportsApp.PrepareRoundBattle(sB, hiRng)
+    V.assert(okP1 and plan1 and #(plan1.phases or {}) == 3, "8强战应生成 3 阶段悬念脚本")
+    local okC1 = EsportsApp.CommitRoundBattle(sB, plan1)
+    V.assert(okC1 and brB.round == 2 and State.GetFame(sB) == f0 + 2, "8强胜出应立即增加 +2 名气")
+    -- 幂等重提交不得重复加名气
+    EsportsApp.CommitRoundBattle(sB, plan1)
+    V.assert(State.GetFame(sB) == f0 + 2, "CommitRoundBattle 二次调用不得重复发奖")
+
+    -- 4. UI 对战弹窗 Update(dt) 自动推进与 Skip 闭环
+    V.assert(EsportsBattleModal ~= nil, "main.lua 应导出 EsportsBattleModal")
+    local okOpen, modalPlan = EsportsBattleModal.OpenBattle(sB, hiRng)
+    V.assert(okOpen and modalPlan and EsportsBattleModal.IsOpen() and EsportsBattleModal.GetStage() == "fighting",
+        "打开半决赛对战弹窗应处于 fighting 态")
+    for _ = 1, 50 do
+        EsportsBattleModal.Update(0.1)
+    end
+    V.assert(EsportsBattleModal.GetStage() == "result", "推进 5 秒后对战弹窗应自动进入 result 态")
+    V.assert(brB.round == 3 and State.GetFame(sB) == f0 + 5, "半决赛胜出应再增 +3 名气并进决赛")
+    EsportsBattleModal.Close()
+    V.assert(EsportsBattleModal.IsOpen() == false, "关闭对战弹窗后 IsOpen 应为 false")
+
+    -- 决赛使用 Skip 直接快进拿冠
+    local cashPre3 = sB.cash
+    local famePre3 = State.GetFame(sB)
+    local okOpen3 = EsportsBattleModal.OpenBattle(sB, hiRng)
+    V.assert(okOpen3 and EsportsBattleModal.GetStage() == "fighting", "决赛应成功拉起战斗弹窗")
+    EsportsBattleModal.Skip()
+    V.assert(EsportsBattleModal.GetStage() == "result" and brB.status == "done" and brB.placement == "冠军",
+        "Skip 应直达冠军结算态")
+    V.assert(sB.cash == cashPre3 + 1200 and State.GetFame(sB) == famePre3 + 10,
+        "总决赛夺冠应结算 ¥1200 与 +10 名气")
+    EsportsBattleModal.Close()
+
+    -- 5. 落败提分建议精准诊断验证
+    local sL = GameEngine.StartNewGame("street")
+    sL.day = 4; sL.cash = 1000; sL.p1.st.en = 100
+    sL.p1.skill.boost = 12
+    sL.p1.talents.levels.apm_master = 0
+    sL.p1.talents.levels.macro_ops = 2
+    sL.p1.talents.levels.rank_carry = 3
+    local _, brL = EsportsApp.Register(sL, "boost", hiRng)
+    GameEngine.AdvanceMinutes(65)
+    brL.slots[4].strength = 96
+    local okPL, planL = EsportsApp.PrepareRoundBattle(sL, { Int = function() return 50 end })
+    V.assert(okPL and planL.won == false and #(planL.tips or {}) >= 2, "落败应生成至少 2 条提分建议")
+    V.assert(string.find(planL.tips[1], "农药峡谷", 1, true) ~= nil, "建议1应指向当前比赛游戏熟练度")
+    V.assert(string.find(planL.tips[2], "极速手速流", 1, true) ~= nil, "建议2应指向最低技能项")
+    EsportsApp.CommitRoundBattle(sL, planL)
+    V.assert(brL.status == "done" and brL.placement == "八强止步", "首轮落败提交后应完赛")
+
+    print("[PASS] B24 v68 红包解散清角标 + 电竞赛事仪式感对战过程与胜负反馈闭环验证通过")
+end
+
+-- ---------------------------------------------------------------------------
+-- B25) v69 7项体验升级与Bugfix（网卡入卡、爆装分档、我的资产、夜班门槛、过场动画、派单清角标、盘店进度）
+-- ---------------------------------------------------------------------------
+do
+    local EventsP1 = require("config/EventsP1")
+    local OrderGroup = W.OrderGroup or require("phase1/OrderGroup")
+    local LootDropOverlay = W.LootDropOverlay or require("ui/LootDropOverlay")
+    local SleepCutsceneOverlay = W.SleepCutsceneOverlay
+    local PanDianGoalModal = W.PanDianGoalModal
+    local NightShift = W.NightShift or require("phase1/NightShift")
+    local CornerPopupOverlay = W.CornerPopupOverlay
+
+    -- 1. 捡到网卡选择充自己卡上必须增加 cardBalance 而非 cash
+    local cardEv = nil
+    for _, ev in ipairs(EventsP1.LIST or {}) do
+        if ev.id == "p1_found_card" then cardEv = ev; break end
+    end
+    V.assert(cardEv ~= nil and cardEv.choices and cardEv.choices[2], "缺少 p1_found_card 事件")
+    local sCard = GameEngine.StartNewGame("street")
+    local cash0, card0 = sCard.cash, sCard.p1.cardBalance
+    State.runtime.activeEvent = cardEv
+    GameEngine.ResolveEventChoice(2)
+    V.assert(sCard.p1.cardBalance == card0 + 22 and sCard.cash == cash0,
+        "捡到网卡充卡上必须增加 cardBalance +22 且现金不变")
+
+    -- 2. 爆装价值分档 + 弹窗互斥避让
+    V.assert(LootDropOverlay.ClassifyTierLevel("purple", 18) == 1, "¥18紫装应归1档")
+    V.assert(LootDropOverlay.ClassifyTierLevel("gold", 68) == 2, "¥68金装应归2档")
+    V.assert(LootDropOverlay.ClassifyTierLevel("red", 240) == 3, "¥240大红神装应归3档")
+    LootDropOverlay.ForcePreview({ name = "神兵", tier = "red", estCash = 240 }, 0.4)
+    LootDropOverlay.SetSuppressed(true)
+    V.assert(LootDropOverlay.IsSuppressed() == true, "非独占电脑屏时爆装层应被抑制避让")
+    LootDropOverlay.SetSuppressed(false)
+    LootDropOverlay.Clear()
+    W.AudioService.Play("wb_mythic")
+
+    -- 3. 去出金直达「我的资产」且按钮文本已更名
+    local sMkt = GameEngine.StartNewGame("street")
+    sMkt.p1.wallets.gold = 25
+    PhoneModal.OpenApp("market", "owned", "gold")
+    V.assert(PhoneModal.IsOpen() and PhoneModal.GetActiveApp() == "market", "OpenApp market/owned 应打开行情页")
+    PhoneModal.Close()
+
+    -- 4. 顶夜班网管第1-2天及好感未达标(35)不可顶班
+    local sNs = GameEngine.StartNewGame("street")
+    sNs.day = 1; sNs.minute = 21 * 60 + 30; sNs.p1.st.en = 90
+    local okD1 = NightShift.CanStart(sNs)
+    V.assert(okD1 == false, "第1天开局绝不可直接顶夜班")
+    sNs.day = 3; sNs.p1.suwanqing.trust = 24
+    local okLowT = NightShift.CanStart(sNs)
+    V.assert(okLowT == false, "第3天晚晴好感<35不可顶夜班")
+    sNs.p1.suwanqing.trust = 35
+    local okPassT = NightShift.CanStart(sNs)
+    V.assert(okPassT == true, "第3天晚晴好感>=35夜间应开放顶夜班")
+
+    -- 5. 全屏渐变休息过场动画状态机（4地点 + 5阶段流转）
+    for _, loc in ipairs({ "seat", "hostel", "bath", "home" }) do
+        local scMeta = SleepCutsceneOverlay.GetSceneMeta(loc)
+        V.assert(scMeta and scMeta.nightImg and scMeta.morningImg, "缺少休息过场双图: " .. loc)
+    end
+    local cbFired = false
+    SleepCutsceneOverlay.Play("bath", nil, function() cbFired = true end)
+    V.assert(SleepCutsceneOverlay.IsOpen() == true, "Play 后应打开休息过场")
+    for _ = 1, 25 do SleepCutsceneOverlay.Update(0.1) end
+    V.assert(SleepCutsceneOverlay.GetStage() == "crossfade", "2.5s 处应处于平滑交叉渐变阶段")
+    for _ = 1, 15 do SleepCutsceneOverlay.Update(0.1) end
+    V.assert(SleepCutsceneOverlay.GetStage() == "morning", "4.0s 处应处于晨起阶段")
+    for _ = 1, 20 do SleepCutsceneOverlay.Update(0.1) end
+    V.assert(SleepCutsceneOverlay.IsOpen() == false and cbFired == true, "过场完结应自动关闭并回调")
+
+    -- 6. QQ 派单群最后1单被抢后清角标，且进群保护手速窗 >= 6s
+    CornerPopupOverlay.ClearAll()
+    State.ClearRuntime()
+    local sOg = GameEngine.StartNewGame("street")
+    sOg.day = 3; sOg.minute = 15 * 60
+    local fakeOrd = { uid = 9991, title = "测试急单", gameKey = "boost", reward = 88, deposit = 20, duration = 60, winPct = 85 }
+    sOg.p1.boostDispatch.offers = { fakeOrd }
+    OrderGroup.OnOrderPosted(sOg, fakeOrd, { Int = function(_, lo) return lo end })
+    CornerPopupOverlay.Enqueue({ kind = "phone", priority = 2, dedupeKey = "qq_group", tag = "派单", title = "急单", sub = "抢" }, true)
+    OrderGroup.SnatchByNpc(sOg, fakeOrd, { Int = function(_, lo) return lo end })
+    V.assert(OrderGroup.CountOpenOffers(sOg) == 0 and State.runtime.clearGroupOrderPopup == true,
+        "群内无剩余急单时必须标记 clearGroupOrderPopup")
+    if State.runtime.clearGroupOrderPopup or OrderGroup.CountOpenOffers(sOg) == 0 then
+        State.runtime.clearGroupOrderPopup = false
+        CornerPopupOverlay.ClearByKey("qq_group")
+    end
+    V.assert(CornerPopupOverlay.GetQueueSize() == 0, "清空后排队 qq_group 角标应归零")
+
+    -- 7. 盘店蓝图每日资产快照与弹窗开闭零报错
+    local sPg = GameEngine.StartNewGame("street")
+    V.assert(#(sPg.p1.assetHistory or {}) >= 1, "开局应初始化第1天资产快照")
+    sPg.day = 2; sPg.cash = 4200; State.RecordAssetSnapshot(sPg)
+    sPg.day = 3; sPg.cash = 12800; State.RecordAssetSnapshot(sPg)
+    V.assert(#sPg.p1.assetHistory == 3, "跨3天应累积3条每日资产成长记录")
+    V.assert(PanDianGoalModal.Open() == true and PanDianGoalModal.IsOpen() == true, "盘店进度弹窗应正常打开")
+    PanDianGoalModal.Refresh()
+    PanDianGoalModal.Close()
+    V.assert(PanDianGoalModal.IsOpen() == false, "盘店进度弹窗应正常关闭")
+
+    print("[PASS] B25 v69 7项体验升级与防碰撞闭环验证通过")
+end
+
+-- ---------------------------------------------------------------------------
+-- B26) v70 股份制入股、>10%管理员进二阶段、>50%晋升老板与每5天分红闭环
+-- ---------------------------------------------------------------------------
+do
+    local PanDian = W.PanDian or require("phase1/PanDian")
+    local CafeSim = W.CafeSim or require("phase2/CafeSim")
+    local PanDianGoalModal = W.PanDianGoalModal
+
+    -- 1. 估值压价（48万 -> 最低36万）与一阶段小股东（1%..10%）
+    local s = GameEngine.StartNewGame("street")
+    PanDian.RecomputeTerms(s)
+    V.assert(s.pandian.askPrice == 480000, "网吧基础总估值应为48万")
+    s.npcs.laowang.trust = 100
+    s.cash = 100000
+    for _, inv in ipairs(PanDian.INVESTIGATIONS) do
+        PanDian.Investigate(s, inv.key)
+    end
+    PanDian.RecomputeTerms(s)
+    V.assert(s.pandian.negotiatedPrice == 360000 and s.pandian.pricePerShare == 3600,
+        "全线索+满好感压价后估值应精准触底 ¥360,000（每1% ¥3,600），实际=" .. tostring(s.pandian.negotiatedPrice))
+
+    local cashBefore = s.cash
+    local ok1, info1 = GameEngine.BuyCafeShares(5)
+    V.assert(ok1 and info1.sharePct == 5 and s.phase == 1, "持股5%(<=10%)应仍留在一阶段")
+    V.assert(s.cash == cashBefore - 5 * 3600, "认购5%应准确扣除 ¥18,000")
+    V.assert(State.TotalAssets(s) >= s.cash + 5 * 3600, "总资产必须计入已购网吧股权价值")
+
+    -- 2. 一阶段每 5 天分红与同日防重入
+    local divTotal = 0
+    for d = 2, 5 do
+        s.day = d
+        local paid, amt = PanDian.OnDayPassed(s, 0, nil)
+        V.assert(not paid and amt == 0, "第1..4天不应提前发分红，day=" .. d)
+    end
+    s.day = 6
+    local cPreDiv = s.cash
+    local paid5, amt5 = PanDian.OnDayPassed(s, 0, nil)
+    V.assert(paid5 and amt5 == 1100, "5%持股一阶段第5天应派发精准分红 ¥1,100（22000*5%），实际=" .. tostring(amt5))
+    V.assert(s.cash == cPreDiv + 1100, "分红现金必须精确到账")
+    divTotal = divTotal + amt5
+    local dupPaid, dupAmt = PanDian.OnDayPassed(s, 0, nil)
+    V.assert(not dupPaid and dupAmt == 0, "同一游戏日多次调用 OnDayPassed 不得重复分红")
+
+    -- 3. 增持至 >10%（11%）自动以「网吧管理员」切入二阶段并可完整决策
+    s.cash = 300000
+    local okMgr, infoMgr = GameEngine.BuyCafeShares(6)
+    V.assert(okMgr and infoMgr.sharePct == 11 and infoMgr.enteredPhase2 == true,
+        "持股从5%增至11%(>10%)必须触发进入二阶段")
+    V.assert(s.phase == 2 and s.chapter == 5, "进二阶段后 phase=2, chapter=5")
+    V.assert(s.pandian.bossPromoted == false and PanDian.GetRoleInfo(s).id == "manager",
+        "11%应为网吧管理员而非老板")
+    V.assert(CafeSim.GetBossTitle(s) == "网吧管理员", "管理期头衔应为网吧管理员")
+    V.assert(CafeSim.AdjustPrice(s, "hall", "day", 1) == true, "管理员二阶段可正常调价")
+    V.assert(CafeSim.BuyUpgrade(s, "periph") == true, "管理员二阶段可正常买升级")
+    V.assert(CafeSim.HireStaff(s, "clerk_a") == true, "管理员二阶段可正常雇员工")
+
+    -- 4. 二阶段管理期老王抽成 & 5 日分红核算
+    local cutMgr = PanDian.GetLaoWangCutRate(s)
+    V.assert(math.abs(cutMgr - (0.89 * 0.35)) < 0.001, "11%管理期老王抽成率应为 (1-11%)*35%")
+    local gotDivP2 = false
+    for i = 1, 5 do
+        s.p2.daily.revSeat = 4000
+        local rep = CafeSim.FinishDay(s, GameEngine.rng)
+        if rep.dividendPaid and rep.dividendPaid > 0 then
+            gotDivP2 = true
+            V.assert(rep.dividendPaid >= 100, "二阶段5日分红到账应 >= ¥100")
+        end
+    end
+    V.assert(gotDivP2, "二阶段连续营业5天内应触发一次5日分红")
+
+    -- 5. 二阶段增持至 >50%（51%）晋升老板、老王抽成骤降、100% 独资 0 抽成
+    s.cash = 500000
+    local okBoss, infoBoss = GameEngine.BuyCafeShares(40)
+    V.assert(okBoss and infoBoss.sharePct == 51 and infoBoss.promotedBoss == true,
+        "持股从11%增至51%(>50%)必须触发晋升网吧老板")
+    V.assert(s.pandian.bossPromoted == true and s.achievements.new_boss == true, "晋升老板后必须激活 bossPromoted 与 new_boss 成就")
+    local cutBoss = PanDian.GetLaoWangCutRate(s)
+    V.assert(math.abs(cutBoss - (0.49 * 0.20)) < 0.001, "51%老板期老王抽成率应骤降至 (1-51%)*20%")
+
+    local okFull, infoFull = GameEngine.BuyCafeShares(49)
+    V.assert(okFull and infoFull.sharePct == 100 and PanDian.GetLaoWangCutRate(s) == 0,
+        "增持至100%独资后老王抽成必须归零")
+
+    -- 6. PanDianGoalModal 一二阶段均可用 & 旧存档迁移兼容
+    V.assert(PanDianGoalModal.Open() == true and PanDianGoalModal.IsOpen() == true,
+        "二阶段也可打开极速网吧股份蓝图弹窗")
+    PanDianGoalModal.Refresh()
+    PanDianGoalModal.Close()
+
+    local oldSaveP2 = State.New()
+    oldSaveP2.phase = 2
+    oldSaveP2.pandian.sharePct = nil
+    oldSaveP2.pandian.debtLeft = 10000
+    local migrated = State.Migrate(oldSaveP2)
+    V.assert(migrated.pandian.sharePct == 51 and migrated.pandian.debtLeft == 0 and migrated.pandian.bossPromoted == true,
+        "旧版有余债二阶段存档迁移后应视为51%控股老板且余债清零")
+
+    print("[PASS] B26 v70 股份制入股/管理晋升/老板控股与5日分红闭环通过")
 end

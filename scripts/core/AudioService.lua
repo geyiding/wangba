@@ -83,6 +83,21 @@ local function defineSounds()
         end,
     })
 
+    SoundSynth.Define("wb_mythic", {
+        sampleRate = 24000, variants = 2, peak = 0.85,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.78)
+            -- 史诗大红/天价神装：六音阶华丽上行钟声 + 泛音闪烁尾音
+            for i, note in ipairs({ 67, 71, 74, 79, 83, 86 }) do
+                buf:Mix(T.Bell(rate, T.Hz(note), 0.34), (i - 1) * 0.068, 0.72)
+            end
+            buf:Mix(T.Bell(rate, T.Hz(91), 0.42), 0.36, 0.58)
+            return buf
+        end,
+    })
+
     SoundSynth.Define("wb_alert", {
         sampleRate = 24000, variants = 2, peak = 0.55,
         build = function(ctx)
@@ -293,6 +308,13 @@ local function buildFallbackSfxBank()
         local env = math.exp(-tl / 0.095) * math.min(1, tl / 0.003)
         return math.sin(twoPi * notes[idx] * t) * 0.62 * env
     end)
+    fallbackSounds_.wb_mythic = buildFallbackPcmSound(rate, 0.72, function(t, _, twoPi)
+        local idx = math.min(6, math.floor(t / 0.072) + 1)
+        local notes = { 523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98 }
+        local tl = t - (idx - 1) * 0.072
+        local env = math.exp(-tl / 0.13) * math.min(1, tl / 0.003)
+        return (math.sin(twoPi * notes[idx] * t) + 0.35 * math.sin(twoPi * notes[idx] * 2 * t)) * 0.68 * env
+    end)
     fallbackSounds_.wb_alert = buildFallbackPcmSound(rate, 0.24, function(t, _, twoPi)
         local f = (t < 0.11) and (520 - 1100 * t) or (460 - 1100 * (t - 0.11))
         local tl = (t < 0.11) and t or (t - 0.11)
@@ -461,12 +483,13 @@ function AudioService.Init(prefs)
             SoundPlayer.Register("wb_click",     { bus = "Dry", max = 3, priority = 2, gain = 0.55 })
             SoundPlayer.Register("wb_cash",      { bus = "Dry", max = 3, priority = 5, gain = 0.75 })
             SoundPlayer.Register("wb_bigdrop",   { bus = "Dry", max = 2, priority = 8, gain = 0.85 })
+            SoundPlayer.Register("wb_mythic",    { bus = "Dry", max = 2, priority = 9, gain = 0.92 })
             SoundPlayer.Register("wb_alert",     { bus = "Dry", max = 2, priority = 6, gain = 0.65 })
             SoundPlayer.Register("wb_eat",       { bus = "Dry", max = 2, priority = 4, gain = 0.60 })
             SoundPlayer.Register("wb_phone",     { bus = "Dry", max = 2, priority = 7, gain = 0.70 })
             SoundPlayer.Register("wb_upgrade",   { bus = "Dry", max = 2, priority = 7, gain = 0.75 })
             SoundPlayer.Register("wb_bgm_night", { bus = "Ambient", gain = 0.38 })
-            SoundSynth.Prepare({ "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade", "wb_bigdrop", "wb_bgm_night" })
+            SoundSynth.Prepare({ "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade", "wb_bigdrop", "wb_mythic", "wb_bgm_night" })
         end)
         if okSp then
             soundPlayerReady_ = true

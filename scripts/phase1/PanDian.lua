@@ -1,24 +1,56 @@
 -- ============================================================================
--- PanDian: Ch4 盘店尽调、谈价与一阶段→二阶段无缝遗产继承转换
+-- PanDian: 极速网吧股份制入股、尽调压价、管理/老板晋升与每5天分红系统
+--   * 100% 原始估值 ¥480,000（¥4,800/1%），四项尽调+老王好感最高压至 ¥360,000（¥3,600/1%）
+--   * 1% ~ 10% ：网吧小股东（保留一阶段自由活动，每5天领一次分红）
+--   * > 10% (≥11%) ：晋升网吧管理员并切入第二阶段（解锁全部二阶段经营/人事/扩张决策）
+--   * > 50% (≥51%) ：正式晋升网吧老板（解锁大老板头衔与成就，老王每日抽成大幅下降）
+--   * 100% ：独资老板（老王彻底退股，0抽成，独享全额派息分红）
 -- ============================================================================
 local State = require("core/State")
 local Audio = require("core/AudioService")
 
 local PanDian = {}
 
+PanDian.BASE_VALUATION      = 480000
+PanDian.MIN_VALUATION       = 360000
+PanDian.MANAGER_SHARE_MIN   = 11      -- > 10% 即 11% 起任网吧管理员（切入第二阶段）
+PanDian.BOSS_SHARE_MIN      = 51      -- > 50% 即 51% 起晋升网吧老板
+PanDian.DIVIDEND_CYCLE_DAYS = 5       -- 每 5 天分红一次
+PanDian.DIVIDEND_PAYOUT_RATE = 0.50   -- 二阶段 5 天累计净留存的 50% 作为分红池
+PanDian.P1_DIVIDEND_POOL    = 22000   -- 一阶段老王代管时每 5 天基准分红池（1%≈¥220，10%≈¥2,200）
+PanDian.P2_DIVIDEND_FLOOR   = 20000   -- 二阶段刚接手期保底 5 天分红池
+
 PanDian.INVESTIGATIONS = {
-    { key = "ledger",  name = "核查三年账本", cost = 0,   discount = 9000,  downCut = 5000,
-      finding = "把节日峰值当均值！水吧赚但上座率有水分。" },
-    { key = "pcs",     name = "挨排开机验机", cost = 0,   discount = 14000, downCut = 8000,
-      finding = "28台机有9台电源鼓包，接手就得大换！" },
-    { key = "xiaoliu", name = "私下问小刘客流", cost = 50,  discount = 8000,  downCut = 4500,
-      finding = "对门连锁下月考察租铺，但小刘愿留当店长！" },
-    { key = "lease",   name = "查房东剩余租约", cost = 0,   discount = 7000,  downCut = 4000,
-      finding = "租约剩3年，但带现成《网吧许可证》过户！" },
+    { key = "ledger",  name = "核查三年账本", cost = 0,  discount = 25000, downCut = 2750,
+      finding = "把节日峰值当均值！水吧赚但实际总估值虚高不少。" },
+    { key = "pcs",     name = "挨排开机验机", cost = 0,  discount = 35000, downCut = 3850,
+      finding = "28台机有9台电源鼓包，入股后续维修成本得折价！" },
+    { key = "xiaoliu", name = "私下问小刘客流", cost = 50, discount = 20000, downCut = 2200,
+      finding = "对门连锁下月考察租铺，但小刘愿留任帮忙盯店！" },
+    { key = "lease",   name = "查房东剩余租约", cost = 0,  discount = 20000, downCut = 2200,
+      finding = "租约剩3年且带现成《网吧许可证》，估值可再让利！" },
 }
 
-function PanDian.Investigate(s, key)
+local function ensurePd(s)
+    s.pandian = s.pandian or {}
     local pd = s.pandian
+    pd.investigated = pd.investigated or { ledger = false, pcs = false, xiaoliu = false, lease = false }
+    pd.sharePct = math.max(0, math.min(100, math.floor(tonumber(pd.sharePct) or 0)))
+    pd.askPrice = math.max(PanDian.MIN_VALUATION, tonumber(pd.askPrice) or PanDian.BASE_VALUATION)
+    pd.minPrice = tonumber(pd.minPrice) or PanDian.MIN_VALUATION
+    pd.totalInvested = tonumber(pd.totalInvested) or 0
+    pd.dividendDays = math.max(0, math.floor(tonumber(pd.dividendDays) or 0))
+    pd.dividendPeriodProfit = tonumber(pd.dividendPeriodProfit) or 0
+    pd.totalDividends = tonumber(pd.totalDividends) or 0
+    pd.lastTickDay = math.floor(tonumber(pd.lastTickDay) or 0)
+    pd.lastDividendDay = math.floor(tonumber(pd.lastDividendDay) or 0)
+    pd.lastDividendAmt = tonumber(pd.lastDividendAmt) or 0
+    pd.bossPromoted = (pd.bossPromoted == true)
+    return pd
+end
+
+function PanDian.Investigate(s, key)
+    local pd = ensurePd(s)
     if pd.investigated[key] then
         State.Toast("这项尽调已经摸清了")
         return false
@@ -34,8 +66,9 @@ function PanDian.Investigate(s, key)
             if key == "xiaoliu" then
                 s.npcs.xiaoliu.trust = State.Clamp((s.npcs.xiaoliu.trust or 20) + 15)
             end
+            PanDian.RecomputeTerms(s)
             Audio.Play("wb_click")
-            State.Toast("发现关键底牌：" .. inv.name)
+            State.Toast("发现估值依据：" .. inv.name)
             State.Bump(s)
             return true, inv.finding
         end
@@ -44,88 +77,162 @@ function PanDian.Investigate(s, key)
 end
 
 function PanDian.RecomputeTerms(s)
-    local pd = s.pandian
+    local pd = ensurePd(s)
     local price = pd.askPrice
-    local down = pd.downPayment
     local doneCount = 0
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do
         if pd.investigated[inv.key] then
             price = price - inv.discount
-            down = down - inv.downCut
             doneCount = doneCount + 1
         end
     end
-    -- 全破 4 项底牌再折 ¥6,000
+    -- 全破 4 项底牌再折 ¥20,000，使老王好感满 100 时总估值可降至 ¥360,000（每股 ¥3,600）
     if doneCount >= #PanDian.INVESTIGATIONS then
-        price = price - 6000
-        down = down - 3500
+        price = price - 20000
         pd.allCluesDone = true
     else
         pd.allCluesDone = false
     end
-    local lwBonus = math.min(8000, math.floor((s.npcs.laowang.trust or 15) * 90))
-    pd.negotiatedPrice = math.max(76000, price - lwBonus)
-    pd.negotiatedDown = math.max(46000, down - math.floor(lwBonus * 0.6))
+    local lwTrust = (s.npcs and s.npcs.laowang and s.npcs.laowang.trust) or 15
+    local lwBonus = math.min(30000, math.floor(lwTrust * 300))
+    pd.negotiatedPrice = math.max(PanDian.MIN_VALUATION, price - lwBonus)
+    pd.pricePerShare = math.floor(pd.negotiatedPrice / 100)
+    pd.managerTargetCost = PanDian.MANAGER_SHARE_MIN * pd.pricePerShare
+    pd.bossTargetCost = PanDian.BOSS_SHARE_MIN * pd.pricePerShare
+
+    local pct = pd.sharePct or 0
+    local nextTargetPct = 100
+    if pct < PanDian.MANAGER_SHARE_MIN then
+        nextTargetPct = PanDian.MANAGER_SHARE_MIN
+    elseif pct < PanDian.BOSS_SHARE_MIN then
+        nextTargetPct = PanDian.BOSS_SHARE_MIN
+    end
+    local needPct = math.max(0, nextTargetPct - pct)
+    pd.negotiatedDown = needPct * pd.pricePerShare
+    pd.downPayment = pd.managerTargetCost
+    return pd
 end
 
-function PanDian.CompleteTransfer(s, mode)
-    -- mode: "full" (一次性付清议价全款) | "installment" (首付 + 后续流水15%分期还)
-    local pd = s.pandian
-    PanDian.RecomputeTerms(s)
-
-    local payNow, debt
-    if mode == "full" then
-        payNow = pd.negotiatedPrice
-        debt = 0
+function PanDian.GetRoleInfo(s)
+    local pd = s and ensurePd(s) or { sharePct = 0 }
+    local pct = pd.sharePct or 0
+    if pct >= 100 then
+        return {
+            id = "sole_owner",
+            label = "独资老板(100%)",
+            shortLabel = "独资老板",
+            nextPct = 0,
+            nextLabel = "已全资控股",
+        }
+    elseif pct >= PanDian.BOSS_SHARE_MIN then
+        return {
+            id = "boss",
+            label = string.format("网吧老板(%d%%)", pct),
+            shortLabel = "网吧老板",
+            nextPct = 100 - pct,
+            nextLabel = "独资100%",
+        }
+    elseif pct >= PanDian.MANAGER_SHARE_MIN then
+        return {
+            id = "manager",
+            label = string.format("网吧管理员(%d%%)", pct),
+            shortLabel = "管理员",
+            nextPct = PanDian.BOSS_SHARE_MIN - pct,
+            nextLabel = "晋升老板(51%)",
+        }
+    elseif pct >= 1 then
+        return {
+            id = "shareholder",
+            label = string.format("小股东(%d%%)", pct),
+            shortLabel = "小股东",
+            nextPct = PanDian.MANAGER_SHARE_MIN - pct,
+            nextLabel = "管理员(11%)",
+        }
     else
-        payNow = pd.negotiatedDown
-        debt = math.max(0, pd.negotiatedPrice - pd.negotiatedDown)
+        return {
+            id = "customer",
+            label = "普通上网客",
+            shortLabel = "未持股",
+            nextPct = PanDian.MANAGER_SHARE_MIN,
+            nextLabel = "管理员(11%)",
+        }
     end
+end
 
-    if s.cash < payNow then
-        State.Toast(string.format("资金不足！当前方案需首付 ¥%s", tostring(payNow)))
-        return false
+-- 老王日常利润分成比例：
+--   * 玩家持股 11%~50%（管理员期间）：老王按未售股份的 35% 抽成经营净利（例如11%→抽31.15%）
+--   * 玩家持股 51%~99%（大老板期间）：话语权反转，老王仅按未售股份的 20% 抽成（例如51%→抽9.8%）
+--   * 玩家持股 100%（独资）：0 抽成
+function PanDian.GetLaoWangCutRate(s)
+    local pct = (s and s.pandian and s.pandian.sharePct) or 0
+    if pct >= 100 then return 0 end
+    local remainingRatio = math.max(0, 100 - pct) / 100
+    local coef = (pct >= PanDian.BOSS_SHARE_MIN) and 0.20 or 0.35
+    return remainingRatio * coef
+end
+
+function PanDian.EstimateNextDividend(s)
+    if not s or not s.pandian then return 0, PanDian.DIVIDEND_CYCLE_DAYS end
+    local pd = ensurePd(s)
+    local pct = pd.sharePct or 0
+    local daysLeft = math.max(1, PanDian.DIVIDEND_CYCLE_DAYS - (pd.dividendDays or 0))
+    if pct <= 0 then
+        return 0, daysLeft
     end
+    if s.phase == 1 then
+        local est = math.max(50, math.floor(PanDian.P1_DIVIDEND_POOL * pct / 100 + 0.5))
+        return est, daysLeft
+    end
+    local periodNet = math.max(0, pd.dividendPeriodProfit or 0)
+    -- 按当前已完成天数线性外推 5 天累计净留存，再取保底池比较
+    local elapsed = math.max(1, pd.dividendDays or 0)
+    local projPeriod = (pd.dividendDays or 0) > 0 and math.floor(periodNet * (PanDian.DIVIDEND_CYCLE_DAYS / elapsed) + 0.5) or 0
+    local pool = math.max(PanDian.P2_DIVIDEND_FLOOR, math.floor(math.max(periodNet, projPeriod) * PanDian.DIVIDEND_PAYOUT_RATE + 0.5))
+    local est = math.max(100, math.floor(pool * pct / 100 + 0.5))
+    return est, daysLeft
+end
 
-    s.cash = s.cash - payNow
-    pd.debtLeft = debt
-    pd.completed = true
-
-    -- 一阶段→二阶段遗产继承（策划案 §4.6）
+local function enterPhase2AsManager(s)
+    local pd = ensurePd(s)
     local p2 = s.p2
     s.phase = 2
     s.chapter = 5
     p2.cafeDay = 1
     p2.stage = "prep"
     p2.minute = 9 * 60
-    s.achievements.new_boss = true
+    pd.completed = true
+
+    local hasStaffId = {}
+    for _, st in ipairs(p2.staff or {}) do
+        hasStaffId[st.id] = true
+    end
 
     -- 1. 小刘留任与老王交接
-    if (s.npcs.xiaoliu.trust or 0) >= 40 then
+    if (s.npcs.xiaoliu.trust or 0) >= 40 and not hasStaffId.xiaoliu_mgr then
         p2.xiaoliuManager = true
         p2.staff[#p2.staff + 1] = {
             id = "xiaoliu_mgr", name = "小刘(店长)", role = "夜班店长", wage = 160, skill = 92, morale = 90,
         }
     end
     -- 1b. 苏晚晴满 75 好感自动留任二阶段前台主管（0日薪、自动补货与代收）
-    local sqTrust = (s.p1.suwanqing and s.p1.suwanqing.trust) or 18
-    if sqTrust >= 75 then
+    local sqTrust = (s.p1 and s.p1.suwanqing and s.p1.suwanqing.trust) or 18
+    if sqTrust >= 75 and not hasStaffId.suwanqing_mgr then
         p2.suwanqingRetained = true
         p2.autoRestock = true
         p2.staff[#p2.staff + 1] = {
             id = "suwanqing_mgr", name = "苏晚晴(主管)", role = "前台主管", wage = 0, skill = 96, morale = 98, retained = true,
         }
-        p2.reputation = math.min(4.8, p2.reputation + 0.15)
+        p2.reputation = math.min(4.8, (p2.reputation or 3.2) + 0.15)
     end
     -- 2. 挂壁经历解锁搬砖党之家路线
-    if s.p1.regularBonus or (s.day >= 6) then
+    if (s.p1 and s.p1.regularBonus) or ((s.day or 1) >= 6) then
         p2.policyBrickFriendly = true
     end
     -- 3. 阿彪信誉达标开启收金点潜质
     if (s.npcs.abiao.trust or 0) >= 35 then
         p2.policyAbiaoDesk = true
     end
-    -- 4. 工作室老伙计与高好感熟客继承（修复旧版 pcs 字段死判断）
+    -- 4. 工作室老伙计与高好感熟客继承
     local crewCount = 0
     for _, bud in pairs((s.p1 and s.p1.buddies) or {}) do
         if (bud.trust or 0) >= 50 then
@@ -137,11 +244,11 @@ function PanDian.CompleteTransfer(s, mode)
     end
     p2.inheritedCrew = crewCount
     if crewCount > 0 then
-        p2.reputation = math.min(4.8, p2.reputation + math.min(0.35, crewCount * 0.1))
-        p2.xp = p2.xp + crewCount * 40
+        p2.reputation = math.min(4.8, (p2.reputation or 3.2) + math.min(0.35, crewCount * 0.1))
+        p2.xp = (p2.xp or 0) + crewCount * 40
     end
     if s.studio and (s.studio.unlocked or (s.studio.seats or s.studio.pcs or 0) > 0) then
-        p2.xp = p2.xp + 240
+        p2.xp = (p2.xp or 0) + 240
         p2.authority = (p2.authority or 15) + 12
         p2.expansion.studioDiscount = 0.25
     end
@@ -153,12 +260,174 @@ function PanDian.CompleteTransfer(s, mode)
     if gearCount >= 2 then
         p2.upgrades.periph = math.max(p2.upgrades.periph or 1, 2)
     end
+end
+
+local function promoteToBoss(s)
+    local pd = ensurePd(s)
+    if pd.bossPromoted then return false end
+    pd.bossPromoted = true
+    s.achievements = s.achievements or {}
+    s.achievements.new_boss = true
+    if s.p2 then
+        s.p2.authority = math.min(100, (s.p2.authority or 15) + 15)
+        s.p2.reputation = math.min(4.9, (s.p2.reputation or 3.2) + 0.15)
+    end
+    return true
+end
+
+function PanDian.BuyShares(s, pct)
+    if not s then return false end
+    local pd = ensurePd(s)
+    PanDian.RecomputeTerms(s)
+
+    local req = math.floor(tonumber(pct) or 1)
+    if req < 1 then
+        State.Toast("至少认购 1% 股份")
+        return false
+    end
+    local avail = math.max(0, 100 - (pd.sharePct or 0))
+    if avail <= 0 then
+        State.Toast("已 100% 独资控股极速网吧！")
+        return false
+    end
+    local buyPct = math.min(req, avail)
+    local cost = buyPct * pd.pricePerShare
+    if (s.cash or 0) < cost then
+        State.Toast(string.format("资金不足！认购 %d%% 需 ¥%s", buyPct, tostring(cost)))
+        return false
+    end
+
+    s.cash = s.cash - cost
+    if s.phase == 1 and State.RecordExpense then
+        State.RecordExpense(s, cost, "invest")
+    end
+    pd.sharePct = (pd.sharePct or 0) + buyPct
+    pd.totalInvested = (pd.totalInvested or 0) + cost
+    if pd.sharePct >= 5 then
+        pd.unlocked = true
+    end
+
+    local enteredPhase2 = false
+    local promotedBoss = false
+
+    if s.phase == 1 and pd.sharePct >= PanDian.MANAGER_SHARE_MIN then
+        enterPhase2AsManager(s)
+        enteredPhase2 = true
+    end
+    if pd.sharePct >= PanDian.BOSS_SHARE_MIN and not pd.bossPromoted then
+        promotedBoss = promoteToBoss(s)
+    end
+
+    PanDian.RecomputeTerms(s)
+    State.RecordAssetSnapshot(s)
+
+    if promotedBoss and enteredPhase2 then
+        Audio.Play("wb_mythic")
+        State.runtime.chapterBanner = {
+            title = "★ 控股超50% · 正式晋升网吧老板！",
+            subtitle = "一步入主极速网吧！开启第二阶段完整经营管理权！",
+            t = 4.2,
+        }
+        State.AddLog(s, string.format("出资 ¥%d 认购至 %d%% 股份，一步晋升极速网吧老板！", math.floor(cost), pd.sharePct))
+        State.Toast(string.format("持股达 %d%%！正式成为极速网吧老板！", pd.sharePct))
+    elseif enteredPhase2 then
+        Audio.Play("wb_bigdrop")
+        State.runtime.chapterBanner = {
+            title = "★ 持股超10% · 出任网吧管理员！",
+            subtitle = "进入第二阶段：接手定价、装机与商战经营！",
+            t = 4.2,
+        }
+        State.AddLog(s, string.format("出资 ¥%d 认购至 %d%% 股份，晋升网吧管理员接手经营！", math.floor(cost), pd.sharePct))
+        State.Toast(string.format("持股 %d%%（>10%%）！进入第二阶段当管理员！", pd.sharePct))
+    elseif promotedBoss then
+        Audio.Play("wb_mythic")
+        State.runtime.chapterBanner = {
+            title = "★ 持股破50% · 正式晋升大老板！",
+            subtitle = "掌控过半股权！老王利润抽成骤降，江湖威望+15！",
+            t = 4.0,
+        }
+        State.AddLog(s, string.format("增持 %d%%（累计 %d%%），正式晋升网吧大老板！", buyPct, pd.sharePct))
+        State.Toast(string.format("持股达 %d%%！正式成为网吧大老板！", pd.sharePct))
+    else
+        Audio.Play("wb_cash")
+        State.AddLog(s, string.format("认购网吧 %d%% 股份（-¥%d），当前持股 %d%%", buyPct, math.floor(cost), pd.sharePct))
+        if pd.sharePct >= 100 then
+            State.Toast("恭喜！已 100% 全资买断极速网吧！")
+        else
+            State.Toast(string.format("认购 +%d%% 股份成功（现持股 %d%% · 每5天分红）", buyPct, pd.sharePct))
+        end
+    end
+
+    State.Bump(s)
+    return true, {
+        bought = buyPct,
+        cost = cost,
+        sharePct = pd.sharePct,
+        enteredPhase2 = enteredPhase2,
+        promotedBoss = promotedBoss,
+    }
+end
+
+-- 每个游戏日结算调用一次（一阶段过零点 / 二阶段营业打烊）
+-- 持股 > 0 时累计天数，每满 5 天按当前持股比例派发一次分红
+function PanDian.OnDayPassed(s, dailyNetProfit, rng)
+    if not s or not s.pandian then return false, 0 end
+    local pd = ensurePd(s)
+    local pct = pd.sharePct or 0
+    if pct <= 0 then return false, 0 end
+
+    local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
+    if pd.lastTickDay == curDay then
+        return false, 0
+    end
+    pd.lastTickDay = curDay
+    pd.dividendDays = (pd.dividendDays or 0) + 1
+    if s.phase == 2 then
+        pd.dividendPeriodProfit = (pd.dividendPeriodProfit or 0) + math.max(0, tonumber(dailyNetProfit) or 0)
+    end
+
+    if pd.dividendDays < PanDian.DIVIDEND_CYCLE_DAYS then
+        return false, 0
+    end
+
+    local pool
+    if s.phase == 1 then
+        local mul = rng and (0.92 + rng:Next() * 0.16) or 1.0
+        pool = math.floor(PanDian.P1_DIVIDEND_POOL * mul + 0.5)
+    else
+        local periodNet = math.max(0, pd.dividendPeriodProfit or 0)
+        pool = math.max(PanDian.P2_DIVIDEND_FLOOR, math.floor(periodNet * PanDian.DIVIDEND_PAYOUT_RATE + 0.5))
+    end
+    local minPay = (s.phase == 2) and 100 or 50
+    local payout = math.max(minPay, math.floor(pool * pct / 100 + 0.5))
+
+    s.cash = (s.cash or 0) + payout
+    if s.phase == 1 and State.RecordIncome then
+        State.RecordIncome(s, payout, "dividend")
+    end
+    pd.dividendDays = 0
+    pd.dividendPeriodProfit = 0
+    pd.totalDividends = (pd.totalDividends or 0) + payout
+    pd.lastDividendDay = curDay
+    pd.lastDividendAmt = payout
 
     Audio.Play("wb_bigdrop")
-    State.AddLog(s, string.format("签下转让合同！以 ¥%d（余债 ¥%d）盘下极速网吧", math.floor(payNow), math.floor(debt)))
-    State.Toast("恭喜！正式盘下极速网吧，开启第二阶段·老板篇！")
+    State.TriggerCashFx(payout, string.format("5日分红 +¥%d", payout))
+    State.AddLog(s, string.format("网吧 5 日期满派息分红！按 %d%% 股权到账 +¥%d", pct, payout))
+    State.Toast(string.format("网吧 5 日分红到账 +¥%d（持股 %d%%）！", payout, pct))
     State.Bump(s)
-    return true
+    return true, payout
+end
+
+-- 兼容旧版「盘店签约」入口：
+--   * "installment" → 补齐至 11%（>10% 晋升管理员进二阶段）
+--   * "full"        → 补齐至 51%（>50% 一步晋升网吧老板进二阶段）
+function PanDian.CompleteTransfer(s, mode)
+    local pd = ensurePd(s)
+    local cur = pd.sharePct or 0
+    local targetPct = (mode == "full") and PanDian.BOSS_SHARE_MIN or PanDian.MANAGER_SHARE_MIN
+    local buyPct = (cur < targetPct) and (targetPct - cur) or math.min(10, math.max(1, 100 - cur))
+    return PanDian.BuyShares(s, buyPct)
 end
 
 return PanDian

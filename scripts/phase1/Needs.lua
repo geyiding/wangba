@@ -87,6 +87,7 @@ function Needs.ApplyFx(s, fx)
     if fx.he then st.he = clamp(st.he + fx.he) end
     if fx.hy and (not frozen or fx.hy > 0) then st.hy = clamp(st.hy + fx.hy) end
     if fx.cash then s.cash = math.max(0, s.cash + fx.cash) end
+    if fx.cardBalance then s.p1.cardBalance = math.max(0, (s.p1.cardBalance or 0) + fx.cardBalance) end
     if fx.gold then s.p1.gold = math.max(0, s.p1.gold + fx.gold) end
     if fx.cervical then s.p1.chronic.cervical = clamp(s.p1.chronic.cervical + fx.cervical) end
     if fx.stomach then s.p1.chronic.stomach = clamp(s.p1.chronic.stomach + fx.stomach) end

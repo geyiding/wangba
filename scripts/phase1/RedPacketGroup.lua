@@ -425,11 +425,27 @@ function RedPacketGroup.ClaimPacket(s, packetId, rng)
         if other.status == "open" then hasOpen = true; break end
     end
     rp.unread = hasOpen
+    if not hasOpen then
+        State.runtime.pendingRedPacketDrop = nil
+        State.runtime.clearRpDropPopup = true
+    end
 
     Audio.Play("wb_bigdrop")
     State.Toast(string.format("抢到大佬红包 +¥%d！已入随身现金", amt))
     State.Bump(s)
     return { ok = true, amount = amt, packet = pkt }
+end
+
+function RedPacketGroup.HasOpenPacket(s)
+    if not s or not s.p1 or not s.p1.redPacketGroup then return false end
+    local rp = s.p1.redPacketGroup
+    if rp.status ~= "active" then return false end
+    for _, pkt in ipairs(rp.packets or {}) do
+        if pkt.status == "open" then
+            return true
+        end
+    end
+    return false
 end
 
 function RedPacketGroup.SendThanks(s, rng)
@@ -453,6 +469,8 @@ end
 function RedPacketGroup.OnEnergyCycleEnd(s)
     local ab = State.EnsureAdBuffs(s)
     local rp = RedPacketGroup.Ensure(s)
+    State.runtime.pendingRedPacketDrop = nil
+    State.runtime.clearRpDropPopup = true
     if not ab or not rp then return end
     ab.energyCycleId = (ab.energyCycleId or 1) + 1
     if rp.status == "active" then
@@ -481,9 +499,19 @@ function RedPacketGroup.TickMinute(s, rng, isViewingGroup)
 
     local absMin = absMinutes(s)
     if rp.status == "active" then
+        local expiredAny = false
         for _, pkt in ipairs(rp.packets) do
             if pkt.status == "open" and absMin >= (pkt.expiresAt or 0) then
                 finalizeExpiredPacket(pkt, s.minute)
+                expiredAny = true
+            end
+        end
+        if expiredAny then
+            local hasOpen = RedPacketGroup.HasOpenPacket(s)
+            rp.unread = hasOpen
+            if not hasOpen then
+                State.runtime.pendingRedPacketDrop = nil
+                State.runtime.clearRpDropPopup = true
             end
         end
         if (rp.sentRounds or 0) < (rp.totalRounds or 12) and absMin >= (rp.nextDropAt or 0) then

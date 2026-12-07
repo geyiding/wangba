@@ -121,9 +121,10 @@ function HudP2.Build(actions)
     actions = actions or {}
 
     refs.cafeName = UI.Label { text = "极速网吧", fontSize = 13, fontWeight = "bold", color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.lvLbl    = UI.Label { text = "Lv.1 · 老板篇", fontSize = 11, color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.lvLbl    = UI.Label { text = "Lv.1 · 管理员", fontSize = 10.5, color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.cashLbl  = UI.Label { text = "¥0", fontSize = 13, fontWeight = "bold", color = UITheme.C.green, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.starLbl  = UI.Label { text = "3.2", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.shareLbl = UI.Label { text = "持股11% · 5日分红›", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
 
     for i = 1, 3 do
         local nameL = UI.Label { text = "今日任务", fontSize = 11, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, height = 16, whiteSpace = "nowrap", overflow = "hidden" }
@@ -182,6 +183,7 @@ function HudP2.Build(actions)
                                 width = 134, height = 44, padding = 4, gap = 6,
                                 flexDirection = "row", alignItems = "center",
                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                                onClick = actions.onShares,
                                 children = {
                                     UITheme.NineSlice { preset = "hud_panel" },
                                     UITheme.HDImage { src = "Textures/ui_hd/portraits/avatar_p2.png", width = 34, height = 34 },
@@ -244,6 +246,17 @@ function HudP2.Build(actions)
                                                     refs.seatsLbl,
                                                 },
                                             },
+                                        },
+                                    },
+                                    UI.Panel {
+                                        width = 166, height = 26, paddingHorizontal = 8, gap = 5,
+                                        flexDirection = "row", alignItems = "center",
+                                        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                                        onClick = actions.onShares,
+                                        children = {
+                                            UITheme.NineSlice { preset = "pill", accent = "gold" },
+                                            UITheme.HDImage { src = "Textures/ui_hd/icons/nav_shop.png", width = 15, height = 15 },
+                                            refs.shareLbl,
                                         },
                                     },
                                     UI.Row {
@@ -309,8 +322,26 @@ function HudP2.Refresh()
     lastVer = s.uiVer
 
     local p2 = s.p2
+    local pd = s.pandian or {}
+    local sharePct = pd.sharePct or 11
+    local divDaysLeft = math.max(1, 5 - (pd.dividendDays or 0))
     refs.cafeName:SetText(p2.cafeName or "极速网吧")
-    refs.lvLbl:SetText(string.format("Lv.%d · 老板篇", math.floor(p2.level or 1)))
+    if sharePct >= 100 then
+        refs.lvLbl:SetText(string.format("Lv.%d · 独资老板", math.floor(p2.level or 1)))
+    elseif sharePct > 50 then
+        refs.lvLbl:SetText(string.format("Lv.%d · 老板(%d%%)", math.floor(p2.level or 1), sharePct))
+    else
+        refs.lvLbl:SetText(string.format("Lv.%d · 管理(%d%%)", math.floor(p2.level or 1), sharePct))
+    end
+    if refs.shareLbl then
+        if sharePct >= 100 then
+            refs.shareLbl:SetText(string.format("独资100%% · %d日分红›", divDaysLeft))
+        elseif sharePct > 50 then
+            refs.shareLbl:SetText(string.format("老板%d%% · %d日分红›", sharePct, divDaysLeft))
+        else
+            refs.shareLbl:SetText(string.format("管理%d%% · %d日分红›", sharePct, divDaysLeft))
+        end
+    end
     refs.cashLbl:SetText(UITheme.FormatCash(s.cash))
     refs.starLbl:SetText(string.format("%.1f", p2.reputation or 3.0))
 

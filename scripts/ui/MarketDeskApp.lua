@@ -77,7 +77,7 @@ function MarketDeskApp.Build(getStateFn, callbacks)
         end,
     }
     refs.btnTabOwned = W.makeIconTabButton {
-        text = "我购买的", icon = W.VAULT_ICON, iconSize = 18,
+        text = "我的资产", icon = W.VAULT_ICON, iconSize = 18,
         flexGrow = 1, flexBasis = 0, height = 32, fontSize = 11.5, variant = "slate",
         onClick = function()
             Audio.Play("wb_click")
@@ -1112,7 +1112,7 @@ function MarketDeskApp.Build(getStateFn, callbacks)
         local isHall = (topTab == "hall")
         refs.btnTabHall:SetVariant(isHall and "gold" or "slate")
         refs.btnTabOwned:SetVariant((not isHall) and "gold" or "slate")
-        refs.btnTabOwned:SetLabel(#ownedList > 0 and string.format("我购买的(%d)", #ownedList) or "我购买的")
+        refs.btnTabOwned:SetLabel(#ownedList > 0 and string.format("我的资产(%d)", #ownedList) or "我的资产")
 
         setVis(refs.hallTopBox, isHall)
         setVis(refs.hallBottomBox, isHall)

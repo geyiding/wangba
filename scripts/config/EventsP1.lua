@@ -36,7 +36,7 @@ local CORE = {
         body = "机箱缝卡着旧网卡，还剩 ¥22 网费。",
         choices = {
             { label = "交给前台苏晚晴", fx = { mo = 6, trust_suwanqing = 8 }, toast = "苏晚晴点赞：回头给你留好机位！" },
-            { label = "悄悄充自己账上", fx = { cash = 22, mo = -2 }, toast = "省下 ¥22，心里略微心虚" },
+            { label = "悄悄充自己卡上", fx = { cardBalance = 22, mo = -2 }, toast = "上网卡入账 +¥22，心里略微心虚" },
         },
     },
     {

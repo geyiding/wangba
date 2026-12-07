@@ -302,6 +302,7 @@ function EsportsAppView.Build(stateRef, callbacks)
     local activeTab_ = "signup" -- "signup" | "bracket"
     local bracketHalf_ = 1      -- 1=上半区(玩家), 2=下半区
     local scoutSlotIdx_ = 3     -- 当前查看选手槽位 1..8
+    local lastSyncedRound_ = nil
 
     local r = {
         tabBtnSignup = nil,
@@ -796,6 +797,10 @@ function EsportsAppView.Build(stateRef, callbacks)
                 notifyRefresh()
                 return
             end
+            if callbacks.onStartBattle then
+                callbacks.onStartBattle(s)
+                return
+            end
             local ok = EsportsApp.PlayCurrentRound(s, GameEngine and GameEngine.rng)
             if ok and b.selectedSlot then
                 scoutSlotIdx_ = b.selectedSlot
@@ -990,6 +995,12 @@ function EsportsAppView.Build(stateRef, callbacks)
         end
         setVis(r.emptyBox, false)
         setVis(r.activeBracketBox, true)
+        if b.round ~= lastSyncedRound_ then
+            lastSyncedRound_ = b.round
+            if b.selectedSlot then
+                scoutSlotIdx_ = b.selectedSlot
+            end
+        end
 
         if r.halfBtn1.SetVariant then r.halfBtn1:SetVariant(bracketHalf_ == 1 and "gold" or "slate") end
         if r.halfBtn2.SetVariant then r.halfBtn2:SetVariant(bracketHalf_ == 2 and "gold" or "slate") end

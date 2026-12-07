@@ -187,10 +187,12 @@ function HudP1.Build(actions)
 
     -- 右侧工具按钮栏（网吧 / 设置；订单已移入手机桌面 Dock「订单中心」）
     local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
+    local btnGoal   = makeRightToolBtn("Textures/ui_hd/icons/nav_shop.png", "股份", false, "gold", actions.onChapterGoal)
     local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
     refs.ordersBtn  = nil
     refs.ordersDot  = nil
     refs.studioBtn  = btnCrew
+    refs.goalBtn    = btnGoal
     refs.crewDot    = btnCrew.dot
     refs.settingsDot = btnSet.dot
 
@@ -339,7 +341,7 @@ function HudP1.Build(actions)
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
                                 width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnCrew.btn, btnSet.btn },
+                                children = { btnCrew.btn, btnGoal.btn, btnSet.btn },
                             },
                         },
                     },
@@ -465,10 +467,20 @@ function HudP1.Refresh()
     end
 
     local assets = State.TotalAssets(s)
-    local target = (s.chapter >= 4) and (s.pandian.negotiatedDown or 42000) or 42000
-    refs.goalTitle:SetText(s.chapter >= 4 and "可盘店!" or "盘店目标")
-    refs.goalText:SetText(UITheme.FormatCash(assets) .. "/4.2万")
-    refs.goalBar:SetProgress(math.max(0.03, assets / math.max(1, target)))
+    local pd = s.pandian or {}
+    local sharePct = pd.sharePct or 0
+    local target = pd.managerTargetCost or pd.negotiatedDown or 52800
+    if sharePct > 0 then
+        local daysLeft = math.max(1, 5 - (pd.dividendDays or 0))
+        refs.goalTitle:SetText(string.format("持股%d%%·%d日分红›", sharePct, daysLeft))
+        refs.goalText:SetText(string.format("%d/11%%冲管理", sharePct))
+        refs.goalBar:SetProgress(math.max(0.05, sharePct / 11))
+    else
+        refs.goalTitle:SetText((s.chapter >= 4 or pd.unlocked) and "可入股›" or "入股目标›")
+        local tgtWan = target / 10000
+        refs.goalText:SetText(string.format("%s/%.1f万", UITheme.FormatCash(assets), tgtWan))
+        refs.goalBar:SetProgress(math.max(0.03, assets / math.max(1, target)))
+    end
 
     local warns = {}
     if p1.st and (p1.st.fu or 50) < 20 then warns[#warns + 1] = "饥饿耗精×2" end

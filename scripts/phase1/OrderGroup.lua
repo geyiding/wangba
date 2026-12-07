@@ -366,6 +366,10 @@ function OrderGroup.OnOrderClaimedByPlayer(s, ord, rng)
     if State.runtime.pendingGroupNotice and State.runtime.pendingGroupNotice.uid == ord.uid then
         State.runtime.pendingGroupNotice = nil
     end
+    if OrderGroup.CountOpenOffers(s) == 0 then
+        State.runtime.pendingGroupNotice = nil
+        State.runtime.clearGroupOrderPopup = true
+    end
 end
 
 function OrderGroup.SnatchByNpc(s, ord, rng)
@@ -409,6 +413,10 @@ function OrderGroup.SnatchByNpc(s, ord, rng)
     if State.runtime.pendingGroupNotice and State.runtime.pendingGroupNotice.uid == ord.uid then
         State.runtime.pendingGroupNotice = nil
     end
+    if #bd.offers == 0 then
+        State.runtime.pendingGroupNotice = nil
+        State.runtime.clearGroupOrderPopup = true
+    end
 
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
     if #bd.offers == 0 and (bd.nextSpawnAt or 0) <= absMin then
@@ -431,6 +439,10 @@ function OrderGroup.OnOrderExpired(s, ord)
     })
     if State.runtime.pendingGroupNotice and State.runtime.pendingGroupNotice.uid == ord.uid then
         State.runtime.pendingGroupNotice = nil
+    end
+    if OrderGroup.CountOpenOffers(s) == 0 then
+        State.runtime.pendingGroupNotice = nil
+        State.runtime.clearGroupOrderPopup = true
     end
 end
 

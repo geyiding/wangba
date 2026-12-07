@@ -18,6 +18,7 @@ local Market = require("phase1/Market")
 local CafeSim = require("phase2/CafeSim")
 local Expansion = require("phase2/Expansion")
 local CycleLedgerWidget = require("ui/CycleLedgerWidget")
+local SleepCutsceneOverlay = require("ui/SleepCutsceneOverlay")
 local Audio = require("core/AudioService")
 
 local NarrativeModals = {}
@@ -472,24 +473,34 @@ function NarrativeModals.BuildAll(onActionRefresh)
         invList[i] = b
     end
     pdRefs.btnInst = UITheme.Button {
-        text = "首付分期盘下", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 13, variant = "gold",
+        text = "冲11%当管理", flexGrow = 1.2, flexBasis = 0, height = 38, fontSize = 12.5, variant = "gold",
         onClick = function()
-            if GameEngine.CompletePanDian("installment") then
-                closeAll()
+            local ok, info = GameEngine.BuyCafeShares(pdRefs.milePct or 11)
+            if ok then
+                if info and info.enteredPhase2 then
+                    closeAll()
+                else
+                    NarrativeModals.RefreshPanDian()
+                end
                 if onActionRefresh then onActionRefresh() end
             end
         end,
     }
     pdRefs.btnFull = UITheme.Button {
-        text = "全款买断", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 13, variant = "cyan",
+        text = "认购 +1%", flexGrow = 0.9, flexBasis = 0, height = 38, fontSize = 12.5, variant = "cyan",
         onClick = function()
-            if GameEngine.CompletePanDian("full") then
-                closeAll()
+            local ok, info = GameEngine.BuyCafeShares(1)
+            if ok then
+                if info and info.enteredPhase2 then
+                    closeAll()
+                else
+                    NarrativeModals.RefreshPanDian()
+                end
                 if onActionRefresh then onActionRefresh() end
             end
         end,
     }
-    built[#built + 1] = makeShell("pandian", "盘店尽调与谈价", "92%", 496, {
+    built[#built + 1] = makeShell("pandian", "网吧尽调与股份认购", "92%", 496, {
         UI.Row {
             width = "100%", height = 116, gap = 8,
             children = {
@@ -878,6 +889,9 @@ function NarrativeModals.BuildAll(onActionRefresh)
             onClick = function()
                 if GameEngine.RestAndAdvance(opt.id) then
                     closeAll()
+                    SleepCutsceneOverlay.Play(opt.id, nil, function()
+                        if onActionRefresh then onActionRefresh() end
+                    end)
                     if onActionRefresh then onActionRefresh() end
                 end
             end,
@@ -1113,19 +1127,40 @@ function NarrativeModals.RefreshPanDian()
     PanDian.RecomputeTerms(s)
     local pd = s.pandian
     local extra = pdRefs.findingText and ("\n线索：" .. pdRefs.findingText) or ""
-    local allBonus = pd.allCluesDone and " · 四线索齐降¥4000" or ""
+    local allBonus = pd.allCluesDone and " · 四线索再减2万" or ""
+    local sharePct = pd.sharePct or 0
+    local role = PanDian.GetRoleInfo(s)
+    local pricePer = pd.pricePerShare or math.floor((pd.negotiatedPrice or 480000) / 100)
     pdRefs.summary:SetText(string.format(
-        "原¥12万 | 全款%s | 分期%s%s\n老王信任 %d · 现金 %s%s",
-        UITheme.FormatCash(pd.negotiatedPrice), UITheme.FormatCash(pd.negotiatedDown), allBonus,
-        math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash), extra
+        "原¥48万 | 现估值%s | 每1%% %s%s\n%s · 老王信任%d · 现金%s%s",
+        UITheme.FormatCash(pd.negotiatedPrice), UITheme.FormatCash(pricePer), allBonus,
+        role.label, math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash), extra
     ))
     for _, item in ipairs(pdRefs.invBtns) do
         local done = pd.investigated[item.cfg.key]
-        item.btn:SetLabel(done and ("✓ " .. item.cfg.name .. "（已探明）") or (item.cfg.name .. (item.cfg.cost > 0 and (" ¥" .. item.cfg.cost) or " (免费)")))
+        item.btn:SetLabel(done and ("✓ " .. item.cfg.name .. "（已压价）") or (item.cfg.name .. (item.cfg.cost > 0 and (" ¥" .. item.cfg.cost) or " (免费)")))
         item.btn:SetBtnDisabled(done)
     end
-    pdRefs.btnInst:SetLabel("首付" .. UITheme.FormatCash(pd.negotiatedDown) .. "盘下")
-    pdRefs.btnFull:SetLabel("全款" .. UITheme.FormatCash(pd.negotiatedPrice))
+    local avail = math.max(0, 100 - sharePct)
+    if avail <= 0 then
+        pdRefs.btnFull:SetLabel("已满股")
+        pdRefs.btnFull:SetBtnDisabled(true)
+        pdRefs.btnInst:SetLabel("100%独资老板")
+        pdRefs.btnInst:SetBtnDisabled(true)
+    else
+        pdRefs.btnFull:SetLabel("认购+1% " .. UITheme.FormatCash(pricePer))
+        pdRefs.btnFull:SetBtnDisabled((s.cash or 0) < pricePer)
+        local targetPct, prefix = 100, "全收"
+        if sharePct < PanDian.MANAGER_SHARE_MIN then
+            targetPct, prefix = PanDian.MANAGER_SHARE_MIN, "冲11%管理"
+        elseif sharePct < PanDian.BOSS_SHARE_MIN then
+            targetPct, prefix = PanDian.BOSS_SHARE_MIN, "升51%老板"
+        end
+        local needPct = math.max(1, targetPct - sharePct)
+        pdRefs.milePct = needPct
+        pdRefs.btnInst:SetLabel(string.format("%s(%s)", prefix, UITheme.FormatCash(needPct * pricePer)))
+        pdRefs.btnInst:SetBtnDisabled(false)
+    end
 end
 
 function NarrativeModals.OpenPanDian()
@@ -1146,20 +1181,24 @@ function NarrativeModals.OpenDailyReport(rep)
     end
     closeAll()
     activeKind = "report"
+    local divLine = ((rep.dividendPaid or 0) > 0)
+        and string.format("5日分红到账：+¥%d（已入账）", rep.dividendPaid)
+        or string.format("5日分红倒计时：还剩 %d 天", rep.dividendDaysLeft or 5)
     local txt = string.format(
         "【第 %d 天营业结算】\n" ..
         "机位收入：+¥%d  |  水吧收入：+¥%d\n" ..
         "其他/扩张收入：+¥%d  |  会员充值预收：¥%d\n" ..
-        "总运营成本：-¥%d（含房租/工资/维修/分期）\n" ..
-        "今日净利润：%s¥%d\n" ..
+        "运营成本：-¥%d（含老王股权分成 ¥%d）\n" ..
+        "今日净留存：%s¥%d\n" ..
         "--------------------------\n" ..
+        "当前持股：%d%%  |  %s\n" ..
         "接待客流：%d 人  |  嫌贵走掉：%d 人\n" ..
         "会员余额（负债）：¥%d\n" ..
-        "老王盘店余债：¥%d\n" ..
         "店铺星级：%.2f★（%+.2f★）",
         rep.cafeDay or 1, rep.revSeat, rep.revBar, rep.revOther, rep.revRecharge,
-        rep.totalCost, rep.netProfit >= 0 and "+" or "", rep.netProfit,
-        rep.guests, rep.walkedAway, rep.memberLiability, rep.debtLeft, rep.rep, rep.repDelta or 0
+        rep.totalCost, rep.ownerCut or 0, rep.netProfit >= 0 and "+" or "", rep.netProfit,
+        rep.sharePct or (s.pandian and s.pandian.sharePct) or 100, divLine,
+        rep.guests, rep.walkedAway, rep.memberLiability, rep.rep, rep.repDelta or 0
     )
     repRefs.body:SetText(txt)
     overlays.report:SetVisible(true)

@@ -348,6 +348,7 @@ function State.New(originCfg, ngPlusMeta)
             },
             lastDailySummary = nil,
             pendingDailySummary = false,
+            assetHistory = {},      -- 每日盘店资产进度快照 { { day, assets, cash, delta }, ... }
             adBuffs = {
                 needFreezeDays = 0,
                 raidDoubleRounds = 0,
@@ -377,14 +378,27 @@ function State.New(originCfg, ngPlusMeta)
         pandian = {
             unlocked = false,
             investigated = { ledger = false, pcs = false, xiaoliu = false, lease = false },
-            askPrice = 128000,
-            downPayment = 76000,
-            negotiatedPrice = 128000,
-            negotiatedDown = 76000,
+            askPrice = 480000,
+            minPrice = 360000,
+            downPayment = 52800,
+            negotiatedPrice = 480000,
+            negotiatedDown = 52800,
+            pricePerShare = 4800,
+            managerTargetCost = 52800,
+            bossTargetCost = 244800,
+            sharePct = 0,
+            totalInvested = 0,
+            dividendDays = 0,
+            dividendPeriodProfit = 0,
+            totalDividends = 0,
+            lastTickDay = 0,
+            lastDividendDay = 0,
+            lastDividendAmt = 0,
             debtLeft = 0,
             installmentRate = 0.15,
             bargained = false,
             completed = false,
+            bossPromoted = false,
         },
 
         market = {
@@ -608,6 +622,7 @@ function State.Migrate(raw)
         og.seeded = (og.seeded == true)
         base.p1.mustRest = (base.p1.mustRest == true)
         base.p1.seenLowHungerAlert = (base.p1.seenLowHungerAlert == true)
+        base.p1.assetHistory = base.p1.assetHistory or {}
         base.p1.loan = base.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
         base.p1.phoneLogs = base.p1.phoneLogs or {}
         base.p1.phoneShakeDay = base.p1.phoneShakeDay or 0
@@ -761,6 +776,37 @@ function State.Migrate(raw)
         base.p2.hardBoxDayCount = base.p2.hardBoxDayCount or 0
         base.p2.inheritedCrew = base.p2.inheritedCrew or 0
     end
+    if base.pandian then
+        local pd = base.pandian
+        pd.investigated = pd.investigated or { ledger = false, pcs = false, xiaoliu = false, lease = false }
+        pd.sharePct = math.max(0, math.min(100, math.floor(tonumber(pd.sharePct) or 0)))
+        if base.phase == 2 and pd.sharePct == 0 then
+            -- 兼容旧版盘店存档：已买断默认视为大股东或独资老板
+            pd.sharePct = ((pd.debtLeft or 0) > 0) and 51 or 100
+            pd.debtLeft = 0
+            pd.completed = true
+            pd.bossPromoted = true
+        elseif base.phase == 1 and (tonumber(pd.askPrice) or 0) < 300000 then
+            pd.askPrice = 480000
+            pd.negotiatedPrice = math.max(360000, (tonumber(pd.negotiatedPrice) or 480000))
+        end
+        pd.askPrice = math.max(360000, tonumber(pd.askPrice) or 480000)
+        pd.minPrice = tonumber(pd.minPrice) or 360000
+        pd.negotiatedPrice = math.max(pd.minPrice, tonumber(pd.negotiatedPrice) or pd.askPrice)
+        pd.pricePerShare = tonumber(pd.pricePerShare) or math.floor(pd.negotiatedPrice / 100)
+        pd.managerTargetCost = tonumber(pd.managerTargetCost) or (11 * pd.pricePerShare)
+        pd.bossTargetCost = tonumber(pd.bossTargetCost) or (51 * pd.pricePerShare)
+        pd.downPayment = tonumber(pd.downPayment) or pd.managerTargetCost
+        pd.negotiatedDown = tonumber(pd.negotiatedDown) or pd.managerTargetCost
+        pd.totalInvested = tonumber(pd.totalInvested) or (pd.sharePct * pd.pricePerShare)
+        pd.dividendDays = math.max(0, math.floor(tonumber(pd.dividendDays) or 0))
+        pd.dividendPeriodProfit = tonumber(pd.dividendPeriodProfit) or 0
+        pd.totalDividends = tonumber(pd.totalDividends) or 0
+        pd.lastTickDay = math.floor(tonumber(pd.lastTickDay) or 0)
+        pd.lastDividendDay = math.floor(tonumber(pd.lastDividendDay) or 0)
+        pd.lastDividendAmt = tonumber(pd.lastDividendAmt) or 0
+        pd.bossPromoted = (pd.bossPromoted == true) or (pd.sharePct > 50)
+    end
     if base.studio then
         base.studio.seats = base.studio.seats or base.studio.pcs or 0
         base.studio.pcs = base.studio.seats
@@ -851,7 +897,53 @@ function State.TotalAssets(s)
         end
     end
     local vaultVal = (s.studio and s.studio.vaultCash) or 0
-    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal + vaultVal - loanOwed)
+    local equityVal = 0
+    if s.pandian and (s.pandian.sharePct or 0) > 0 then
+        local pxPerPct = s.pandian.pricePerShare or math.floor((s.pandian.negotiatedPrice or 480000) / 100)
+        equityVal = (s.pandian.sharePct or 0) * pxPerPct
+    end
+    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal + vaultVal + equityVal - loanOwed)
+end
+
+function State.RecordAssetSnapshot(s)
+    if not s or not s.p1 then return end
+    local hist = s.p1.assetHistory
+    if type(hist) ~= "table" then
+        hist = {}
+        s.p1.assetHistory = hist
+    end
+    local d = math.max(1, math.floor(tonumber(s.day) or 1))
+    local assets = math.floor(State.TotalAssets(s) + 0.5)
+    local cash = math.floor((s.cash or 0) + 0.5)
+    local prevAssets = assets
+    local foundIdx = nil
+    for i, item in ipairs(hist) do
+        if item.day == d then
+            foundIdx = i
+            break
+        end
+    end
+    if foundIdx then
+        if foundIdx > 1 and hist[foundIdx - 1] then
+            prevAssets = hist[foundIdx - 1].assets or assets
+        end
+        hist[foundIdx].assets = assets
+        hist[foundIdx].cash = cash
+        hist[foundIdx].delta = assets - prevAssets
+    else
+        if #hist > 0 then
+            prevAssets = hist[#hist].assets or assets
+        end
+        hist[#hist + 1] = {
+            day = d,
+            assets = assets,
+            cash = cash,
+            delta = (#hist > 0) and (assets - prevAssets) or 0,
+        }
+        while #hist > 14 do
+            table.remove(hist, 1)
+        end
+    end
 end
 
 function State.EnsureDailyLedger(s)
@@ -886,7 +978,7 @@ end
 function State.RecordIncome(s, amt, cat, fxLabel)
     local v = tonumber(amt) or 0
     if v <= 0 then return end
-    if v >= 1 and s and s.phase == 1 then
+    if v >= 1 and s and s.phase == 1 and fxLabel ~= false then
         State.TriggerCashFx(v, fxLabel)
     end
     local l = State.EnsureDailyLedger(s)
@@ -1032,11 +1124,13 @@ State.runtime = {
     pendingLiveEvent = nil,
     pendingDeskAlert = nil,
     pendingGroupNotice = nil,
+    clearGroupOrderPopup = false,
     pendingShiftNotice = nil,
     pendingSniperNotice = nil,
     pendingAuctionNotice = nil,
     pendingRedPacketInvite = nil,
     pendingRedPacketDrop = nil,
+    clearRpDropPopup = false,
     pendingFeijiePrivNotice = nil,
     pendingEsportsNotice = nil,
     openBossMystery = false,
@@ -1056,11 +1150,13 @@ function State.ClearRuntime()
     State.runtime.pendingLiveEvent = nil
     State.runtime.pendingDeskAlert = nil
     State.runtime.pendingGroupNotice = nil
+    State.runtime.clearGroupOrderPopup = false
     State.runtime.pendingShiftNotice = nil
     State.runtime.pendingSniperNotice = nil
     State.runtime.pendingAuctionNotice = nil
     State.runtime.pendingRedPacketInvite = nil
     State.runtime.pendingRedPacketDrop = nil
+    State.runtime.clearRpDropPopup = false
     State.runtime.pendingFeijiePrivNotice = nil
     State.runtime.pendingEsportsNotice = nil
     State.runtime.openBossMystery = false

@@ -29,6 +29,7 @@ local BrowserModal = require("ui/BrowserModal")
 local BossOpsModal = require("ui/BossOpsModal")
 local RivalWarModal = require("ui/RivalWarModal")
 local EsportsMatchModal = require("ui/EsportsMatchModal")
+local PanDianGoalModal = require("ui/PanDianGoalModal")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 
@@ -216,16 +217,7 @@ end
 function ModalRouter.OpenChapterGoal()
     local s = GameEngine.state
     if not s then return end
-    local assets = State.TotalAssets(s)
-    if s.phase == 1 then
-        if s.chapter >= 4 or (s.pandian and s.pandian.unlocked) then
-            State.Toast("可找老王尽调谈价盘店，开启老板篇！")
-        else
-            State.Toast(string.format("总资产 ¥%.0f / ¥80,000 即可盘店", assets))
-        end
-    else
-        State.Toast("经营极速网吧，冲刺连锁或传奇战队！")
-    end
+    PanDianGoalModal.Open()
 end
 
 -- ---------------------------------------------------------------------------

@@ -232,6 +232,7 @@ local function spawnLootFountain(st, s, win, drop, rng)
     if win and s then
         MiniPlayEngine.ApplyAutoShowMicroReward(s, st.gameKey, drop, win)
     end
+    local tierLevel = (tier == "red") and 3 or ((tier == "gold") and 2 or 1)
     if tier == "purple" or tier == "gold" or tier == "red" then
         local meta = GAME_SHOW_META[st.gameKey] or GAME_SHOW_META.gold
         local cfg = MiniPlayEngine.GetConfig(st.gameKey)
@@ -248,17 +249,28 @@ local function spawnLootFountain(st, s, win, drop, rng)
                 estCash = numVal
             end
         end
+        estCash = math.max(1.0, estCash)
+        if estCash >= 150 or tier == "red" then
+            tierLevel = 3
+        elseif estCash >= 35 or tier == "gold" then
+            tierLevel = 2
+        else
+            tierLevel = 1
+        end
         State.runtime.pendingLootCard = {
             header = string.format(meta.headerFmt or "恭喜打败【%s】", st.bossName or "副本领主"),
             name = drop.name or "稀世战利品",
             icon = drop.icon or "Textures/ui_hd/market/mkt_dnf_mythic.png",
             tier = tier,
-            estCash = math.max(1.0, estCash),
+            tierLevel = tierLevel,
+            estCash = estCash,
             subText = (drop.text and drop.text ~= "") and (drop.text .. (curKey == "gold" and "无色" or ((curKey == "raid" and "摸金币") or ((curKey == "private" and "元宝") or "")))) or "",
             color = tierCol,
         }
     end
-    if tier == "red" or tier == "gold" then
+    if tierLevel >= 3 then
+        Audio.Play("wb_mythic")
+    elseif tierLevel == 2 or tier == "gold" then
         Audio.Play("wb_bigdrop")
     elseif tier == "purple" then
         Audio.Play("wb_cash")

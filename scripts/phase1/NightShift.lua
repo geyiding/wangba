@@ -15,6 +15,9 @@ local NightShift = {}
 
 NightShift.DURATION_MIN = 300 -- 顶班 5 小时
 NightShift.MIN_EN = 28
+NightShift.MIN_DAY = 3
+NightShift.MIN_TRUST_SQ = 35
+NightShift.MIN_TRUST_WANG = 35
 
 NightShift.EVENTS = {
     {
@@ -446,14 +449,15 @@ end
 function NightShift.CanStart(s)
     if not s or s.phase ~= 1 or not s.p1 then return false, "阶段不符" end
     local ns = NightShift.Ensure(s)
-    if (s.day or 1) < 2 then
-        return false, "第2天起开放顶夜班网管"
+    if (s.day or 1) < (NightShift.MIN_DAY or 3) then
+        return false, string.format("第%d天且晚晴好感≥%d开放", NightShift.MIN_DAY or 3, NightShift.MIN_TRUST_SQ or 35)
     end
-    local liuT = (s.npcs and s.npcs.xiaoliu and s.npcs.xiaoliu.trust) or 0
-    local wangT = (s.npcs and s.npcs.laowang and s.npcs.laowang.trust) or 0
     local sqT = (s.p1.suwanqing and s.p1.suwanqing.trust) or 0
-    if liuT < 15 and wangT < 15 and sqT < 25 then
-        return false, "需小刘或老王好感≥15（或晚晴≥25）"
+    local wangT = (s.npcs and s.npcs.laowang and s.npcs.laowang.trust) or 0
+    local reqSq = NightShift.MIN_TRUST_SQ or 35
+    local reqWang = NightShift.MIN_TRUST_WANG or 35
+    if sqT < reqSq and wangT < reqWang then
+        return false, string.format("需晚晴好感≥%d(当前%d)", reqSq, math.floor(sqT))
     end
     if not NightShift.IsNightWindow(s.minute) then
         return false, "仅每晚 21:00-03:00 招夜班顶班"
