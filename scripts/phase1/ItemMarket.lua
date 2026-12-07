@@ -79,7 +79,7 @@ ItemMarket.ITEMS = {
         id = "cbg_ring",
         name = "极品灵饰",
         short = "极品戒",
-        tag = "藏宝阁热卖",
+        tag = "藏宝楼热卖",
         tier = 1,
         rarity = "blue",
         icon = "Textures/ui_hd/market/mkt_cbg_ring.png",
@@ -151,7 +151,7 @@ ItemMarket.ITEMS = {
         id = "cbg_pet",
         name = "满技能神兽",
         short = "满技神兽",
-        tag = "藏宝阁神宠",
+        tag = "藏宝楼神宠",
         tier = 2,
         rarity = "orange",
         icon = "Textures/ui_hd/market/mkt_cbg_pet.png",
@@ -181,7 +181,7 @@ ItemMarket.ITEMS = {
         id = "cbg_belt",
         name = "愤怒无级别",
         short = "愤怒腰带",
-        tag = "藏宝阁特技",
+        tag = "藏宝楼特技",
         tier = 2,
         rarity = "orange",
         icon = "Textures/ui_hd/market/mkt_cbg_belt.png",
@@ -193,7 +193,7 @@ ItemMarket.ITEMS = {
         id = "cbg_sword",
         name = "无级别刀",
         short = "无级别刀",
-        tag = "藏宝阁150",
+        tag = "藏宝楼150",
         tier = 3,
         rarity = "orange",
         icon = "Textures/ui_hd/market/mkt_cbg_sword.png",
@@ -243,7 +243,7 @@ ItemMarket.ITEMS = {
         id = "cbg_neck",
         name = "全服神链",
         short = "全服神链",
-        tag = "藏宝阁第一",
+        tag = "藏宝楼第一",
         tier = 3,
         rarity = "mythic",
         icon = "Textures/ui_hd/market/mkt_cbg_neck.png",
@@ -299,7 +299,7 @@ local ITEM_NEWS_POOL = {
     { itemId = "priv_ring",    dir = "down", mom = -0.78, text = "【合区】怀旧服合区特戒增多，小幅回踩↓" },
 
     { itemId = "raid_heart",   dir = "up",   mom = 0.86,  text = "【收藏】大老板重金收非洲之心，暴涨↑" },
-    { itemId = "raid_heart",   dir = "down", mom = -0.78, text = "【爆率】高爆活动产出增加，非洲之心回调↓" },
+    { itemId = "raid_heart",   dir = "down", mom = -0.78, text = "【掉率】高产活动产出增加，非洲之心回调↓" },
 
     { itemId = "cs_gloves",    dir = "up",   mom = 0.84,  text = "【搭配】顶流主播带火迈阿密手套，溢价↑" },
     { itemId = "cs_gloves",    dir = "down", mom = -0.76, text = "【磨损】大商抛售略微磨迈阿密，走弱↓" },
@@ -325,7 +325,7 @@ local ITEM_NEWS_POOL = {
     { itemId = "cbg_belt",     dir = "up",   mom = 0.88,  text = "【特技】神豪抢购愤怒无级别腰带，跳涨↑" },
     { itemId = "cbg_belt",     dir = "down", mom = -0.78, text = "【流拍】高溢价跨服特技腰带小幅回调↓" },
 
-    { itemId = "cbg_sword",    dir = "up",   mom = 0.84,  text = "【藏宝阁】服战豪门扫货无级别刀，拉升↑" },
+    { itemId = "cbg_sword",    dir = "up",   mom = 0.84,  text = "【藏宝楼】服战豪门扫货无级别刀，拉升↑" },
     { itemId = "cbg_sword",    dir = "down", mom = -0.74, text = "【解绑】双加无级别解冻上架压价↓" },
 
     { itemId = "cs_howl",      dir = "up",   mom = 0.90,  text = "【绝版】暗金绝版咆哮现世稀缺，大涨↑" },
@@ -827,6 +827,80 @@ function ItemMarket.Sell(s, itemId, qty)
         pnlPct = pnlPct,
         slip = slip,
     }
+end
+
+-- ---------------------------------------------------------------------------
+-- B6: 大红实物背包（可持有观望行情或择时卖出，高溢价触发金卡演出）
+-- ---------------------------------------------------------------------------
+function ItemMarket.AddBigRed(s, name, icon, baseVal, colId)
+    if not s or not s.p1 then return nil end
+    s.p1.bigRedBag = s.p1.bigRedBag or {}
+    s.p1._bigRedSeq = (s.p1._bigRedSeq or 0) + 1
+    local entry = {
+        uid = "br_" .. tostring(s.day or 1) .. "_" .. tostring(s.p1._bigRedSeq),
+        id = colId or name,
+        name = name or "禁区大红",
+        icon = icon or "Textures/ui_hd/market/mkt_raid_heart.png",
+        baseVal = math.max(20, math.floor((tonumber(baseVal) or 100) + 0.5)),
+        foundDay = s.day or 1,
+    }
+    s.p1.bigRedBag[#s.p1.bigRedBag + 1] = entry
+    State.Bump(s)
+    return entry
+end
+
+function ItemMarket.GetBigRedPrice(s, entry)
+    if not entry then return 0 end
+    local base = entry.baseVal or 100
+    local raidP = (s and s.market and s.market.prices and s.market.prices.raid) or 1.42
+    local mktFactor = math.max(0.75, math.min(1.38, raidP / 1.42))
+    local dayWave = 1.0 + 0.12 * math.sin(((s and s.day) or 1) * 1.7 + (entry.baseVal or 1) * 0.13)
+    local mul = math.max(0.78, math.min(1.45, mktFactor * dayWave))
+    return math.max(10, math.floor(base * mul + 0.5)), mul
+end
+
+function ItemMarket.GetBigRedBagValue(s)
+    local bag = s and s.p1 and s.p1.bigRedBag
+    if type(bag) ~= "table" then return 0 end
+    local sum = 0
+    for _, entry in ipairs(bag) do
+        sum = sum + ItemMarket.GetBigRedPrice(s, entry)
+    end
+    return sum
+end
+
+function ItemMarket.SellBigRed(s, uid)
+    if not s or not s.p1 or not s.p1.bigRedBag then return false, 0 end
+    local idx, entry = nil, nil
+    for i, it in ipairs(s.p1.bigRedBag) do
+        if it.uid == uid then idx = i; entry = it; break end
+    end
+    if not entry then
+        State.Toast("背包中未找到该物品")
+        return false, 0
+    end
+    local px, mul = ItemMarket.GetBigRedPrice(s, entry)
+    table.remove(s.p1.bigRedBag, idx)
+    s.cash = (s.cash or 0) + px
+    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + px
+    State.RecordIncome(s, px, "sell", string.format("大红出货+¥%d", px))
+    if mul >= 1.15 or px >= 200 then
+        State.PushSurpriseCard({
+            header = "交易高溢价出",
+            name = entry.name,
+            icon = entry.icon or "Textures/ui_hd/market/mkt_raid_heart.png",
+            tier = "gold",
+            estCash = px,
+            subText = string.format("%.0f%% 高溢价成交", mul * 100),
+        })
+        Audio.Play("wb_bigdrop")
+    else
+        Audio.Play("wb_cash")
+    end
+    State.AddLog(s, string.format("交易行售出【%s】实到 ¥%d", entry.name, px))
+    State.Toast(string.format("售出【%s】+¥%d", entry.name, px))
+    State.Bump(s)
+    return true, px
 end
 
 return ItemMarket

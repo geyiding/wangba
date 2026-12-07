@@ -172,7 +172,7 @@ function HudP1.Build(actions)
 
     -- 盘店蓄力进度条
     refs.goalTitle = UI.Label { text = "盘店目标", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
-    refs.goalText  = UI.Label { text = "¥68/8万", fontSize = 11, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.goalText  = UI.Label { text = "¥68/5.3万", fontSize = 11, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.goalBar   = SmoothBar { width = "100%", height = 7, color = UITheme.C.neonPink }
 
     refs.warnBadge = UI.Panel {
@@ -200,6 +200,7 @@ function HudP1.Build(actions)
     refs.timeLbl = UI.Label { text = "D1 18:00 · 1x", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
     refs.seatLbl = UI.Label { text = "大厅 ¥4/h", fontSize = 12, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.effLbl  = UI.Label { text = "效率80%", fontSize = 11, color = UITheme.C.green, whiteSpace = "nowrap" }
+    refs.rateLbl = UI.Label { text = "实收 ¥0/h", fontSize = 11, fontWeight = "bold", color = UITheme.C.textSub, whiteSpace = "nowrap" }
     refs.actLbl  = UI.Label { text = "空闲 · 点下方开工赚钱", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
     -- 底部 5 格常驻导航（开机 / 前台 / 手机 / 技能 / 出门）
@@ -371,7 +372,7 @@ function HudP1.Build(actions)
                                 onClick = actions.onSeat,
                                 children = {
                                     UITheme.NineSlice { preset = "hud_panel" },
-                                    UI.Row { width = "100%", alignItems = "center", gap = 4, children = { refs.seatLbl, refs.effLbl } },
+                                    UI.Row { width = "100%", alignItems = "center", gap = 6, children = { refs.seatLbl, refs.rateLbl, refs.effLbl } },
                                     refs.actLbl,
                                 },
                             },
@@ -501,13 +502,20 @@ function HudP1.Refresh()
     if refs.skillDot then refs.skillDot:SetVisible(Skills.HasNavAlert(s)) end
     if refs.ordersDot then refs.ordersDot:SetVisible(Crew.HasOrderAlert(s)) end
 
-    -- 网吧在场人员与小队按钮（有待发薪订单时琥珀金框+红点醒目提醒）
+    -- 网吧在场人员与小队按钮（有待发薪订单/待收挂机账≥10时琥珀金框+红点醒目提醒）
     local cr = p1.crew
     local hasPayAlert = (cr ~= nil) and (#(cr.pendingPayouts or {}) > 0)
-    refs.studioBtn.lbl:SetText("网吧")
-    refs.studioBtn.bg:SetPreset(hasPayAlert and "nav_sel" or "btn_slate", nil, 1.0)
-    refs.studioBtn.lbl:SetFontColor(hasPayAlert and UITheme.C.gold or UITheme.C.white)
-    if refs.crewDot then refs.crewDot:SetVisible(hasPayAlert) end
+    local studioVault = (s.studio and s.studio.unlocked and (s.studio.vaultCash or 0)) or 0
+    local idlePool = math.floor((p1.idlePool or 0) + studioVault + 0.5)
+    local hasIdleCollect = idlePool >= 10
+    if hasIdleCollect and not hasPayAlert then
+        refs.studioBtn.lbl:SetText(idlePool < 1000 and ("收¥" .. idlePool) or "收账")
+    else
+        refs.studioBtn.lbl:SetText("网吧")
+    end
+    refs.studioBtn.bg:SetPreset((hasPayAlert or hasIdleCollect) and "nav_sel" or "btn_slate", nil, 1.0)
+    refs.studioBtn.lbl:SetFontColor((hasPayAlert or hasIdleCollect) and UITheme.C.gold or UITheme.C.white)
+    if refs.crewDot then refs.crewDot:SetVisible(hasPayAlert or hasIdleCollect) end
 
     if p1.sleeping then
         refs.timeLbl:SetText(string.format("%s · 休息中", Clock.FormatTime(s.minute)))
@@ -521,7 +529,12 @@ function HudP1.Refresh()
     end
     local seat = Seats.Get(p1.seat)
     local eff = math.floor(Needs.Efficiency(s) * 100 + 0.5)
+    local recentRate = State.GetRecentNetPerHour(s)
     refs.seatLbl:SetText(seat.name .. (p1.dualOpen and "·双开" or (" ¥" .. seat.price .. "/h")))
+    if refs.rateLbl then
+        refs.rateLbl:SetText(string.format("实收 ¥%d/h", recentRate))
+        refs.rateLbl:SetFontColor(recentRate > 0 and UITheme.C.green or (recentRate < 0 and UITheme.C.red or UITheme.C.textSub))
+    end
     local buddyTag = ""
     if (p1.buddySlicesLeft or 0) > 0 and p1.activeBuddy and Npcs.BUDDIES[p1.activeBuddy] then
         buddyTag = " · 组队" .. Npcs.BUDDIES[p1.activeBuddy].name

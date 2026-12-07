@@ -6,47 +6,90 @@ local Chapters = {}
 Chapters.LIST = {
     [0] = {
         id = 0, phase = 1, code = "搬砖篇", title = "落地南城",
-        goalText = "自由搬砖攒钱，冲 ¥80,000 盘店资金",
+        goalText = "攒钱认购网吧股份，超10%进二阶段",
+        subGoals = {
+            { id = "c0_id",   label = "前台核验开卡",   check = function(s) return s.p1 and s.p1.idVerified == true end },
+            { id = "c0_pc",   label = "刷卡上机开一单", check = function(s) return s.p1 and ((s.p1.totalEarnedP1 or 0) >= 30 or s.p1.pcOnline == true) end },
+        },
         nextChapter = 1,
     },
     [1] = {
         id = 1, phase = 1, code = "搬砖篇", title = "站稳脚跟",
-        goalText = "多开接单攒本金，冲 ¥80,000 盘店",
+        goalText = "多开接单攒本金，认购极速网吧股份",
+        subGoals = {
+            { id = "c1_seat", label = "体验电竞/包厢座", check = function(s) return s.p1 and s.p1.seat ~= "hall" end },
+            { id = "c1_pot",  label = "累计流水破 ¥600", check = function(s) return s.p1 and (s.p1.totalEarnedP1 or 0) >= 600 end },
+            { id = "c1_sk",   label = "任一游戏熟≥25",  check = function(s)
+                local sk = s.p1 and s.p1.skill or {}
+                for _, v in pairs(sk) do if (v or 0) >= 25 then return true end end
+                return false
+            end },
+        },
         nextChapter = 2,
     },
     [2] = {
         id = 2, phase = 1, code = "搬砖篇", title = "积累资本",
-        goalText = "攒钱在「出门」租房开小工作室",
+        goalText = "攒钱配主机或组团队，备战大额盘股",
+        subGoals = {
+            { id = "c2_rig",  label = "自配主力机(¥2600)", check = function(s) return s.p1 and s.p1.customRig == true end },
+            { id = "c2_crew", label = "结识并招满2名老友", check = function(s) return s.p1 and s.p1.crew and #(s.p1.crew.hired or {}) >= 2 end },
+            { id = "c2_fame", label = "名气达到 25+",      check = function(s) return (s.p1 and s.p1.fame or 0) >= 25 end },
+        },
         nextChapter = 3,
     },
     [3] = {
         id = 3, phase = 1, code = "搬砖篇", title = "小工作室",
-        goalText = "添二手机攒首付，找老王谈盘店",
+        goalText = "扩建工作室并攒资，谈老王股份转让",
+        subGoals = {
+            { id = "c3_stu",  label = "开启包厢小工作室", check = function(s) return s.studio and s.studio.unlocked == true end },
+            { id = "c3_tr",   label = "老王好感≥40稳谈价", check = function(s) return s.npcs and s.npcs.laowang and (s.npcs.laowang.trust or 0) >= 40 end },
+            { id = "c3_sh",   label = "持有首批网吧股份", check = function(s) return s.pandian and (s.pandian.sharePct or 0) > 0 end },
+        },
         nextChapter = 4,
     },
     [4] = {
         id = 4, phase = 1, code = "可盘店", title = "盘店谈判",
-        goalText = "完成老王转让谈判签合同当老板",
+        goalText = "持股突破 10% 就任管理员进二阶段",
+        subGoals = {
+            { id = "c4_10",   label = "认购网吧股份≥10%", check = function(s) return s.pandian and (s.pandian.sharePct or 0) >= 10 end },
+            { id = "c4_sq",   label = "苏晚晴好感≥50",    check = function(s) return s.p1 and s.p1.suwanqing and (s.p1.suwanqing.trust or 0) >= 50 end },
+        },
         nextChapter = 5,
     },
     [5] = {
         id = 5, phase = 2, code = "老板篇", title = "接手店铺",
         goalText = "整顿证照设备，拉升口碑与硬件",
+        subGoals = {
+            { id = "c5_lic",  label = "续办正规网吧证照", check = function(s) return s.p2 and s.p2.licensed == true end },
+            { id = "c5_upg",  label = "完成首批硬件升级", check = function(s) return s.p2 and (s.p2.upgradesDone or 0) >= 2 end },
+        },
         nextChapter = 6,
     },
     [6] = {
         id = 6, phase = 2, code = "老板篇", title = "翻身做主",
         goalText = "买正版授权、扩分区并提档次",
+        subGoals = {
+            { id = "c6_stf",  label = "在岗员工≥2名",     check = function(s) return s.p2 and #(s.p2.staff or {}) >= 2 end },
+            { id = "c6_50",   label = "冲刺控股≥50%做老板", check = function(s) return s.pandian and (s.pandian.sharePct or 0) >= 50 end },
+        },
         nextChapter = 7,
     },
     [7] = {
         id = 7, phase = 2, code = "老板篇", title = "应对商战",
         goalText = "稳住口碑与团队，反制对门商战",
+        subGoals = {
+            { id = "c7_rep",  label = "店铺口碑冲上4.2★", check = function(s) return s.p2 and (s.p2.reputation or 0) >= 4.2 end },
+            { id = "c7_war",  label = "压制星耀商战威胁", check = function(s) return s.p2 and s.p2.competitor and (s.p2.competitor.threat or 50) <= 30 end },
+        },
         nextChapter = 8,
     },
     [8] = {
         id = 8, phase = 2, code = "老板篇", title = "商业版图",
         goalText = "冲击连锁、口碑王或电竞战队结局",
+        subGoals = {
+            { id = "c8_br",   label = "扩张分店或建战队", check = function(s) return s.p2 and (((s.p2.branches or 0) >= 1) or (s.p2.tournamentsWon or 0) >= 1) end },
+            { id = "c8_end",  label = "达成任一传奇结局", check = function(s) return s.ended == true end },
+        },
         nextChapter = nil,
     },
 }
@@ -57,33 +100,68 @@ Chapters.ENDINGS = {
         title = "连锁大老板",
         subtitle = "五城联动，极速网咖遍地开花",
         badge = "荣耀结局 · 连锁帝国",
-        desc = "从兜里 ¥68 的挂壁哥，到坐拥 5 家连锁网咖的传奇。",
+        desc = "兜里 ¥68 起步，坐拥 5 家连锁网咖",
     },
     keeper = {
         id = "keeper",
         title = "全城口碑第一守店人",
         subtitle = "灯火不灭的港湾，养活一群老友",
         badge = "温情结局 · 守店人",
-        desc = "拒绝盲目扩张，把老店打磨成口碑 4.8★ 的全城标杆。",
+        desc = "精耕老店，打磨口碑 4.8★ 标杆",
     },
     esports = {
         id = "esports",
         title = "电竞战队老板",
         subtitle = "城市赛场杀出的黑马俱乐部",
         badge = "热血结局 · 电竞豪门",
-        desc = "店里建起训练室，亲手带队捧回三座城市赛奖杯。",
+        desc = "建战队捧回三座城市赛冠军奖杯",
     },
     bankrupt = {
         id = "bankrupt",
         title = "又回到挂壁",
         subtitle = "资金链断裂，重回深夜大厅",
         badge = "隐藏结局 · 东山再起",
-        desc = "举债与价格战吞没积蓄，但这次你已摸清全城规矩。",
+        desc = "账破归零，摸清全城规矩再出发",
     },
 }
 
 function Chapters.Get(ch)
     return Chapters.LIST[ch] or Chapters.LIST[0]
+end
+
+function Chapters.GetSubGoalProgress(ch, s)
+    local item = Chapters.Get(ch)
+    local subs = (item and item.subGoals) or {}
+    local done, total = 0, #subs
+    local nextLabel = nil
+    local out = {}
+    for _, sg in ipairs(subs) do
+        local ok = (s ~= nil and sg.check) and (sg.check(s) == true) or false
+        if ok then done = done + 1 elseif not nextLabel then nextLabel = sg.label end
+        out[#out + 1] = { id = sg.id, label = sg.label, done = ok }
+    end
+    return {
+        done = done,
+        total = total,
+        nextLabel = nextLabel or ((item and item.goalText) or ""),
+        items = out,
+    }
+end
+
+function Chapters.GetGoalText(ch, s)
+    local item = Chapters.Get(ch)
+    if s and item and item.subGoals and #item.subGoals > 0 then
+        local prog = Chapters.GetSubGoalProgress(ch, s)
+        if prog.done < prog.total then
+            return string.format("(%d/%d) %s", prog.done, prog.total, prog.nextLabel)
+        end
+    end
+    if (ch == 0 or ch == 1) and s then
+        local pd = s.pandian or {}
+        local target = pd.managerTargetCost or pd.negotiatedDown or 52800
+        return string.format("攒钱认购股份（约¥%.1f万进二阶段）", target / 10000)
+    end
+    return (item and item.goalText) or ""
 end
 
 return Chapters

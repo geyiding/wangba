@@ -1001,7 +1001,7 @@ function MarketDeskApp.Build(getStateFn, callbacks)
             rumText = rum.text or rumText
             if rum.verified and not rum.verifyFailed then
                 local realUp = (rum.isTrue and rum.dir == "up") or ((not rum.isTrue) and rum.dir == "down")
-                tagTxt = (rum.verifiedBy == "tieba") and "贴吧实锤" or (realUp and "看穿·真涨" or "看穿·诱盘")
+                tagTxt = (rum.verifiedBy == "tieba") and "水吧实锤" or (realUp and "看穿·真涨" or "看穿·诱盘")
                 rumDir = realUp and "up" or "down"
             elseif rum.verified then
                 tagTxt = "未看穿"

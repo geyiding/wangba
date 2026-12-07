@@ -39,6 +39,27 @@ function Competitor.TickDaily(s, rng)
         State.Toast("点评平台出现疑似对门刷来的水军差评！")
     end
 
+    -- A6: 每 7 天一轮星耀馆主动周期攻势
+    if ((p2.cafeDay or 1) % 7) == 0 then
+        local mode = math.floor((roll or 0.5) * 3) % 3
+        if mode == 0 then
+            c.priceWarDays = math.max(c.priceWarDays or 0, 2)
+            c.threat = math.min(100, (c.threat or 45) + 5)
+            State.AddLog(s, "星耀周度攻势：发通宵特价券抢客，压力上升")
+            State.Toast("星耀馆发起周度促销抢客攻势！")
+        elseif mode == 1 then
+            c.reviewAttackDays = math.max(c.reviewAttackDays or 0, 2)
+            c.threat = math.min(100, (c.threat or 45) + 4)
+            State.AddLog(s, "星耀周度攻势：雇校园推广分流高配客群")
+            State.Toast("星耀馆进校园派传单，注意口碑维护！")
+        else
+            c.threat = math.min(100, (c.threat or 45) + 5)
+            p2.reputation = math.max(1.5, (p2.reputation or 3.0) - 0.04)
+            State.AddLog(s, "星耀周度攻势：邀请网红水友赛分流人气")
+            State.Toast("对门请主播办赛引流，口碑小幅承压")
+        end
+    end
+
     if (c.countered or 0) >= 2 then
         s.achievements.rival_win = true
     end

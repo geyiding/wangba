@@ -240,7 +240,7 @@ function SidePlayModal.Build(getStateFn, onAction)
         local iVal = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.green, whiteSpace = "nowrap" }
         local iMeta = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local bXian = UITheme.Button {
-            text = "闲鱼卖", variant = "gold", width = 52, height = 26, fontSize = 10, paddingHorizontal = 2, flexShrink = 0,
+            text = "咸鱼卖", variant = "gold", width = 52, height = 26, fontSize = 10, paddingHorizontal = 2, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 local fl = LiveEvents.EnsureFlips(s)

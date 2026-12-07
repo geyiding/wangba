@@ -1,5 +1,5 @@
 -- ============================================================================
--- Browser: 电脑内置【闲鱼数码倒卖 + 贴吧情报 + 桌边外设自用(仅外设) + 挂机轻抢修】
+-- Browser: 电脑内置【咸鱼数码倒卖 + 水吧论坛情报 + 桌边外设自用(仅外设) + 挂机轻抢修】
 --   * 挂机时可直接打开，不暂停后台游戏窗口
 --   * 数码二手：看线索 -> 花2精盘道验机 -> 小刀/狠砍 -> 拍下 -> 验机/清灰翻新 -> 选买家出货
 --   * 仅「外设」类（键盘/鼠标/耳机/散热/声卡麦）可装上桌替换网吧配置，提高搬砖效率
@@ -165,7 +165,7 @@ Browser.CATALOG = {
         slot = "mic",
         askMin = 108, askMax = 152, baseVal = 184, minDay = 2,
         statKind = "comp", statVal = 0.18,
-        specFmt = "比心连麦涨粉与打赏 +%.0f%%",
+        specFmt = "暖心连麦涨粉与打赏 +%.0f%%",
         goodPitches = {
             "播了俩月不干了整套出，声卡调试好插线即用。",
             "全套电容麦加防喷网，语音清晰没底噪。",
@@ -408,145 +408,145 @@ Browser.CATALOG = {
             "高端显卡流通极快，稳赚一笔",
         },
     },
-    -- 5 款拆盲盒开箱惊喜货源
+    -- 5 款清仓整箱货源（需验货摸清成色区间再入手）
     {
         id = "box_periph",
-        name = "网吧清仓外设福袋",
-        shortName = "外设盲盒",
+        name = "网吧清仓外设整箱",
+        shortName = "外设清仓箱",
         icon = "Textures/ui_hd/gear/gear_box_periph.png",
         cat = "blindbox",
         isPeripheral = false,
         isBlindBox = true,
         askMin = 48, askMax = 68, baseVal = 72, minDay = 1,
         statKind = "blindbox", statVal = 0,
-        specFmt = "盲盒开箱 · 拍下回货架当场拆封试手气",
+        specFmt = "清仓整箱 · 拍下回货架当场清点核验",
         goodPitches = {
-            "倒闭电竞馆打包封箱外设，拆出客制化键盘血赚！",
-            "老板走得急没逐件清点，原封纸箱随机发货。",
+            "倒闭电竞馆打包封箱外设，清点出客制化键盘血赚！",
+            "老板走得急没逐件清点，原封纸箱按箱出货。",
         },
         goodClues = {
             "外包装封条完整，拎起来分量很沉",
-            "听说有人拆出过限定铝坨坨机械键盘",
+            "同批整箱里常见铝坨坨机械键盘",
         },
         flawPitches = {
-            "仓库角落翻出来的杂件福袋，盈亏自负不退换。",
-            "封条略微泛黄，里面不知是神装还是战损件。",
+            "仓库角落翻出来的杂件整箱，盈亏自负不退换。",
+            "封条略微泛黄，建议先验货再决定是否入手。",
         },
         flawClues = {
-            "摇起来稀里哗啦响，运气好能摸到宝",
-            "低价入场门槛低，适合小试手气",
+            "摇起来略有松动感，先验货辨明成色区间",
+            "低价入场门槛低，适合练手鉴定挑货",
         },
     },
     {
         id = "box_diy",
-        name = "图吧垃圾佬盲盒箱",
-        shortName = "DIY盲盒",
+        name = "图吧垃圾佬清仓整箱",
+        shortName = "DIY清仓箱",
         icon = "Textures/ui_hd/gear/gear_box_diy.png",
         cat = "blindbox",
         isPeripheral = false,
         isBlindBox = true,
         askMin = 96, askMax = 136, baseVal = 145, minDay = 1,
         statKind = "blindbox", statVal = 0,
-        specFmt = "硬件盲盒 · 拍下回货架拆箱揭晓真身",
+        specFmt = "硬件清仓箱 · 拍下回货架拆封验货",
         goodPitches = {
-            "装机店清理退货硬件密封箱，可能塞有准新板U！",
+            "装机店清理退货硬件密封箱，常混有准新板U！",
             "图吧老哥搬家整箱甩，不挑不拣按箱出。",
         },
         goodClues = {
             "盒子贴满易碎防震胶带，内有泡沫护角",
-            "隐约能隔盒闻到一点新显卡PCB香味",
+            "隐约能隔盒看出全新静电袋封装角",
         },
         flawPitches = {
-            "号称绝不空箱，至于值多少全看手气。",
-            "收货站按斤称来的神秘配件箱，拆完见分晓。",
+            "号称绝不空箱，具体成色先验货再拍。",
+            "收货站按箱收来的库存配件，拆封后见分晓。",
         },
         flawClues = {
-            "封口胶带被重新粘过，真假大漏全靠开箱",
-            "图吧经典开箱体验，开坏也可送去烤机抢救",
+            "封口胶带被重新粘过，务必先验货判断成色",
+            "即使遇到瑕疵件也可送去烤机台翻新抢救",
         },
     },
     {
         id = "box_retro",
-        name = "复古压箱掌机神秘袋",
-        shortName = "掌机盲袋",
+        name = "复古压箱掌机清仓包",
+        shortName = "掌机清仓包",
         icon = "Textures/ui_hd/gear/gear_box_retro.png",
         cat = "blindbox",
         isPeripheral = false,
         isBlindBox = true,
         askMin = 145, askMax = 205, baseVal = 218, minDay = 2,
         statKind = "blindbox", statVal = 0,
-        specFmt = "复古盲袋 · 拍下回货架拆箱验宝",
+        specFmt = "复古清仓包 · 拍下回货架当场验货",
         goodPitches = {
-            "电玩城转让老货礼袋，保底有完整掌机加卡带！",
-            "日本海淘回来的一批盲袋，拆到限定配色翻倍。",
+            "电玩城转让老货整包，保底有完整掌机加卡带！",
+            "海外清仓收来的一批老机，成色优者价值翻倍。",
         },
         goodClues = {
             "绒布束口袋厚实饱满，质感相当不错",
             "隐约摸出有方正大号主机外壳轮廓",
         },
         flawPitches = {
-            "不保箱说全，拆出伊拉克成色或绝版机全凭脸。",
-            "二手市场收来的神秘游戏礼袋，不拆不知深浅。",
+            "不保箱说全，先花精力验货摸清品质再拿。",
+            "二手市场收来的压箱库存，验明区间最稳妥。",
         },
         flawClues = {
-            "手捏角落似乎有些轻，也可能是轻薄限定版",
-            "老玩家最爱淘宝盲袋，成败就在拆开瞬间",
+            "手捏角落似乎有些轻，需验货确认内件成色",
+            "老玩家最爱淘的整包尾货，挑准成色赚差价",
         },
     },
     {
         id = "box_gpu_untest",
-        name = "不包点亮拆机显卡袋",
-        shortName = "显卡盲包",
+        name = "拆机待测显卡清仓包",
+        shortName = "显卡清仓包",
         icon = "Textures/ui_hd/gear/gear_box_gpu.png",
         cat = "blindbox",
         isPeripheral = false,
         isBlindBox = true,
         askMin = 185, askMax = 265, baseVal = 285, minDay = 2,
         statKind = "blindbox", statVal = 0,
-        specFmt = "高波动显卡盲包 · 拆出满血金卡直接起飞",
+        specFmt = "显卡清仓整包 · 鉴定成色优者直接起飞",
         goodPitches = {
             "整批防静电袋封存显卡，点亮即血赚翻倍！",
-            "机房退役未逐一测卡，里面混着三风扇高端货。",
+            "机房退役待测卡包，里面混着三风扇高端货。",
         },
         goodClues = {
             "隔袋看出散热鳞片银光闪闪毫无锈迹",
             "拿在手里沉甸甸，多半不是入门亮机卡",
         },
         flawPitches = {
-            "拆机未测默认按盲包出，售出不退不保点亮。",
-            "防静电袋略有皱折，里面是神卡还是砖头未知。",
+            "拆机待测默认按清仓整包出，建议先验货排查。",
+            "防静电袋略有皱折，建议查明成色再决定入手。",
         },
         flawClues = {
-            "金手指护套略松，开箱若翻车可去烤机抢救",
-            "刺激捡漏经典局，开大漏直接赚回三天网费",
+            "金手指护套略松，若拆出暗病可去烤机抢救",
+            "眼光独到专挑成色偏优批号，收益极稳",
         },
     },
     {
         id = "box_vault",
-        name = "电竞馆打包豪华盲箱",
-        shortName = "豪华盲箱",
+        name = "电竞馆打包豪华清仓箱",
+        shortName = "豪华清仓箱",
         icon = "Textures/ui_hd/gear/gear_box_vault.png",
         cat = "blindbox",
         isPeripheral = false,
         isBlindBox = true,
         askMin = 460, askMax = 650, baseVal = 695, minDay = 3,
         statKind = "blindbox", statVal = 0,
-        specFmt = "高客单豪华盲箱 · 拆出顶配整机直接暴富",
+        specFmt = "高客单豪华清仓箱 · 验优入手稳赚差价",
         goodPitches = {
-            "倒闭高端电竞会所VIP包厢整套封箱宝盒！",
-            "锁扣原封未拆，保底有高阶大件，天花板极高。",
+            "倒闭高端电竞会所VIP包厢整套封箱清仓！",
+            "锁扣原封未拆，保底有高阶大件，上限极高。",
         },
         goodClues = {
             "金属箱扣严丝合缝，箱体厚重无比",
             "据传这批清仓箱里压了旗舰卡与游戏本",
         },
         flawPitches = {
-            "打包拍卖行流出的压轴盲箱，不拆封直接转手。",
-            "风险与惊喜并存的大件宝箱，兜里宽裕再来拆。",
+            "拍卖行流出的压轴清仓箱，先验货再定夺。",
+            "大件清仓尾货波动较大，兜里宽裕再验货拿货。",
         },
         flawClues = {
-            "大额盲箱波动剧烈，建议配合高防坑眼光拆箱",
-            "一旦开出欧皇大漏可直接凑齐盘店启动金",
+            "大额清仓波动较强，建议配合鉴定技能验货入手",
+            "验货看清成色区间，淘到好货可小赚一笔",
         },
     },
     -- 4 款低价待翻新捡漏件（进烤机精修台大赚）
@@ -743,7 +743,7 @@ function Browser.GrantAdBuyQuota(s)
     end
     br.adExtraBuyToday = (br.adExtraBuyToday or 0) + 1
     Audio.Play("wb_cash")
-    State.Toast("已解锁今日额外 +1 次闲鱼淘货机会！")
+    State.Toast("已解锁今日额外 +1 次咸鱼淘货机会！")
     State.Bump(s)
     return true
 end
@@ -825,7 +825,7 @@ end
 function Browser.GetItemSpecText(item)
     if not item then return "" end
     if item.isBlindBox and item.unboxed then
-        return "盲盒已拆封 · " .. (item.qualityLabel or "可清灰或直接挂卖")
+        return "清仓箱已验拆 · " .. (item.qualityLabel or "可清灰或直接挂卖")
     end
     local cfg = CATALOG_BY_ID[item.id]
     if not cfg then return item.specText or "" end
@@ -892,11 +892,11 @@ local function pickFrom(list, rng, fallback)
 end
 
 local BIGFIND_OUTCOMES = {
-    box_periph     = { name = "限定铝坨坨客制化键盘", shortName = "限定铝坨坨", icon = "Textures/ui_hd/gear/gear_keyboard.png" },
-    box_diy        = { name = "准新板U高刷DIY套件",  shortName = "准新板U套", icon = "Textures/ui_hd/gear/gear_ssd.png" },
-    box_retro      = { name = "限定收藏版掌机整机",   shortName = "收藏限定机", icon = "Textures/ui_hd/gear/gear_handheld.png" },
-    box_gpu_untest = { name = "满血金核不锁算力神卡", shortName = "满血神卡",   icon = "Textures/ui_hd/gear/gear_gpu_pro.png" },
-    box_vault      = { name = "准新顶配电竞主机整件", shortName = "顶配整机",   icon = "Textures/ui_hd/gear/gear_laptop.png" },
+    box_periph     = { name = "限定铝坨坨客制化键盘", shortName = "限定铝坨坨", colId = "xy_kb",       icon = "Textures/ui_hd/gear/gear_keyboard.png" },
+    box_diy        = { name = "准新板U高刷DIY套件",  shortName = "准新板U套",  colId = "xy_rig_part", icon = "Textures/ui_hd/gear/gear_ssd.png" },
+    box_retro      = { name = "限定收藏版掌机整机",   shortName = "收藏限定机", colId = "xy_dlore",    icon = "Textures/ui_hd/gear/gear_handheld.png" },
+    box_gpu_untest = { name = "满血金核不锁算力神卡", shortName = "满血神卡",   colId = "xy_gpu_box",  icon = "Textures/ui_hd/gear/gear_gpu_pro.png" },
+    box_vault      = { name = "准新顶配电竞主机整件", shortName = "顶配整机",   colId = "xy_ak",       icon = "Textures/ui_hd/gear/gear_laptop.png" },
 }
 
 local GOOD_OUTCOMES = {
@@ -982,8 +982,8 @@ local function buildOffer(br, cfg, rng)
         curPrice = ask,
         marketVal = marketVal,
         quality = quality,
-        qualityLabel = cfg.isBlindBox and "神秘盲盒" or qm.label,
-        qualityShort = cfg.isBlindBox and "盲盒" or qm.short,
+        qualityLabel = cfg.isBlindBox and "待验清仓箱" or qm.label,
+        qualityShort = cfg.isBlindBox and "清仓" or qm.short,
         effScale = qm.eff,
         credit = credit,
         pitch = pitch,
@@ -993,6 +993,11 @@ local function buildOffer(br, cfg, rng)
         closed = false,
         refurbished = false,
         luckyBoost = 0,
+        secretBand = cfg.isBlindBox and (
+            ((rng and rng:Next() or 0.5) < 0.24 and "high") or
+            ((rng and rng:Next() or 0.5) < 0.72 and "mid") or "low"
+        ) or nil,
+        inspectBand = nil,
         bids = nil,
     }
 end
@@ -1039,7 +1044,7 @@ function Browser.RefreshOffers(s, rng, force, payCost)
             return nil, "刷新次数已用完"
         end
         if (s.cash or 0) < Browser.REFRESH_COST then
-            State.Toast("刷新闲鱼推荐需要 ¥" .. Browser.REFRESH_COST)
+            State.Toast("刷新咸鱼推荐需要 ¥" .. Browser.REFRESH_COST)
             return nil, "现金不足"
         end
         if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < Browser.EN_COST.refresh then
@@ -1056,7 +1061,7 @@ function Browser.RefreshOffers(s, rng, force, payCost)
     local day = s.day or 1
     local cash = s.cash or 0
 
-    -- 每次刷出 12 件（2页）：3外设 + 4稳健倒卖 + 3盲盒 + 2待翻新捡漏，保证 offers[1] 始终为可盘道外设
+    -- 每次刷出 12 件（2页）：3外设 + 4稳健倒卖 + 3清仓整箱 + 2待翻新捡漏
     local pickedCfgs = {}
     pickFromCategory("periph", 3, day, cash, rng, pickedCfgs)
     pickFromCategory("steady", 4, day, cash, rng, pickedCfgs)
@@ -1071,7 +1076,7 @@ function Browser.RefreshOffers(s, rng, force, payCost)
     br.unreadOffers = false
     if payCost then
         Audio.Play("wb_click")
-        State.Toast("闲鱼已刷出 12 条新货（外设/稳健/盲盒/待翻新）")
+        State.Toast("咸鱼已刷出 12 条新货（外设/稳健/清仓/待翻新）")
         State.Bump(s)
     end
     return br, nil
@@ -1087,23 +1092,41 @@ function Browser.ProbeOffer(s, uid)
                 return false, "已下架"
             end
             if o.probed then
-                State.Toast(o.isBlindBox and "已掂量过该盲盒" or ("已盘道验明：" .. o.qualityLabel))
+                State.Toast(o.isBlindBox and ("已验货：" .. (o.qualityLabel or "品质区间")) or ("已盘道验明：" .. o.qualityLabel))
                 return false, "已盘道"
             end
             if (s.p1.st.en or 0) < 2 then
-                State.Toast((o.isBlindBox and "掂重量听声" or "盘道验机") .. "需要 2 点精力")
+                State.Toast((o.isBlindBox and "开封前验货" or "盘道验机") .. "需要 2 点精力")
                 return false, "精力不足"
             end
             s.p1.st.en = State.Clamp((s.p1.st.en or 0) - 2)
             o.probed = true
             if o.isBlindBox then
-                o.luckyBoost = 0.08
-                o.qualityLabel = "已掂重(大漏+8%)"
-                o.pitch = "掂量实测：盒内沉甸甸有扎实大件感（欧皇大漏率 +8%）！"
+                local sense = Skills.SniperScamSense(s)
+                local band = o.secretBand or (((o.uid or 1) % 3 == 0) and "high" or "mid")
+                if sense >= 0.05 and band == "mid" and ((o.uid or 1) % 2 == 0) then
+                    band = "high"
+                end
+                o.inspectBand = band
+                if band == "high" then
+                    o.luckyBoost = 0.10
+                    o.qualityLabel = "验货:成色较优"
+                    o.pitch = "验货区间：极高概率拆出九九新尖货（估价 1.25x~2.6x）！"
+                    State.Toast("验货完毕：该整箱成色较优，值得入手！")
+                elseif band == "mid" then
+                    o.luckyBoost = 0.03
+                    o.qualityLabel = "验货:常规成色"
+                    o.pitch = "验货区间：常见拆机良件（估价 0.90x~1.50x）。"
+                    State.Toast("验货完毕：常规成色整箱，小赚或保本为主")
+                else
+                    o.luckyBoost = 0
+                    o.qualityLabel = "验货:瑕疵风险"
+                    o.pitch = "验货告警：边角受潮较多，入手多半需烤机翻新！"
+                    State.Toast("验货告警：此箱瑕疵风险偏高，慎拍！")
+                end
                 Audio.Play("wb_click")
-                State.Toast("掂重量听声完毕：欧皇大漏率 +8%，拍下回货架拆箱！")
             else
-                o.pitch = string.format("盘道实测：%s，闲鱼行价约 ¥%d。", o.qualityLabel, o.marketVal)
+                o.pitch = string.format("盘道实测：%s，咸鱼行价约 ¥%d。", o.qualityLabel, o.marketVal)
                 Audio.Play("wb_click")
                 State.Toast(string.format("盘道完成：%s（估价 ¥%d）", o.qualityLabel, o.marketVal))
             end
@@ -1184,7 +1207,7 @@ function Browser.BuyOffer(s, uid)
     if not br then return false, "数据异常" end
     local _, _, remToday = Browser.GetDailyBuyQuota(s)
     if remToday <= 0 then
-        State.Toast("今日闲鱼淘货已达上限，可看广告加 1 次机会")
+        State.Toast("今日咸鱼淘货已达上限，可看广告加 1 次机会")
         return false, "日限已满"
     end
     if #br.inventory >= Browser.MAX_INV then
@@ -1228,6 +1251,9 @@ function Browser.BuyOffer(s, uid)
                 isRefurbDeal = o.isRefurbDeal == true,
                 unboxed = false,
                 luckyBoost = o.luckyBoost or 0,
+                inspectBand = o.inspectBand,
+                secretBand = o.secretBand,
+                probedAtBuy = o.probed == true,
                 unboxTier = nil,
                 slot = o.slot,
                 statKind = o.statKind,
@@ -1245,15 +1271,15 @@ function Browser.BuyOffer(s, uid)
             br.inventory[#br.inventory + 1] = inv
             Audio.Play("wb_cash")
             if inv.isBlindBox then
-                State.Float(string.format("-¥%d 收盲盒", price), "magenta")
-                State.Toast(string.format("¥%d 拍下盲盒【%s】%s，回「我的货架」当场拆箱！",
+                State.Float(string.format("-¥%d 收清仓箱", price), "magenta")
+                State.Toast(string.format("¥%d 拍下清仓箱【%s】%s，回「我的货架」当场清点！",
                     price, inv.name, usedCoupon and "(用券85折)" or ""))
-                State.AddLog(s, string.format("闲鱼 ¥%d 入手盲盒【%s】", price, inv.name))
+                State.AddLog(s, string.format("咸鱼 ¥%d 入手清仓箱【%s】", price, inv.name))
             else
                 State.Float(string.format("-¥%d 收【%s】", price, inv.shortName), "cyan")
                 State.Toast(string.format("¥%d 拍下【%s】%s，已入我的货架",
                     price, inv.name, usedCoupon and "(用券85折)" or ""))
-                State.AddLog(s, string.format("闲鱼 ¥%d 收下【%s】", price, inv.name))
+                State.AddLog(s, string.format("咸鱼 ¥%d 收下【%s】", price, inv.name))
             end
             State.Bump(s)
             return true, inv
@@ -1263,7 +1289,7 @@ function Browser.BuyOffer(s, uid)
 end
 
 -- ---------------------------------------------------------------------------
--- 我的货架：拆盲盒 -> 验机 -> 清灰/烤机精修 -> 生成买家出价 -> 成交出货
+-- 我的货架：清点整箱 -> 验机 -> 清灰/烤机精修 -> 生成买家出价 -> 成交出货
 -- ---------------------------------------------------------------------------
 function Browser.UnboxItem(s, uid, rng)
     local br = Browser.Ensure(s)
@@ -1271,29 +1297,40 @@ function Browser.UnboxItem(s, uid, rng)
     for _, inv in ipairs(br.inventory) do
         if inv.uid == uid then
             if not inv.isBlindBox then
-                State.Toast("这件商品不是盲盒，可直接验机或上架")
-                return false, nil, "非盲盒"
+                State.Toast("这件商品不是清仓整箱，可直接验机或上架")
+                return false, nil, "非清仓箱"
             end
             if inv.unboxed then
-                State.Toast("这个盲盒已经拆封揭晓过啦")
-                return false, nil, "已拆箱"
+                State.Toast("这个清仓箱已经清点揭晓过啦")
+                return false, nil, "已清点"
             end
             local baseCost = math.max(30, inv.cost or 60)
-            local skillSense = math.min(0.08, Skills.SniperScamSense(s))
-            local boost = math.min(0.10, (inv.luckyBoost or 0) + skillSense)
-            local bigfindProb = math.min(0.24, 0.14 + boost)
-            local goodProb = 0.38
-            local midProb = 0.26
+            local skillSense = math.min(0.10, Skills.SniperScamSense(s))
+            local band = inv.inspectBand or inv.secretBand or "mid"
+            local bigfindProb, goodProb, midProb
+            if band == "high" then
+                bigfindProb = math.min(0.42, 0.24 + skillSense)
+                goodProb = 0.58 - (bigfindProb - 0.24)
+                midProb = 0.16
+            elseif band == "low" then
+                bigfindProb = 0.02
+                goodProb = 0.14 + skillSense * 0.5
+                midProb = 0.44
+            else
+                bigfindProb = math.min(0.18, 0.08 + skillSense)
+                goodProb = 0.42
+                midProb = 0.32
+            end
             local roll = (rng and rng:Next()) or 0.35
             local randSub = (rng and rng:Next()) or 0.5
             local tier
 
             if roll < bigfindProb then
                 tier = "bigfind"
-                local mul = 2.15 + randSub * 0.80
+                local mul = 2.05 + randSub * 0.65
                 inv.marketVal = math.floor(baseCost * mul + 0.5)
                 inv.quality = "mint"
-                inv.qualityLabel = "欧皇大漏"
+                inv.qualityLabel = "极品大漏"
                 inv.qualityShort = "大漏"
                 inv.effScale = 1.00
                 local rep = BIGFIND_OUTCOMES[inv.id]
@@ -1302,16 +1339,27 @@ function Browser.UnboxItem(s, uid, rng)
                     inv.shortName = rep.shortName
                     inv.icon = rep.icon
                 end
+                local okCol, Collection = pcall(require, "phase1/Collection")
+                local colRes = (okCol and Collection) and Collection.Record(s, (rep and rep.colId) or "xy_kb", inv.marketVal) or nil
+                State.PushSurpriseCard({
+                    header = "咸鱼拆出大漏",
+                    name = inv.name,
+                    icon = inv.icon or "Textures/ui_hd/gear/gear_box_gpu.png",
+                    tier = "gold",
+                    estCash = inv.marketVal,
+                    isNew = colRes and colRes.isNew or false,
+                    subText = "已收录至收藏图鉴",
+                })
                 Audio.Play("wb_bigdrop")
-                State.Float("开出大漏! ¥" .. inv.marketVal, "gold")
-                State.Toast(string.format("拆出【%s】！欧皇大漏估价 ¥%d！", inv.name, inv.marketVal))
-                State.AddLog(s, string.format("闲鱼盲盒拆出【%s】欧皇大漏（估¥%d）", inv.name, inv.marketVal))
+                State.Float("淘出大漏! ¥" .. inv.marketVal, "gold")
+                State.Toast(string.format("清点出【%s】！极品大漏估价 ¥%d！", inv.name, inv.marketVal))
+                State.AddLog(s, string.format("咸鱼清仓箱拆出【%s】极品大漏（估¥%d）", inv.name, inv.marketVal))
             elseif roll < bigfindProb + goodProb then
                 tier = "good"
-                local mul = 1.28 + randSub * 0.30
+                local mul = 1.24 + randSub * 0.28
                 inv.marketVal = math.floor(baseCost * mul + 0.5)
                 inv.quality = "good"
-                inv.qualityLabel = "开箱赚了"
+                inv.qualityLabel = "清点小赚"
                 inv.qualityShort = "小赚"
                 inv.effScale = 0.85
                 local rep = GOOD_OUTCOMES[inv.id]
@@ -1321,8 +1369,8 @@ function Browser.UnboxItem(s, uid, rng)
                     inv.icon = rep.icon
                 end
                 Audio.Play("wb_cash")
-                State.Float("开箱小赚 ¥" .. inv.marketVal, "green")
-                State.Toast(string.format("拆出【%s】！成色不错估价 ¥%d", inv.name, inv.marketVal))
+                State.Float("清点小赚 ¥" .. inv.marketVal, "green")
+                State.Toast(string.format("清点出【%s】！成色不错估价 ¥%d", inv.name, inv.marketVal))
             elseif roll < bigfindProb + goodProb + midProb then
                 tier = "mid"
                 local mul = 0.88 + randSub * 0.17
@@ -1331,20 +1379,20 @@ function Browser.UnboxItem(s, uid, rng)
                 inv.qualityLabel = "勉强回本(微瑕)"
                 inv.qualityShort = "微瑕"
                 inv.effScale = 0.60
-                inv.name = "拆箱微瑕件 · " .. (inv.shortName or "散件")
+                inv.name = "拆封微瑕件 · " .. (inv.shortName or "散件")
                 Audio.Play("wb_click")
-                State.Toast(string.format("拆箱勉强回本（估价 ¥%d），可进翻新台抢救提价！", inv.marketVal))
+                State.Toast(string.format("清点勉强回本（估价 ¥%d），可进翻新台抢救提价！", inv.marketVal))
             else
                 tier = "brick"
-                local mul = 0.38 + randSub * 0.18
+                local mul = 0.40 + randSub * 0.16
                 inv.marketVal = math.max(15, math.floor(baseCost * mul + 0.5))
                 inv.quality = "flaw"
-                inv.qualityLabel = "开出战损砖"
-                inv.qualityShort = "砖头"
+                inv.qualityLabel = "暗病残次件"
+                inv.qualityShort = "残次"
                 inv.effScale = 0.35
                 inv.name = "战损暗病散件 · " .. (inv.shortName or "废件")
                 Audio.Play("wb_alert")
-                State.Toast(string.format("开箱踩雷成战损件（估 ¥%d），可尝试烤机救活或止损！", inv.marketVal))
+                State.Toast(string.format("清点遇暗病残次件（估 ¥%d），可尝试烤机救活或止损！", inv.marketVal))
             end
 
             inv.unboxed = true
@@ -1355,7 +1403,7 @@ function Browser.UnboxItem(s, uid, rng)
             return true, inv, tier
         end
     end
-    return false, nil, "未找到盲盒"
+    return false, nil, "未找到清仓箱"
 end
 
 function Browser.InspectInventory(s, uid)
@@ -1392,8 +1440,8 @@ function Browser.RefurbishItem(s, uid, mode, rng)
     for _, inv in ipairs(br.inventory) do
         if inv.uid == uid then
             if inv.isBlindBox and not inv.unboxed then
-                State.Toast("先当场拆开盲盒再决定是否翻新")
-                return false, "未拆盲盒"
+                State.Toast("先当场清点开封后再决定是否翻新")
+                return false, "未清点"
             end
             if not inv.inspected then
                 State.Toast("请先验机摸清成色，再决定是否清灰翻新")
@@ -1529,8 +1577,8 @@ function Browser.GenerateBids(s, uid, rng)
     for _, inv in ipairs(br.inventory) do
         if inv.uid == uid then
             if inv.isBlindBox and not inv.unboxed then
-                State.Toast("先当场拆箱揭晓真身再上架售卖！")
-                return nil, "未拆盲盒"
+                State.Toast("先当场清点成色再上架售卖！")
+                return nil, "未清点"
             end
             inv.inspected = true
             if inv.bids and #inv.bids >= 2 then
@@ -1600,12 +1648,12 @@ function Browser.AcceptBid(s, uid, bidIdx)
                 Audio.Play("wb_cash")
                 State.Float(string.format("出货 +¥%d(净+%d)", sellPrice, profit), "gold")
                 State.Toast(string.format("卖给%s得 ¥%d！净赚 ¥%d", bid.buyer, sellPrice, profit))
-                State.AddLog(s, string.format("闲鱼卖出【%s】收¥%d（净赚¥%d）", inv.shortName, sellPrice, profit))
+                State.AddLog(s, string.format("咸鱼卖出【%s】收¥%d（净赚¥%d）", inv.shortName, sellPrice, profit))
             else
                 Audio.Play("wb_click")
                 State.Float(string.format("止损 +¥%d(%d)", sellPrice, profit), "amber")
                 State.Toast(string.format("止损出掉【%s】收 ¥%d（亏损 ¥%d）", inv.shortName, sellPrice, -profit))
-                State.AddLog(s, string.format("闲鱼止损【%s】回款¥%d", inv.shortName, sellPrice))
+                State.AddLog(s, string.format("咸鱼止损【%s】回款¥%d", inv.shortName, sellPrice))
             end
             State.Bump(s)
             return true, profit
@@ -1615,22 +1663,22 @@ function Browser.AcceptBid(s, uid, bidIdx)
 end
 
 -- ---------------------------------------------------------------------------
--- 贴吧情报：刷新每日3帖 -> 花2精查证发帖背景 -> 采纳联动次日暴涨/优惠券/口碑
+-- 水吧论坛情报：刷新每日3帖 -> 花2精查证发帖背景 -> 采纳联动次日暴涨/优惠券/口碑
 -- ---------------------------------------------------------------------------
 local MARKET_RUMOR_UP = {
     gold      = "【内部】下版拟改深渊掉落，无色币明早看涨！",
-    raid      = "【情报】禁区明早开高爆战区，摸金币齐飞！",
+    raid      = "【情报】禁区明早开高产战区，摸金币齐飞！",
     boost     = "【冲星】赛季末最后三天，《农药》急单大涨！",
-    companion = "【活动】平台明搞语音嘉年华，《比心》涨薪！",
+    companion = "【活动】平台明搞语音嘉年华，《暖心》涨薪！",
     private   = "【合区】《一刀999》新合区，元宝需求看涨！",
     account   = "【比武】《梦幻》明日群雄争霸，五开大涨！",
 }
 
 local MARKET_RUMOR_DOWN = {
     gold      = "【警告】大量工作室涌入，明早无色币恐跳水！",
-    raid      = "【风声】《八宝粥》暗削爆率，明天单价恐跌！",
+    raid      = "【风声】《八宝粥》暗削掉率，明天单价恐跌！",
     boost     = "【内卷】大批代练涌入《农药》，明天恐降价！",
-    companion = "【分流】连麦主播扎堆分流，《比心》明早走低！",
+    companion = "【分流】连麦主播扎堆分流，《暖心》明早走低！",
     private   = "【抛压】《一刀999》大行会清仓，谨防踩踏！",
     account   = "【改动】《梦幻》收紧功绩，明天五开恐微跌！",
 }
@@ -1747,20 +1795,20 @@ function Browser.AdoptIntel(s, postId)
                     State.Float("锁定明早风向!", "gold")
                     State.Toast(string.format("已采纳情报！明早 08:00 《%s》将按预期%s（拍卖行已同步实锤）",
                         g.short, post.dir == "up" and "强势走高" or "明显回落"))
-                    State.AddLog(s, string.format("贴吧锁定《%s》明早行情风向", g.short))
+                    State.AddLog(s, string.format("水吧论坛锁定《%s》明早行情风向", g.short))
                 elseif post.kind == "flip" then
                     br.flipCoupon = true
                     local revealed = 0
                     for _, o in ipairs(br.offers or {}) do
                         if o.quality == "flaw" and not o.probed then
                             o.probed = true
-                            o.pitch = "【贴吧避雷曝光】实测为暗病返修货，谨慎出价！"
+                            o.pitch = "【水吧避雷曝光】实测为暗病返修货，谨慎出价！"
                             revealed = revealed + 1
                         end
                     end
                     Audio.Play("wb_upgrade")
-                    State.Float("得闲鱼85折券!", "cyan")
-                    State.Toast(string.format("领到闲鱼85折捡漏券%s！",
+                    State.Float("得咸鱼85折券!", "cyan")
+                    State.Toast(string.format("领到咸鱼85折捡漏券%s！",
                         revealed > 0 and ("，并扒出" .. revealed .. "件暗病雷") or ""))
                 else
                     s.p1.crew = s.p1.crew or { rep = 10 }
@@ -1768,7 +1816,7 @@ function Browser.AdoptIntel(s, postId)
                     s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 3)
                     Audio.Play("wb_cash")
                     State.Float("口碑+2 心情+3", "green")
-                    State.Toast("贴吧亮战绩圈粉，网吧口碑 +2、心情 +3！")
+                    State.Toast("水吧晒战绩圈粉，网吧口碑 +2、心情 +3！")
                 end
             else
                 if post.verified then
@@ -1906,9 +1954,9 @@ function Browser.TryTriggerDeskAlert(s, rng)
                     title = "网吧联盟 · 赞助商福袋",
                     subtitle = "限时官方合作福袋，中奖返现可核销",
                     fakeUrl = "https://mall.wangba-union.cn/box",
-                    step1Headline = "网吧联盟官方清仓！¥9.9 抽外设/返现券",
+                    step1Headline = "网吧联盟官方清仓！¥9.9 领外设/返现券",
                     step1Body = "合作网吧专属，核验 .cn 官网领 ¥38 补贴。",
-                    step1Btn = "拆开福袋看看 ›",
+                    step1Btn = "打开福利袋看看 ›",
                     step2Headline = "核验通过 · 领 ¥9.9 补贴福袋",
                     step2Clue = "官网 .cn 域名 · 支持前台核销",
                     depositFee = 10,
@@ -1920,17 +1968,17 @@ function Browser.TryTriggerDeskAlert(s, rng)
                     kind = "scam_ad",
                     variant = "box",
                     isLegit = false,
-                    badge = "限时盲盒",
-                    headline = "¥1 抢旗舰显卡盲盒",
-                    cornerTag = "弹窗推荐 · 外设盲盒",
+                    badge = "限时清仓",
+                    headline = "¥1 抢旗舰显卡清仓箱",
+                    cornerTag = "弹窗推荐 · 外设清仓",
                     cornerTitle = "1元抢旗舰显卡+红轴键盘！",
-                    cornerSub = "网吧清仓补贴盲盒！拆中率高达98% ›",
-                    title = "幸运外设清仓 · 限时特惠页",
+                    cornerSub = "网吧清仓补贴包！领中率高达98% ›",
+                    title = "特惠外设清仓 · 限时特惠页",
                     subtitle = "限时倒计时清仓，人人有份先到先得",
                     fakeUrl = "http://ta0ba0-box99.top/win",
-                    step1Headline = "网吧联盟清仓！一折抽高刷鼠标+红轴键盘",
-                    step1Body = "滚播「刚中 4070 显卡」「中降噪耳机」，免费试拆！",
-                    step1Btn = "免费试拆一次盲盒 ›",
+                    step1Headline = "网吧联盟清仓！一折领高刷鼠标+红轴键盘",
+                    step1Body = "滚播「刚抢到 4070 显卡」「得降噪耳机」，免费试拆！",
+                    step1Btn = "免费试领一次补贴 ›",
                     step2Headline = "先交 ¥18 保价押金发货",
                     step2Clue = "网址 ta0ba0-box99.top · 不支持货到付款",
                     depositFee = 18,

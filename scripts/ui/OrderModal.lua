@@ -512,7 +512,7 @@ function OrderModal.Refresh()
         elseif #pbReqs > 0 or pbActive then
             qqTargetNpcId_ = (pbActive and pbActive.id) or (pbReqs[1] and pbReqs[1].id) or "feijie"
             refs.qqAvatar:SetSource("Textures/" .. ((pbActive and pbActive.portrait) or (pbReqs[1] and pbReqs[1].portrait) or "ui_hd/portraits/npc_feijie.png"))
-            refs.qqHeadLbl:SetText("贴吧私客来单")
+            refs.qqHeadLbl:SetText("水吧私客来单")
             refs.qqHeadLbl:SetFontColor(UITheme.C.gold)
             refs.qqOfferLbl:SetText((pbActive and pbActive.name) or pbReqs[1].name)
             refs.qqGoBtn:SetLabel("去谈价")

@@ -1,5 +1,5 @@
 -- ============================================================================
--- BossOpsModal: 二阶段「老板控制台」（硬件盲盒 / 奇案排查 / 主管水吧）
+-- BossOpsModal: 二阶段「老板控制台」（二手批发 / 奇案排查 / 主管水吧）
 --   * 严格遵循 minigame-ui-spec：无框中框、纯NineSlice、大图视觉主导、短文案
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -67,7 +67,7 @@ function BossOpsModal.Build(onDirty)
 
     refs.heroArt = UITheme.HDImage { src = "portraits/avatar_p2.png", width = 128, height = 128 }
     refs.bossTitleLbl = UI.Label { text = "新晋老板 · 威望 15", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, width = "100%" }
-    refs.subNote = UI.Label { text = "盲盒降本 · 破案涨誉", fontSize = 11, color = UITheme.C.cyan, width = "100%" }
+    refs.subNote = UI.Label { text = "批发降本 · 破案涨誉", fontSize = 11, color = UITheme.C.cyan, width = "100%" }
 
     local closeBtn = UITheme.Button {
         text = "×", variant = "slate", width = 30, height = 28, fontSize = 15,
@@ -100,7 +100,7 @@ function BossOpsModal.Build(onDirty)
         },
     }
 
-    local tabNames = { "硬件盲盒", "奇案排查", "主管水吧" }
+    local tabNames = { "二手批发", "奇案排查", "主管水吧" }
     local tabRowChildren = {}
     for i = 1, 3 do
         local idx = i
@@ -117,17 +117,27 @@ function BossOpsModal.Build(onDirty)
         tabRowChildren[#tabRowChildren + 1] = b
     end
 
-    -- Tab 1: 硬件盲盒
+    -- Tab 1: 二手批发
     refs.boxQuotaLbl = UI.Label { text = "今日余 3/3 次", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", textAlign = "center" }
     local boxCardRow = {}
     for i = 1, 2 do
         local bcfg = P2Data.HARDWARE_BOXES[i]
-        local ico = UITheme.HDImage { src = bcfg.icon, width = 92, height = 92 }
+        local ico = UITheme.HDImage { src = bcfg.icon, width = 80, height = 80 }
         local costL = UI.Label { text = UITheme.FormatCash(bcfg.cost), fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center" }
-        local hintL = UI.Label { text = (i == 1) and "散件屏幕外设" or "独显整机直升", fontSize = 11, color = UITheme.C.textSub, width = "100%", textAlign = "center" }
+        local hintL = UI.Label { text = (i == 1) and "先验成色再进货" or "高阶硬件先验批", fontSize = 10.5, color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
+        local inspectBtn = UITheme.Button {
+            text = "验货", variant = "slate", width = 56, height = 30, fontSize = 11, paddingHorizontal = 4,
+            onClick = function()
+                local s = GameEngine.state
+                if not s then return end
+                CafeSim.InspectHardwareBatch(s, bcfg.id, GameEngine.rng)
+                notifyDirty()
+                BossOpsModal.Refresh()
+            end,
+        }
         local openBtn = UITheme.Button {
-            text = (i == 1) and "拆散件" or "拆显卡", variant = (i == 2) and "gold" or "cyan",
-            width = "100%", height = 32, fontSize = 12,
+            text = (i == 1) and "批散件" or "批显卡", variant = (i == 2) and "gold" or "cyan",
+            flexGrow = 1, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 4,
             onClick = function()
                 local s = GameEngine.state
                 if not s then return end
@@ -136,9 +146,9 @@ function BossOpsModal.Build(onDirty)
                 BossOpsModal.Refresh()
             end,
         }
-        refs.boxCards[i] = { btn = openBtn, cfg = bcfg }
+        refs.boxCards[i] = { btn = openBtn, inspectBtn = inspectBtn, hintL = hintL, cfg = bcfg }
         boxCardRow[#boxCardRow + 1] = UI.Panel {
-            flexGrow = 1, flexBasis = 0, height = 228, padding = 8, gap = 6,
+            flexGrow = 1, flexBasis = 0, height = 228, padding = 8, gap = 5,
             flexDirection = "column", alignItems = "center", justifyContent = "space-between",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
@@ -146,7 +156,7 @@ function BossOpsModal.Build(onDirty)
                 UI.Label { text = bcfg.name, fontSize = 13, fontWeight = "bold", color = UITheme.C.white, width = "100%", textAlign = "center" },
                 ico,
                 UI.Column { width = "100%", gap = 2, children = { costL, hintL } },
-                openBtn,
+                UI.Row { width = "100%", gap = 4, children = { inspectBtn, openBtn } },
             },
         }
     end
@@ -183,7 +193,7 @@ function BossOpsModal.Build(onDirty)
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             UITheme.NineSlice { preset = "cell_sel" },
-            UI.Label { text = "拆箱收获", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan },
+            UI.Label { text = "清点入库", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan },
             refs.resIcon,
             UI.Column { width = "100%", gap = 3, children = { refs.resName, refs.resDesc } },
             UI.Row { width = "100%", gap = 8, children = { refs.resInstallBtn, refs.resSellBtn } },
@@ -355,7 +365,7 @@ function BossOpsModal.Refresh()
     refs.bossTitleLbl:SetText(string.format("%s · 威望 %d", CafeSim.GetBossTitle(s), math.floor(p2.authority or 15)))
     if curTab_ == 1 then
         refs.heroArt:SetSource("gear/gear_box_gpu.png")
-        refs.subNote:SetText("低价拆箱直装硬件")
+        refs.subNote:SetText("二手批发直装省成本")
     elseif curTab_ == 2 then
         refs.heroArt:SetSource("gear/gear_box_vault.png")
         refs.subNote:SetText(string.format("累计破案 %d 起", math.floor(p2.mysterySolvedCount or 0)))
@@ -396,6 +406,16 @@ function BossOpsModal.Refresh()
         for i = 1, 2 do
             local bc = refs.boxCards[i]
             bc.btn:SetBtnDisabled(left <= 0 or (s.cash or 0) < bc.cfg.cost)
+            local insp = p2.boxInspect and p2.boxInspect[bc.cfg.id]
+            local isInsp = insp and insp.day == (s.day or 1)
+            if bc.hintL then
+                bc.hintL:SetText(isInsp and insp.label or ((i == 1) and "先验成色再进货" or "高阶硬件先验批"))
+                bc.hintL:SetFontColor(isInsp and UITheme.C.gold or UITheme.C.textSub)
+            end
+            if bc.inspectBtn then
+                bc.inspectBtn:SetLabel(isInsp and "已验" or "验货")
+                bc.inspectBtn:SetBtnDisabled(isInsp or left <= 0)
+            end
         end
     end
 

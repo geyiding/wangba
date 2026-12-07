@@ -14,6 +14,8 @@ local SleepCfg = require("config/Sleep")
 local Npcs = require("config/Npcs")
 local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
+local NpcStories = require("phase1/NpcStories")
+local Needs = require("phase1/Needs")
 local Market = require("phase1/Market")
 local CafeSim = require("phase2/CafeSim")
 local Expansion = require("phase2/Expansion")
@@ -26,9 +28,10 @@ local NarrativeModals = {}
 local activeKind = nil
 local overlays = {}
 local evRefs, mktRefs, nightRefs, stuRefs, pdRefs, repRefs, prcRefs, endRefs = {}, {}, {}, {}, {}, {}, {}, {}
-local sumRefs, statRefs, ordRefs, restRefs = {}, {}, {}, {}
+local sumRefs, statRefs, ordRefs, restRefs, offlineRefs = {}, {}, {}, {}, {}
 local curMarketKey = "gold"
 local curSummaryMode = "today"
+local sumAnim = { active = false, t = 0, dur = 0.85, inc = 0, exp = 0, net = 0 }
 
 -- 全幅无缝 cover 立绘控件（铁律4：最大化肖像展示，无内框挤压）
 local CoverPortrait = UI.Widget:Extend("NarrativeCoverPortrait")
@@ -605,14 +608,14 @@ function NarrativeModals.BuildAll(onActionRefresh)
     }, false)
 
     -- G. 结局 / 二周目弹窗
-    endRefs.banner = UITheme.HeroBanner { src = "Textures/ui_hd/pc/scene_boost.png", width = "100%", height = 96, radius = 10, scrim = true, flexShrink = 0 }
+    endRefs.banner = UITheme.HeroBanner { src = "Textures/ui_hd/pc/scene_boost.png", width = "100%", height = 150, radius = 10, scrim = true, flexShrink = 0 }
     endRefs.badge = UI.Label { text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", textAlign = "center" }
-    endRefs.body  = UI.Label { text = "", fontSize = 14, color = UITheme.C.text, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
-    local endOv, endTitle = makeShell("ending", "传奇达成", "92%", 460, {
+    endRefs.body  = UI.Label { text = "", fontSize = 13, color = UITheme.C.text, lineHeight = 1.30, width = "100%", whiteSpace = "normal" }
+    local endOv, endTitle = makeShell("ending", "传奇达成", "92%", 528, {
         endRefs.banner,
         endRefs.badge,
         UI.Panel {
-            width = "100%", flexGrow = 1, flexBasis = 0, padding = 4, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            width = "100%", flexGrow = 1, flexBasis = 0, padding = 4, paddingBottom = 8, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UI.ScrollView { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true, children = { endRefs.body } },
             },
@@ -628,7 +631,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
             end,
         },
         UITheme.Button {
-            text = "开启二周目", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 38,
+            text = "再开一局", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 38,
             onClick = function()
                 closeAll()
                 GameEngine.ReturnToTitle()
@@ -641,34 +644,34 @@ function NarrativeModals.BuildAll(onActionRefresh)
 
     -- H. 一阶段当日 / 昨日收支总结账单（无滚动条清晰看板）
     sumRefs.tabToday = UITheme.Button {
-        text = "今日实时流水", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 12,
+        text = "今日流水", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 12,
         onClick = function() Audio.Play("wb_click"); curSummaryMode = "today"; NarrativeModals.RefreshP1DailySummary() end,
     }
     sumRefs.tabYest = UITheme.Button {
-        text = "昨日结算总结", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 12,
+        text = "昨日总结", flexGrow = 1, flexBasis = 0, height = 30, fontSize = 12,
         onClick = function() Audio.Play("wb_click"); curSummaryMode = "yesterday"; NarrativeModals.RefreshP1DailySummary() end,
     }
-    sumRefs.subTitle = UI.Label { text = "", fontSize = 11.5, color = UITheme.C.cyan, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
-    sumRefs.kpiInc = UI.Label { text = "+¥0", fontSize = 15, fontWeight = "bold", color = UITheme.C.green, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
-    sumRefs.kpiExp = UI.Label { text = "-¥0", fontSize = 15, fontWeight = "bold", color = UITheme.C.red, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
-    sumRefs.kpiNet = UI.Label { text = "¥0", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.subTitle = UI.Label { text = "", fontSize = 13, color = UITheme.C.cyan, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
+    sumRefs.kpiInc = UI.Label { text = "+¥0", fontSize = 16, fontWeight = "bold", color = UITheme.C.green, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.kpiExp = UI.Label { text = "-¥0", fontSize = 16, fontWeight = "bold", color = UITheme.C.red, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
+    sumRefs.kpiNet = UI.Label { text = "¥0", fontSize = 16, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
 
     local function kpiCard(titleTxt, valLbl)
         return UI.Panel {
-            flexGrow = 1, flexBasis = 0, height = 52, paddingHorizontal = 6, paddingVertical = 6, gap = 2,
+            flexGrow = 1, flexBasis = 0, height = 56, paddingHorizontal = 6, paddingVertical = 6, gap = 2,
             flexDirection = "column", justifyContent = "center", alignItems = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
                 UITheme.NineSlice { preset = "cell" },
-                UI.Label { text = titleTxt, fontSize = 10.5, color = UITheme.C.textSub, whiteSpace = "nowrap" },
+                UI.Label { text = titleTxt, fontSize = 13, color = UITheme.C.textSub, whiteSpace = "nowrap" },
                 valLbl,
             },
         }
     end
 
-    sumRefs.incDetail = UI.Label { text = "", fontSize = 11, color = UITheme.C.text, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
-    sumRefs.expDetail = UI.Label { text = "", fontSize = 11, color = UITheme.C.textSub, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
-    sumRefs.footNote = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.gold, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
+    sumRefs.incDetail = UI.Label { text = "", fontSize = 13, color = UITheme.C.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
+    sumRefs.expDetail = UI.Label { text = "", fontSize = 13, color = UITheme.C.textSub, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
+    sumRefs.footNote = UI.Label { text = "", fontSize = 13, color = UITheme.C.gold, lineHeight = 1.32, width = "100%", whiteSpace = "normal" }
 
     sumRefs.btnAdBonus = UITheme.Button {
         text = "当日红包", variant = "cyan", flexGrow = 1.2, flexBasis = 0, height = 38, fontSize = 11.5,
@@ -681,21 +684,21 @@ function NarrativeModals.BuildAll(onActionRefresh)
             local incTotal = math.floor((snap and snap.income) or 0)
             local ab = State.EnsureAdBuffs(s)
             if ab and (ab.dailyBonusClaimedDay or 0) == dNum then
-                State.Toast("第" .. dNum .. "天红包已领过")
+                State.Toast("第" .. dNum .. "天加班费已领过")
                 return
             end
-            AdService.ShowRewardAd("daily_bonus", string.format("抽第%d天收益30%%-100%%红包", dNum), function()
+            AdService.ShowRewardAd("daily_bonus", string.format("领第%d天加班费（当日收入50%%）", dNum), function()
                 local res = GameEngine.ClaimDailySummaryAdBonus(dNum, incTotal)
                 if res and res.ok then
                     NarrativeModals.RefreshP1DailySummary()
                     if sumRefs.footNote then
-                        sumRefs.footNote:SetText(string.format("当日红包抽中 %d%% · +¥%d 已存随身现金！", res.pct or 50, res.amount or 15))
+                        sumRefs.footNote:SetText(string.format("已领今日加班费 50%% · +¥%d 已存随身现金！", res.amount or 15))
                     end
                 end
             end)
         end,
     }
-    local sumOv, sumTitle = makeShell("p1_summary", "每日收支总结", "92%", nil, {
+    local sumOv, sumTitle = makeShell("p1_summary", "今日收工", "92%", nil, {
         UI.Row { width = "100%", height = 30, gap = 8, children = { sumRefs.tabToday, sumRefs.tabYest } },
         sumRefs.subTitle,
         UI.Row {
@@ -710,20 +713,20 @@ function NarrativeModals.BuildAll(onActionRefresh)
             width = "100%", flexShrink = 0, gap = 8, alignItems = "stretch",
             children = {
                 UI.Panel {
-                    flexGrow = 1, flexBasis = 0, minHeight = 76, padding = 9, gap = 4,
+                    flexGrow = 1, flexBasis = 0, minHeight = 84, padding = 9, gap = 4,
                     flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                     children = {
                         UITheme.NineSlice { preset = "cell" },
-                        UI.Label { text = "收入分类明细", fontSize = 12, fontWeight = "bold", color = UITheme.C.green, width = "100%" },
+                        UI.Label { text = "收入明细", fontSize = 13, fontWeight = "bold", color = UITheme.C.green, width = "100%" },
                         sumRefs.incDetail,
                     },
                 },
                 UI.Panel {
-                    flexGrow = 1, flexBasis = 0, minHeight = 76, padding = 9, gap = 4,
+                    flexGrow = 1, flexBasis = 0, minHeight = 84, padding = 9, gap = 4,
                     flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
                     children = {
                         UITheme.NineSlice { preset = "cell" },
-                        UI.Label { text = "支出分类明细", fontSize = 12, fontWeight = "bold", color = UITheme.C.red, width = "100%" },
+                        UI.Label { text = "支出明细", fontSize = 13, fontWeight = "bold", color = UITheme.C.red, width = "100%" },
                         sumRefs.expDetail,
                     },
                 },
@@ -964,6 +967,40 @@ function NarrativeModals.BuildAll(onActionRefresh)
         },
     }, false, 68)
 
+    -- M. A3: 离线挂机收益结算弹窗（「离店收益」）
+    offlineRefs.subLbl = UI.Label {
+        text = "离店挂机收益已为你攒好", fontSize = 13, color = UITheme.C.cyan,
+        width = "100%", textAlign = "center", whiteSpace = "normal",
+    }
+    offlineRefs.amtLbl = UI.Label {
+        text = "+¥0", fontSize = 24, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", textAlign = "center", whiteSpace = "nowrap",
+    }
+    offlineRefs.noteLbl = UI.Label {
+        text = "按离线期间 50% 效率折算", fontSize = 13, color = UITheme.C.textSub,
+        width = "100%", textAlign = "center", whiteSpace = "normal",
+    }
+    built[#built + 1] = makeShell("offline_report", "你不在的时候", "86%", nil, {
+        UI.Column {
+            width = "100%", paddingVertical = 8, gap = 8, alignItems = "center",
+            children = {
+                UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 64, height = 64, flexShrink = 0 },
+                offlineRefs.subLbl,
+                offlineRefs.amtLbl,
+                offlineRefs.noteLbl,
+            },
+        },
+    }, {
+        UITheme.Button {
+            text = "收下收益", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38,
+            onClick = function()
+                GameEngine.ClaimOfflineReport()
+                closeAll()
+                if onActionRefresh then onActionRefresh() end
+            end,
+        },
+    }, false, 72)
+
     return built
 end
 
@@ -1081,7 +1118,7 @@ function NarrativeModals.OpenNightAsk()
     closeAll()
     activeKind = "nightAsk"
     local seat = Seats.Get(s.p1.seat)
-    local cost = math.floor(seat.night * (s.p1.regularBonus and 0.85 or 1.0))
+    local cost = Needs.GetNightCost(s, seat)
     local cardBal = s.p1.cardBalance or 0
     local cash = s.cash or 0
     local canPay = (cardBal >= cost) or (cash >= cost)
@@ -1233,12 +1270,16 @@ function NarrativeModals.OpenEnding(ending)
     closeAll()
     activeKind = "ending"
     local s = GameEngine.state
-    endRefs.title:SetText(ending.title)
+    endRefs.title:SetText(UITheme.Utf8Trunc(ending.title or "传奇达成", 6))
     endRefs.badge:SetText(ending.badge or "")
-    local momInfo = (s and s.p1.totalSentMom >= 200) and "\n\n【家书】妈妈见你如今出息，逢人就夸。" or ""
-    endRefs.body:SetText(ending.desc .. "\n\n" .. ending.subtitle .. momInfo ..
-        string.format("\n\n总历时：%d 天 | 最终资产：%s | 口碑：%.2f★",
-            s and s.day or 1, UITheme.FormatCash(s and s.cash or 0), s and s.p2.reputation or 3.0))
+    local epilogue = s and NpcStories.BuildEpilogue(s) or ""
+    local epText = (epilogue or ""):gsub("^\n+", "")
+    local statsLine = string.format("总历时 %d天 · 资产 %s · 口碑 %.2f★",
+        s and s.day or 1, UITheme.FormatCash(s and s.cash or 0), s and s.p2 and s.p2.reputation or 3.0)
+    local parts = { ending.desc or "", ending.subtitle or "" }
+    if epText ~= "" then parts[#parts + 1] = epText end
+    parts[#parts + 1] = statsLine
+    endRefs.body:SetText(table.concat(parts, "\n"))
     overlays.ending:SetVisible(true)
 end
 
@@ -1255,18 +1296,32 @@ function NarrativeModals.RefreshP1DailySummary()
     sumRefs.tabToday:SetVariant(isToday and "gold" or "slate")
     sumRefs.tabYest:SetVariant((not isToday) and "gold" or "slate")
     sumRefs.tabYest:SetBtnDisabled(not hasYest)
-    sumRefs.tabYest:SetLabel(hasYest and string.format("第%d天总结", s.p1.lastDailySummary.day or 1) or "暂无昨日账单")
+    sumRefs.tabYest:SetLabel(hasYest and string.format("第%d天", s.p1.lastDailySummary.day or 1) or "昨日账单")
 
     local dNum = (snap and snap.day) or (s.day or 1)
     local incTotal = math.floor((snap and snap.income) or 0)
     local expTotal = math.floor((snap and snap.expense) or 0)
     local netVal = incTotal - expTotal
+    local bestSingle = math.floor((snap and snap.bestSingle) or 0)
 
-    sumRefs.title:SetText(isToday and string.format("第 %d 天实时账本", dNum) or string.format("第 %d 天结束 · 当日总结", dNum))
-    sumRefs.subTitle:SetText(isToday and "统计今天开局到此刻的全部现金收入与支出" or string.format("第 %d 天 00:00~24:00 完整现金收支汇总", dNum))
-    sumRefs.kpiInc:SetText(string.format("+¥%d", incTotal))
-    sumRefs.kpiExp:SetText(string.format("-¥%d", expTotal))
-    sumRefs.kpiNet:SetText((netVal >= 0 and "+" or "") .. string.format("¥%d", netVal))
+    local isNewRecord = (snap and snap.isNewRecord == true)
+    if not isToday and incTotal > 0 and incTotal > (s.p1.bestDayIncome or 0) then
+        s.p1.bestDayIncome = incTotal
+        isNewRecord = true
+    end
+    if isNewRecord and not isToday then
+        Audio.Play("wb_bigdrop")
+    elseif incTotal > 0 and incTotal >= (s.p1.bestDayIncome or 0) and (s.p1.bestDayIncome or 0) > 0 then
+        isNewRecord = true
+    end
+
+    local recordTag = isNewRecord and "★新纪录 · " or ""
+    sumRefs.title:SetText(isToday and "实时账本" or "今日收工")
+    sumRefs.subTitle:SetText(recordTag .. (isToday and string.format("第%d天 开局至今流水", dNum) or string.format("第%d天 00:00~24:00 汇总", dNum)))
+    sumAnim = { active = true, t = 0, dur = 0.80, inc = incTotal, exp = expTotal, net = netVal }
+    sumRefs.kpiInc:SetText("+¥0")
+    sumRefs.kpiExp:SetText("-¥0")
+    sumRefs.kpiNet:SetText("¥0")
     sumRefs.kpiNet:SetFontColor(netVal >= 0 and UITheme.C.gold or UITheme.C.red)
 
     local incMap = (snap and snap.inc) or {}
@@ -1275,10 +1330,10 @@ function NarrativeModals.RefreshP1DailySummary()
         { label = "出金变现",   val = math.floor((incMap.sell or 0) + 0.5) },
         { label = "梦幻东游",   val = math.floor((incMap.account or 0) + 0.5) },
         { label = "农药峡谷",   val = math.floor((incMap.boost or 0) + 0.5) },
-        { label = "比心连麦",   val = math.floor((incMap.companion or 0) + 0.5) },
+        { label = "暖心连麦",   val = math.floor((incMap.companion or 0) + 0.5) },
         { label = "日结零工",   val = math.floor((incMap.job or 0) + 0.5) },
         { label = "高息借款",   val = math.floor((incMap.loan or 0) + 0.5) },
-        { label = "工作室/其他", val = math.floor(((incMap.studio or 0) + (incMap.other or 0)) + 0.5) },
+        { label = "工作室/分红", val = math.floor(((incMap.studio or 0) + (incMap.dividend or 0) + (incMap.other or 0)) + 0.5) },
     }
     local incLines = {}
     for _, r in ipairs(incRows) do
@@ -1292,7 +1347,7 @@ function NarrativeModals.RefreshP1DailySummary()
         { label = "充上网卡",     val = math.floor((expMap.card or 0) + 0.5) },
         { label = "水吧吃喝",     val = math.floor((expMap.food or 0) + 0.5) },
         { label = "过夜休息",     val = math.floor((expMap.sleep or 0) + 0.5) },
-        { label = "买号/押金/房租", val = math.floor((expMap.invest or 0) + 0.5) },
+        { label = "入股/没收/房租", val = math.floor((expMap.invest or 0) + 0.5) },
         { label = "淘外设",       val = math.floor((expMap.gear or 0) + 0.5) },
         { label = "机位网费",     val = math.floor((expMap.seat or 0) + 0.5) },
         { label = "请客/诊所等",  val = math.floor(((expMap.social or 0) + (expMap.studio or 0) + (expMap.other or 0)) + 0.5) },
@@ -1302,6 +1357,10 @@ function NarrativeModals.RefreshP1DailySummary()
         if r.val > 0 then
             expLines[#expLines + 1] = string.format("%s：-¥%d", r.label, r.val)
         end
+    end
+    local heldDep = isToday and State.GetHeldDeposits(s) or 0
+    if heldDep > 0 then
+        expLines[#expLines + 1] = string.format("押金在途：¥%d(暂扣)", heldDep)
     end
     sumRefs.expDetail:SetText(#expLines > 0 and table.concat(expLines, "\n") or "今日暂无现金支出")
 
@@ -1314,12 +1373,21 @@ function NarrativeModals.RefreshP1DailySummary()
     if bigReds > 0 then coinParts[#coinParts + 1] = string.format("大红%d次", bigReds) end
     local cardSpent = (snap and snap.cardSpent) or 0
     if cardSpent >= 0.5 then coinParts[#coinParts + 1] = string.format("扣卡¥%.1f", cardSpent) end
-    local line1 = (#coinParts > 0) and ("当日产出: " .. table.concat(coinParts, " · ")) or "当日暂无打币或扣卡记录"
+    local deltaPart = ""
+    if isToday and s.p1.lastDailySummary and (s.p1.lastDailySummary.income or 0) > 0 then
+        local yInc = s.p1.lastDailySummary.income
+        local diffPct = math.floor((incTotal - yInc) * 100 / yInc + 0.5)
+        deltaPart = string.format("较昨日 %s%d%% · ", diffPct >= 0 and "+" or "", diffPct)
+    elseif not isToday and (s.p1.bestDayIncome or 0) > 0 then
+        deltaPart = string.format("历史最佳 ¥%d · ", math.floor(s.p1.bestDayIncome or 0))
+    end
+    local bestPart = bestSingle > 0 and string.format("最高一笔 ¥%d", bestSingle) or "暂未有高额单笔"
+    local line1 = (#coinParts > 0) and ("产出: " .. table.concat(coinParts, " · ")) or "暂无打币或扣卡"
     local cashShow = isToday and (s.cash or 0) or (snap.cashEnd or s.cash or 0)
     local cardShow = isToday and (s.p1.cardBalance or 0) or (snap.cardEnd or s.p1.cardBalance or 0)
     sumRefs.footNote:SetText(string.format(
-        "%s\n现金 ¥%.0f · 上网卡 ¥%.0f · 总资产 %s",
-        line1, cashShow, cardShow, UITheme.FormatCash(State.TotalAssets(s))
+        "%s%s\n%s · 现¥%.0f 卡¥%.0f",
+        deltaPart, bestPart, line1, cashShow, cardShow
     ))
     local ab = State.EnsureAdBuffs(s)
     if sumRefs.btnAdBonus and ab then
@@ -1468,6 +1536,7 @@ function NarrativeModals.OpenRestPrompt()
             goldText = goldText,
             cashVal = s.cash or 0,
             cardVal = p1.cardBalance or 0,
+            heldDeposits = State.GetHeldDeposits(s),
         })
     end
 
@@ -1491,6 +1560,40 @@ function NarrativeModals.OpenLowHungerAlert()
     closeAll()
     activeKind = "low_hunger"
     if overlays.low_hunger then overlays.low_hunger:SetVisible(true) end
+end
+
+function NarrativeModals.OpenOfflineReport(rep)
+    if not rep then return end
+    closeAll()
+    activeKind = "offline_report"
+    if offlineRefs.subLbl then
+        offlineRefs.subLbl:SetText(string.format("离店 %.1f 小时期间团队持续搬砖", rep.hours or 0))
+    end
+    if offlineRefs.amtLbl then
+        offlineRefs.amtLbl:SetText(string.format("+¥%d", math.floor(rep.amount or 0)))
+    end
+    if offlineRefs.noteLbl then
+        offlineRefs.noteLbl:SetText(rep.note or "按离线期间 50% 挂机效率折算")
+    end
+    if overlays.offline_report then overlays.offline_report:SetVisible(true) end
+end
+
+function NarrativeModals.Update(dt)
+    if activeKind == "p1_summary" and sumAnim.active then
+        local cdt = math.min(math.max(dt or 0, 0), 0.05)
+        sumAnim.t = math.min(sumAnim.dur, sumAnim.t + cdt)
+        local p = (sumAnim.dur > 0) and (sumAnim.t / sumAnim.dur) or 1
+        local e = 1 - (1 - p) * (1 - p)
+        local incNow = math.floor(sumAnim.inc * e + 0.5)
+        local expNow = math.floor(sumAnim.exp * e + 0.5)
+        local netNow = math.floor(sumAnim.net * e + 0.5)
+        if sumRefs.kpiInc then sumRefs.kpiInc:SetText(string.format("+¥%d", incNow)) end
+        if sumRefs.kpiExp then sumRefs.kpiExp:SetText(string.format("-¥%d", expNow)) end
+        if sumRefs.kpiNet then
+            sumRefs.kpiNet:SetText((netNow >= 0 and "+" or "") .. string.format("¥%d", netNow))
+        end
+        if p >= 1 then sumAnim.active = false end
+    end
 end
 
 function NarrativeModals.Close()

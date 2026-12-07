@@ -11,6 +11,7 @@ local Clock = require("core/Clock")
 local Games = require("config/Games")
 local Seats = require("config/Seats")
 local CafeSim = require("phase2/CafeSim")
+local Collection = require("phase1/Collection")
 local UITheme = require("ui/UITheme")
 
 local floor, sin, random = math.floor, math.sin, math.random
@@ -208,6 +209,13 @@ function SceneView:Tick(dt)
     local cdt = math.min(math.max(dt or 0, 0), 0.05)
     self.t = self.t + cdt
 
+    if State.runtime.sceneFlash then
+        State.runtime.sceneFlash.t = (State.runtime.sceneFlash.t or 0) - cdt
+        if State.runtime.sceneFlash.t <= 0 then
+            State.runtime.sceneFlash = nil
+        end
+    end
+
     local s = GameEngine.state
     self.steamT = self.steamT - cdt
     if self.steamT <= 0 and s and s.phase == 1 then
@@ -371,6 +379,128 @@ function SceneView:Render(nvg)
         end
     end
 
+    -- A7: 一阶段自配主力机 RGB 光效 & 二阶段硬件/分区/员工可视化状态叠加
+    if s and GameEngine.mode == "playing" then
+        if s.phase == 1 and s.p1 and s.p1.customRig then
+            local slot = Art.slots[s.p1.seat]
+            if slot then
+                local r = floor(128 + 127 * sin(t * 3.1))
+                local g = floor(128 + 127 * sin(t * 3.1 + 2.1))
+                local b = floor(128 + 127 * sin(t * 3.1 + 4.2))
+                local dx, dy = slot.desk.x, slot.desk.y
+                nvgBeginPath(nvg)
+                nvgCircle(nvg, dx, dy, 13 + 2 * sin(t * 4))
+                nvgFillColor(nvg, nvgRGBA(r, g, b, 58))
+                nvgFill(nvg)
+                nvgBeginPath(nvg)
+                nvgRoundedRect(nvg, dx - 6, dy - 3, 12, 5, 1.5)
+                nvgStrokeColor(nvg, nvgRGBA(r, g, b, 230))
+                nvgStrokeWidth(nvg, 1.3)
+                nvgStroke(nvg)
+            end
+        end
+        if s.phase == 1 and s.p1 and Collection.HasTrophy(s) then
+            local slot = Art.slots[s.p1.seat]
+            if slot then
+                local tx, ty = slot.desk.x + 11, slot.desk.y - 7
+                local glow = 160 + floor(75 * sin(t * 3.8))
+                nvgBeginPath(nvg)
+                nvgCircle(nvg, tx, ty - 2, 7)
+                nvgFillColor(nvg, nvgRGBA(255, 208, 72, 46))
+                nvgFill(nvg)
+                -- 金杯底座 + 奖杯杯身
+                nvgBeginPath(nvg)
+                nvgRect(nvg, tx - 3, ty + 2, 6, 2)
+                nvgRect(nvg, tx - 1, ty, 2, 2.5)
+                nvgRoundedRect(nvg, tx - 3.5, ty - 4.5, 7, 5, 1.5)
+                nvgFillColor(nvg, nvgRGBA(255, 214, 78, 240))
+                nvgFill(nvg)
+                nvgStrokeColor(nvg, nvgRGBA(120, 72, 12, 220))
+                nvgStrokeWidth(nvg, 0.8)
+                nvgStroke(nvg)
+                -- 闪烁星点
+                nvgBeginPath(nvg)
+                nvgCircle(nvg, tx + 4, ty - 6, 1.3)
+                nvgFillColor(nvg, nvgRGBA(255, 248, 190, glow))
+                nvgFill(nvg)
+            end
+        end
+        if s.phase == 2 and s.p2 then
+            local upg = s.p2.upgrades or {}
+            local zones = s.p2.zones or {}
+            local zOpen = s.p2.zoneOpen or { hall = true, esports = true, booth = true }
+            local baySpots = {
+                { key = "booth",   x = 264, y = 132, w = 88, h = 54, col = { 255, 206, 92 } },
+                { key = "hall",    x = 232, y = 256, w = 128, h = 76, col = { 80, 220, 255 } },
+                { key = "esports", x = 192, y = 412, w = 104, h = 64, col = { 255, 96, 196 } },
+            }
+            local hwSum = math.max(0, (upg.pc or 1) - 1) + (upg.monitor or 0) + (upg.chair or 0) + math.max(0, (upg.expand or 1) - 1)
+            for _, bay in ipairs(baySpots) do
+                if zOpen[bay.key] == false then
+                    nvgBeginPath(nvg)
+                    nvgRoundedRect(nvg, bay.x - bay.w * 0.5, bay.y - bay.h * 0.5, bay.w, bay.h, 8)
+                    nvgFillColor(nvg, nvgRGBA(8, 10, 18, 138))
+                    nvgFill(nvg)
+                elseif hwSum > 0 then
+                    local pulse = 36 + math.min(90, hwSum * 12) + floor(18 * sin(t * 2.5 + bay.x))
+                    nvgBeginPath(nvg)
+                    nvgRoundedRect(nvg, bay.x - bay.w * 0.44, bay.y - bay.h * 0.40, bay.w * 0.88, bay.h * 0.80, 6)
+                    nvgStrokeColor(nvg, nvgRGBA(bay.col[1], bay.col[2], bay.col[3], math.max(24, math.min(200, pulse))))
+                    nvgStrokeWidth(nvg, 1.2)
+                    nvgStroke(nvg)
+                end
+            end
+            if zones.fiveStack then
+                nvgBeginPath(nvg)
+                nvgCircle(nvg, 282, 118, 14)
+                nvgFillColor(nvg, nvgRGBA(255, 206, 92, 48))
+                nvgFill(nvg)
+            end
+            if zones.stream then
+                nvgBeginPath(nvg)
+                nvgCircle(nvg, 240, 148, 12)
+                nvgFillColor(nvg, nvgRGBA(255, 96, 196, 52))
+                nvgFill(nvg)
+            end
+            -- 在岗员工巡场光点
+            local stSpots = {
+                { x = 112, y = 408 }, { x = 165, y = 372 }, { x = 218, y = 290 },
+                { x = 252, y = 210 }, { x = 260, y = 158 }, { x = 148, y = 328 },
+            }
+            for si, _ in ipairs(s.p2.staff or {}) do
+                local pt = stSpots[((si - 1) % #stSpots) + 1]
+                local bobX = pt.x + sin(t * 1.4 + si * 1.9) * 6
+                local bobY = pt.y + sin(t * 1.1 + si * 2.3) * 3
+                nvgBeginPath(nvg)
+                nvgCircle(nvg, bobX, bobY, 3.6)
+                nvgFillColor(nvg, nvgRGBA(88, 240, 175, 220))
+                nvgFill(nvg)
+                nvgStrokeColor(nvg, nvgRGBA(16, 26, 36, 220))
+                nvgStrokeWidth(nvg, 1.0)
+                nvgStroke(nvg)
+            end
+        end
+        if State.runtime.sceneFlash then
+            local fl = State.runtime.sceneFlash
+            local ratio = math.max(0, math.min(1, fl.t or 0))
+            local fx, fy = bg.w * 0.52, bg.h * 0.50
+            if s.phase == 1 and fl.kind == "rig" and Art.slots[s.p1.seat] then
+                fx = Art.slots[s.p1.seat].desk.x
+                fy = Art.slots[s.p1.seat].desk.y
+            end
+            local rad = 18 + (1 - ratio) * 72
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, fx, fy, rad)
+            nvgStrokeColor(nvg, nvgRGBA(255, 220, 96, floor(220 * ratio)))
+            nvgStrokeWidth(nvg, 2.5 * ratio + 0.5)
+            nvgStroke(nvg)
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, fx, fy, rad * 0.55)
+            nvgFillColor(nvg, nvgRGBA(120, 235, 255, floor(95 * ratio)))
+            nvgFill(nvg)
+        end
+    end
+
     -- 粒子（烟雾 / 街雨）
     for i = 1, MAX_PARTS do
         local p = self.parts[i]
@@ -419,7 +549,8 @@ function SceneView:Render(nvg)
                     txt = (s.phase == 2) and "吧台前台" or "前台·苏晚晴"
                     pw = (s.phase == 2) and 70 or 86
                 elseif s.phase == 2 and s.p2 and s.p2.prices and s.p2.prices[z.key] then
-                    txt = z.name .. " ¥" .. tostring(math.floor(s.p2.prices[z.key].day or 0))
+                    local isZOn = not (s.p2.zoneOpen and s.p2.zoneOpen[z.key] == false)
+                    txt = isZOn and (z.name .. " ¥" .. tostring(math.floor(s.p2.prices[z.key].day or 0))) or (z.name .. "·暂停")
                     pw = 86
                 elseif activeSeat then
                     txt = z.name .. "·在座"

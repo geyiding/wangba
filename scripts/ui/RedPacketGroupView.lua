@@ -349,7 +349,7 @@ function RedPacketGroupView.Build(stateRef, callbacks)
             width = "100%", whiteSpace = "nowrap", overflow = "hidden",
         }
         local pktFootLbl = UI.Label {
-            text = "QQ拼手气红包", fontSize = 9.5, color = { 130, 138, 152, 235 },
+            text = "QQ庆功红包", fontSize = 9.5, color = { 130, 138, 152, 235 },
             flexGrow = 1, flexBasis = 0, whiteSpace = "nowrap",
         }
         local pktTimeLbl = UI.Label { text = "18:00", fontSize = 9.5, color = { 150, 158, 170, 220 }, whiteSpace = "nowrap" }
@@ -520,7 +520,7 @@ function RedPacketGroupView.Build(stateRef, callbacks)
     -- 弹窗 2：拆包入账 & 手气最佳详情页
     -- -----------------------------------------------------------------------
     refs.detAvatar = RpAvatarWidget { width = 38, height = 38, goldRing = true }
-    refs.detTitleLbl = UI.Label { text = "豪哥 的拼手气红包", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" }
+    refs.detTitleLbl = UI.Label { text = "豪哥 的庆功红包", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" }
     refs.detAmtLbl = UI.Label { text = "¥48", fontSize = 30, fontWeight = "bold", color = { 214, 146, 22, 255 }, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
     refs.detSubLbl = UI.Label { text = "已存入随身现金，可直接花用", fontSize = 10.5, color = UITheme.PL.textSub, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
     refs.detSummaryLbl = UI.Label { text = "共 8 个红包 · 总金额 ¥320", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.textSub, width = "100%", whiteSpace = "nowrap" }
@@ -744,14 +744,14 @@ function RedPacketGroupView.Build(stateRef, callbacks)
             setVis(detailModal, overlayStage_ == "detail")
             if overlayStage_ == "cover" then
                 refs.covAvatar:SetAvatar(pkt.bossAvatar, true)
-                refs.covSenderLbl:SetText((pkt.bossName or "大佬") .. " 的拼手气红包")
+                refs.covSenderLbl:SetText((pkt.bossName or "大佬") .. " 的庆功红包")
                 refs.covBlessLbl:SetText(pkt.blessing or "大红暴富，人人有份！")
                 if not spinning_ then
                     refs.covGrabCoin:SetSpinning(false, 0)
                 end
             elseif overlayStage_ == "detail" then
                 refs.detAvatar:SetAvatar(pkt.bossAvatar, true)
-                refs.detTitleLbl:SetText((pkt.bossName or "大佬") .. " 的拼手气红包")
+                refs.detTitleLbl:SetText((pkt.bossName or "大佬") .. " 的庆功红包")
                 if pkt.claimedByPlayer then
                     refs.detAmtLbl:SetText(string.format("¥%d", pkt.playerAmount or 0))
                     refs.detAmtLbl:SetFontColor({ 214, 146, 22, 255 })

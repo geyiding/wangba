@@ -94,7 +94,7 @@ local RUMOR_UP_TEMPLATES = {
 }
 local RUMOR_DOWN_TEMPLATES = {
     "内部风声：官方拟白送礼盒，大户悄悄出货。",
-    "警告消息：新版爆率疑翻倍，谨防更新跳水。",
+    "警告消息：新版掉率疑翻倍，谨防更新跳水。",
 }
 
 local function makeRumor(s, rng, item)

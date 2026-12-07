@@ -19,6 +19,7 @@ local Skills = require("phase1/Skills")
 local PrivateBoss = require("phase1/PrivateBoss")
 local Crew = require("phase1/Crew")
 local Browser = require("phase1/Browser")
+local NpcStories = require("phase1/NpcStories")
 local QQBus = require("phase1/QQBus")
 local OrderGroup = require("phase1/OrderGroup")
 local Games = require("config/Games")
@@ -69,6 +70,7 @@ local vcElapsed_ = 0
 local vcResponded_ = false
 local vcReplyMom_ = ""
 local vcReplyMe_ = ""
+local vcScript_ = nil
 
 local MAX_CHAT_SLOTS = 12
 local MAX_PB_SLOTS = 6
@@ -578,7 +580,7 @@ local function getContactPreviewAndDefaultOpener(s, nid)
         return "机子卡顿喊我，给你切专线",
             "「哪台掉帧喊我，给你切千兆专线！」"
     elseif nid == "bosslady" then
-        return string.format("比心连麦 · 粉丝 %d", p1.companionFans or 0),
+        return string.format("暖心连麦 · 粉丝 %d", p1.companionFans or 0),
             "「嗓子稳住！攒够120粉就有大哥刷礼物！」"
     elseif nid == "haoge" then
         return "开播喊哥，给你刷火箭顶榜",
@@ -587,10 +589,10 @@ local function getContactPreviewAndDefaultOpener(s, nid)
         return "每天给你留一单+30%高价急单",
             "「每天找我领+30%高价急单，别连跪丢押金。」"
     elseif nid == "kshen" then
-        return "今天摸金高爆路线发你？",
-            "「八宝粥单开专注玩，开局问我领高爆路线！」"
+        return "今天摸金高产路线发你？",
+            "「八宝粥单开专注玩，开局问我领隐藏点位！」"
     elseif nid == "laoli" then
-        return "淘闲鱼外设找我领85折券",
+        return "淘咸鱼外设找我领85折券",
             "「买外设前找我领85折内购券！」"
     elseif nid == "laozhao" then
         return "《梦幻》五开号给你内部88折",
@@ -635,12 +637,17 @@ local function refreshVideoCallView(s)
     local secs = math.floor(vcElapsed_ % 60)
     refs.vcTimeLbl:SetText(string.format("● 视频通话中 · %02d:%02d", mins, secs))
 
+    local scr = vcScript_ or Npcs.MOM_VIDEO_SCRIPT
     if vcResponded_ then
         refs.vcSubLbl:SetText(string.format("你：%s\n妈：%s", vcReplyMe_, vcReplyMom_))
         setVis(refs.vcReplyBox, false)
         setVis(refs.vcDoneNote, true)
     else
-        refs.vcSubLbl:SetText("妈：" .. Npcs.MOM_VIDEO_SCRIPT.opener)
+        refs.vcSubLbl:SetText("妈：" .. (scr.opener or Npcs.MOM_VIDEO_SCRIPT.opener))
+        for ci, btn in ipairs(refs.vcChoiceBtns or {}) do
+            local ch = scr.choices and scr.choices[ci]
+            if ch and btn.SetLabel then btn:SetLabel(ch.text) end
+        end
         setVis(refs.vcReplyBox, true)
         setVis(refs.vcDoneNote, false)
     end
@@ -659,6 +666,7 @@ function PhoneModal.StartMomVideoCall()
     vcResponded_ = false
     vcReplyMom_ = ""
     vcReplyMe_ = ""
+    vcScript_ = NpcStories.PickMomCall(s)
     viewMode_ = "videocall"
     Audio.Play("wb_phone")
     PhoneModal.Refresh()
@@ -794,7 +802,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     refs.rpGroupEntryDot = UITheme.RedDot { right = -3, top = -3 }
     refs.rpGroupEntryAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/npc_haoge.png", width = 40, height = 40, urgent = false }
     refs.rpGroupEntryName = UI.Label {
-        text = "极速欧皇·庆功群", fontSize = 13, fontWeight = "bold", color = UITheme.PL.text,
+        text = "极速大佬·庆功群", fontSize = 13, fontWeight = "bold", color = UITheme.PL.text,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.rpGroupEntryTag = UI.Label { text = "红包中", fontSize = 11, fontWeight = "bold", color = UITheme.PL.amber, whiteSpace = "nowrap", flexShrink = 0 }
@@ -891,8 +899,8 @@ function PhoneModal.Build(getStateFn, callbacks)
     end)
     for _, rp in ipairs(refs.crewGrid.rows) do friendNodes[#friendNodes + 1] = rp end
 
-    -- 分组 2：贴吧私人老板（4列纯头像格）
-    refs.pbGroupHdr = makeGroupHdr("▼ 贴吧私客 (0)", UITheme.PL.pink)
+    -- 分组 2：水吧私人老板（4列纯头像格）
+    refs.pbGroupHdr = makeGroupHdr("▼ 水吧私客 (0)", UITheme.PL.pink)
     friendNodes[#friendNodes + 1] = refs.pbGroupHdr
     refs.pbGrid = buildAvatarGrid(8, function(slot)
         if not slot._bossId then return end
@@ -947,7 +955,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     for ri = 1, MAX_PB_REQ_SLOTS do
         local rAvatar = PhoneAvatar { src = "Textures/ui_hd/portraits/boss_01.png", width = 44, height = 44, flexShrink = 0 }
         local rName = UI.Label { text = "私人老板", fontSize = 13, fontWeight = "bold", color = UITheme.PL.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local rFrom = UI.Label { text = "贴吧私客申请", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local rFrom = UI.Label { text = "水吧私客申请", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
         local accBtn = UITheme.Button {
             text = "通过", variant = "light_blue", width = 58, height = 30, fontSize = 12, fontWeight = "bold", paddingHorizontal = 4, flexShrink = 0,
             onClick = function()
@@ -1331,7 +1339,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 s.p1.phoneBuffs.bossladySlices = 4
                 local trGain = math.max(1, math.floor(3 * Skills.TrustGainMul(s) + 0.5))
                 st.trust = State.Clamp((st.trust or 10) + trGain)
-                appendChat(s, "bosslady", "me", "「姐，帮《比心》推点新观众进房呗！」")
+                appendChat(s, "bosslady", "me", "「姐，帮《暖心》推点新观众进房呗！」")
                 appendChat(s, "bosslady", "npc", "「置顶 2 小时！涨粉速度 +40%！」")
                 Audio.Play("wb_bigdrop")
                 State.Float("连麦引流 +40%", "amber")
@@ -1346,7 +1354,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 s.p1.phoneBuffs.haogeSlices = 4
                 s.p1.phoneBuffs.haogeRocketGiven = false
                 st.trust = State.Clamp((st.trust or 10) + 4)
-                appendChat(s, "haoge", "me", "「豪哥，一会儿我《比心》开麦踩踩房！」")
+                appendChat(s, "haoge", "me", "「豪哥，一会儿我《暖心》开麦踩踩房！」")
                 appendChat(s, "haoge", "npc", "「妥了！开播2小时流量+60%并刷大火箭！」")
                 Audio.Play("wb_bigdrop")
                 State.Float("豪哥蹲房! 涨粉+60%", "amber")
@@ -1385,16 +1393,16 @@ function PhoneModal.Build(getStateFn, callbacks)
                 s.p1.phoneBuffs.kshenSlices = 4
                 st.trust = State.Clamp((st.trust or 10) + 4)
                 appendChat(s, "kshen", "me", "「K神，今儿《八宝粥》哪肥？」")
-                appendChat(s, "kshen", "npc", "「走地二配电房！2小时撤离+6%、爆率+3.5%。」")
+                appendChat(s, "kshen", "npc", "「走地二配电房！2小时撤离+6%、大红+3.5%。」")
                 Audio.Play("wb_bigdrop")
-                State.Float("八宝粥点位+爆率UP", "amber")
+                State.Float("八宝粥点位+掉率UP", "amber")
                 State.Toast("K神路线：2小时撤离+6%，大红+3.5%")
             elseif selectedNpcId_ == "laoli" then
                 if (st.trust or 0) < 25 then
-                    State.Toast("需老李好感≥25才给闲鱼85折券")
+                    State.Toast("需老李好感≥25才给咸鱼85折券")
                     return
                 elseif s.p1.phoneBuffs and s.p1.phoneBuffs.gearDiscount then
-                    State.Toast("已有闲鱼85折券，先去使用")
+                    State.Toast("已有咸鱼85折券，先去使用")
                     return
                 elseif rec.actDay == s.day then
                     State.Toast("今日已领过渠道券")
@@ -1598,14 +1606,16 @@ function PhoneModal.Build(getStateFn, callbacks)
     refs.vcSubLbl = UI.Label { text = "", fontSize = 11.5, color = UITheme.C.text, lineHeight = 1.38, width = "100%", whiteSpace = "normal" }
 
     for ci, ch in ipairs(Npcs.MOM_VIDEO_SCRIPT.choices or {}) do
-        local choice = ch
+        local choiceIdx = ci
         refs.vcChoiceBtns[ci] = UITheme.Button {
-            text = choice.text, variant = (ci == 1) and "gold" or "cyan", width = "100%", height = 34, fontSize = 11.5,
+            text = ch.text, variant = (ci == 1) and "gold" or "cyan", width = "100%", height = 34, fontSize = 11.5,
             onClick = function()
                 Audio.Play("wb_click")
+                local scr = vcScript_ or Npcs.MOM_VIDEO_SCRIPT
+                local activeCh = (scr.choices and scr.choices[choiceIdx]) or ch
                 vcResponded_ = true
-                vcReplyMe_ = choice.meReply
-                vcReplyMom_ = choice.momReply
+                vcReplyMe_ = activeCh.meReply
+                vcReplyMom_ = activeCh.momReply
                 PhoneModal.Refresh()
             end,
         }
@@ -2854,9 +2864,9 @@ function PhoneModal.Refresh()
         elseif isLedger then
             refs.appTitleLbl:SetText("收支账本 · 流水复盘")
         elseif activeApp_ == "xianyu" then
-            refs.appTitleLbl:SetText("闲鱼淘货 · 二手数码")
+            refs.appTitleLbl:SetText("咸鱼淘货 · 二手数码")
         else
-            refs.appTitleLbl:SetText("贴吧招单 · 私客情报")
+            refs.appTitleLbl:SetText("水吧招单 · 私客情报")
         end
     end
 
@@ -3015,10 +3025,10 @@ function PhoneModal.Refresh()
             end
         end)
 
-        -- 分组 2：贴吧私客（4列无框纯头像）
+        -- 分组 2：水吧私客（4列无框纯头像）
         local pbAdded = PrivateBoss.GetAddedBosses(s)
         setVis(refs.pbGroupHdr, #pbAdded > 0)
-        refs.pbGroupHdr:SetText(string.format("▼ 贴吧私客 (%d)", #pbAdded))
+        refs.pbGroupHdr:SetText(string.format("▼ 水吧私客 (%d)", #pbAdded))
         friendCount = friendCount + #pbAdded
         fillAvatarGrid(refs.pbGrid, pbAdded, function(slot, boss)
             slot._bossId = boss.id
@@ -3049,7 +3059,7 @@ function PhoneModal.Refresh()
                 reqCount = reqCount + 1
                 card.rAvatar:SetSource("Textures/" .. boss.portrait, 1.0, false, true)
                 card.rName:SetText(boss.name)
-                card.rFrom:SetText("贴吧私客")
+                card.rFrom:SetText("水吧私客")
             elseif card then
                 card._bossId = nil
                 setVis(card.card, false)
@@ -3157,7 +3167,7 @@ function PhoneModal.Refresh()
             refs.chatTitle:SetText(pbBoss.name)
             refs.chatTrust:SetText(string.format("信任 %d · 成%d单", math.floor(pbBoss.trust or 12), pbBoss.completedCount or 0))
             refs.chatAvatar:SetSource("Textures/" .. pbBoss.portrait)
-            refs.chatRole:SetText((pbBoss.role or "贴吧私人老板") .. " · " .. (pbBoss.personalityTag or ""))
+            refs.chatRole:SetText((pbBoss.role or "水吧私人老板") .. " · " .. (pbBoss.personalityTag or ""))
 
             local logs = pbBoss.chatLogs or {}
             for si = 1, MAX_CHAT_SLOTS do
@@ -3431,7 +3441,7 @@ function PhoneModal.Refresh()
             refs.btnPrimary:SetBtnDisabled(aDone)
         elseif selectedNpcId_ == "bosslady" then
             local aDone = (rec.actDay == s.day)
-            refs.btnPrimary:SetLabel(aDone and "引流推流中" or "比心引流+40%")
+            refs.btnPrimary:SetLabel(aDone and "引流推流中" or "暖心引流+40%")
             refs.btnPrimary:SetVariant(aDone and "light_slate" or "gold")
             refs.btnPrimary:SetBtnDisabled(aDone)
         elseif selectedNpcId_ == "haoge" then

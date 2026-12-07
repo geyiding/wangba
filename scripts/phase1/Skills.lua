@@ -40,7 +40,7 @@ Skills.DEFS = {
         cat = "life",
         name = "精打细算",
         maxLv = 5,
-        desc = "吧台闲鱼打折，且扩大拍卖仓库与顶班底薪。",
+        desc = "吧台咸鱼打折，且扩大拍卖仓库与顶班底薪。",
         effShort = function(lv) return string.format("折-%d%%·仓+%d·顶+%d%%", lv * 4, lv * 10, lv * 4) end,
     },
     {
@@ -83,7 +83,7 @@ Skills.DEFS = {
         name = "盘口嗅觉",
         maxLv = 5,
         desc = "减易金阁与拍卖行交易税，抬高拆包验盘识真率。",
-        effShort = function(lv) return string.format("抽水-%d%%·验盘+%d%%", lv * 1, lv * 10) end,
+        effShort = function(lv) return string.format("手续费-%d%%·验盘+%d%%", lv * 1, lv * 10) end,
     },
 
     -- ---------------- 人脉经营 (social) ----------------
@@ -166,7 +166,7 @@ Skills.MILESTONES = {
     { id = "m_self_8",     name = "金牌个人打手", desc = "亲自完成并交付 8 张订单",     rewardPts = 3, target = 8,     get = function(s) return statVal(s, "ordersSelfDone") end },
     { id = "m_crew_1",     name = "首位签约小弟", desc = "成功收服第 1 名网吧小弟",     rewardPts = 3, target = 1,     get = function(s) return (s.p1 and s.p1.crew and #(s.p1.crew.members or {})) or 0 end },
     { id = "m_red_1",      name = "撤离带出大红", desc = "在《八宝粥行动》摸出 1 次大红", rewardPts = 3, target = 1,   get = function(s) return math.max(statVal(s, "bigReds"), (s.achievements and s.achievements.big_red) and 1 or 0) end },
-    { id = "m_fans_500",   name = "热门连麦主播", desc = "《比心连麦》粉丝突破 500",    rewardPts = 3, target = 500,   get = function(s) return (s.p1 and s.p1.companionFans) or 0 end },
+    { id = "m_fans_500",   name = "热门连麦主播", desc = "《暖心连麦》粉丝突破 500",    rewardPts = 3, target = 500,   get = function(s) return (s.p1 and s.p1.companionFans) or 0 end },
     { id = "m_cash_2500",  name = "小有家底",     desc = "一阶段累计赚取 ¥2,500",       rewardPts = 3, target = 2500,  get = function(s) return math.floor((s.p1 and s.p1.totalEarnedP1) or 0) end },
     { id = "m_round_60",   name = "百战熟练工",   desc = "累计完成 60 轮搬砖产出",      rewardPts = 4, target = 60,    get = function(s) return statVal(s, "roundsDone") end },
     { id = "m_tourn_2",    name = "夜场双冠王",   desc = "极速杯夜场水友赛夺冠 2 次",   rewardPts = 4, target = 2,     get = function(s) return math.max(statVal(s, "tournWins"), (s.p1 and s.p1.tournament and s.p1.tournament.titlesWon) or 0) end },

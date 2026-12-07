@@ -27,7 +27,7 @@ PrivateBoss.POST_STYLES = {
         durationMin = 600,
         rollMul = 1.00,
         whaleBias = 0.00,
-        desc = "零成本贴吧自荐，每45分钟按名气判定老板加你QQ",
+        desc = "零成本水吧论坛自荐，每45分钟按名气判定老板加你QQ",
     },
     {
         id = "showcase",
@@ -307,7 +307,7 @@ function PrivateBoss.CreatePost(s, gameKey, styleId, rng)
     if not pb or not s or s.phase ~= 1 then return false, "状态异常" end
     local absNow = absMinute(s)
     if pb.activePost and (pb.activePost.expiresAt or 0) > absNow then
-        State.Toast("贴吧已有招单帖在线中，点「顶帖续热」即可")
+        State.Toast("水吧论坛已有招单帖在线中，点「顶帖续热」即可")
         return false, "已有在线贴"
     end
     local gCfg = Games.Get(gameKey or "gold")
@@ -316,11 +316,11 @@ function PrivateBoss.CreatePost(s, gameKey, styleId, rng)
     local cost = st.cost or 0
     local enCost = st.en or 3
     if (s.cash or 0) < cost then
-        State.Toast(string.format("发【%s】需要贴吧推广费 ¥%d", st.name, cost))
+        State.Toast(string.format("发【%s】需要水吧推广费 ¥%d", st.name, cost))
         return false, "现金不足"
     end
     if ((s.p1.st and s.p1.st.en) or 0) < enCost then
-        State.Toast(string.format("编辑贴吧招单帖需要 %d 点精力", enCost))
+        State.Toast(string.format("编辑水吧招单帖需要 %d 点精力", enCost))
         return false, "精力不足"
     end
 
@@ -350,10 +350,10 @@ function PrivateBoss.CreatePost(s, gameKey, styleId, rng)
         bossTriggered = 0,
     }
     Audio.Play("wb_upgrade")
-    State.Float("贴吧招单已发!", "cyan")
-    State.Toast(string.format("已在贴吧发布《%s》%s！每%d分按名气判定一次私人老板",
+    State.Float("水吧招单已发!", "cyan")
+    State.Toast(string.format("已在水吧发布《%s》%s！每%d分按名气判定一次私人老板",
         gCfg.short, st.name, PrivateBoss.ROLL_INTERVAL_MIN))
-    State.AddLog(s, string.format("贴吧发布《%s》%s招单", gCfg.short, st.name))
+    State.AddLog(s, string.format("水吧发布《%s》%s招单", gCfg.short, st.name))
     State.Bump(s)
     return true, pb.activePost
 end
@@ -361,14 +361,14 @@ end
 function PrivateBoss.BumpPost(s, rng)
     local pb = PrivateBoss.Ensure(s)
     if not pb or not pb.activePost then
-        State.Toast("当前没有在线的贴吧招单帖")
+        State.Toast("当前没有在线的水吧招单帖")
         return false
     end
     local absNow = absMinute(s)
     local post = pb.activePost
     if (post.expiresAt or 0) <= absNow then
         pb.activePost = nil
-        State.Toast("招单帖已沉贴过期，重新发一贴吧")
+        State.Toast("招单帖已沉帖过期，重新发一帖吧")
         return false
     end
     if absNow < (post.nextBumpAt or 0) then
@@ -496,7 +496,7 @@ local function triggerBossLead(s, post, rng)
         existing.inquiry = inq
         if not existing.added then
             existing.requestPending = true
-            existing.requestFrom = string.format("贴吧「%s」回帖加你", gCfg and gCfg.short or "搬砖吧")
+            existing.requestFrom = string.format("水吧「%s」回帖加你", gCfg and gCfg.short or "搬砖区")
             existing.requestMsg = string.format("看到你的【%s】贴，有个%s私单聊聊报价？",
                 post.styleName or "招单贴", inq.gameShort)
         else
@@ -507,7 +507,7 @@ local function triggerBossLead(s, post, rng)
         Audio.Play("wb_phone")
         State.Toast(existing.added
             and string.format("QQ私客【%s】又发来《%s》私单询价！", existing.name, inq.gameShort)
-            or  string.format("贴吧来客！私人老板【%s】请求加你QQ好友", existing.name))
+            or  string.format("水吧来客！私人老板【%s】请求加你QQ好友", existing.name))
         State.Bump(s)
         return existing
     end
@@ -537,7 +537,7 @@ local function triggerBossLead(s, post, rng)
         added = false,
         requestPending = true,
         unread = true,
-        requestFrom = string.format("来自贴吧《%s》招单帖", inq.gameShort),
+        requestFrom = string.format("来自水吧《%s》招单帖", inq.gameShort),
         requestMsg = string.format("看到你贴，我《%s》有个【%s】私单，多钱能做？",
             inq.gameShort, inq.title),
         createdAt = absNow,
@@ -549,8 +549,8 @@ local function triggerBossLead(s, post, rng)
     pb.bosses[#pb.bosses + 1] = boss
     post.bossTriggered = (post.bossTriggered or 0) + 1
     Audio.Play("wb_phone")
-    State.Toast(string.format("贴吧来客！私人老板【%s】请求加你QQ好友", boss.name))
-    State.AddLog(s, string.format("贴吧招单引来私人老板【%s】加QQ", boss.name))
+    State.Toast(string.format("水吧来客！私人老板【%s】请求加你QQ好友", boss.name))
+    State.AddLog(s, string.format("水吧招单引来私人老板【%s】加QQ", boss.name))
     State.Bump(s)
     return boss
 end
@@ -581,7 +581,7 @@ function PrivateBoss.TickMinute(s, rng)
     if post then
         if absNow >= (post.expiresAt or 0) then
             pb.activePost = nil
-            State.AddLog(s, string.format("贴吧《%s》招单帖已自然沉帖结束", post.gameShort or "搬砖"))
+            State.AddLog(s, string.format("水吧《%s》招单帖已自然沉帖结束", post.gameShort or "搬砖"))
             State.Bump(s)
         elseif absNow >= (post.nextRollAt or 0) then
             post.nextRollAt = absNow + PrivateBoss.ROLL_INTERVAL_MIN
@@ -641,7 +641,7 @@ function PrivateBoss.AcceptFriend(s, bossId)
     b.unread = true
     b.lastActiveAt = absNow
     if #(b.chatLogs or {}) == 0 then
-        appendBossChat(b, "sys", "你已通过贴吧私客验证，可以开始谈单报价")
+        appendBossChat(b, "sys", "你已通过水吧私客验证，可以开始谈单报价")
     end
     local inq = b.inquiry
     if inq and inq.stage == "ask_take" then
@@ -756,7 +756,7 @@ local function confirmDeal(s, b, price)
     Audio.Play("wb_bigdrop")
     State.Float(string.format("私单成交 ¥%d!", price), "gold")
     State.Toast(string.format("与【%s】谈妥私单【%s】¥%d！已入「订单」", b.name, inq.title, price))
-    State.AddLog(s, string.format("贴吧私客【%s】谈成《%s》¥%d", b.name, inq.title, price))
+    State.AddLog(s, string.format("水吧私客【%s】谈成《%s》¥%d", b.name, inq.title, price))
     State.Bump(s)
     return true, acceptedOrd
 end

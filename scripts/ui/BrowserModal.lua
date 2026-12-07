@@ -1,5 +1,5 @@
 -- ============================================================================
--- BrowserModal: 电脑内置【闲鱼淘货 + 我的货架 + 贴吧情报 + 桌边外设】+ 桌面轻抢修弹窗
+-- BrowserModal: 电脑内置【咸鱼淘货 + 我的货架 + 水吧情报 + 桌边外设】+ 桌面轻抢修弹窗
 --   * 严格遵循 minigame-ui-spec：无暗底内框通透大图、3x2 固定格网 + 底部定高左图右文详情底座
 --   * 挂机不暂停：打开本窗口期间后台挂机/代练游戏进度条继续走，顶部实时显示挂机状态
 --   * zIndex = 62 (主浏览器), alertOverlay zIndex = 69 (挂机桌面微抢修弹窗)
@@ -269,7 +269,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
     local titleIcon = UITheme.HDImage { src = "Textures/ui_hd/phone_apps/app_xianyu.png", width = 18, height = 18, flexShrink = 0 }
     refs.titleIcon = titleIcon
     local titleLbl = UI.Label {
-        text = "闲鱼 · 贴吧", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "咸鱼 · 水吧", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold,
         flexShrink = 0, whiteSpace = "nowrap",
     }
     refs.liveBadgeLbl = UI.Label {
@@ -304,11 +304,11 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         }
     end
 
-    -- 4 个平级主标签：闲鱼淘货 / 我的货架 / 贴吧 / 桌边外设（手机内置「闲鱼」App 时隐藏多余贴吧Tab）
+    -- 4 个平级主标签：咸鱼淘货 / 我的货架 / 水吧论坛 / 桌边外设
     local tabSpecs = {
-        { id = "xianyu", label = "闲鱼淘货", hasDot = true },
+        { id = "xianyu", label = "咸鱼淘货", hasDot = true },
         { id = "inv",    label = "我的货架", hasDot = false },
-        { id = "tieba",  label = "贴吧",     hasDot = true },
+        { id = "tieba",  label = "水吧",     hasDot = true },
         { id = "desk",   label = "桌边外设", hasDot = false },
     }
     local tabNodes = {}
@@ -524,7 +524,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
 
     -- 贴吧·发帖招单工作台 (height = 226 FIXED: 64 状态卡 + 84 选游戏 + 70 选帖子档位 + 8 gap)
     refs.tbPostStatusLbl = UI.Label {
-        text = "贴吧发帖招单 · 周期按名气引流私人老板", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold,
+        text = "水吧发帖招单 · 周期按名气引流私人老板", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.tbPostMetricsLbl = UI.Label {
@@ -693,7 +693,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
             local _, _, remToday, adUsed, adMax = Browser.GetDailyBuyQuota(s)
             if remToday <= 0 then
                 if adUsed < adMax then
-                    AdService.ShowRewardAd("xianyu_quota", "今日闲鱼淘货上限 +1 次", function(ok)
+                    AdService.ShowRewardAd("xianyu_quota", "今日咸鱼淘货上限 +1 次", function(ok)
                         if ok then
                             Browser.GrantAdBuyQuota(s)
                             notifyDirty()
@@ -701,7 +701,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
                         end
                     end)
                 else
-                    State.Toast("今日闲鱼淘货次数已用完")
+                    State.Toast("今日咸鱼淘货次数已用完")
                 end
                 return
             end
@@ -919,7 +919,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         end,
     }
     refs.btnGoBuy = UITheme.Button {
-        text = "去闲鱼淘", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 11, paddingHorizontal = 4,
+        text = "去咸鱼淘", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 11, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             activeTab_ = "xianyu"
@@ -1259,7 +1259,7 @@ function BrowserModal.Refresh()
             refs.subRightLbl:SetFontColor(hasPending and UITheme.C.gold or UITheme.C.cyan)
         end
     else
-        local gLabels = { "全部", "外设", "稳健", "盲盒/修" }
+        local gLabels = { "全部", "外设", "稳健", "清仓/修" }
         local gKeys = { "all", "periph", "steady", "gacha" }
         for i = 1, 4 do
             setVis(refs.filterBtns[i], true)
@@ -1322,7 +1322,7 @@ function BrowserModal.Refresh()
             local payP, hasCoupon = Browser.GetOfferPayPrice(s, o)
             refs.detImg:SetSource(o.icon, o.closed and 0.4 or 1.0)
             if o.isBlindBox then
-                refs.detBadge:SetText(o.probed and "已掂重(+8%)" or "未拆盲盒")
+                refs.detBadge:SetText(o.probed and (o.qualityLabel or "已验货") or "待验清仓箱")
                 refs.detBadge:SetFontColor(o.probed and UITheme.C.gold or UITheme.C.neonPink)
             elseif o.isRefurbDeal then
                 refs.detBadge:SetText(o.probed and o.qualityLabel or "待翻新捡漏")
@@ -1336,9 +1336,10 @@ function BrowserModal.Refresh()
             refs.detPrice:SetFontColor(o.closed and UITheme.C.red or UITheme.C.gold)
             refs.detDesc:SetText("卖家：" .. (o.pitch or ""))
             if o.isBlindBox then
-                refs.detStat:SetText("开箱惊喜 · 拍下回货架当场拆封" .. (o.probed and "（大漏+8%）" or ""))
+                local bandHint = o.probed and (" · " .. (o.qualityLabel or "已验")) or "（先验货看区间）"
+                refs.detStat:SetText("清仓整箱 · 拍下回货架当场清点" .. bandHint)
                 refs.detStat:SetFontColor(o.probed and UITheme.C.gold or UITheme.C.neonPink)
-                refs.btnProbe:SetLabel(o.probed and "已掂重" or "掂重量 2精")
+                refs.btnProbe:SetLabel(o.probed and "已验货" or "验货 2精")
             else
                 refs.detStat:SetText("线索：" .. (o.clue or "") .. (o.probed and string.format("（估¥%d）", o.marketVal) or ""))
                 refs.detStat:SetFontColor(o.probed and UITheme.C.gold or UITheme.C.amber)
@@ -1433,23 +1434,23 @@ function BrowserModal.Refresh()
             refs.detImg:SetSource(inv.icon, 1.0)
             local isSealedBox = (inv.isBlindBox == true and not inv.unboxed)
             if isSealedBox then
-                refs.detBadge:SetText("未拆盲盒")
+                refs.detBadge:SetText(inv.probedAtBuy and (inv.qualityLabel or "待清点") or "待清点整箱")
                 refs.detBadge:SetFontColor(UITheme.C.neonPink)
                 refs.detTitle:SetText(inv.name)
                 refs.detPrice:SetText("入手 ¥" .. (inv.cost or 0))
                 refs.detPrice:SetFontColor(UITheme.C.cyan)
                 refs.detDesc:SetText(Browser.GetItemSpecText(inv))
-                refs.detStat:SetText("点击「当场拆箱！」揭晓里面是欧皇大漏还是战损砖")
+                refs.detStat:SetText("点击「当场清点！」核验成色并准备挂卖")
                 refs.detStat:SetFontColor(UITheme.C.gold)
 
-                refs.btnInspectOrRefurb:SetLabel("当场拆箱！")
+                refs.btnInspectOrRefurb:SetLabel("当场清点！")
                 refs.btnInspectOrRefurb:SetVariant("gold")
                 refs.btnInspectOrRefurb:SetBtnDisabled(false)
                 setVis(refs.btnDeepRefurb, false)
                 setVis(refs.btnEquip, false)
-                refs.btnSellMode:SetLabel("先拆箱")
+                refs.btnSellMode:SetLabel("先清点")
                 refs.btnSellMode:SetBtnDisabled(true)
-                refs.invHintLbl:SetText("未拆封盲盒需当场拆箱后再挂卖或进烤机台")
+                refs.invHintLbl:SetText("未清点整箱需当场开封核验后再挂卖或进烤机台")
             else
                 refs.detBadge:SetText(inv.inspected and (inv.qualityLabel or "已验") or "待烤机验货")
                 refs.detBadge:SetFontColor(inv.inspected and (inv.quality == "flaw" and UITheme.C.red or UITheme.C.green) or UITheme.C.amber)
@@ -1510,7 +1511,7 @@ function BrowserModal.Refresh()
             refs.detBadge:SetText("货架为空")
             refs.detTitle:SetText("还没有囤货")
             refs.detPrice:SetText("")
-            refs.detDesc:SetText("去「闲鱼淘货」挑稳健硬通货、拆盲盒或收待翻新件")
+            refs.detDesc:SetText("去「咸鱼淘货」挑稳健硬通货、清仓整箱或待翻新件")
             refs.detStat:SetText("")
             refs.btnInspectOrRefurb:SetLabel("验机/翻新")
             refs.btnInspectOrRefurb:SetVariant("cyan")
@@ -1661,7 +1662,7 @@ function BrowserModal.Refresh()
                         or ((bStr:find("硬件") or bStr:find("外设") or bStr:find("捡漏")) and "Textures/ui_hd/gear/gear_gpu.png" or "Textures/ui_hd/phone_apps/app_tieba.png")
                     c.tbIcon:SetSource(iSrc)
                 end
-                c.boardL:SetText(p.board or "贴吧")
+                c.boardL:SetText(p.board or "水吧")
                 c.titleL:SetText(p.title or "")
                 c.bodyL:SetText(p.teaser or "")
                 if p.adopted then
@@ -1684,7 +1685,7 @@ function BrowserModal.Refresh()
             local iconPath = (selPost.kind == "market") and "Textures/ui_hd/icons/market.png"
                 or ((selPost.kind == "flip") and "Textures/ui_hd/gear/gear_gpu.png" or "Textures/ui_hd/icons/notice.png")
             refs.detImg:SetSource(iconPath, 1.0)
-            refs.detBadge:SetText(selPost.board or "贴吧")
+            refs.detBadge:SetText(selPost.board or "水吧")
             refs.detTitle:SetText(selPost.title or "")
             refs.detPrice:SetText(selPost.verified and (selPost.isTrue and "实锤" or "钓鱼") or "未查证")
             refs.detPrice:SetFontColor(selPost.verified and (selPost.isTrue and UITheme.C.green or UITheme.C.red) or UITheme.C.amber)
@@ -1790,7 +1791,7 @@ function BrowserModal.Refresh()
             refs.detTitle:SetText("网吧公用" .. slotName .. "（无加成）")
             refs.detPrice:SetText("可替换")
             refs.detPrice:SetFontColor(UITheme.C.cyan)
-            refs.detDesc:SetText("闲鱼淘到外设可在货架装上桌提效。")
+            refs.detDesc:SetText("咸鱼淘到外设可在货架装上桌提效。")
             refs.detStat:SetText("仅限外设自用，硬件专供倒卖！")
             refs.detStat:SetFontColor(UITheme.C.amber)
             refs.btnUnequip:SetBtnDisabled(true)

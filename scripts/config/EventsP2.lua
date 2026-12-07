@@ -73,11 +73,11 @@ local CORE = {
         },
     },
     {
-        id = "p2_smoke_complaint", title = "大厅烟味太大投诉", portrait = "portraits/avatar_p2.png", minDay = 2, cd = 8,
-        body = "情侣找前台投诉：「大厅空气实在待不住！」",
+        id = "p2_smoke_complaint", title = "厕所偷抽烟被投诉", portrait = "portraits/avatar_p2.png", minDay = 2, cd = 8,
+        body = "客人投诉有人躲洗手间偷抽烟：「味儿全飘出来了！」",
         choices = {
-            { label = "划出无烟区+强排风(¥280)", cost = 280, fx = { rep = 0.10 }, toast = "空气好多了，小情侣改包厢继续消费" },
-            { label = "送两瓶可乐安抚", fx = { cash = -20, rep = 0.02 }, toast = "客客气气化解尴尬" },
+            { label = "装烟雾报警+送水安抚(¥280)", cost = 280, fx = { rep = 0.10 }, toast = "装上警报杜绝偷吸，客人赞管理到位" },
+            { label = "口头劝阻+送两瓶冰饮", fx = { cash = -20, rep = 0.02 }, toast = "及时制止并安抚客人" },
         },
     },
     {

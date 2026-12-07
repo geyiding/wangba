@@ -260,7 +260,11 @@ function PanDianGoalModal.Refresh()
         refs.heroTitleLbl:SetText(string.format("网吧估值 %s · 每1%% %s", fmtWanShort(valTotal), fmtWanShort(pricePer)))
     end
     if refs.heroSubLbl then
-        refs.heroSubLbl:SetText(">10%任管理员(进二阶段) · >50%当老板 · 每5天分红")
+        if sharePct >= 1 then
+            refs.heroSubLbl:SetText("股东特权生效：网费/包夜8折 · 效率+5% · 每5天分红")
+        else
+            refs.heroSubLbl:SetText("持股≥1%即享网费/包夜8折+效率5% · >10%进二阶段")
+        end
     end
 
     if refs.shareValLbl then

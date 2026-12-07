@@ -16,9 +16,9 @@ PanDian.MIN_VALUATION       = 360000
 PanDian.MANAGER_SHARE_MIN   = 11      -- > 10% 即 11% 起任网吧管理员（切入第二阶段）
 PanDian.BOSS_SHARE_MIN      = 51      -- > 50% 即 51% 起晋升网吧老板
 PanDian.DIVIDEND_CYCLE_DAYS = 5       -- 每 5 天分红一次
-PanDian.DIVIDEND_PAYOUT_RATE = 0.50   -- 二阶段 5 天累计净留存的 50% 作为分红池
+PanDian.DIVIDEND_PAYOUT_RATE = 0.25   -- 二阶段 5 天累计净留存的 25% 作为分红池
 PanDian.P1_DIVIDEND_POOL    = 22000   -- 一阶段老王代管时每 5 天基准分红池（1%≈¥220，10%≈¥2,200）
-PanDian.P2_DIVIDEND_FLOOR   = 20000   -- 二阶段刚接手期保底 5 天分红池
+PanDian.P2_DIVIDEND_FLOOR   = 4500    -- 二阶段刚接手期少量保底 5 天分红池
 
 PanDian.INVESTIGATIONS = {
     { key = "ledger",  name = "核查三年账本", cost = 0,  discount = 25000, downCut = 2750,
@@ -343,7 +343,7 @@ function PanDian.BuyShares(s, pct)
         Audio.Play("wb_mythic")
         State.runtime.chapterBanner = {
             title = "★ 持股破50% · 正式晋升大老板！",
-            subtitle = "掌控过半股权！老王利润抽成骤降，江湖威望+15！",
+            subtitle = "掌控过半股权！老王利润分成骤降，江湖威望+15！",
             t = 4.0,
         }
         State.AddLog(s, string.format("增持 %d%%（累计 %d%%），正式晋升网吧大老板！", buyPct, pd.sharePct))

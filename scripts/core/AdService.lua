@@ -13,10 +13,10 @@ local AdService = {}
 AdService.PLACEMENTS = {
     need_freeze     = { id = "ad_need_freeze",     art = "Textures/ui_hd/icons/nav_sleep.png",          title = "5天护体",   reward = "饱腹·心情·卫生不掉" },
     redpacket_group = { id = "ad_redpacket_group", art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "大佬红包群", reward = "10-20轮现金红包" },
-    raid_drop_2x    = { id = "ad_raid_drop_2x",    art = "Textures/ui_hd/pc/sprites/spr_raid_loot.png", title = "爆率翻倍",  reward = "大红掉率×2 (6轮)" },
-    daily_bonus     = { id = "ad_daily_bonus",     art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "当日红包",  reward = "抽收益30%-100%" },
+    raid_drop_2x    = { id = "ad_raid_drop_2x",    art = "Textures/ui_hd/pc/sprites/spr_raid_loot.png", title = "装备赞助",  reward = "八宝粥产出+25% (4轮·日限3次)" },
+    daily_bonus     = { id = "ad_daily_bonus",     art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "今日加班费", reward = "领当日收益50% (日限1次)" },
     feijie_favor    = { id = "ad_feijie_favor",    art = "Textures/ui_hd/portraits/npc_feijie.png",     title = "飞姐青睐",  reward = "5天肥单优先私发" },
-    xianyu_quota    = { id = "ad_xianyu_quota",    art = "Textures/ui_hd/phone_apps/app_xianyu.png",    title = "闲鱼加购",  reward = "今日淘货上限 +1 次" },
+    xianyu_quota    = { id = "ad_xianyu_quota",    art = "Textures/ui_hd/phone_apps/app_xianyu.png",    title = "咸鱼加购",  reward = "今日淘货上限 +1 次" },
 }
 
 local overlay_ = nil

@@ -290,8 +290,8 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         width = "100%", height = 84, gap = 6, paddingHorizontal = 6, justifyContent = "space-between", alignItems = "center",
         flexShrink = 0, overflow = "visible",
         children = {
-            makeAppTile({ id = "xianyu", title = "闲鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeAppTile({ id = "tieba",  title = "贴吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",  hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "xianyu", title = "咸鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "tieba",  title = "水吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",  hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeAppTile({ id = "esports", title = "电竞赛事", icon = "Textures/ui_hd/phone_apps/app_esports.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeEmptySlot(),
         },
@@ -619,7 +619,7 @@ function PhoneApps.BuildLedgerApp(getStateFn)
             { label = "出金变现",   val = math.floor((incMap.sell or 0) + 0.5) },
             { label = "梦幻东游",   val = math.floor((incMap.account or 0) + 0.5) },
             { label = "代练订单",   val = math.floor((incMap.boost or 0) + 0.5) },
-            { label = "比心连麦",   val = math.floor((incMap.companion or 0) + 0.5) },
+            { label = "暖心连麦",   val = math.floor((incMap.companion or 0) + 0.5) },
             { label = "夜班顶班",   val = math.floor((incMap.shift or 0) + 0.5) },
             { label = "靓号转手",   val = math.floor((incMap.sniper or 0) + 0.5) },
             { label = "拍卖倒爷",   val = math.floor((incMap.auction or 0) + 0.5) },
@@ -645,6 +645,10 @@ function PhoneApps.BuildLedgerApp(getStateFn)
         local expLines = {}
         for _, r in ipairs(expRows) do
             if r.val > 0 then expLines[#expLines + 1] = string.format("%s -¥%d", r.label, r.val) end
+        end
+        local heldDep = isToday and State.GetHeldDeposits(s) or 0
+        if heldDep > 0 then
+            expLines[#expLines + 1] = string.format("押金在途 ¥%d(暂扣)", heldDep)
         end
         sumRefs.expDetail:SetText(#expLines > 0 and table.concat(expLines, "\n") or "暂无现金支出")
 
@@ -1132,7 +1136,7 @@ function PhoneApps.BuildAuctionApp(getStateFn, callbacks)
             local rawTxt = rum.text or ""
             if rum.verified and not rum.verifyFailed then
                 if rum.verifiedBy == "tieba" then
-                    ar.detRumor:SetText(rawTxt:find("贴吧实锤") and rawTxt or ("【贴吧实锤】" .. rawTxt))
+                    ar.detRumor:SetText((rawTxt:find("实锤") and rawTxt) or ("【水吧实锤】" .. rawTxt))
                 else
                     local realUp = (rum.isTrue and rum.dir == "up") or ((not rum.isTrue) and rum.dir == "down")
                     ar.detRumor:SetText(string.format("【%s】%s", realUp and "实锤利好" or "实锤利空", rawTxt))

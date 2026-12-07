@@ -45,14 +45,14 @@ MiniPlayEngine.TIER_META = {
 MiniPlayEngine.CONFIG = {
     raid = {
         key = "raid",
-        title = "八宝粥 · 开箱",
+        title = "八宝粥 · 搜刮",
         mode = "grid",
         cols = 3,
         rows = 2,
         currency = "raid",
         unitLabel = "万",
-        cta = "随机开箱",
-        entryTag = "点屏开箱 ▶",
+        cta = "搜刮物资",
+        entryTag = "点屏搜刮 ▶",
         cdText = "搜寻下处物资",
         baseUnit = 0.95,
         crateNames = { "军需箱", "保险柜", "航空箱", "经理盒", "工具箱", "机密箱" },
@@ -176,11 +176,11 @@ local LOOT_POOLS = {
 }
 
 local SHOW_TIER_WEIGHTS = {
-    gray   = 18,
-    blue   = 26,
-    purple = 30,
-    gold   = 20,
-    red    = 6,
+    gray   = 35,
+    blue   = 40,
+    purple = 25,
+    gold   = 0,
+    red    = 0,
 }
 
 local SHOW_LOOT_POOLS = {
@@ -220,12 +220,12 @@ local SHOW_LOOT_POOLS = {
             { name = "高纯小金块", icon = "Textures/ui_hd/market/mkt_raid_goldbar.png", quip = "沉甸甸真香!" },
         },
         gold = {
-            { name = "满改纯金金条", icon = "Textures/ui_hd/market/mkt_raid_goldbar.png", quip = "金砖塞满包!" },
+            { name = "满改战术金匣", icon = "Textures/ui_hd/market/mkt_raid_goldbar.png", quip = "金砖塞满包!" },
             { name = "绝密六套武装", icon = "Textures/ui_hd/market/mkt_raid_suit.png", quip = "满载准备撤离!" },
         },
         red = {
-            { name = "绝世·非洲之心", icon = "Textures/ui_hd/market/mkt_raid_heart.png", quip = "大红出货!!快撤!" },
-            { name = "天降海洋之泪", icon = "Textures/ui_hd/market/mkt_raid_heart.png", quip = "今晚加鸡腿!!" },
+            { name = "绝密军需核心", icon = "Textures/ui_hd/market/mkt_raid_goldbar.png", quip = "满载准备撤离!" },
+            { name = "高配战术礼匣", icon = "Textures/ui_hd/market/mkt_raid_suit.png", quip = "今晚加鸡腿!!" },
         },
     },
     boost = {
@@ -305,7 +305,7 @@ local SHOW_LOOT_POOLS = {
         },
         purple = {
             { name = "全红善恶神宠", icon = "Textures/ui_hd/market/mkt_cbg_pet.png", quip = "紫光鉴定出货!" },
-            { name = "愤怒特效腰带", icon = "Textures/ui_hd/market/mkt_cbg_belt.png", quip = "藏宝阁秒上架!" },
+            { name = "愤怒特效腰带", icon = "Textures/ui_hd/market/mkt_cbg_belt.png", quip = "藏宝楼秒上架!" },
         },
         gold = {
             { name = "晶清极品铠甲", icon = "Textures/ui_hd/market/mkt_cbg_armor.png", quip = "五开欧气爆棚!" },
@@ -375,6 +375,9 @@ function MiniPlayEngine.FindActiveBoostWindow(s)
 end
 
 function MiniPlayEngine.CanPlay(s, gameKey)
+    if not s or not s.p1 or (s.p1.st and (s.p1.st.en or 0) < 5) then
+        return false, "精力不足，先休息再上手"
+    end
     if gameKey == "boost" then
         if not MiniPlayEngine.FindActiveBoostWindow(s) then
             return false, "需先接QQ派单才能打农药"
@@ -413,19 +416,12 @@ end
 
 function MiniPlayEngine.RollLoot(s, gameKey, rng)
     local cfg = MiniPlayEngine.GetConfig(gameKey)
-    local ab = s and State.EnsureAdBuffs(s) or nil
-    local raid2x = (gameKey == "raid") and ab and ((ab.raidDoubleRounds or 0) > 0)
 
     local tiers = { "gray", "blue", "purple", "gold", "red" }
     local weights = {}
     local totalW = 0
     for i, tk in ipairs(tiers) do
         local w = MiniPlayEngine.TIER_META[tk].weight
-        if tk == "red" and raid2x then
-            w = w * 2
-        elseif tk == "gold" and raid2x then
-            w = math.floor(w * 1.4)
-        end
         weights[i] = w
         totalW = totalW + w
     end
@@ -536,12 +532,26 @@ function MiniPlayEngine.ApplyDrop(s, gameKey, drop)
         end
     end
 
+    if p1.st then
+        p1.st.en = State.Clamp((p1.st.en or 0) - 3)
+    end
     if p1.skill then
         p1.skill[gameKey] = math.min(100, (p1.skill[gameKey] or 5) + 0.4)
     end
     Skills.AddStat(s, "roundsDone", 1)
 
     if drop.tier == "red" or drop.tier == "gold" then
+        local estCash = (cfg.currency == "gold" or cfg.currency == "raid" or cfg.currency == "private")
+            and math.floor((drop.amount or 0) * Market.GetPrice(s, cfg.currency) + 0.5)
+            or math.floor((drop.amount or 0) + 0.5)
+        State.PushSurpriseCard({
+            header = (drop.tier == "red") and "手操出大红" or "手操出金货",
+            name = drop.name,
+            icon = drop.icon,
+            tier = drop.tier,
+            estCash = estCash,
+            subText = drop.text,
+        })
         Audio.Play("wb_bigdrop")
         State.Float(drop.name .. " " .. drop.text, "amber")
     else
@@ -632,19 +642,13 @@ end
 
 function MiniPlayEngine.RollAutoShowDrop(s, gameKey, rng)
     local cfg = MiniPlayEngine.GetConfig(gameKey)
-    local ab = s and State.EnsureAdBuffs(s) or nil
-    local raid2x = (gameKey == "raid") and ab and ((ab.raidDoubleRounds or 0) > 0)
 
-    local tiers = { "gray", "blue", "purple", "gold", "red" }
+    -- B1：装饰性自动掉落严格封顶紫色（灰35 / 蓝40 / 紫25），金/红仅由真实结算触发
+    local tiers = { "gray", "blue", "purple" }
     local weights = {}
     local totalW = 0
     for i, tk in ipairs(tiers) do
-        local w = SHOW_TIER_WEIGHTS[tk] or 20
-        if tk == "red" and raid2x then
-            w = w * 2
-        elseif tk == "gold" and raid2x then
-            w = math.floor(w * 1.4)
-        end
+        local w = SHOW_TIER_WEIGHTS[tk] or 25
         weights[i] = w
         totalW = totalW + w
     end

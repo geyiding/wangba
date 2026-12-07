@@ -116,14 +116,14 @@ function InteractiveAlertModal.Build(getStateFn, callbacks)
     }
 
     -- -----------------------------------------------------------------------
-    -- 1. 高仿诈骗 / 外设盲盒弹窗 (大图占一半 + 1句标题 + 1条假网址胶囊 + 2个超大按钮)
+    -- 1. 高仿诈骗 / 外设清仓广告弹窗 (大图占一半 + 1句标题 + 1条假网址胶囊 + 2个超大按钮)
     -- -----------------------------------------------------------------------
     refs.scamHero = UITheme.HeroBanner {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         src = "Textures/ui_hd/alerts/alert_scam_box.png", radius = 12, scrim = true,
     }
     refs.scamBadgeLbl = UI.Label {
-        text = "限时盲盒", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap",
+        text = "限时清仓", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap",
     }
     refs.scamBadgePill = UI.Panel {
         alignSelf = "flex-start", height = 22, paddingHorizontal = 9, borderRadius = 11,
@@ -131,7 +131,7 @@ function InteractiveAlertModal.Build(getStateFn, callbacks)
         children = { refs.scamBadgeLbl },
     }
     refs.scamHeadline = UI.Label {
-        text = "¥1 抢显卡盲盒？", fontSize = 17.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "¥1 抢显卡清仓箱？", fontSize = 17.5, fontWeight = "bold", color = UITheme.C.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
         textStroke = { color = { 8, 6, 4, 240 }, width = 2 },
     }
@@ -546,7 +546,7 @@ function InteractiveAlertModal.Refresh()
     if isRes then
         titleShort = (resultData_ and resultData_.badge) or "处理完成"
     elseif al.kind == "scam_ad" then
-        titleShort = (al.variant == "gold") and "高价收币广告" or "限时盲盒广告"
+        titleShort = (al.variant == "gold") and "高价收币广告" or "限时清仓广告"
     elseif al.kind == "taskmgr" then
         titleShort = "任务管理器"
     elseif al.kind == "flash_deal" then
@@ -581,8 +581,8 @@ function InteractiveAlertModal.Refresh()
         if step_ == 1 then
             refs.cardFrame:SetPreset("panel", nil, 1.0, "gold")
             refs.scamBadgePill:SetStyle({ backgroundColor = { 176, 110, 26, 238 } })
-            refs.scamBadgeLbl:SetText(al.badge or (isBox and "限时盲盒" or "高价秒收"))
-            refs.scamHeadline:SetText(al.headline or (isBox and "¥1 抢旗舰显卡盲盒" or "¥3.90/万 无视行情秒收"))
+            refs.scamBadgeLbl:SetText(al.badge or (isBox and "限时清仓" or "高价秒收"))
+            refs.scamHeadline:SetText(al.headline or (isBox and "¥1 抢旗舰显卡清仓箱" or "¥3.90/万 无视行情秒收"))
             refs.scamCluePill:SetStyle({ backgroundColor = { 40, 48, 68, 235 }, borderColor = { 130, 152, 196, 175 } })
             refs.scamClueLbl:SetText(shortUrlTag(al.fakeUrl))
             refs.scamBtnLeft:SetLabel(isBox and "拆开" or "估价")

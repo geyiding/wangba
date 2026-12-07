@@ -434,7 +434,7 @@ end
 
 function Hud.Build(scene)
     local right = {
-        { "btn_out", "出门", false, function() D.Toast("出门：便利店 / 闲鱼 / 日结，Demo 暂未开放") end },
+        { "btn_out", "出门", false, function() D.Toast("出门：便利店 / 咸鱼 / 日结，Demo 暂未开放") end },
         { "chat", "手机", true, function() D.Toast("妈：“在外面吃得好不？”") end },
         { "monitor", "行情", false, function() D.Toast(RefreshView().price) end },
         { "gear", "设置", false, NotYet },

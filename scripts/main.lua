@@ -17,6 +17,9 @@ local Crew = require("phase1/Crew")
 local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
+local Collection = require("phase1/Collection")
+local ItemMarket = require("phase1/ItemMarket")
+local NpcStories = require("phase1/NpcStories")
 local OrderGroup = require("phase1/OrderGroup")
 local RedPacketGroup = require("phase1/RedPacketGroup")
 local NightShift = require("phase1/NightShift")
@@ -168,6 +171,20 @@ local function IsPcDesktopExclusive()
         return false
     end
     return true
+end
+
+local function IsSurpriseModalBlocked()
+    if GameEngine.mode ~= "playing" then return true end
+    return PhoneModal.IsOpen() or SkillModal.IsOpen() or ReceptionModal.IsOpen()
+        or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
+        or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
+        or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
+        or InteractiveAlertModal.IsOpen() or EsportsBattleModal.IsOpen()
+        or PanDianGoalModal.IsOpen() or SleepCutsceneOverlay.IsOpen()
+        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
+        or ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
+        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or AdService.IsShowing()
+        or TutorialGuide.IsBlockingModalOpen()
 end
 
 -- 右下角随机事件与提示角标情景白名单：
@@ -462,6 +479,10 @@ local function BuildRootUI()
             PhoneModal.OpenApp(tabId == "tieba" and "tieba" or "xianyu", tabId)
             RefreshAllHud()
         end,
+        onOpenCollection = function()
+            ModalRouter.OpenCollection()
+            RefreshAllHud()
+        end,
     })
     local receptionOverlay = ReceptionModal.Build(function() return GameEngine.state end, {
         onBuyBar = function(cfg)
@@ -501,7 +522,7 @@ local function BuildRootUI()
             end
             ReceptionModal.Close()
             local pool = Npcs.SUWANQING_CHATS or {}
-            local sc = pool[((s.day - 1) % math.max(1, #pool)) + 1]
+            local sc = NpcStories.PickDailyChat(s, "suwanqing") or pool[((s.day - 1) % math.max(1, #pool)) + 1]
             if sc then
                 DialogChatModal.Open({
                     name = "苏晚晴",
@@ -510,6 +531,7 @@ local function BuildRootUI()
                     npcLine = sc.npcLine,
                     choices = sc.choices,
                     onChoose = function(ch)
+                        NpcStories.ApplyChoice(s, "suwanqing", sc.nodeId, ch)
                         GameEngine.InteractSuWanqing("chat", ch.trustDelta, ch.fx)
                         RefreshAllHud()
                         return string.format("好感+%d · 心情+%d", ch.trustDelta or 6, (ch.fx and ch.fx.mo) or 5)
@@ -538,7 +560,7 @@ local function BuildRootUI()
                 return
             end
             local pool = Npcs.BUDDY_CHATS and Npcs.BUDDY_CHATS[buddyId]
-            local sc = pool and pool[1]
+            local sc = NpcStories.PickDailyChat(s, buddyId) or (pool and pool[1])
             if sc then
                 DialogChatModal.Open({
                     name = cfg.name,
@@ -547,6 +569,7 @@ local function BuildRootUI()
                     npcLine = sc.npcLine,
                     choices = sc.choices,
                     onChoose = function(ch)
+                        NpcStories.ApplyChoice(s, buddyId, sc.nodeId, ch)
                         GameEngine.InteractBuddy(buddyId, "chat", ch.trustDelta, ch.fx)
                         SocialModal.Refresh()
                         RefreshAllHud()
@@ -673,6 +696,7 @@ local function BuildRootUI()
     local narrativeOverlays = NarrativeModals.BuildAll(function(navTo)
         if navTo == "title" then
             ModalGrid.Close()
+            PcMiniPlayStage.Close()
             PcDesktopModal.Close()
             ReceptionModal.Close()
             SocialModal.Close()
@@ -705,6 +729,7 @@ local function BuildRootUI()
     local sysOverlays = SystemModals.BuildAll(function(navTo)
         if navTo == "title" then
             ModalGrid.Close()
+            PcMiniPlayStage.Close()
             PcDesktopModal.Close()
             ReceptionModal.Close()
             SocialModal.Close()
@@ -758,8 +783,11 @@ local function BuildRootUI()
     }
     toastPanel_:SetVisible(false)
 
+    local pcMiniPlayOverlay = PcMiniPlayStage.Build(function() return GameEngine.state end, function()
+        RefreshAllHud()
+    end)
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -876,6 +904,9 @@ function Start()
         Skills = Skills,
         SkillModal = SkillModal,
         Browser = Browser,
+        Collection = Collection,
+        ItemMarket = ItemMarket,
+        NpcStories = NpcStories,
         BrowserModal = BrowserModal,
         TutorialGuide = TutorialGuide,
         ConsumeModal = ConsumeModal,
@@ -958,8 +989,10 @@ function HandleUpdate(eventType, eventData)
 
     if scene_ then scene_:Tick(dt) end
     PcDesktopModal.Tick(dt)
+    PcMiniPlayStage.Tick(dt)
     EsportsMatchModal.Tick(dt)
     ConsumeModal.Update(dt)
+    NarrativeModals.Update(dt)
     PhoneModal.Update(dt)
     EsportsBattleModal.Update(dt)
     SleepCutsceneOverlay.Update(dt)
@@ -971,17 +1004,33 @@ function HandleUpdate(eventType, eventData)
         RefreshAllHud()
     end
     local cx, cy = HudP1.GetCashTarget()
-    CashFxOverlay.Update(dt, cx, cy)
+    local hrRef = (sNow and sNow.phase == 1) and math.max(15, State.EstimateIncomePerHour(sNow)) or 80
+    CashFxOverlay.Update(dt, cx, cy, hrRef)
     local ltx, lty = PcDesktopModal.GetCoinTarget()
     if not ltx then ltx, lty = cx, cy end
     local pcExclusive = IsPcDesktopExclusive()
-    LootDropOverlay.SetSuppressed(not pcExclusive)
+    local surpriseBlocked = IsSurpriseModalBlocked()
     if State.runtime.pendingLootCard then
         local lc = State.runtime.pendingLootCard
         State.runtime.pendingLootCard = nil
-        if sNow and sNow.phase == 1 and pcExclusive then
+        local isBig = (lc.tier == "gold" or lc.tier == "red" or (lc.tierLevel or 0) >= 2)
+        if isBig or (sNow and sNow.phase == 1 and pcExclusive) then
             LootDropOverlay.Enqueue(lc)
         end
+    end
+    local surQ = State.runtime.pendingSurpriseCards
+    if surQ and #surQ > 0 then
+        for _, sc in ipairs(surQ) do
+            LootDropOverlay.Enqueue(sc)
+        end
+        State.runtime.pendingSurpriseCards = {}
+    end
+    local hasBigOverlay = LootDropOverlay.IsActive() and not surpriseBlocked
+    LootDropOverlay.SetSuppressed(surpriseBlocked and not pcExclusive)
+    if not hasBigOverlay and not pcExclusive and surpriseBlocked then
+        LootDropOverlay.SetSuppressed(true)
+    elseif not surpriseBlocked then
+        LootDropOverlay.SetSuppressed(false)
     end
     LootDropOverlay.Update(dt, ltx, lty)
     if State.runtime.clearRpDropPopup or (sNow and sNow.phase == 1 and not RedPacketGroup.HasOpenPacket(sNow)) then
@@ -998,7 +1047,9 @@ function HandleUpdate(eventType, eventData)
         and not PanDianGoalModal.IsOpen() and not EsportsBattleModal.IsOpen()
         and not AdService.IsShowing() and not InteractiveAlertModal.IsOpen()
         and not SystemModals.IsOpen() and not ModalGrid.IsOpen()
-    if signal == "order_result" and canModalInterrupt then
+    if State.runtime.pendingOfflineReport and canModalInterrupt then
+        NarrativeModals.OpenOfflineReport(State.runtime.pendingOfflineReport)
+    elseif signal == "order_result" and canModalInterrupt then
         local res = State.runtime.pendingOrderResult
         State.runtime.pendingOrderResult = nil
         if res then NarrativeModals.OpenOrderResult(res) end
@@ -1186,7 +1237,7 @@ function HandleUpdate(eventType, eventData)
             tag = "大佬爆神装 · 撒红包",
             icon = rpi.bossAvatar or "Textures/ui_hd/portraits/npc_haoge.png",
             title = string.format("%s爆【%s】发红包雨！", rpi.bossName or "豪哥", rpi.bossDropItem or "神装"),
-            sub = "看广告进群抢 ¥5-¥100 拼手气红包",
+            sub = "看广告进群领 ¥5-¥100 老板红包",
             openLabel = "看广告进群",
             closeLabel = "略过",
             duration = 16,
@@ -1212,8 +1263,8 @@ function HandleUpdate(eventType, eventData)
                 dedupeKey = "rp_drop",
                 tag = "大佬庆功群 · 新红包",
                 icon = rpd.bossAvatar or "Textures/ui_hd/portraits/npc_haoge.png",
-                title = string.format("%s发出第%d轮拼手气包", rpd.bossName or "老板", rpd.round or 1),
-                sub = "点击进群拼手速抢 ¥5-¥100 红包",
+                title = string.format("%s发出第%d轮庆功红包", rpd.bossName or "老板", rpd.round or 1),
+                sub = "点击进群拼手速领 ¥5-¥100 红包",
                 openLabel = "进群抢包",
                 closeLabel = "稍后",
                 duration = 12,

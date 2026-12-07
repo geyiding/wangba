@@ -7,6 +7,8 @@ local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local State = require("core/State")
 
+local Audio = require("core/AudioService")
+
 local CashFxOverlay = {}
 
 local overlay_ = nil
@@ -16,6 +18,8 @@ local activeCoins_ = {}
 local activeRipples_ = {}
 local activeBanners_ = {}
 local pulseCb_ = nil
+local shakeTime_ = 0
+local shakeAmp_ = 0
 
 local MAX_BANNERS = 4
 
@@ -24,9 +28,24 @@ local function bezier2(p0, p1, p2, t)
     return u * u * p0 + 2.0 * u * t * p1 + t * t * p2
 end
 
-local function spawnEffect(amount, label, targetX, targetY)
+local function spawnEffect(amount, label, targetX, targetY, hourlyRef)
     local amt = math.max(1, math.floor(tonumber(amount) or 20))
-    local coinCnt = math.max(6, math.min(12, math.floor(5 + amt / 12)))
+    local hrRef = math.max(12, tonumber(hourlyRef) or 25)
+    local ratio = amt / hrRef
+    local coinCnt, maxR, radius, bannerDur, bigBanner
+    if ratio < 0.5 then
+        coinCnt, maxR, radius, bannerDur, bigBanner = 3, 42, 6.4, 1.05, false
+    elseif ratio < 2.0 then
+        coinCnt, maxR, radius, bannerDur, bigBanner = 8, 62, 7.4, 1.25, false
+    elseif ratio <= 10.0 then
+        coinCnt, maxR, radius, bannerDur, bigBanner = 18, 92, 8.6, 1.50, true
+    else
+        coinCnt, maxR, radius, bannerDur, bigBanner = 32, 130, 9.6, 1.85, true
+        shakeTime_ = 0.42
+        shakeAmp_ = 4.5
+        Audio.Play("wb_bigdrop")
+    end
+
     local cx = (canvas_ and canvas_:GetAbsoluteLayout().w or 390) * 0.5
     local cy = (canvas_ and canvas_:GetAbsoluteLayout().h or 680) * 0.52
     local tx = targetX or (cx * 0.92)
@@ -34,28 +53,28 @@ local function spawnEffect(amount, label, targetX, targetY)
 
     for i = 1, coinCnt do
         local angle = ((i - 1) / coinCnt) * math.pi * 2 + (i * 0.37)
-        local spread = 32 + (i % 4) * 14
+        local spread = (ratio > 10.0 and 54 or 32) + (i % 4) * 14
         local sx = cx + math.cos(angle) * spread * 0.65
         local sy = cy + math.sin(angle) * spread * 0.45
-        local ctrlX = cx + math.cos(angle) * (76 + (i % 3) * 28)
+        local ctrlX = cx + math.cos(angle) * ((ratio > 10.0 and 110 or 76) + (i % 3) * 28)
         local ctrlY = math.min(cy - 30, (sy + ty) * 0.5 + ((i % 2 == 0) and -45 or 35))
         activeCoins_[#activeCoins_ + 1] = {
-            t = -((i - 1) * 0.032),
-            dur = 0.56 + (i % 3) * 0.06,
+            t = -((i - 1) * (ratio > 10.0 and 0.018 or 0.032)),
+            dur = (ratio > 10.0 and 0.68 or 0.56) + (i % 3) * 0.06,
             sx = sx, sy = sy,
             cx = ctrlX, cy = ctrlY,
             tx = tx, ty = ty,
             phase = i * 1.1,
-            radius = (amt >= 80) and 8.5 or 7.2,
+            radius = radius,
             pulsed = false,
         }
     end
 
     activeRipples_[#activeRipples_ + 1] = {
         t = 0,
-        dur = 0.55,
+        dur = bigBanner and 0.72 or 0.55,
         x = cx, y = cy,
-        maxR = 64,
+        maxR = maxR,
     }
 
     -- 找一个空闲或最老的胶囊展示醒目到账提示
@@ -68,12 +87,14 @@ local function spawnEffect(amount, label, targetX, targetY)
     end
     activeBanners_[slotIdx] = {
         t = 0,
-        dur = 1.25,
+        dur = bannerDur,
+        big = bigBanner,
         text = label or string.format("+¥%d 到账!", amt),
         startBottom = math.floor(cy * 0.68) + (slotIdx - 1) * 34,
     }
     if banners_[slotIdx] then
         banners_[slotIdx].lbl:SetText(activeBanners_[slotIdx].text)
+        banners_[slotIdx].lbl:SetStyle({ fontSize = bigBanner and 16 or 14 })
         banners_[slotIdx].panel:SetVisible(true)
     end
 end
@@ -200,16 +221,28 @@ function CashFxOverlay.Build(onArrivePulseFn)
     return overlay_
 end
 
-function CashFxOverlay.SpawnTest(amount, label)
-    spawnEffect(amount or 20, label)
+function CashFxOverlay.SpawnTest(amount, label, hourlyRef)
+    spawnEffect(amount or 20, label, nil, nil, hourlyRef)
 end
 
-function CashFxOverlay.Update(dt, targetX, targetY)
+function CashFxOverlay.Update(dt, targetX, targetY, hourlyRef)
     local step = math.min(math.max(dt or 0, 0), 0.05)
+    if shakeTime_ > 0 then
+        shakeTime_ = math.max(0, shakeTime_ - step)
+    end
+    if overlay_ then
+        if shakeTime_ > 0 then
+            local sx = math.sin(shakeTime_ * 68) * shakeAmp_ * (shakeTime_ / 0.42)
+            local sy = math.cos(shakeTime_ * 54) * shakeAmp_ * (shakeTime_ / 0.42)
+            overlay_:SetStyle({ left = sx, top = sy })
+        else
+            overlay_:SetStyle({ left = 0, top = 0 })
+        end
+    end
     local q = State.runtime and State.runtime.cashFxQueue
     if q and #q > 0 then
         for _, item in ipairs(q) do
-            spawnEffect(item.amount, item.label, targetX, targetY)
+            spawnEffect(item.amount, item.label, targetX, targetY, hourlyRef)
         end
         State.runtime.cashFxQueue = {}
     end

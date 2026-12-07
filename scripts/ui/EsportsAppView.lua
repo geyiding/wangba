@@ -519,7 +519,7 @@ function EsportsAppView.Build(stateRef, callbacks)
     end
 
     r.statusMsgLbl = UI.Label {
-        text = "每3天开赛，随时报名抽8强签位", fontSize = 11,
+        text = "每3天开赛，随时报名分配8强签位", fontSize = 11,
         color = { 174, 218, 255, 240 }, whiteSpace = "nowrap", overflow = "hidden",
     }
     r.myStrLbl = UI.Label {
@@ -591,7 +591,7 @@ function EsportsAppView.Build(stateRef, callbacks)
             UITheme.NineSlice { preset = "panel", accent = "gold" },
             UITheme.HDImage { src = ASSET_TROPHY, width = 96, height = 96 },
             UI.Label { text = "暂未报名本届赛事", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold },
-            UI.Label { text = "前往报名大厅选游戏并抽取8强签位", fontSize = 11, color = UITheme.C.textDim },
+            UI.Label { text = "前往报名大厅选游戏并分配8强签位", fontSize = 11, color = UITheme.C.textDim },
             r.emptyGoBtn,
         },
     }
@@ -960,7 +960,7 @@ function EsportsAppView.Build(stateRef, callbacks)
             r.statusMsgLbl:SetText(string.format("本届已完赛，第%d天开启下届", nextDay))
         else
             r.heroBtn:SetLabel("立即报名")
-            r.statusMsgLbl:SetText("每3天开赛，随时报名抽8强签位")
+            r.statusMsgLbl:SetText("每3天开赛，随时报名分配8强签位")
         end
 
         for i = 1, 3 do

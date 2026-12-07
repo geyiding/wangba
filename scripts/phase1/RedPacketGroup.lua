@@ -24,7 +24,7 @@ local BOSS_POOL = {
         name = "豪哥·红眼哥",
         avatar = "Textures/ui_hd/portraits/npc_haoge.png",
         drop = "+18 荒古遗尘太刀",
-        groupName = "极速欧皇·荒古庆功群",
+        groupName = "极速大佬·荒古庆功群",
         blessing = "荒古上18了，人人沾欧气！",
     },
     {
@@ -162,7 +162,7 @@ function RedPacketGroup.Ensure(s)
             bossName = "豪哥·红眼哥",
             bossAvatar = "Textures/ui_hd/portraits/npc_haoge.png",
             bossDropItem = "+18 荒古遗尘太刀",
-            groupName = "极速欧皇·荒古庆功群",
+            groupName = "极速大佬·荒古庆功群",
             memberCount = 46,
             totalRounds = 0,
             sentRounds = 0,
@@ -335,6 +335,16 @@ function RedPacketGroup.JoinAfterAd(s, rng)
     local rp = RedPacketGroup.Ensure(s)
     local ab = State.EnsureAdBuffs(s)
     if not rp or not ab then return nil end
+    local dNow = s.day or 1
+    if (ab.rpAdDay or 0) ~= dNow then
+        ab.rpAdDay = dNow
+        ab.rpAdCount = 0
+    end
+    if (ab.rpAdCount or 0) >= 3 then
+        State.Toast("今日老板红包群进群次数已达 3/3 次上限")
+        return nil
+    end
+    ab.rpAdCount = (ab.rpAdCount or 0) + 1
 
     rp.status = "active"
     rp.cycleId = ab.energyCycleId or 1
@@ -431,6 +441,20 @@ function RedPacketGroup.ClaimPacket(s, packetId, rng)
     end
 
     Audio.Play("wb_bigdrop")
+    local myIsBest = false
+    for _, cl in ipairs(pkt.claims or {}) do
+        if cl.isMe and cl.isBest then myIsBest = true; break end
+    end
+    if myIsBest then
+        State.PushSurpriseCard({
+            header = "手气最佳红包",
+            name = "手气最佳大红包",
+            icon = "Textures/ui_hd/icons/cash.png",
+            tier = "gold",
+            estCash = amt,
+            subText = "手气最佳已入零钱",
+        })
+    end
     State.Toast(string.format("抢到大佬红包 +¥%d！已入随身现金", amt))
     State.Bump(s)
     return { ok = true, amount = amt, packet = pkt }

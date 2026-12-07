@@ -404,6 +404,215 @@ NightShift.EVENTS = {
             },
         },
     },
+    -- D2 扩充夜班池 (+20 共 32 剧本：含 3 条连续剧客户线 + 3 个章节限定剧本)
+    {
+        id = "serial_1a", title = "怪客连夜找丢了十年的U盘", portrait = "portraits/patron_19.png",
+        desc = "戴鸭舌帽的男子翻遍垃圾桶找旧U盘，说是毕业代码。",
+        choices = {
+            { label = "帮调监控回放帮他找", powerTag = "调屏查踪", style = "favor", kind = "audit", baseProb = 0.76, scoreOk = 38, scoreFail = 14, tipOk = 15, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "在机箱缝摸出U盘！对方塞 ¥15 说下周还来。", msgFail = "监控死角没拍清，安慰几句记下电话。" },
+            { label = "按规定登记遗失表再排查", powerTag = "依规登记", style = "iron", kind = "audit", baseProb = 0.78, scoreOk = 36, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 3, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "登记完就在失物柜翻出同款，办事稳妥。", msgFail = "暂没翻到，提醒他早班再核对。" },
+            { label = "顺手借副机帮恢复误删区", powerTag = "技术整活", style = "chill", kind = "repair", baseProb = 0.72, scoreOk = 34, scoreFail = 12, tipOk = 12, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 2.0, fameOk = 0, enCost = 2, msgOk = "恢复出一半资料，顺道赚外快 +2.0万。", msgFail = "扇区太老没恢复成，学会一招命令。" },
+        },
+    },
+    {
+        id = "serial_1b", reqId = "serial_1a", title = "U盘怪客回访请吃夜宵加码", portrait = "portraits/patron_19.png",
+        desc = "鸭舌帽哥真回来了！拎两盒炒粉点名找当时那位网管。",
+        choices = {
+            { label = "收下夜宵并留好VIP机位", powerTag = "熟客回馈", style = "favor", kind = "calm", baseProb = 0.82, scoreOk = 40, scoreFail = 15, tipOk = 22, tipFail = 5, moOk = 6, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "人家现干程序员，直接充 ¥100 还打赏 ¥22！", msgFail = "聊两句旧事吃饱喝足，氛围暖融融。" },
+            { label = "谢过夜宵按规矩刷卡开机", powerTag = "公私分明", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 38, scoreFail = 14, tipOk = 14, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "越守规矩越佩服你，留名片说以后换机找他！", msgFail = "规矩办完事继续回吧台盯屏。" },
+            { label = "顺手切进同服双排带两局", powerTag = "夜半开黑", style = "chill", kind = "boost", baseProb = 0.74, scoreOk = 35, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 3.8, fameOk = 1, enCost = 2, msgOk = "边吃炒粉边带飞两局，赚 +3.8万摸金币！", msgFail = "差点撒酱在键盘上，手忙脚乱收尾。" },
+        },
+    },
+    {
+        id = "serial_2a", title = "追星女孩包夜抢演唱会门票", portrait = "portraits/patron_02.png",
+        desc = "女生捧手机在吧台急得直跺脚，说馆里Wi-Fi慢要借网线机。",
+        choices = {
+            { label = "帮她切千兆专口稳住延迟", powerTag = "专线提速", style = "favor", kind = "repair", baseProb = 0.76, scoreOk = 38, scoreFail = 14, tipOk = 16, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "整点秒抢到内场票！她高兴塞来 ¥16 红包。", msgFail = "大麦卡白屏没抢到，递纸巾安慰下。" },
+            { label = "按标准开临时包厢收费机位", powerTag = "按规开单", style = "iron", kind = "audit", baseProb = 0.78, scoreOk = 36, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "稳妥办卡开机，包厢业绩多一笔。", msgFail = "她嫌包厢稍贵改用大厅机。" },
+            { label = "教她清后台抢单小技巧摸鱼", powerTag = "传授秘籍", style = "chill", kind = "calm", baseProb = 0.72, scoreOk = 34, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 2.4, fameOk = 1, enCost = 2, msgOk = "手速管够！顺便收了 2.4万零碎搬砖币。", msgFail = "系统崩了半分钟，好在没怪罪你。" },
+        },
+    },
+    {
+        id = "serial_2b", reqId = "serial_2a", title = "抢票女孩带闺蜜团来打卡", portrait = "portraits/patron_02.png",
+        desc = "上次抢到票的妹子带了三个朋友来夜场连坐开黑！",
+        choices = {
+            { label = "安排连座电竞四黑赠果盘", powerTag = "连座接待", style = "favor", kind = "calm", baseProb = 0.80, scoreOk = 40, scoreFail = 16, tipOk = 20, tipFail = 4, moOk = 6, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "四个人充卡包宿！小费 +¥20 口碑直涨。", msgFail = "调试耳麦耗了两分钟，照样玩得开心。" },
+            { label = "统一核验四张身份证件入座", powerTag = "严格实名", style = "iron", kind = "audit", baseProb = 0.82, scoreOk = 38, scoreFail = 14, tipOk = 12, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "零差错验完身份证，整区秩序井然。", msgFail = "有位忘了带原件按规劝退一人。" },
+            { label = "凑第五个坑位陪打一局娱乐", powerTag = "夜场五黑", style = "chill", kind = "boost", baseProb = 0.74, scoreOk = 36, scoreFail = 12, tipOk = 14, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 3.5, fameOk = 1, enCost = 2, msgOk = "带妹五连胜！开心之余捞了 +3.5万。", msgFail = "对面是真车队，笑哈哈投了继续。" },
+        },
+    },
+    {
+        id = "serial_3a", title = "外卖小哥凌晨避雨借口热茶", portrait = "portraits/patron_06.png",
+        desc = "大雨瓢泼，外卖哥浑身湿透进门问能不能蹭壶热水。",
+        choices = {
+            { label = "接满两大杯热水递干毛巾", powerTag = "暖心接待", style = "favor", kind = "calm", baseProb = 0.84, scoreOk = 38, scoreFail = 15, tipOk = 8, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "小哥千恩万谢，回头群里狂夸极速网吧。", msgFail = "倒水烫了下手指，心头却暖暖的。" },
+            { label = "指吧台自助热水区顺便巡场", powerTag = "秩序指引", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 34, scoreFail = 12, tipOk = 0, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 1, msgOk = "指引到位不湿地板，保住干净大厅。", msgFail = "门垫踩湿了一点，擦干便好。" },
+            { label = "聊起跑刀路线交换兼职情报", powerTag = "情报互换", style = "chill", kind = "boost", baseProb = 0.74, scoreOk = 34, scoreFail = 12, tipOk = 6, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 2.8, fameOk = 1, enCost = 2, msgOk = "原来他是跑刀大神！白捡攻略+2.8万。", msgFail = "人家急着送下波单，互留微信就走了。" },
+        },
+    },
+    {
+        id = "serial_3b", reqId = "serial_3a", title = "外卖哥雨天顺手帮忙拎夜宵", portrait = "portraits/patron_06.png",
+        desc = "小哥跑夜单路过顺手给你捎了份热煎饼果子。",
+        choices = {
+            { label = "按原价扫码转钱添杯热饮", powerTag = "礼尚往来", style = "favor", kind = "calm", baseProb = 0.84, scoreOk = 40, scoreFail = 16, tipOk = 12, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "兄弟情义拉满！还带了两个同伴来包夜。", msgFail = "推让半天转过去了，吃得暖呼呼。" },
+            { label = "帮免掉今晚两小时开机网费", powerTag = "网管权赠", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 36, scoreFail = 14, tipOk = 10, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 1, msgOk = "老王见了也赞你会做人，口碑大涨。", msgFail = "按吧台额度抵了半h，挺合算。" },
+            { label = "一边啃饼一边拉他刷高难本", powerTag = "夜宵双排", style = "chill", kind = "boost", baseProb = 0.76, scoreOk = 36, scoreFail = 12, tipOk = 0, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 4.0, fameOk = 1, enCost = 2, msgOk = "吃饱状态拉满，一把爆出 +4.0万！", msgFail = "手油差点按错大招，险过关。" },
+        },
+    },
+    {
+        id = "night_13", title = "电竞键盘可乐泼洒急救案", portrait = "portraits/patron_08.png",
+        desc = "A09哥手一抖半罐肥宅水灌进青轴机械键盘！",
+        choices = {
+            { label = "秒断电拆键帽用吹风机烘干", powerTag = "拆机抢修", style = "iron", kind = "repair", baseProb = 0.74, scoreOk = 40, scoreFail = 14, tipOk = 18, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 3, msgOk = "抢救成功键盘复活！客塞 ¥18 赔礼费。", msgFail = "两个键位还是粘，换上备用键盘先顶。" },
+            { label = "递纸巾安抚并算折旧小额赔", powerTag = "温和赔付", style = "favor", kind = "calm", baseProb = 0.78, scoreOk = 36, scoreFail = 12, tipOk = 15, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "客气认赔 ¥15，没伤和气。", msgFail = "沟通了会赔付标准，总算签字处理完。" },
+            { label = "换备胎薄膜先用顺手清理台", powerTag = "速切备件", style = "chill", kind = "repair", baseProb = 0.72, scoreOk = 32, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 5, moFail = 2, coinBonus = 2.0, fameOk = 0, enCost = 2, msgOk = "1分钟搞定切回去，自己多赚 2.0万。", msgFail = "薄膜键手感怪被小吐槽两句。" },
+        },
+    },
+    {
+        id = "night_14", title = "情侣包厢门锁反锁闹乌龙", portrait = "portraits/patron_15.png",
+        desc = "包厢V02门把手突然卡死，里面小姑娘敲玻璃急喊。",
+        choices = {
+            { label = "拿备用总钥加润滑油秒开锁", powerTag = "神速开锁", style = "iron", kind = "repair", baseProb = 0.78, scoreOk = 38, scoreFail = 12, tipOk = 12, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "咔哒一声开门！情侣赞叹专业塞 ¥12。", msgFail = "费了点劲卸下锁舌才打开，汗流浃背。" },
+            { label = "温柔安抚后免费转升大包厢", powerTag = "升舱安抚", style = "favor", kind = "calm", baseProb = 0.80, scoreOk = 36, scoreFail = 14, tipOk = 16, tipFail = 0, moOk = 6, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "瞬间转惊为喜！退房额外打赏 ¥16。", msgFail = "多挪了趟行李，好评保住了。" },
+            { label = "门外隔窗喊话逗乐缓解尴尬", powerTag = "整活舒压", style = "chill", kind = "calm", baseProb = 0.72, scoreOk = 32, scoreFail = 12, tipOk = 6, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 2.2, fameOk = 0, enCost = 2, msgOk = "笑闹两句轻松开锁，抽空捞 +2.2万。", msgFail = "冷笑话冷场两秒，赶紧打开门。" },
+        },
+    },
+    {
+        id = "night_15", title = "凌晨四点神秘人兜售二手条", portrait = "portraits/patron_17.png",
+        desc = "神秘男子凑近吧台，掏出两根拆机条低价兜售。",
+        choices = {
+            { label = "查清来路防赃物直接婉拒请走", powerTag = "火眼拒收", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 40, scoreFail = 14, tipOk = 0, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "避开来路不明硬件坑，老王竖拇指夸稳。", msgFail = "人家骂骂咧咧走了，好在店里清白。" },
+            { label = "上备机跑满 MemTest 验完再谈", powerTag = "验机识货", style = "favor", kind = "repair", baseProb = 0.74, scoreOk = 36, scoreFail = 12, tipOk = 20, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "发现是翻新改标条直接压退，赚波鉴机赏。", msgFail = "测一半对方溜了，证实确有猫腻。" },
+            { label = "喊熟客围观鉴宝顺便赚宣传", powerTag = "吃瓜鉴伪", style = "chill", kind = "audit", baseProb = 0.70, scoreOk = 32, scoreFail = 10, tipOk = 8, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 2.5, fameOk = 1, enCost = 2, msgOk = "当场识破假颗粒，大家乐得打赏 +2.5万！", msgFail = "险些被唬住，幸好最后没掏钱。" },
+        },
+    },
+    {
+        id = "night_16", title = "隔壁饭店厨房漏油烟熏进门", portrait = "portraits/patron_04.png",
+        desc = "半夜隔壁烧烤摊油烟反灌大厅，几台机客直咳嗽。",
+        choices = {
+            { label = "开全排风强力换气并关后门", powerTag = "紧急排烟", style = "iron", kind = "repair", baseProb = 0.78, scoreOk = 38, scoreFail = 14, tipOk = 8, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "三分钟空气清透！大厅客人夸效率高。", msgFail = "风机响声有点大，总算把味散掉了。" },
+            { label = "派免费湿巾和薄荷糖安抚", powerTag = "体贴安抚", style = "favor", kind = "calm", baseProb = 0.80, scoreOk = 36, scoreFail = 12, tipOk = 12, tipFail = 0, moOk = 5, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "隔壁大排档老板亲自赔礼送烤串 +¥12！", msgFail = "客人接了湿巾没多说什么。" },
+            { label = "趁去关门顺手拎两串回吧台", powerTag = "夜宵顺风", style = "chill", kind = "calm", baseProb = 0.72, scoreOk = 34, scoreFail = 12, tipOk = 6, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 2.0, fameOk = 0, enCost = 1, msgOk = "混熟后隔壁哥白送羊肉串+2.0万！", msgFail = "被油烟呛一口赶紧回来。" },
+        },
+    },
+    {
+        id = "night_17", title = "网瘾少爷偷偷刷老爸副卡冲榜", portrait = "portraits/patron_09.png",
+        desc = "年轻男生连充三笔大额会员卡还让你别发短信凭证。",
+        choices = {
+            { label = "核对限额规劝并退回超额款", powerTag = "合规限充", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 42, scoreFail = 14, tipOk = 0, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 3, enCost = 2, msgOk = "免去日后家长上门扯皮！口碑暴涨 +3。", msgFail = "小伙嘟囔两句还是乖乖按正常充。" },
+            { label = "耐心劝先留饭钱理性充够用", powerTag = "诚恳劝导", style = "favor", kind = "calm", baseProb = 0.78, scoreOk = 36, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "听劝退了大半还留了好评，良心网管。", msgFail = "虽只少充了一点但尽了责。" },
+            { label = "只开小额充卡送他一瓶免费水", powerTag = "折中稳场", style = "chill", kind = "calm", baseProb = 0.74, scoreOk = 32, scoreFail = 12, tipOk = 6, tipFail = 0, moOk = 5, moFail = 2, coinBonus = 1.8, fameOk = 1, enCost = 1, msgOk = "皆大欢喜没出乱子，稳稳赚点零花。", msgFail = "处理妥当无事故。" },
+        },
+    },
+    {
+        id = "night_18", title = "通宵机房突然闯进一只野橘猫", portrait = "portraits/patron_10.png",
+        desc = "胖橘猫大摇大摆穿过走廊跳上空机箱暖屁股！",
+        choices = {
+            { label = "抱出门口搭小纸箱避防毛堵风扇", powerTag = "保护机箱", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 38, scoreFail = 12, tipOk = 6, tipFail = 0, moOk = 5, moFail = 2, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "清干净猫毛保住电源！路过顾客还捐买肠。", msgFail = "被猫嫌弃甩了一手毛才抱出去。" },
+            { label = "分半根火腿肠放走廊外喂它", powerTag = "爱心喂猫", style = "favor", kind = "calm", baseProb = 0.84, scoreOk = 36, scoreFail = 14, tipOk = 12, tipFail = 0, moOk = 8, moFail = 3, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "女顾客围观拍照传朋友圈，打赏 ¥12！", msgFail = "吃饱就溜了，心情舒畅一大截。" },
+            { label = "拍段撸猫日常挂空间整活", powerTag = "打卡招财", style = "chill", kind = "calm", baseProb = 0.75, scoreOk = 34, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 8, moFail = 2, coinBonus = 2.6, fameOk = 1, enCost = 1, msgOk = "招财橘猫附体！吧台单也跟着爆红+2.6万。", msgFail = "橘猫高冷背过身没拍正脸。" },
+        },
+    },
+    {
+        id = "night_19", title = "老玩家半夜找不到当年传奇老区", portrait = "portraits/patron_16.png",
+        desc = "眼镜大叔摸索半天，说十年前老号找不见了。",
+        choices = {
+            { label = "帮装经典补丁包配好怀旧分辨", powerTag = "老机调优", style = "favor", kind = "repair", baseProb = 0.78, scoreOk = 38, scoreFail = 14, tipOk = 18, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "听到熟悉的登录音乐大叔眼圈都红了！赏 ¥18。", msgFail = "旧服早已合并了，找了相近新服代替。" },
+            { label = "提醒防私服木马别乱下陌生端", powerTag = "安全拦截", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 36, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "拦截三个流氓弹窗包，保住整机安全。", msgFail = "大叔点头记下防骗提示。" },
+            { label = "顺口跟他侃当年沙城攻城八卦", powerTag = "情怀共鸣", style = "chill", kind = "calm", baseProb = 0.76, scoreOk = 34, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 2.5, fameOk = 1, enCost = 1, msgOk = "相见恨晚！顺便学会两条老区打金路子。", msgFail = "大叔叹气青春不再，挺感慨。" },
+        },
+    },
+    {
+        id = "night_20", title = "夜半突发全区冰柜压缩机停响", portrait = "portraits/npc_suwanqing.png",
+        desc = "水吧饮料柜嗡一声断冷，再不处理冰水全变温。",
+        choices = {
+            { label = "拔插排查温控开关重接专线", powerTag = "电器急救", style = "iron", kind = "repair", baseProb = 0.74, scoreOk = 42, scoreFail = 14, tipOk = 15, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 3, msgOk = "只是插座松动！抢救回整柜冷饮，晚晴奖 ¥15。", msgFail = "联系维修明早换件，先转移最热门饮料。" },
+            { label = "手脚麻利搬进员工小冰箱保冷", powerTag = "应急搬货", style = "favor", kind = "calm", baseProb = 0.80, scoreOk = 36, scoreFail = 14, tipOk = 10, tipFail = 0, moOk = 4, moFail = 2, coinBonus = 0, fameOk = 1, enCost = 3, msgOk = "保住了大半可乐冰红茶！客人没买到温的。", msgFail = "累出一身汗，总算保住热门款。" },
+            { label = "趁半价速清临近温饮料换人气", powerTag = "清仓促销", style = "chill", kind = "audit", baseProb = 0.74, scoreOk = 34, scoreFail = 12, tipOk = 14, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 1.8, fameOk = 1, enCost = 2, msgOk = "夜半特惠半小时卖光没亏一分钱！", msgFail = "卖掉一半，剩下的放冰袋凉着。" },
+        },
+    },
+    {
+        id = "night_21", title = "凌晨两点吧台接到骚扰恶作剧电", portrait = "portraits/npc_xiaoliu.png",
+        desc = "座机响起对方装神弄鬼笑完挂断，连续打来三通。",
+        choices = {
+            { label = "记下来电显示拉黑并巡门窗", powerTag = "安防处置", style = "iron", kind = "audit", baseProb = 0.82, scoreOk = 38, scoreFail = 12, tipOk = 0, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "干脆利落封号巡店，大厅满满安全感。", msgFail = "调了静音继续专心盯监控屏。" },
+            { label = "语气平静礼貌劝止并告知录音", powerTag = "沉稳回击", style = "favor", kind = "calm", baseProb = 0.78, scoreOk = 35, scoreFail = 12, tipOk = 6, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 1, msgOk = "对方听见录音提示秒怂挂断！", msgFail = "再没打过来，心里舒坦多了。" },
+            { label = "接起来放一段游戏大招音吓回", powerTag = "反套整活", style = "chill", kind = "boost", baseProb = 0.72, scoreOk = 32, scoreFail = 12, tipOk = 0, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 2.4, fameOk = 0, enCost = 1, msgOk = "把恶作剧小孩唬得挂掉，心情暴涨 +7！", msgFail = "自己先笑场没吓成，反倒提了神。" },
+        },
+    },
+    {
+        id = "night_22", title = "隔壁工作室小哥借连排赶急单", portrait = "portraits/patron_11.png",
+        desc = "对面搬砖五人组拎硬盘进门，求开五连座机。",
+        choices = {
+            { label = "快速调好五连座预装同区环境", powerTag = "极速开局", style = "iron", kind = "repair", baseProb = 0.76, scoreOk = 42, scoreFail = 14, tipOk = 24, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 3, msgOk = "5 分钟全上机搞定！队长转 ¥24 谢茶钱。", msgFail = "一台驱动少了个DLL补完多耗5分钟。" },
+            { label = "热情算夜场团队价还配矿泉水", powerTag = "团单留客", style = "favor", kind = "calm", baseProb = 0.80, scoreOk = 38, scoreFail = 14, tipOk = 18, tipFail = 0, moOk = 5, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "约定以后周末包夜都来极速！", msgFail = "算清零头办卡上机，态度好评。" },
+            { label = "凑过去观摩他们多开分金手法", powerTag = "偷师配招", style = "chill", kind = "boost", baseProb = 0.74, scoreOk = 35, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 3.8, fameOk = 1, enCost = 2, msgOk = "学了一手切窗快捷键！顺手 +3.8万。", msgFail = "人家手太快看晕了，喝口水回来。" },
+        },
+    },
+    {
+        id = "night_23", title = "网吧厕所下水轻微返味小插曲", portrait = "portraits/npc_laowang.png",
+        desc = "夜里风向一变，过道末尾隐约飘来淡淡地漏味。",
+        choices = {
+            { label = "冲热水加除味片盖严硅胶密封", powerTag = "卫生攻坚", style = "iron", kind = "repair", baseProb = 0.78, scoreOk = 38, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 3, msgOk = "地漏立马密封严实！保住全店体感。", msgFail = "耗了点体力清完勉强压住味。" },
+            { label = "喷点柑橘香氛并留条明早通", powerTag = "清新应对", style = "favor", kind = "calm", baseProb = 0.80, scoreOk = 34, scoreFail = 12, tipOk = 6, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "早班老王看到清晰维修条赞你负责。", msgFail = "勉强遮住了点味道。" },
+            { label = "顺路检查走廊消防栓一箭双雕", powerTag = "巡检兼修", style = "chill", kind = "audit", baseProb = 0.74, scoreOk = 34, scoreFail = 12, tipOk = 0, tipFail = 0, moOk = 5, moFail = 2, coinBonus = 2.0, fameOk = 1, enCost = 2, msgOk = "顺便捡到卡在角落的硬币+刷2万币！", msgFail = "巡完回来没漏安全隐患。" },
+        },
+    },
+    {
+        id = "night_24", title = "大学生熬夜赶毕设崩溃求助", portrait = "portraits/patron_04.png",
+        desc = "小伙Word没保存死机重开，抱着头差点哭出来。",
+        choices = {
+            { label = "帮找 AppData 临时恢复路径救回", powerTag = "文档救援", style = "favor", kind = "repair", baseProb = 0.76, scoreOk = 42, scoreFail = 14, tipOk = 22, tipFail = 0, moOk = 6, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "真救回大半论文！小伙请吃大宵夜 ¥22。", msgFail = "只剩半小时前缓存，好歹少重写很多。" },
+            { label = "帮开启自动5分钟备份防再掉档", powerTag = "排障预防", style = "iron", kind = "repair", baseProb = 0.80, scoreOk = 36, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2, msgOk = "配好云备份安心赶完，送你红牛 ¥10。", msgFail = "陪着重新理好大纲继续敲。" },
+            { label = "递包辣条安抚鼓励别弃疗", powerTag = "暖心打气", style = "chill", kind = "calm", baseProb = 0.74, scoreOk = 34, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 2.2, fameOk = 1, enCost = 1, msgOk = "他心态稳住居然很快敲完，回赠+2.2万！", msgFail = "陪吐槽两句压力减轻了些。" },
+        },
+    },
+    {
+        id = "night_25", title = "夜场停电应急灯亮起三分钟", portrait = "portraits/npc_xiaoliu.png",
+        desc = "片区电网瞬间闪断又合闸，大厅一片惊呼问还开不开。",
+        choices = {
+            { label = "稳住声线喊话保UPS再逐台重开", powerTag = "稳场控局", style = "iron", kind = "audit", baseProb = 0.78, scoreOk = 42, scoreFail = 14, tipOk = 12, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 3, enCost = 2, msgOk = "三分钟全机恢复零投诉！镇住夜场。", msgFail = "有两台自动进BIOS，手动敲回车过了。" },
+            { label = "安抚客户并手动补齐15分钟网", powerTag = "补时安抚", style = "favor", kind = "calm", baseProb = 0.82, scoreOk = 38, scoreFail = 14, tipOk = 14, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "大厅齐喊大气！好感与口碑暴增。", msgFail = "补完时间客人也没太怨言。" },
+            { label = "趁重启空窗清理好全部桌边垃圾", powerTag = "趁隙净台", style = "chill", kind = "calm", baseProb = 0.76, scoreOk = 34, scoreFail = 12, tipOk = 6, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 2.4, fameOk = 1, enCost = 2, msgOk = "机子亮起来全店焕然一新，开心+2.4万！", msgFail = "黑灯摸着黑收了一袋瓶子。" },
+        },
+    },
+    {
+        id = "night_26", title = "早鸟程序员五点来蹭极速上传", portrait = "portraits/patron_13.png",
+        desc = "天刚蒙蒙亮就有老熟客赶来传好几个G的视频包。",
+        choices = {
+            { label = "开千兆上行优先道保速传完", powerTag = "极速信道", style = "favor", kind = "repair", baseProb = 0.80, scoreOk = 38, scoreFail = 14, tipOk = 16, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "五分钟传完交付甲方！打赏 ¥16 茶费。", msgFail = "邻居同步占了点带宽，顺利传完了。" },
+            { label = "登记大流量时段免影响游戏团", powerTag = "分流限控", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 36, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "电竞区全程稳在18ms！互不打扰。", msgFail = "轻微波动两秒立刻调好了。" },
+            { label = "问他怎么剪片偷学两招接单", powerTag = "技术摸鱼", style = "chill", kind = "boost", baseProb = 0.74, scoreOk = 34, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 3.0, fameOk = 1, enCost = 1, msgOk = "交换资源学到剪辑参数+3.0万币！", msgFail = "传完人家匆忙赶地铁走了。" },
+        },
+    },
+    -- 3 个章节限定剧本 (minCh = 2..3)
+    {
+        id = "night_27_ch2", minCh = 2, title = "老同行偷偷打听工作室薪资", portrait = "portraits/patron_17.png",
+        desc = "几个大厅老哥听说你渠道稳，打听能否跟着干。",
+        choices = {
+            { label = "记下擅长游戏留联系方式备招", powerTag = "网罗人手", style = "favor", kind = "calm", baseProb = 0.82, scoreOk = 40, scoreFail = 15, tipOk = 14, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 0, fameOk = 3, enCost = 2, msgOk = "储备了两位熟练老手！小弟团名气+3。", msgFail = "互加了QQ约定有大单再喊。" },
+            { label = "定死质检和违约红线绝不敷衍", powerTag = "严立规矩", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 38, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "规矩清晰服众，同行越发敬重你。", msgFail = "刷走了偷懒水货，留下靠谱的。" },
+            { label = "摆两罐可乐聊起各游行情秘闻", powerTag = "行内摸底", style = "chill", kind = "boost", baseProb = 0.76, scoreOk = 36, scoreFail = 14, tipOk = 10, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 4.2, fameOk = 1, enCost = 2, msgOk = "套出冷门高溢价单路线！爽赚 +4.2万。", msgFail = "各吹各的战绩，热闹极了。" },
+        },
+    },
+    {
+        id = "night_28_ch2", minCh = 2, title = "对手网吧夜里来挖高消客户", portrait = "portraits/npc_laowang.png",
+        desc = "对门「星耀电竞」派了个发传单的小哥在门口送体验券。",
+        choices = {
+            { label = "礼貌请离店界十米并拍留证报", powerTag = "护店驱离", style = "iron", kind = "audit", baseProb = 0.78, scoreOk = 42, scoreFail = 14, tipOk = 12, tipFail = 0, moOk = 5, moFail = 1, coinBonus = 0, fameOk = 3, enCost = 2, msgOk = "干脆震慑走对方！老王夸你有老板样。", msgFail = "对方退到路口发，店里客人倒没动摇。" },
+            { label = "立刻回赠包夜老客免费热泡面", powerTag = "宠粉留人", style = "favor", kind = "calm", baseProb = 0.82, scoreOk = 38, scoreFail = 15, tipOk = 18, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 0, fameOk = 3, enCost = 2, msgOk = "老客拿对门传单来垫泡面盒！忠心稳住。", msgFail = "暖心留住了大部分熟客。" },
+            { label = "顺走一张对手传单研究其定价", powerTag = "敌情拆解", style = "chill", kind = "audit", baseProb = 0.76, scoreOk = 36, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 3.5, fameOk = 2, enCost = 1, msgOk = "摸清星耀弱点还转手捞了 +3.5万币！", msgFail = "纸皱巴巴的勉强看清几个价格。" },
+        },
+    },
+    {
+        id = "night_29_ch3", minCh = 3, title = "老王深夜醉酒吐露盘店底牌", portrait = "portraits/npc_laowang.png",
+        desc = "老王核完电费单叹气，儿子催回老家帮看娃。",
+        choices = {
+            { label = "递热茶认真谈入股接盘的诚意", powerTag = "诚恳交心", style = "favor", kind = "calm", baseProb = 0.84, scoreOk = 44, scoreFail = 16, tipOk = 20, tipFail = 0, moOk = 8, moFail = 2, coinBonus = 0, fameOk = 3, enCost = 2, msgOk = "老王眼眶泛红：「极速交给像你这样踏实的小伙才放心！」", msgFail = "老王拍你肩膀让你安心攒本。" },
+            { label = "帮核理整月折旧账单立稳信任", powerTag = "精算盘账", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 40, scoreFail = 14, tipOk = 16, tipFail = 0, moOk = 5, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "账目一清二楚，老王对你佩服得五体投地。", msgFail = "帮核对出几处电表漏算。" },
+            { label = "端一碗夜宵陪老王坐门口吹风", powerTag = "熬夜陪谈", style = "chill", kind = "calm", baseProb = 0.78, scoreOk = 38, scoreFail = 14, tipOk = 15, tipFail = 0, moOk = 8, moFail = 2, coinBonus = 3.2, fameOk = 2, enCost = 1, msgOk = "夜风聊透心窝子，顺便拿到熟客老本+3.2万。", msgFail = "聊了半小时青春，两人都挺释然。" },
+        },
+    },
 }
 
 local function getSkillBonusForChoice(s, kind)
@@ -436,8 +645,12 @@ function NightShift.Ensure(s)
         totalDone = 0,
         sRankCount = 0,
         profitTotal = 0,
+        usedIds = {},
+        serialDone = {},
         active = nil,
     }
+    s.p1.nightShift.usedIds = s.p1.nightShift.usedIds or {}
+    s.p1.nightShift.serialDone = s.p1.nightShift.serialDone or {}
     return s.p1.nightShift
 end
 
@@ -497,12 +710,36 @@ function NightShift.Start(s, rng)
         return nil, reason
     end
     local ns = NightShift.Ensure(s)
-    local pool = {}
-    for i = 1, #NightShift.EVENTS do pool[i] = NightShift.EVENTS[i] end
+    ns.usedIds = ns.usedIds or {}
+    ns.serialDone = ns.serialDone or {}
+    local chNow = s.chapter or 0
+
+    local function collectPool(ignoreUsed)
+        local list = {}
+        for _, ev in ipairs(NightShift.EVENTS) do
+            local chOk = (not ev.minCh) or (chNow >= ev.minCh)
+            local reqOk = (not ev.reqId) or (ns.serialDone[ev.reqId] == true)
+            if chOk and reqOk and (ignoreUsed or not ns.usedIds[ev.id]) then
+                list[#list + 1] = ev
+            end
+        end
+        return list
+    end
+
+    local pool = collectPool(false)
+    if #pool < 3 then
+        -- 全池轮完才重置跨班去重，确保连续 8 班（24 场）零重复
+        ns.usedIds = {}
+        pool = collectPool(true)
+    end
     local picked = {}
     for round = 1, 3 do
+        if #pool == 0 then break end
         local idx = (rng and rng:Int(1, #pool)) or ((round % #pool) + 1)
-        picked[#picked + 1] = pool[idx]
+        local ev = pool[idx]
+        picked[#picked + 1] = ev
+        ns.usedIds[ev.id] = true
+        ns.serialDone[ev.id] = true
         table.remove(pool, idx)
     end
     local act = {

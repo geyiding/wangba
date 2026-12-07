@@ -43,6 +43,7 @@ function State.New(originCfg, ngPlusMeta)
     local s = {
         version = State.VERSION,
         savedAt = 0,
+        lastSavedAt = 0,
         saveSeq = 0,
         originId = originCfg.id or "street",
         playerName = originCfg.name or "精神小伙",
@@ -323,7 +324,13 @@ function State.New(originCfg, ngPlusMeta)
             phoneLostDays = 0,
             hasHome = false,
             rentDueDay = 0,
-            gear = {},              -- 闲鱼二手外设: mouse=true, headset=true, chairPad=true, dualBox=true
+            gear = {},              -- 咸鱼二手外设: mouse=true, headset=true, chairPad=true, dualBox=true
+            customRig = false,      -- A2: ¥2600 自配主力机（免大厅卡顿 +1 窗口 +30% 产出）
+            bestDayIncome = 0,      -- A4: 历史单日最高净收益纪录
+            idlePool = 0,           -- A3: 小弟+工作室实时挂机累积待收账池
+            idleAccumSec = 0,       -- A3: 实时挂机秒级余数缓冲
+            _hourlySamples = {},    -- A1: 近2小时实收流水滑窗样本 { t, v }
+            bigRedBag = {},         -- B6: 摸出并可择时在交易行出售的大红物品背包
             hasSmokePack = 0,       -- 剩余烟盒可发烟次数
             banWaveDays = 0,
             regularBonus = false,   -- 老顾客身份
@@ -345,6 +352,7 @@ function State.New(originCfg, ngPlusMeta)
                 exp = {},
                 gold = { gold = 0, raid = 0, private = 0 },
                 bigReds = 0,
+                bestSingle = 0,
             },
             lastDailySummary = nil,
             pendingDailySummary = false,
@@ -489,9 +497,10 @@ function State.New(originCfg, ngPlusMeta)
                 chair = 1,         -- 1: 塑料, 2: 网椅, 3: 电竞椅
                 ac = 1,            -- 1: 老化, 2: 新装
                 net = 1,           -- 1: 100M, 2: 500M, 3: 千兆+加速
-                diskless = 0,      -- 0: 无, 1: 无盘还原系统
-                expand = 0,        -- 0: 原店, 1: 扩建隔壁铺面
+                diskless = 1,      -- 1: 传统硬盘, 2: 无盘还原系统
+                expand = 1,        -- 1: 原店(28机), 2: 扩建隔壁铺面(52机)
             },
+            _upgSchemaV2 = true,
             zones = {
                 hall = true,
                 esports = true,
@@ -541,8 +550,10 @@ function State.New(originCfg, ngPlusMeta)
                 revDeltaPct = 0,
             },
             tasks = {},            -- 今日3个任务
+            zoneOpen = { hall = true, esports = true, booth = true }, -- A6: 分区营业开关
             checkinDay = 0,
             checkinStreak = 0,
+            checkinRealDate = "",  -- A5: 当日真实自然日签到防连刷 YYYY-MM-DD
             totalRevP2 = 0,
             totalGuestsP2 = 0,
             upgradesDone = 0,
@@ -552,6 +563,8 @@ function State.New(originCfg, ngPlusMeta)
         eventCooldowns = {},
         eventsSeenCount = 0,
         achievements = {},
+        collection = { items = {}, claimedSets = {}, trophyUnlocked = false },
+        story = { flags = {}, seenNodes = {}, seenChats = {}, momSeen = {}, lastMomDay = 0 },
         historyLog = {},           -- 最近 25 条大事件日志
     }
     return s
@@ -754,9 +767,34 @@ function State.Migrate(raw)
         if not base.p1.dailyLedger then
             base.p1.dailyLedger = {
                 day = base.day or 1, income = 0, expense = 0, cardSpent = 0,
-                inc = {}, exp = {}, gold = { gold = 0, raid = 0, private = 0 }, bigReds = 0,
+                inc = {}, exp = {}, gold = { gold = 0, raid = 0, private = 0 }, bigReds = 0, bestSingle = 0,
             }
+        else
+            base.p1.dailyLedger.bestSingle = tonumber(base.p1.dailyLedger.bestSingle) or 0
         end
+        base.p1.customRig = (base.p1.customRig == true)
+        base.p1.bestDayIncome = tonumber(base.p1.bestDayIncome) or 0
+        base.p1.idlePool = math.max(0, tonumber(base.p1.idlePool) or 0)
+        base.p1.idleAccumSec = tonumber(base.p1.idleAccumSec) or 0
+        if type(base.p1._hourlySamples) ~= "table" then base.p1._hourlySamples = {} end
+        if type(base.p1.bigRedBag) ~= "table" then base.p1.bigRedBag = {} end
+        if type(base.collection) ~= "table" then
+            base.collection = { items = {}, claimedSets = {}, trophyUnlocked = false }
+        else
+            base.collection.items = base.collection.items or {}
+            base.collection.claimedSets = base.collection.claimedSets or {}
+            base.collection.trophyUnlocked = (base.collection.trophyUnlocked == true)
+        end
+        if type(base.story) ~= "table" then
+            base.story = { flags = {}, seenNodes = {}, seenChats = {}, momSeen = {}, lastMomDay = 0 }
+        else
+            base.story.flags = base.story.flags or {}
+            base.story.seenNodes = base.story.seenNodes or {}
+            base.story.seenChats = base.story.seenChats or {}
+            base.story.momSeen = base.story.momSeen or {}
+            base.story.lastMomDay = tonumber(base.story.lastMomDay) or 0
+        end
+        base.lastSavedAt = tonumber(raw.lastSavedAt or base.lastSavedAt or 0) or 0
         base.p1.suwanqing = base.p1.suwanqing or {
             trust = 18, chattedDay = 0, giftedDay = 0, teaDay = 0,
             shelfDay = 0, posDay = 0, supperDay = 0, retainUnlocked = false,
@@ -775,6 +813,21 @@ function State.Migrate(raw)
         base.p2.hardBoxOpenedDay = base.p2.hardBoxOpenedDay or 0
         base.p2.hardBoxDayCount = base.p2.hardBoxDayCount or 0
         base.p2.inheritedCrew = base.p2.inheritedCrew or 0
+        base.p2.checkinRealDate = tostring(base.p2.checkinRealDate or "")
+        if type(base.p2.zoneOpen) ~= "table" then
+            base.p2.zoneOpen = { hall = true, esports = true, booth = true }
+        else
+            if base.p2.zoneOpen.hall == nil then base.p2.zoneOpen.hall = true end
+            if base.p2.zoneOpen.esports == nil then base.p2.zoneOpen.esports = true end
+            if base.p2.zoneOpen.booth == nil then base.p2.zoneOpen.booth = true end
+        end
+        if base.p2.upgrades and raw.p2 and not raw.p2._upgSchemaV2 then
+            local dl = tonumber(raw.p2.upgrades and raw.p2.upgrades.diskless) or 0
+            local ex = tonumber(raw.p2.upgrades and raw.p2.upgrades.expand) or 0
+            base.p2.upgrades.diskless = (dl >= 1) and 2 or 1
+            base.p2.upgrades.expand = (ex >= 1) and 2 or 1
+        end
+        base.p2._upgSchemaV2 = true
     end
     if base.pandian then
         local pd = base.pandian
@@ -897,12 +950,23 @@ function State.TotalAssets(s)
         end
     end
     local vaultVal = (s.studio and s.studio.vaultCash) or 0
+    local bagVal = 0
+    if s.p1 and s.p1.bigRedBag and #s.p1.bigRedBag > 0 then
+        local okIM, ItemMarket = pcall(require, "phase1/ItemMarket")
+        if okIM and ItemMarket and ItemMarket.GetBigRedBagValue then
+            bagVal = ItemMarket.GetBigRedBagValue(s)
+        else
+            for _, it in ipairs(s.p1.bigRedBag) do
+                bagVal = bagVal + (it.baseVal or 0)
+            end
+        end
+    end
     local equityVal = 0
     if s.pandian and (s.pandian.sharePct or 0) > 0 then
         local pxPerPct = s.pandian.pricePerShare or math.floor((s.pandian.negotiatedPrice or 480000) / 100)
         equityVal = (s.pandian.sharePct or 0) * pxPerPct
     end
-    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal + vaultVal + equityVal - loanOwed)
+    return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal + bagVal + vaultVal + equityVal - loanOwed)
 end
 
 function State.RecordAssetSnapshot(s)
@@ -946,6 +1010,25 @@ function State.RecordAssetSnapshot(s)
     end
 end
 
+function State.GetHeldDeposits(s)
+    if not s or not s.p1 then return 0 end
+    local dep = 0
+    for _, w in ipairs(s.p1.windows or {}) do
+        if w.key == "boost" and (w.boostLeft or 0) > 0 and not w.managedByCrewOrder then
+            dep = dep + math.max(0, tonumber(w.boostDeposit) or 0)
+        end
+    end
+    local cr = s.p1.crew
+    if cr and cr.acceptedOrders then
+        for _, ao in ipairs(cr.acceptedOrders) do
+            if ao.status == "waiting" or ao.status == "running" then
+                dep = dep + math.max(0, tonumber(ao.deposit) or 0)
+            end
+        end
+    end
+    return math.floor(dep + 0.5)
+end
+
 function State.EnsureDailyLedger(s)
     if not s or not s.p1 then return nil end
     local l = s.p1.dailyLedger
@@ -968,11 +1051,47 @@ function State.EnsureDailyLedger(s)
     return l
 end
 
+local HOURLY_SAMPLE_SKIP_CATS = {
+    invest = true, shares = true, studio = true, gear = true, rig = true, home = true, loan = true,
+}
+
+local function absMinutes(s)
+    if not s then return 0 end
+    return ((tonumber(s.day) or 1) - 1) * 1440 + (tonumber(s.minute) or 0)
+end
+
+local function trimHourlySamples(p1, nowMin)
+    if not p1 then return {} end
+    p1._hourlySamples = p1._hourlySamples or {}
+    local list = p1._hourlySamples
+    local cutoff = nowMin - 120
+    local kept = {}
+    for _, pt in ipairs(list) do
+        if (pt.t or 0) >= cutoff and (pt.t or 0) <= nowMin + 5 then
+            kept[#kept + 1] = pt
+        end
+    end
+    while #kept > 80 do table.remove(kept, 1) end
+    p1._hourlySamples = kept
+    return kept
+end
+
+local function pushHourlySample(s, delta, cat)
+    if not s or not s.p1 or s.phase ~= 1 then return end
+    if cat and HOURLY_SAMPLE_SKIP_CATS[cat] then return end
+    local v = tonumber(delta) or 0
+    if v == 0 then return end
+    local nowMin = absMinutes(s)
+    local kept = trimHourlySamples(s.p1, nowMin)
+    kept[#kept + 1] = { t = nowMin, v = v }
+end
+
 function State.RecordCardSpent(s, amt)
     local v = tonumber(amt) or 0
     if v <= 0 then return end
     local l = State.EnsureDailyLedger(s)
     if l then l.cardSpent = (l.cardSpent or 0) + v end
+    pushHourlySample(s, -v, "seat")
 end
 
 function State.RecordIncome(s, amt, cat, fxLabel)
@@ -986,6 +1105,10 @@ function State.RecordIncome(s, amt, cat, fxLabel)
     l.income = (l.income or 0) + v
     local k = cat or "other"
     l.inc[k] = (l.inc[k] or 0) + v
+    if k ~= "loan" then
+        l.bestSingle = math.max(l.bestSingle or 0, v)
+    end
+    pushHourlySample(s, v, k)
 end
 
 function State.RecordExpense(s, amt, cat)
@@ -996,6 +1119,7 @@ function State.RecordExpense(s, amt, cat)
     l.expense = (l.expense or 0) + v
     local k = cat or "other"
     l.exp[k] = (l.exp[k] or 0) + v
+    pushHourlySample(s, -v, k)
 end
 
 function State.RecordGoldEarned(s, curKey, wan)
@@ -1016,16 +1140,23 @@ function State.RolloverDailyLedger(s)
     local l = State.EnsureDailyLedger(s)
     if not l then return nil end
     local finishedDay = l.day or math.max(1, (s.day or 2) - 1)
+    local incAmt = l.income or 0
+    local isNewRecord = (incAmt > 0) and (incAmt > (s.p1.bestDayIncome or 0))
+    if isNewRecord then
+        s.p1.bestDayIncome = incAmt
+    end
     local snap = {
         day = finishedDay,
-        income = l.income or 0,
+        income = incAmt,
         expense = l.expense or 0,
         cardSpent = l.cardSpent or 0,
-        net = (l.income or 0) - (l.expense or 0),
+        net = incAmt - (l.expense or 0),
         inc = deepCopy(l.inc or {}),
         exp = deepCopy(l.exp or {}),
         gold = deepCopy(l.gold or { gold = 0, raid = 0, private = 0 }),
         bigReds = l.bigReds or 0,
+        bestSingle = l.bestSingle or 0,
+        isNewRecord = isNewRecord,
         cashEnd = s.cash or 0,
         cardEnd = (s.p1 and s.p1.cardBalance) or 0,
         assetsEnd = State.TotalAssets(s),
@@ -1040,6 +1171,7 @@ function State.RolloverDailyLedger(s)
         exp = {},
         gold = { gold = 0, raid = 0, private = 0 },
         bigReds = 0,
+        bestSingle = 0,
     }
     s.p1.pendingDailySummary = true
     return snap
@@ -1060,6 +1192,7 @@ function State.RolloverCycleLedger(s)
         exp = deepCopy(l.exp or {}),
         gold = deepCopy(l.gold or { gold = 0, raid = 0, private = 0 }),
         bigReds = l.bigReds or 0,
+        bestSingle = l.bestSingle or 0,
         cashEnd = s.cash or 0,
         cardEnd = (s.p1 and s.p1.cardBalance) or 0,
         assetsEnd = State.TotalAssets(s),
@@ -1077,9 +1210,160 @@ function State.RolloverCycleLedger(s)
         exp = {},
         gold = { gold = 0, raid = 0, private = 0 },
         bigReds = 0,
+        bestSingle = 0,
     }
     s.p1.pendingDailySummary = false
     return snap
+end
+
+--- A1: 最近2小时真实净收入速度 (¥/h)
+function State.GetRecentNetPerHour(s)
+    if not s or not s.p1 then return 0 end
+    local nowMin = absMinutes(s)
+    local samples = trimHourlySamples(s.p1, nowMin)
+    if #samples == 0 then return 0 end
+    local net = 0
+    local minT = nowMin
+    for _, pt in ipairs(samples) do
+        net = net + (pt.v or 0)
+        if (pt.t or nowMin) < minT then minT = pt.t end
+    end
+    local hours = math.max(0.5, math.min(2.0, (nowMin - minT) / 60.0))
+    return math.floor((net / hours) + 0.5)
+end
+
+--- A1: 一阶段纯估算预期毛收益/净收益 (¥/h)，严格只读无副作用
+function State.EstimateIncomePerHour(s, override)
+    if not s or not s.p1 then return 0, 0 end
+    override = override or {}
+    local Seats = require("config/Seats")
+    local Games = require("config/Games")
+    local p1 = s.p1
+    local st = p1.st or {}
+    local en = st.en or 68
+    local enMul = (en >= 80 and 1.05) or (en >= 60 and 1.00) or (en >= 45 and 0.92)
+        or (en >= 30 and 0.86) or (en >= 15 and 0.80) or 0.60
+    local sub = 0.85 + 0.15 * (0.55 * (st.fu or 50) + 0.45 * (st.mo or 50)) / 100.0
+    local eff = enMul * sub
+    if (st.he or 80) < 30 then eff = eff * 0.75 end
+    if (st.hy or 50) < 25 then eff = eff * 0.92 end
+    if (p1.chronic and p1.chronic.cervical or 0) >= 60 then eff = eff * 0.92 end
+
+    local seatId = override.seat or p1.seat or "hall"
+    local hasRig = (override.customRig ~= nil) and override.customRig or (p1.customRig == true)
+    local seat = Seats.Get(seatId)
+    local gear = deepCopy(p1.gear or {})
+    if override.gearId then gear[override.gearId] = true end
+
+    if seatId == "hall" and (not hasRig) and p1.hallLagActive then
+        eff = eff * 0.78
+    end
+    if p1.phoneBuffs and (p1.phoneBuffs.liuBoostSlices or 0) > 0 then eff = eff * 1.08 end
+    if gear.chairPad then eff = eff * 1.04 end
+    if (s.pandian and (s.pandian.sharePct or 0) >= 1) then eff = eff * 1.05 end
+    eff = math.max(0.20, math.min(1.30, eff))
+
+    local act = override.gameKey or p1.activity or (p1.windows and p1.windows[1] and p1.windows[1].key) or "gold"
+    local g = Games.Get(act)
+    local sk = (p1.skill and p1.skill[act]) or 10
+    local skillFactor = 0.72 + sk / 145.0
+    local canDual = (seat.dualAllowed == true) or hasRig
+    local dualOn = (override.dualOpen ~= nil) and override.dualOpen or (p1.dualOpen == true)
+    local dualMul = (dualOn and canDual) and 1.45 or 1.0
+    local rigMul = hasRig and 1.30 or 1.0
+    local gearMul = 1.0
+    if gear.dualBox then gearMul = gearMul * 1.12 end
+    if gear.mouse then gearMul = gearMul * (act == "raid" and 1.06 or 1.03) end
+    if gear.headset then gearMul = gearMul * (act == "companion" and 1.08 or 1.03) end
+
+    local mkt = s.market or {}
+    local price = (mkt.prices and mkt.prices.gold) or mkt.goldPrice or 1.25
+    local boom = (mkt.gameBooms and mkt.gameBooms[act] and mkt.gameBooms[act].mul) or 1.0
+    local basePerH = (act == "raid" and 16.5) or (act == "boost" and 18.0) or (act == "companion" and 15.0)
+        or (act == "account" and 24.0) or (11.4 * price)
+    local winCnt = math.max(1, (p1.windows and #p1.windows or 1))
+    if override.seat and seat.dualAllowed and winCnt == 1 and (not g.exclusive) then
+        -- 切电竞区/包厢可顺滑双开，保守折算+12%多开潜力
+        gearMul = gearMul * 1.12
+    end
+
+    local gross = basePerH * skillFactor * (seat.eff or 1.0) * eff * dualMul * rigMul * gearMul * boom
+    if override.includePassive then
+        local studio = s.studio or {}
+        local stRate = 0
+        if studio.unlocked then
+            local seats = override.studioSeats or studio.seats or 3
+            local cnt = math.min(seats, #(studio.assignedIds or {}))
+            stRate = cnt * 28.0
+        end
+        local crewCnt = (p1.crew and #(p1.crew.members or {}) or 0) + (override.addCrew or 0)
+        gross = gross + stRate + crewCnt * 12.0
+    end
+    local seatPrice = seat.price or 4
+    if (s.pandian and (s.pandian.sharePct or 0) >= 1) then
+        seatPrice = math.max(1, math.floor(seatPrice * 0.80 + 0.5))
+    end
+    local gInt = math.floor(gross + 0.5)
+    local netInt = math.floor((gross - seatPrice) + 0.5)
+    return gInt, netInt
+end
+
+--- A1: 二阶段纯估算日均净利润 (¥/天)，严格只读无副作用
+function State.EstimateP2DailyNet(s, override)
+    if not s or not s.p2 then return 0 end
+    override = override or {}
+    local Phase2Data = require("config/Phase2Data")
+    local p2 = s.p2
+    local upg = deepCopy(p2.upgrades or {})
+    if override.upgId and Phase2Data.UPGRADES then
+        for _, u in ipairs(Phase2Data.UPGRADES) do
+            if u.key == override.upgId then
+                upg[u.key] = math.min(u.maxLv or 5, (upg[u.key] or 0) + 1)
+                break
+            end
+        end
+    end
+
+    local expLv = upg.expand or 1
+    local zones = p2.zones or {}
+    local zOpen = deepCopy(p2.zoneOpen or { hall = true, esports = true, booth = true })
+    if override.toggleZone then
+        zOpen[override.toggleZone] = not (zOpen[override.toggleZone] ~= false)
+    end
+
+    local hallCap = zOpen.hall ~= false and (20 + math.max(0, expLv - 1) * 8) or 0
+    local espCap  = zOpen.esports ~= false and (8 + math.max(0, expLv - 1) * 4) or 0
+    local boothBase = (expLv >= 2) and (2 + (expLv - 2) * 2) or 0
+    local boothCap = zOpen.booth ~= false and (boothBase + (zones.fiveStack and 5 or 0) + (zones.stream and 2 or 0)) or 0
+    local cap = hallCap + espCap + boothCap
+
+    local pr = p2.prices or {}
+    local hp = (pr.hall and ((pr.hall.day or 6) * 0.6 + (pr.hall.night or 8) * 0.4)) or 7
+    local ep = (pr.esports and ((pr.esports.day or 12) * 0.6 + (pr.esports.night or 15) * 0.4)) or 13
+    local bp = (pr.booth and ((pr.booth.day or 22) * 0.6 + (pr.booth.night or 28) * 0.4)) or 24
+    local wAvgP = (cap > 0) and ((hallCap * hp + espCap * ep + boothCap * bp) / cap) or 0
+
+    local pcMul = 1.0 + math.max(0, (upg.pc or 1) - 1) * 0.08 + (upg.monitor or 0) * 0.04 + (upg.chair or 0) * 0.03
+    local rep = (p2.reputation or 3.2) + (upg.decor or 0) * 0.15 + (upg.ac or 0) * 0.10
+    local staffCnt = #(p2.staff or {}) + (override.hireId and 1 or 0)
+    local occ = math.max(0.28, math.min(0.88, 0.36 + (rep - 3.0) * 0.10 + math.min(0.15, staffCnt * 0.035))) * pcMul
+    local seatedAvg = cap * occ
+    local activeHours = 15
+
+    local seatRev = seatedAvg * wAvgP * activeHours
+    local barBoost = (zones.bar and 1.18 or 1.0) + (upg.kitchen or 0) * 0.10
+    local barRev = seatedAvg * 0.24 * 9 * barBoost * activeHours
+
+    local wages = 0
+    for _, st in ipairs(p2.staff or {}) do wages = wages + (st.wage or 120) end
+    if override.hireId and Phase2Data.STAFF_CANDIDATES then
+        for _, c in ipairs(Phase2Data.STAFF_CANDIDATES) do
+            if c.id == override.hireId then wages = wages + (c.wage or 120); break end
+        end
+    end
+    local elecDiscount = math.max(0.65, 1.0 - (upg.diskless or 0) * 0.06)
+    local fixedUpkeep = (950 + cap * 14) * elecDiscount
+    return math.floor((seatRev + barRev - wages - fixedUpkeep) + 0.5)
 end
 
 function State.EnsureAdBuffs(s)
@@ -1121,6 +1405,7 @@ State.runtime = {
     pendingRestPrompt = false,
     pendingLowHungerAlert = false,
     pendingLootCard = nil,
+    pendingSurpriseCards = {},
     pendingLiveEvent = nil,
     pendingDeskAlert = nil,
     pendingGroupNotice = nil,
@@ -1133,6 +1418,8 @@ State.runtime = {
     clearRpDropPopup = false,
     pendingFeijiePrivNotice = nil,
     pendingEsportsNotice = nil,
+    pendingOfflineReport = nil,
+    sceneFlash = nil,
     openBossMystery = false,
     cashFxQueue = {},
     logs = {},
@@ -1147,6 +1434,7 @@ function State.ClearRuntime()
     State.runtime.pendingRestPrompt = false
     State.runtime.pendingLowHungerAlert = false
     State.runtime.pendingLootCard = nil
+    State.runtime.pendingSurpriseCards = {}
     State.runtime.pendingLiveEvent = nil
     State.runtime.pendingDeskAlert = nil
     State.runtime.pendingGroupNotice = nil
@@ -1159,6 +1447,8 @@ function State.ClearRuntime()
     State.runtime.clearRpDropPopup = false
     State.runtime.pendingFeijiePrivNotice = nil
     State.runtime.pendingEsportsNotice = nil
+    State.runtime.pendingOfflineReport = nil
+    State.runtime.sceneFlash = nil
     State.runtime.openBossMystery = false
     State.runtime.cashFxQueue = {}
     State.runtime.logs = {}
@@ -1173,6 +1463,14 @@ function State.TriggerCashFx(amount, label)
         amount = amt,
         label = label or string.format("+¥%d 到账!", amt),
     }
+end
+
+function State.PushSurpriseCard(card)
+    if type(card) ~= "table" or not card.name then return end
+    State.runtime.pendingSurpriseCards = State.runtime.pendingSurpriseCards or {}
+    local q = State.runtime.pendingSurpriseCards
+    if #q >= 8 then table.remove(q, 1) end
+    q[#q + 1] = card
 end
 
 function State.Float(text, color)

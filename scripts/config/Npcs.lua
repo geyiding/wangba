@@ -38,20 +38,20 @@ Npcs.DATA = {
         desc = "高息周转大哥，砍头息+日息12%，慎借！",
     },
     bosslady = {
-        id = "bosslady", name = "陪玩店老板娘", role = "《比心》派单中介",
+        id = "bosslady", name = "陪玩店老板娘", role = "《暖心》派单中介",
         portrait = "portraits/npc_bosslady.png",
         startAdded = false,
-        unlockHint = "第3天或第2天体验《比心连麦》解锁",
-        requestFrom = "比心公会派单管理推送",
+        unlockHint = "第3天或第2天体验《暖心连麦》解锁",
+        requestFrom = "暖心公会派单管理推送",
         requestMsg = "嗓音不错呀，加姐QQ给你推流量涨粉！",
-        desc = "比心公会中介，能给直播间引流涨粉。",
+        desc = "暖心公会中介，能给直播间引流涨粉。",
     },
     haoge = {
         id = "haoge", name = "榜一大哥·豪哥", role = "直播间金主",
         portrait = "portraits/npc_haoge.png",
         startAdded = false,
-        unlockHint = "《比心连麦》粉丝达到 120 解锁",
-        requestFrom = "来自《比心连麦》直播间榜一",
+        unlockHint = "《暖心连麦》粉丝达到 120 解锁",
+        requestFrom = "来自《暖心连麦》直播间榜一",
         requestMsg = "直播挺乐呵，加QQ开麦喊哥，给你刷火箭！",
         desc = "包厢土豪常客，粉丝够了会刷火箭。",
     },
@@ -83,7 +83,7 @@ Npcs.DATA = {
         desc = "住网吧三年的老哥，有二手外设门路。",
     },
     laozhao = {
-        id = "laozhao", name = "五开号商·老赵", role = "藏宝阁资深号商",
+        id = "laozhao", name = "五开号商·老赵", role = "藏宝楼资深号商",
         portrait = "portraits/npc_laozhao.png",
         startAdded = false,
         unlockHint = "第6天且资产≥¥1,500 或第7天解锁",
@@ -182,7 +182,7 @@ Npcs.BUDDIES = {
         activity = "全屏三开刷《毒奶粉》搬砖图",
         desc = "五年老搬砖油条，组队连坐产币 +25%。",
         chatLines = {
-            "「今天爆率还行，出金走熟人渠道稳。」",
+            "「今天掉率还行，出金走熟人渠道稳。」",
             "「多开叫上我！双人带图快一截。」",
             "「老机开三窗掉帧，记得点内存清理！」",
         },
@@ -225,8 +225,8 @@ Npcs.BUDDIES = {
         borrowMinTrust = 70,
         squadMinTrust = 50,
         specialtyGames = { boost = true, companion = true },
-        specialtyShort = "《农药峡谷》/《比心连麦》",
-        specialtyLabel = "《农药峡谷》胜率+10%赚+22% / 《比心连麦》收益+22%",
+        specialtyShort = "《农药峡谷》/《暖心连麦》",
+        specialtyLabel = "《农药峡谷》胜率+10%赚+22% / 《暖心连麦》收益+22%",
         squadBonus = 0.22,
         bigRedBonus = 0,
         activity = "240Hz高刷屏单排带老板推水晶",
@@ -265,7 +265,7 @@ Npcs.BUDDIES = {
         id = "alin", name = "阿琳", seatLabel = "包厢V02", role = "语音气氛组",
         portrait = "portraits/npc_feijie.png",
         specialtyGames = { companion = true },
-        specialtyShort = "《比心连麦》", squadBonus = 0.22, bigRedBonus = 0,
+        specialtyShort = "《暖心连麦》", squadBonus = 0.22, bigRedBonus = 0,
     },
 }
 
@@ -376,7 +376,7 @@ Npcs.BUDDY_CHATS = {
                 },
                 {
                     text = "攒够交情双排进核心区摸金！",
-                    reply = "必须的！我架枪你开箱，大红爆率高一截！",
+                    reply = "必须的！我架枪你搜箱，大红掉率高一截！",
                     trustDelta = 4, fx = { mo = 5 },
                 },
             },
@@ -488,7 +488,7 @@ Npcs.PHONE_CHATS = {
         choices = {
             {
                 text = "强哥多开怎么降低封号概率？",
-                reply = "分屏隔离最稳！别老机硬开三窗，闲鱼淘分屏盒子。",
+                reply = "分屏隔离最稳！别老机硬开三窗，咸鱼淘分屏盒子。",
                 trustDelta = 4, fx = { mo = 3 },
             },
             {
@@ -500,7 +500,7 @@ Npcs.PHONE_CHATS = {
     },
     bosslady = {
         topicLabel = "问问今日派单行情",
-        npcLine = "嗓子保重好没？《比心》先炒热气氛攒粉最重要！",
+        npcLine = "嗓子保重好没？《暖心》先炒热气氛攒粉最重要！",
         choices = {
             {
                 text = "姐，新人怎么涨粉快？",
@@ -532,7 +532,7 @@ Npcs.PHONE_CHATS = {
     },
     haoge = {
         topicLabel = "跟榜一大哥套近乎",
-        npcLine = "人气涨挺快啊！今晚几点在《比心》开播？",
+        npcLine = "人气涨挺快啊！今晚几点在《暖心》开播？",
         choices = {
             {
                 text = "豪哥今天来直播间捧场呗！",
@@ -580,7 +580,7 @@ Npcs.PHONE_CHATS = {
     },
     laozhao = {
         topicLabel = "咨询梦幻东游买号行价",
-        npcLine = "藏宝阁配齐一组五开号，市价得 ¥5,800 起步。",
+        npcLine = "藏宝楼配齐一组五开号，市价得 ¥5,800 起步。",
         choices = {
             {
                 text = "赵哥帮盯一组高性价比五开号呗！",

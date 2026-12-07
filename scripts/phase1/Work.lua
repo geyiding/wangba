@@ -12,6 +12,8 @@ local LiveEvents = require("phase1/LiveEvents")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
 local OrderGroup = require("phase1/OrderGroup")
+local Collection = require("phase1/Collection")
+local ItemMarket = require("phase1/ItemMarket")
 local Audio = require("core/AudioService")
 
 local Work = {}
@@ -192,6 +194,14 @@ function Work.CalcOrderWinRate(s, ordOrWin, buddyMatched)
 end
 Work.CalcBoostWinRate = Work.CalcOrderWinRate
 
+function Work.GetMaxWindows(s)
+    local base = Games.MAX_WINDOWS or 4
+    if s and s.p1 and s.p1.customRig then
+        return base + 1
+    end
+    return base
+end
+
 function Work.CanOpenWindow(s, key, extraOpts)
     local p1 = s and s.p1
     if not p1 then return false, "未进入游戏" end
@@ -232,9 +242,10 @@ function Work.CanOpenWindow(s, key, extraOpts)
         end
     end
 
+    local maxWin = Work.GetMaxWindows(s)
     local total = Work.CountWindows(s)
-    if total >= (Games.MAX_WINDOWS or 4) then
-        return false, string.format("电脑最多同时开 %d 个游戏窗口", Games.MAX_WINDOWS or 4)
+    if total >= maxWin then
+        return false, string.format("电脑最多同时开 %d 个游戏窗口", maxWin)
     end
 
     -- 独占专注校验：《八宝粥行动》一旦运行不可再开别的游戏，已开其他窗也不可开摸金
@@ -268,21 +279,22 @@ end
 function Work.WindowEfficiency(s)
     local p1 = s and s.p1
     local n = Work.CountWindows(s)
-    local lag = (p1 and p1.hallLagActive == true)
+    local lag = (p1 and p1.hallLagActive == true and not p1.customRig)
     if n <= 1 then
         return 1.00, lag and "19 FPS·卡顿" or "60 FPS"
     end
     local seat = Seats.Get(p1.seat)
+    local canDual = (seat.dualAllowed == true) or (p1.customRig == true)
     local mul, fps
     if n == 2 then
-        mul = seat.dualAllowed and 0.94 or 0.85
-        fps = seat.dualAllowed and "60 FPS" or "46 FPS"
+        mul = canDual and 0.94 or 0.85
+        fps = canDual and "60 FPS" or "46 FPS"
     elseif n == 3 then
-        mul = seat.dualAllowed and 0.87 or 0.75
-        fps = seat.dualAllowed and "55 FPS" or "32 FPS"
+        mul = canDual and 0.87 or 0.75
+        fps = canDual and "55 FPS" or "32 FPS"
     else
-        mul = seat.dualAllowed and 0.80 or 0.65
-        fps = seat.dualAllowed and "48 FPS" or "24 FPS"
+        mul = canDual and 0.80 or 0.65
+        fps = canDual and "48 FPS" or "24 FPS"
     end
     if p1.gear and p1.gear.dualBox then
         mul = math.min(1.00, mul + 0.06)
@@ -319,18 +331,20 @@ function Work.GoldPerHour(s)
     local seat = Seats.Get(p1.seat)
     local eff = Needs.Efficiency(s)
     local skillFactor = 0.72 + (p1.skill.gold or 10) / 145.0
-    local dualMul = (p1.dualOpen and seat.dualAllowed) and 1.45 or 1.0
+    local dualMul = (p1.dualOpen and (seat.dualAllowed or p1.customRig)) and 1.45 or 1.0
+    local rigMul = p1.customRig and 1.30 or 1.0
     local gearMul = p1.gear.dualBox and 1.12 or 1.0
     local cycleMul = Clock.GetCycle(s.day).goldMul or 1.0
     local boomMul = Market.GetGameBoom(s, "gold")
-    local wan = 11.4 * skillFactor * seat.eff * eff * dualMul * gearMul * cycleMul * boomMul * Skills.WorkYieldMul(s)
+    local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
+    local wan = 11.4 * skillFactor * seat.eff * eff * dualMul * rigMul * gearMul * cycleMul * boomMul * Skills.WorkYieldMul(s) * colMul
     return wan * Market.GetPrice(s, "gold"), wan
 end
 
 function Work.ToggleDualOpen(s)
     local seat = Seats.Get(s.p1.seat)
-    if not seat.dualAllowed then
-        State.Toast("大厅老机带不动双开，请换电竞区或包厢")
+    if not seat.dualAllowed and not (s.p1 and s.p1.customRig) then
+        State.Toast("大厅老机带不动双开，请换电竞区或自配主机")
         return false
     end
     s.p1.dualOpen = not s.p1.dualOpen
@@ -341,8 +355,13 @@ function Work.ToggleDualOpen(s)
 end
 
 function Work.SetRaidTier(s, tierId)
-    s.p1.raidTier = 1
+    if not s or not s.p1 then return 1 end
+    local tiers = Games.RAID_TIERS or {}
+    local maxT = math.max(1, #tiers)
+    local t = math.max(1, math.min(maxT, math.floor(tonumber(tierId) or 1)))
+    s.p1.raidTier = t
     State.Bump(s)
+    return t
 end
 
 function Work.SetMode(s, key, modeId)
@@ -452,7 +471,7 @@ function Work.OpenWindow(s, key, extraOpts)
                 return false
             end
             s.cash = s.cash - dep
-            State.RecordExpense(s, dep, "invest")
+            -- 押金在途属于暂扣担保金，完单全额退还；仅在翻车或强行撤单没收时计入支出
             winBoostDep, winBoostRew, winBoostLeft = dep, rew, slc
             winBoostTier = ord.tier or "normal"
             winBoostTierTag = ord.tierTag
@@ -606,13 +625,14 @@ function Work.ForceAcceptBoostOrder(s)
     -- 检查是否能靠关闭冲突窗口（独占/实操/满窗）腾出槽位
     local wins = p1.windows or {}
     local forfeited = {}
-    if Work.CountWindows(s, "raid") > 0 or Work.CountSingleModeWindows(s) > 0 or #wins >= (Games.MAX_WINDOWS or 4) then
+    local maxWin = Work.GetMaxWindows(s)
+    if Work.CountWindows(s, "raid") > 0 or Work.CountSingleModeWindows(s) > 0 or #wins >= maxWin then
         local kept = {}
         local removedOne = false
         for _, w in ipairs(wins) do
             local wg = Games.Get(w.key)
             local shouldDrop = (w.key == "raid") or (wg.multiMode == "single")
-                or ((not removedOne) and (#wins >= (Games.MAX_WINDOWS or 4)))
+                or ((not removedOne) and (#wins >= maxWin))
             if shouldDrop then
                 removedOne = true
                 if (w.roundProgress or 0) > 0 then
@@ -644,7 +664,9 @@ function Work.Start(s, key, extraOpts)
     local wins = p1.windows or {}
     for _, w in ipairs(wins) do
         if w.key == "boost" and (w.boostLeft or 0) > 0 and w.key ~= key then
-            State.Toast("代练中途放弃，押金 ¥" .. (w.boostDeposit or 40) .. " 被扣")
+            local lostDep = math.max(0, tonumber(w.boostDeposit) or 40)
+            if lostDep > 0 then State.RecordExpense(s, lostDep, "invest") end
+            State.Toast("代练中途放弃，押金 ¥" .. lostDep .. " 被扣")
         end
     end
     p1.windows = {}
@@ -673,7 +695,9 @@ function Work.CloseWindow(s, idx)
     local targetIdx = math.max(1, math.min(#wins, math.floor(idx or p1.activeWinIdx or 1)))
     local w = wins[targetIdx]
     if w and w.key == "boost" and (w.boostLeft or 0) > 0 then
-        State.Toast("代练单没打完关闭窗口，押金 ¥" .. (w.boostDeposit or 40) .. " 已没收")
+        local lostDep = math.max(0, tonumber(w.boostDeposit) or 40)
+        if lostDep > 0 then State.RecordExpense(s, lostDep, "invest") end
+        State.Toast("代练单没打完关闭窗口，押金 ¥" .. lostDep .. " 已没收")
         p1.boostLeft = 0
     elseif w and (w.roundProgress or 0) > 0 then
         State.Toast(string.format("强行中止《%s》(%d/%d分)，本轮未结收益已作废！",
@@ -698,7 +722,9 @@ function Work.Stop(s)
     local forfeitedNames = {}
     for _, w in ipairs(p1.windows or {}) do
         if w.key == "boost" and (w.boostLeft or 0) > 0 then
-            State.Toast("代练单没打完撤单，押金 ¥" .. (w.boostDeposit or 40) .. " 已没收")
+            local lostDep = math.max(0, tonumber(w.boostDeposit) or 40)
+            if lostDep > 0 then State.RecordExpense(s, lostDep, "invest") end
+            State.Toast("代练单没打完撤单，押金 ¥" .. lostDep .. " 已没收")
             p1.boostLeft = 0
         elseif (w.roundProgress or 0) > 0 then
             forfeitedNames[#forfeitedNames + 1] = w.label
@@ -708,7 +734,9 @@ function Work.Stop(s)
         State.Toast("强行结束：" .. table.concat(forfeitedNames, "、") .. " 未打完本轮，本轮收益已作废！")
     end
     if #(p1.windows or {}) == 0 and p1.activity == "boost" and (p1.boostLeft or 0) > 0 then
-        State.Toast("代练单没打完撤单，押金 ¥" .. (p1.boostDeposit or 40) .. " 已没收")
+        local lostDep = math.max(0, tonumber(p1.boostDeposit) or 40)
+        if lostDep > 0 then State.RecordExpense(s, lostDep, "invest") end
+        State.Toast("代练单没打完撤单，押金 ¥" .. lostDep .. " 已没收")
         p1.boostLeft = 0
     end
     p1.windows = {}
@@ -810,6 +838,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
     local buddyMatched = false
     local buddyTag = ""
     local boomMul = Market.GetGameBoom(s, act)
+    local rigMul = (p1.customRig == true) and 1.30 or 1.0
     local boomTag = (boomMul >= 1.12 or boomMul <= 0.86) and string.format("[行情%.2fx]", boomMul) or ""
     local pb = Browser.GetPeripheralBonuses(s)
     if hasSquad and activeBuddyId and Npcs.BuddyMatchesGame(activeBuddyId, act) then
@@ -856,11 +885,11 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         if win and roundMul > 1 then
             State.Toast(string.format("毒奶粉本轮满结 +%.1f万", g))
         end
-        setPendingVisualDrop(win, roundMul > 1 and "gold" or "purple",
-            roundMul > 1 and "深渊通关双黄礼" or "深渊无色结晶堆",
+        setPendingVisualDrop(win, roundMul > 1 and "purple" or "blue",
+            "深渊无色结晶堆",
             string.format("+%.1f万", g),
             "Textures/ui_hd/market/mkt_dnf_mythic.png",
-            "整轮打满出货!")
+            roundMul > 1 and "整轮打满出货!" or "稳定搬砖入账")
         logFn(string.format("代肝通关 +%.1f万无色金币 %s %s", g, boomTag, buddyTag))
 
         -- 多开封号极轻风控（替客户上号更稳，仅重度多开偶遇）
@@ -884,67 +913,122 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
 
     elseif act == "raid" then
-        -- 特色2：八宝粥行动——前期熟练低产出薄，熟练度越高收益越厚，大红暴富，独占无法多开
+        -- 特色2：八宝粥行动——3档入场门票 + 熟能生巧撤离 + 实体大红进藏品包（可囤可抛）
         local sk = p1.skill.raid or 5
-        local skillMul = 0.42 + (sk / 100.0) * 1.38 -- 起步 0.49x 较低，满级稳定拉到上限 1.80x
+        local tiers = Games.RAID_TIERS or {}
+        local reqTierIdx = math.max(1, math.min(math.max(1, #tiers), math.floor(tonumber(p1.raidTier) or 1)))
+        local tierCfg = tiers[reqTierIdx] or tiers[1] or {
+            id = 1, name = "裸跑", cost = 0, baseWinRate = 0.70, baseRedProb = 0.01, redMul = 8, baseYieldMul = 0.95, failLoseLoot = false,
+        }
+        local ab = State.EnsureAdBuffs(s)
+        local adRaidFree = ab and (ab.raidDoubleRounds or 0) > 0
+        local entryCost = math.floor((tierCfg.cost or 0) * math.min(1.0, roundMul / 2.0) + 0.5)
+        if entryCost > 0 then
+            if adRaidFree then
+                entryCost = 0
+            elseif (s.cash or 0) >= entryCost then
+                s.cash = s.cash - entryCost
+                State.RecordExpense(s, entryCost, "raid", tierCfg.name .. "入场票")
+            else
+                tierCfg = tiers[1] or tierCfg
+                entryCost = 0
+                logFn("现金不足门票费，自动按【" .. (tierCfg.name or "裸跑") .. "】入场")
+            end
+        end
+
         local gearBonus = (p1.gear.mouse and 0.06 or 0) + (pb.raidWinBonus or 0)
         local kshenBuff = (p1.phoneBuffs and (p1.phoneBuffs.kshenSlices or 0) > 0)
-        local winRate = math.min(0.92, (0.54 + sk * 0.0033 + gearBonus + (kshenBuff and 0.06 or 0)) * (0.85 + 0.15 * eff) * math.min(1.10, seat.techBonus))
+        local winRate = math.min(0.90,
+            (tierCfg.baseWinRate or 0.70)
+            * (1.0 + sk * 0.002 + gearBonus * 0.5 + (kshenBuff and 0.05 or 0))
+            * (0.88 + 0.12 * eff)
+            * math.min(1.08, seat.techBonus or 1.0))
         gainSkill(p1, "raid", 1.25, s)
         checkSkillFameMilestone(s, "raid")
 
-        local ab = State.EnsureAdBuffs(s)
-        local adRaid2x = ab and (ab.raidDoubleRounds or 0) > 0
+        local goldCashH = select(1, Work.GoldPerHour(s)) or 18
+        local raidPrice = math.max(0.5, Market.GetPrice(s, "raid"))
+        local skillRaidMul = 0.85 + (sk / 100.0) * 0.30
+        local adTag = adRaidFree and "[赞助免票]" or ""
+
         if rng:Next() < winRate then
-            local baseWan = (2.4 + rng:Next() * 1.8) * roundMul * skillMul * buddyMul * boomMul * Skills.WorkYieldMul(s)
-                * (adRaid2x and 1.15 or 1.0)
+            local targetCash = goldCashH * 2.45 * (roundMul / 2.0) * (tierCfg.baseYieldMul or 1.0)
+                * skillRaidMul * buddyMul * (0.88 + rng:Next() * 0.24)
+            local baseWan = targetCash / raidPrice
             Skills.AddStat(s, "roundsDone", 1)
-            local bigRedChance = (0.032 + sk * 0.00025 + buddyBigRedBonus + (kshenBuff and 0.035 or 0)) * roundMul
-                * (adRaid2x and 2.0 or 1.0)
+
+            local bigRedChance = math.min(0.12,
+                (tierCfg.baseRedProb or 0.01)
+                * (1.0 + sk * 0.004 + buddyBigRedBonus * 3.0 + (kshenBuff and 0.25 or 0))
+                * math.max(0.5, math.min(1.5, roundMul * 0.7)))
             local bigRed = rng:Next() < bigRedChance
-            local adTag = adRaid2x and "[爆率×2]" or ""
             if bigRed then
-                baseWan = baseWan * 5.5
+                local redIcons = {
+                    ["非洲之心"]   = "Textures/ui_hd/market/mkt_raid_heart.png",
+                    ["满改纯金条"] = "Textures/ui_hd/market/mkt_raid_goldbar.png",
+                    ["海洋之泪"]   = "Textures/ui_hd/market/mkt_raid_heart.png",
+                    ["复苏呼吸机"] = "Textures/ui_hd/market/mkt_raid_goldbar.png",
+                    ["曼德尔超算核"] = "Textures/ui_hd/gear/gear_box_gpu.png",
+                    ["机械金表"]   = "Textures/ui_hd/icons/cash.png",
+                    ["军用加密盘"] = "Textures/ui_hd/gear/gear_keyboard.png",
+                    ["黑鹰匕首"]   = "Textures/ui_hd/market/mkt_priv_blade.png",
+                    ["鎏金王冠"]   = "Textures/ui_hd/market/mkt_priv_crown.png",
+                    ["热成像仪"]   = "Textures/ui_hd/gear/gear_mouse.png",
+                    ["黑金印章"]   = "Textures/ui_hd/icons/achieve.png",
+                    ["量子密钥"]   = "Textures/ui_hd/market/mkt_dnf_mythic.png",
+                }
                 local items = Games.RAID_BIG_REDS or { "非洲之心" }
                 local itemName = items[math.floor(rng:Next() * #items) + 1] or "非洲之心"
+                local itemIcon = redIcons[itemName] or "Textures/ui_hd/market/mkt_raid_heart.png"
+                local redVal = math.floor(math.max(18, goldCashH) * (tierCfg.redMul or 8) * (0.94 + rng:Next() * 0.14) + 0.5)
+
+                ItemMarket.AddBigRed(s, itemName, itemIcon, redVal)
+                local colRes = Collection.Record(s, itemName, redVal)
                 s.achievements.big_red = true
                 Skills.AddStat(s, "bigReds", 1)
                 State.RecordBigRed(s)
-                Audio.Play("wb_bigdrop")
+                Audio.Play("wb_mythic")
                 State.Float("★摸出大红!", "amber")
-                State.Toast(string.format("★ 运气爆棚！摸出【%s】成功撤离 +%.1f万八宝摸金币！", itemName, baseWan))
-                State.AddLog(s, string.format("摸金开出大红【%s】 +%.1f万八宝摸金币 %s", itemName, baseWan, adTag))
-                State.runtime.chapterBanner = {
-                    title = "★ 禁区摸出大红暴富！",
-                    subtitle = string.format("开箱摸出【%s】成功撤离，带出 +%.1f万八宝摸金币！", itemName, baseWan),
-                    t = 4.2,
-                }
-                setPendingVisualDrop(win, "red", itemName, string.format("+%.1f万", baseWan),
-                    "Textures/ui_hd/market/mkt_raid_heart.png", "绝世大红撤离!!")
-                logFn(string.format("★ 开出大红【%s】惊险撤离 +%.1f万！%s %s", itemName, baseWan, buddyTag, adTag))
+                State.Toast(string.format("摸出大红【%s】入袋!", itemName))
+                State.AddLog(s, string.format("[%s]摸出实体大红【%s】估值¥%d + %.1f万撤离金 %s",
+                    tierCfg.name or "摸金", itemName, redVal, baseWan, adTag))
+                State.PushSurpriseCard({
+                    header = (colRes and colRes.isNew) and "绝世大红" or "摸金出大红",
+                    name = itemName,
+                    icon = itemIcon,
+                    tier = "red",
+                    estCash = redVal,
+                    isNew = (colRes and colRes.isNew == true),
+                    subText = "已存入藏品袋",
+                })
+                setPendingVisualDrop(win, "red", itemName, string.format("估值¥%d", redVal),
+                    itemIcon, "大红已装入藏品袋!")
+                logFn(string.format("★[%s]摸出大红【%s】估值¥%d + %.1f万！%s %s",
+                    tierCfg.name or "摸金", itemName, redVal, baseWan, buddyTag, adTag))
             else
                 Audio.Play("wb_cash")
                 State.Float(string.format("+%.1f万摸金币", baseWan), "amber")
-                setPendingVisualDrop(win, "gold", "摸金撤离战利盒", string.format("+%.1f万", baseWan),
+                setPendingVisualDrop(win, "purple", "摸金撤离战利盒", string.format("+%.1f万", baseWan),
                     "Textures/ui_hd/market/mkt_raid_goldbar.png", "成功摸金撤离!")
-                logFn(string.format("搜刮撤离 +%.1f万八宝摸金币(熟%.0f) %s %s", baseWan, p1.skill.raid, buddyTag, adTag))
+                logFn(string.format("[%s]搜刮撤离 +%.1f万(熟%.0f) %s %s",
+                    tierCfg.name or "摸金", baseWan, p1.skill.raid, buddyTag, adTag))
             end
             if buddyMatched then
                 local baseG = baseWan / buddyMul
-                p1.buddyBonusEarned = (p1.buddyBonusEarned or 0) + (baseWan - baseG) * Market.GetPrice(s, "raid")
+                p1.buddyBonusEarned = (p1.buddyBonusEarned or 0) + (baseWan - baseG) * raidPrice
             end
             Market.AddCurrency(s, "raid", baseWan)
             State.RecordGoldEarned(s, "raid", baseWan)
             addGoldYield(baseWan)
             p1.st.mo = State.Clamp(p1.st.mo + 3)
         else
-            p1.st.mo = State.Clamp(p1.st.mo - 3)
+            p1.st.mo = State.Clamp(p1.st.mo - (tierCfg.failLoseLoot and 5 or 3))
             Audio.Play("wb_alert")
             State.Float("撤离失败", "red")
-            State.Toast("撤离失败，本轮无收益")
-            logFn("撤离点遇伏成盒！熟练度+" .. string.format("%.1f", p1.skill.raid - sk))
+            State.Toast(tierCfg.failLoseLoot and "满配全损成盒，本轮无收益" or "撤离失败，本轮无收益")
+            logFn(string.format("[%s]撤离遇伏！熟练度+%.1f", tierCfg.name or "摸金", p1.skill.raid - sk))
         end
-        if adRaid2x and ab then
+        if adRaidFree and ab then
             ab.raidDoubleRounds = math.max(0, (ab.raidDoubleRounds or 0) - 1)
         end
 
@@ -985,7 +1069,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             end
             if rng:Next() < winRate then
                 local rawPay = rew + math.floor((p1.skill.boost or 5) * 0.28)
-                rawPay = math.floor(rawPay * Skills.BoostPayMul(s) * boomMul + 0.5)
+                rawPay = math.floor(rawPay * Skills.BoostPayMul(s) * boomMul * rigMul + 0.5)
                 if tier == "whale" or tier == "gamble" or (p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder) then
                     rawPay = math.floor(rawPay * Skills.BossOrderMul(s) + 0.5)
                 end
@@ -1006,7 +1090,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 s.cash = s.cash + total
                 addCashYield(pay)
                 p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + pay
-                State.RecordIncome(s, total, "boost")
+                State.RecordIncome(s, pay, "boost")
                 State.runtime.pendingOrderResult = {
                     kind = "boost",
                     win = true,
@@ -1039,12 +1123,15 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                     State.Toast("完单净赚 +¥" .. pay)
                     logFn(string.format("推爆水晶！赚 +¥%d%s %s", pay, feijieExtra, buddyTag))
                 end
-                setPendingVisualDrop(win, tier == "gamble" and "red" or (tier == "whale" and "gold" or "purple"),
+                setPendingVisualDrop(win, tier == "gamble" and "gold" or (tier == "whale" and "purple" or "blue"),
                     tier == "gamble" and "包赔硬单完结" or "推爆水晶赏金",
                     "+¥" .. pay,
                     tier == "gamble" and "Textures/ui_hd/market/mkt_cs_dlore.png" or "Textures/ui_hd/icons/cash.png",
                     "Boss老板痛快结账!")
             else
+                if dep > 0 then
+                    State.RecordExpense(s, dep, "invest")
+                end
                 State.runtime.pendingOrderResult = {
                     kind = "boost",
                     win = false,
@@ -1113,7 +1200,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         -- 分阶梯打赏收益（前期0~99粉几乎赚不到钱，100+微利，500+可观，2000+迎来爆红打赏）
         local basePay, tip = 0, 0
         local haogeRocket = false
-        local compCashMul = boomMul * (1.0 + (pb.compBonus or 0))
+        local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
+        local compCashMul = boomMul * rigMul * (1.0 + (pb.compBonus or 0)) * colMul
         if fans < 100 then
             basePay = (rng:Next() < (0.35 * roundMul)) and math.floor(2 * roundMul * compCashMul + 0.5) or 0
             if rng:Next() < ((0.06 + moodFactor * 0.04) * roundMul) then
@@ -1161,17 +1249,17 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
         p1.st.mo = State.Clamp(p1.st.mo - 1.8)
         s.npcs.bosslady.trust = State.Clamp((s.npcs.bosslady.trust or 10) + 1)
-        Audio.Play((tip > 0 or haogeRocket) and "wb_bigdrop" or "wb_cash")
+        Audio.Play(haogeRocket and "wb_bigdrop" or "wb_cash")
 
         if haogeRocket then
             State.Float("豪哥刷火箭 +¥" .. totalGain, "amber")
             State.Toast(string.format("榜一大哥·豪哥空降直播间连刷火箭！打赏 +¥%d（粉+%d→%d）", totalGain, fanGain, newFans))
-            setPendingVisualDrop(win, "red", "榜一·豪哥火箭雨", "+¥" .. totalGain,
+            setPendingVisualDrop(win, "gold", "榜一·豪哥火箭雨", "+¥" .. totalGain,
                 "Textures/ui_hd/pc/sprites/spr_comp_rocket.png", "豪哥空降刷火箭!")
             logFn(string.format("★ 豪哥空降刷火箭 +¥%d！涨粉+%d（共%d粉）", totalGain, fanGain, newFans))
         elseif tip > 0 then
             State.Float("+¥" .. totalGain .. " 粉+" .. fanGain, "amber")
-            setPendingVisualDrop(win, "gold", "水友重磅打赏", "+¥" .. totalGain,
+            setPendingVisualDrop(win, "purple", "水友重磅打赏", "+¥" .. totalGain,
                 "Textures/ui_hd/market/mkt_priv_crown.png", "直播间氛围拉满!")
             logFn(string.format("水友打赏 +¥%d（共+¥%d）涨粉+%d（%d粉）%s", tip, totalGain, fanGain, newFans, buddyTag))
         elseif totalGain > 0 then
@@ -1186,7 +1274,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         -- 特色5：一刀999·贪玩私服——赞助¥800进服高爆元宝支持双开，开服第2天起随时跑路
         local subMul = ((sameActCount or 1) >= 2 and win and win ~= p1.windows[1]) and 0.85 or 1.0
         local skBonus = 1 + (p1.skill.private or 0) * 0.003
-        local wan = (11 + rng:Next() * 8) * roundMul * skBonus * eff * buddyMul * boomMul * (winEffMul or 1.0) * subMul
+        local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
+        local wan = (11 + rng:Next() * 8) * roundMul * skBonus * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * subMul * colMul
         gainSkill(p1, "private", 0.80, s)
         checkSkillFameMilestone(s, "private")
         Market.AddCurrency(s, "private", wan)
@@ -1196,7 +1285,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         if win and roundMul > 1 then
             State.Toast(string.format("一刀999本轮满结 +%.1f万", wan))
         end
-        setPendingVisualDrop(win, "gold", "沙城教主大爆柱", string.format("+%.1f万", wan),
+        setPendingVisualDrop(win, "purple", "沙城教主战利柱", string.format("+%.1f万", wan),
             "Textures/ui_hd/market/mkt_priv_blade.png", "满地光柱叮当响!")
         logFn(string.format("挂机狂爆 +%.1f万贪玩元宝（记得勤出金防跑路）", wan))
         if (p1.privateDays or 0) >= 2 and rng:Next() < 0.055 then
@@ -1218,35 +1307,55 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
 
     elseif act == "account" then
-        -- 特色6：梦幻五开——前期投入¥5,800买下永久五开成品号组，之后日常稳产高薪 + 幸运爆无级别神装
+        -- 特色6：梦幻五开——前期投入¥5,800买下永久五开成品号组，日常稳产 + 低频高值极品神装(2.5%/轮 · ¥960~2,040)
         local sk = p1.skill.account or 5
-        local basePay = (18 + sk * 0.12) * roundMul * seat.eff * eff * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20)
+        local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
+        local basePay = (18 + sk * 0.12) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul
         local cashPay = math.floor(basePay + 0.5)
         gainSkill(p1, "account", 0.90, s)
         checkSkillFameMilestone(s, "account")
 
-        local luckyDrop = rng:Next() < (0.038 * math.min(2.0, roundMul))
+        local rareChance = 0.025 * math.min(1.0, roundMul / 2.0)
+        local luckyDrop = rng:Next() < rareChance
         local rareBonus = 0
         if luckyDrop then
-            rareBonus = math.floor(320 + rng:Next() * 360)
-            local rareNames = { "130级无级别限制武器", "高级必杀兽诀", "双加高伤简易铠甲" }
-            local rareName = rareNames[math.floor(rng:Next() * #rareNames) + 1] or "无级别神装"
+            rareBonus = math.floor((960 + rng:Next() * 1080) * colMul + 0.5)
+            local rarePool = {
+                { name = "130级无级别限制武器", icon = "Textures/ui_hd/market/mkt_cbg_blade_god.png" },
+                { name = "高级必杀兽诀",       icon = "Textures/ui_hd/market/mkt_dnf_mythic.png" },
+                { name = "双加高伤简易铠甲",   icon = "Textures/ui_hd/market/mkt_cbg_armor.png" },
+                { name = "三法伤灵饰",         icon = "Textures/ui_hd/market/mkt_cbg_ring.png" },
+                { name = "暗金龙鳞刀",         icon = "Textures/ui_hd/market/mkt_cs_dlore.png" },
+                { name = "特级麻痹宝戒",       icon = "Textures/ui_hd/market/mkt_priv_ring.png" },
+            }
+            local picked = rarePool[math.floor(rng:Next() * #rarePool) + 1] or rarePool[1]
+            local rareName, rareIcon = picked.name, picked.icon
+            local colRes = Collection.Record(s, rareName, rareBonus)
             State.runtime.chapterBanner = {
                 title = "★ 梦幻五开出极品！",
-                subtitle = string.format("副本喜提【%s】藏宝阁秒出，暴赚 +¥%d！", rareName, rareBonus),
+                subtitle = string.format("喜提【%s】藏宝楼秒出 +¥%d！", rareName, rareBonus),
                 t = 4.2,
             }
             Audio.Play("wb_bigdrop")
-            State.Toast(string.format("★ 《梦幻东游》大爆！出【%s】直赚 +¥%d！", rareName, rareBonus))
+            State.Toast(string.format("喜提【%s】+¥%d!", rareName, rareBonus))
             State.AddLog(s, string.format("《梦幻东游》掉落【%s】售出 ¥%d", rareName, rareBonus))
-            setPendingVisualDrop(win, "red", rareName, "+¥" .. rareBonus,
-                "Textures/ui_hd/market/mkt_cbg_blade_god.png", "五开鉴定出绝世神装!")
+            State.PushSurpriseCard({
+                header = (colRes and colRes.isNew) and "梦幻神装" or "五开出神装",
+                name = rareName,
+                icon = rareIcon,
+                tier = "gold",
+                estCash = rareBonus,
+                isNew = (colRes and colRes.isNew == true),
+                subText = "藏宝楼已瞬结到账",
+            })
+            setPendingVisualDrop(win, "gold", rareName, "+¥" .. rareBonus,
+                rareIcon, "五开鉴定出绝世神装!")
             logFn(string.format("★ 喜提【%s】暴赚 +¥%d！（常规 +¥%d）", rareName, rareBonus, cashPay))
         else
             Audio.Play("wb_cash")
             State.Float("+¥" .. cashPay, "green")
             setPendingVisualDrop(win, "purple", "五开副本极品盒", "+¥" .. cashPay,
-                "Textures/ui_hd/market/mkt_cbg_armor.png", "藏宝阁稳稳出货!")
+                "Textures/ui_hd/market/mkt_cbg_armor.png", "藏宝楼稳稳出货!")
             logFn(string.format("五开抓鬼师门高额回报 +¥%d(熟%.0f)", cashPay, p1.skill.account))
         end
 

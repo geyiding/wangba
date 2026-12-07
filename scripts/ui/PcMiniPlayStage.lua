@@ -222,7 +222,7 @@ local function drawGridScene(nvg, x, y, w, h, sess, cfg)
             nvgFontSize(nvg, 10.5)
             nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
             nvgFillColor(nvg, nvgRGBA(230, 240, 255, 235))
-            nvgText(nvg, sx + cw * 0.5, sy + ch - 13, sl.label or "盲盒", nil)
+            nvgText(nvg, sx + cw * 0.5, sy + ch - 13, sl.label or "物资箱", nil)
         end
     end
 end
@@ -394,7 +394,7 @@ local function drawCooldownStrip(nvg, x, y, w, h, sess, cfg)
         nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
         nvgFillColor(nvg, nvgRGBA(135, 238, 255, 240))
         nvgText(nvg, bx + bw * 0.5, by + bh * 0.5,
-            sess.mode == "grid" and "点任意格盘直接开盲盒" or "点屏幕或下方按钮连击爆装", nil)
+            sess.mode == "grid" and "点任意格盘直接搜刮物资" or "点屏幕或下方按钮连击爆装", nil)
     end
 end
 
@@ -459,7 +459,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
 
     refs.gameIcon = UITheme.HDImage { src = ICON_TEX.raid, width = 20, height = 20, flexShrink = 0 }
     refs.titleLbl = UI.Label {
-        text = "八宝粥 · 开箱", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "八宝粥 · 搜刮", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold,
         flexShrink = 0, whiteSpace = "nowrap",
     }
     refs.tallyLbl = UI.Label {
@@ -502,7 +502,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         width = 112, flexShrink = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.actionBtn = UITheme.Button {
-        text = "随机开箱", variant = "gold", flexGrow = 1, flexBasis = 0, height = 42, fontSize = 14,
+        text = "搜刮物资", variant = "gold", flexGrow = 1, flexBasis = 0, height = 42, fontSize = 14,
         onClick = function()
             PcMiniPlayStage.TapPrimary(nil)
         end,
@@ -528,7 +528,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
 
     root_ = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        zIndex = 18, backgroundColor = { 5, 9, 20, 214 },
+        zIndex = 64, backgroundColor = { 5, 9, 20, 214 },
         justifyContent = "center", alignItems = "center", paddingBottom = 18,
         onClick = function() end,
         children = { card },
@@ -648,7 +648,7 @@ function PcMiniPlayStage.Refresh()
         refs.actionBtn:SetLabel(sess_.orderFinished and "本单完结" or string.format("读条 %.1fs", max(0, sess_.cooldownLeft or 0)))
         refs.actionBtn:SetVariant("slate")
     else
-        refs.actionBtn:SetLabel(cfg.cta or "立即开箱")
+        refs.actionBtn:SetLabel(cfg.cta or "搜刮物资")
         refs.actionBtn:SetVariant("gold")
     end
 end

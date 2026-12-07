@@ -180,10 +180,27 @@ local function spawnDmgFloat(st, meta, rng, customTxt)
     end
 end
 
-local function spawnLootFountain(st, s, win, drop, rng)
+local function spawnLootFountain(st, s, win, drop, rng, isRealDrop)
     st.headlineDrop = drop
     st.lootItems = {}
     local tier = drop.tier or "purple"
+    if not isRealDrop and (tier == "gold" or tier == "red") then
+        tier = "purple"
+        drop = {
+            tier = "purple",
+            tierLabel = (MiniPlayEngine.TIER_META.purple and MiniPlayEngine.TIER_META.purple.label) or "紫色",
+            color = (MiniPlayEngine.TIER_META.purple and MiniPlayEngine.TIER_META.purple.color) or { 205, 118, 255 },
+            name = drop.name,
+            icon = drop.icon,
+            quip = drop.quip,
+            scatterIcons = drop.scatterIcons,
+            microAmount = drop.microAmount,
+            microFans = drop.microFans,
+            unitLabel = drop.unitLabel,
+            text = drop.text,
+        }
+        st.headlineDrop = drop
+    end
     local tierCol = drop.color or { 205, 118, 255 }
     local count = (tier == "red" and 7) or (tier == "gold" and 6) or (tier == "purple" and 5) or 4
     local scatter = drop.scatterIcons or { drop.icon }
@@ -233,7 +250,7 @@ local function spawnLootFountain(st, s, win, drop, rng)
         MiniPlayEngine.ApplyAutoShowMicroReward(s, st.gameKey, drop, win)
     end
     local tierLevel = (tier == "red") and 3 or ((tier == "gold") and 2 or 1)
-    if tier == "purple" or tier == "gold" or tier == "red" then
+    if isRealDrop and (tier == "purple" or tier == "gold" or tier == "red") then
         local meta = GAME_SHOW_META[st.gameKey] or GAME_SHOW_META.gold
         local cfg = MiniPlayEngine.GetConfig(st.gameKey)
         local curKey = cfg and cfg.currency
@@ -250,9 +267,9 @@ local function spawnLootFountain(st, s, win, drop, rng)
             end
         end
         estCash = math.max(1.0, estCash)
-        if estCash >= 150 or tier == "red" then
+        if tier == "red" then
             tierLevel = 3
-        elseif estCash >= 35 or tier == "gold" then
+        elseif tier == "gold" then
             tierLevel = 2
         else
             tierLevel = 1
@@ -268,9 +285,9 @@ local function spawnLootFountain(st, s, win, drop, rng)
             color = tierCol,
         }
     end
-    if tierLevel >= 3 then
+    if isRealDrop and tierLevel >= 3 then
         Audio.Play("wb_mythic")
-    elseif tierLevel == 2 or tier == "gold" then
+    elseif isRealDrop and (tierLevel == 2 or tier == "gold") then
         Audio.Play("wb_bigdrop")
     elseif tier == "purple" then
         Audio.Play("wb_cash")
@@ -285,8 +302,9 @@ local function triggerBurst(st, s, win, rng, overrideDrop)
     st.screenFlashT = 0.26
     local meta = GAME_SHOW_META[st.gameKey] or GAME_SHOW_META.gold
     spawnDmgFloat(st, meta, rng, meta.burstText)
+    local isRealDrop = (overrideDrop ~= nil)
     local drop = overrideDrop or MiniPlayEngine.RollAutoShowDrop(s, st.gameKey, rng)
-    spawnLootFountain(st, s, win, drop, rng)
+    spawnLootFountain(st, s, win, drop, rng, isRealDrop)
 end
 
 function PcAutoLootShow.GetShowState(win, gameKey)

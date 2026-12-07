@@ -191,17 +191,46 @@ Crew.ROSTER = {
     },
 }
 
+-- 24 位常客个人小故事（C3：信任达标或雇佣时可查看的角色背景）
+local CREW_STORIES = {
+    ajie     = "皖北来打工，想进城市赛证明手速。",
+    dapeng   = "跟风创业亏本后，靠八宝粥摸金站稳。",
+    laoli    = "老网吧泡了三年，嘴贫但真有事挺义气。",
+    panghu   = "白班修车夜里搬砖，手黑却极扛造。",
+    aqiang   = "昔日沙城老指挥，最护自己行会兄弟。",
+    xiaowen  = "逃课冲分的优等生，接单为买女友礼物。",
+    guangtou = "白天跑外卖十二小时，半夜刷两把撤离。",
+    afei     = "凌晨两点准时上线，在物流园分拣快递。",
+    dazhuang = "机械厂三班倒技工，攒钱想回乡开五金店。",
+    xiaoyu   = "元气职高妹，靠周末连麦攒下笔记本。",
+    xiaoya   = "曾进高校联赛四强，攒钱准备开甜品店。",
+    aze      = "前FPS青训替补，退下后专练摸金听声。",
+    zimo     = "南城大电竞社打野，打完总爱去吃炒粉。",
+    akai     = "靠代练挣出学费的狠人，记满版本攻略。",
+    yanjing  = "辞职的前测试员，自写了套切窗计时脚本。",
+    xiaoju   = "挑染短发的声乐生，私下偷偷写游戏歌。",
+    laoma    = "驻场出差运维，嫌酒店无聊包夜刷传世。",
+    tiezhu   = "自扛声卡的小主播，常顺手帮极速宣传。",
+    kjie     = "写字楼财务总监，下班总窝V03听歌散心。",
+    qinchuan = "精算出身的自由职业者，专攻梦幻五开。",
+    dayong   = "退伍老兵作息极稳，撤离路线堪比教材。",
+    alin     = "兼职电台女主播，最看重店主的人品口碑。",
+    chenmo   = "自由插画师，交完甲方稿就来包厢回血。",
+    sutang   = "白天是幼师，周末化身国服软辅带队冲分。",
+}
+
 -- 将全部 24 位网吧顾客同步进 Npcs.BUDDIES，确保任意人员都能正常「组队开黑」
 local SPEC_SHORT_MAP = {
     gold = "《毒奶粉·搬砖记》",
     raid = "《八宝粥行动》",
     boost = "《农药峡谷》",
-    companion = "《比心连麦》",
+    companion = "《暖心连麦》",
     private = "《一刀999》",
     account = "《梦幻东游》",
     all = "全能搭子",
 }
 for _, rp in ipairs(Crew.ROSTER) do
+    rp.story = rp.story or CREW_STORIES[rp.id] or rp.intro
     if not Npcs.BUDDIES[rp.id] then
         local spMap = (rp.specialty == "all")
             and { gold = true, raid = true, boost = true, companion = true, private = true, account = true }
@@ -225,7 +254,7 @@ Crew.CANDIDATES = Crew.ROSTER
 
 Crew.CONTRACTS = {
     { id = "fair",  name = "五五分成", share = 0.50, fixedWage = nil, reqExtra = 0,  initLoyalty = 72, initMorale = 80, ratioTxt = "50%",   tag = "高忠稳签", desc = "50%分账 · 稳签高忠" },
-    { id = "skim",  name = "三五抽成", share = 0.35, fixedWage = nil, reqExtra = 10, initLoyalty = 58, initMorale = 70, ratioTxt = "35%",   tag = "需+10情",  desc = "35%抽成 · 需+10好感" },
+    { id = "skim",  name = "三五分成", share = 0.35, fixedWage = nil, reqExtra = 10, initLoyalty = 58, initMorale = 70, ratioTxt = "35%",   tag = "需+10情",  desc = "35%分成 · 需+10好感" },
     { id = "fixed", name = "一口价",   share = nil,  fixedWage = 28,  reqExtra = 5,  initLoyalty = 66, initMorale = 76, ratioTxt = "¥28",   tag = "吃溢价",   desc = "固定¥28/单 · 吃溢价" },
 }
 
@@ -234,7 +263,7 @@ Crew.ORDER_TEMPLATES = {
     { id = "t_gold_abyss",  key = "gold",      title = "深渊全图代肝包天", basePay = 52, duration = 60, diff = 0.00, minRep = 0,  whale = false },
     { id = "t_raid_escort", key = "raid",      title = "八宝粥绝密护航单", basePay = 66, duration = 60, diff = 0.04, minRep = 0,  whale = false },
     { id = "t_boost_star",  key = "boost",     title = "农药星耀晋级加急", basePay = 58, duration = 60, diff = 0.02, minRep = 0,  whale = false },
-    { id = "t_comp_voice",  key = "companion", title = "比心包厢开麦伴游", basePay = 62, duration = 60, diff = 0.00, minRep = 12, whale = false },
+    { id = "t_comp_voice",  key = "companion", title = "暖心包厢开麦伴游", basePay = 62, duration = 60, diff = 0.00, minRep = 12, whale = false },
     { id = "t_gold_carry",  key = "gold",      title = "团本带老板清票单", basePay = 74, duration = 90, diff = 0.04, minRep = 16, whale = true },
     { id = "t_priv_rush",   key = "private",   title = "传世沙城抢首杀单", basePay = 88, duration = 90, diff = 0.06, minRep = 24, whale = true },
     { id = "t_boost_king",  key = "boost",     title = "老板通宵千分冲榜", basePay = 96, duration = 90, diff = 0.08, minRep = 30, whale = true },
@@ -698,7 +727,7 @@ function Crew.ClaimQQOrder(s, offerUid)
     end
     if dep > 0 then
         s.cash = s.cash - dep
-        State.RecordExpense(s, dep, "invest")
+        -- 押金在途属于暂扣担保金，不计入当日支出（完单退还，翻车/超时没收时再计入支出）
     end
     if bd and bd.offers and oIdx then
         table.remove(bd.offers, oIdx)
@@ -954,7 +983,7 @@ function Crew.TickMinute(s, rng)
                             local total = dep + pay
                             s.cash = (s.cash or 0) + total
                             s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + pay
-                            State.RecordIncome(s, total, "boost")
+                            State.RecordIncome(s, pay, "boost")
                             local fGain = (ao.tier == "gamble") and 5 or ((ao.tier == "whale") and 4 or 3)
                             State.AddFame(s, fGain)
                             Skills.AddStat(s, "ordersSelfDone", 1)
@@ -981,6 +1010,9 @@ function Crew.TickMinute(s, rng)
                                 QQBus.PushNpc(s, sender, string.format("「【%s】拿下！¥%d+退押¥%d 已转，口碑涨了！」", ao.title, pay, dep))
                             end
                         else
+                            if dep > 0 then
+                                State.RecordExpense(s, dep, "invest")
+                            end
                             local fDrop = (ao.tier == "gamble") and -5 or -3
                             State.AddFame(s, fDrop)
                             if ao.isPrivateBoss and PrivateBoss.OnOrderResolved then
@@ -1016,6 +1048,9 @@ function Crew.TickMinute(s, rng)
                     PrivateBoss.OnOrderResolved(s, ao, false, rng)
                 end
                 local dep = math.max(0, ao.deposit or 0)
+                if dep > 0 then
+                    State.RecordExpense(s, dep, "invest")
+                end
                 if not ao.isPrivateBoss then
                     local sender = ao.senderId or "feijie"
                     QQBus.PushNpc(s, sender, string.format("「【%s】超时撤单扣押 ¥%d，接了尽快开打！」", ao.title, dep))
@@ -1060,10 +1095,11 @@ function Crew.TickMinute(s, rng)
                 local dep = math.max(0, ao.deposit or 0)
                 if won then
                     local total = dep + (ao.bossPay or 50)
+                    local payAmt = math.max(0, ao.bossPay or 50)
                     local fameGain = ((m.quality or 78) >= 82) and 3 or 2
                     s.cash = (s.cash or 0) + total
-                    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + (ao.bossPay or 50)
-                    State.RecordIncome(s, total, "boost", string.format("+¥%d 回款到账!", total))
+                    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + payAmt
+                    State.RecordIncome(s, payAmt, "boost", string.format("+¥%d 佣金入账!", payAmt))
                     State.AddFame(s, fameGain)
                     m.doneCount = (m.doneCount or 0) + 1
                     Skills.AddStat(s, "ordersCrewDone", 1)
@@ -1090,6 +1126,9 @@ function Crew.TickMinute(s, rng)
                     Audio.Play("wb_cash")
                     State.AddLog(s, string.format("小弟%s完成【%s】，退押¥%d+全款¥%d（待发薪）", m.name, ao.title, dep, ao.bossPay))
                 else
+                    if dep > 0 then
+                        State.RecordExpense(s, dep, "invest")
+                    end
                     local lossAmt = math.max(15, math.floor((ao.bossPay or 50) * 0.35 + 0.5))
                     State.AddFame(s, -2)
                     if ao.isPrivateBoss and PrivateBoss.OnOrderResolved then

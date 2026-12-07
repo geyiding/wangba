@@ -698,7 +698,7 @@ local CATALYST_POOL = {
     { cur = "raid",    dir = "up",   mom = 0.72,  ticks = 2, text = "【缺货】老板连开红装耗尽库存，收币涨价↑" },
     { cur = "raid",    dir = "up",   mom = 0.90,  ticks = 2, text = "【高爆】全服限时高爆活动，金价直线上窜↑" },
     { cur = "raid",    dir = "down", mom = -0.80, ticks = 2, text = "【产过】周末摸金车队爆仓，市价回调↓" },
-    { cur = "raid",    dir = "down", mom = -0.68, ticks = 2, text = "【改版】爆率下调传闻发酵，商行压价收币↓" },
+    { cur = "raid",    dir = "down", mom = -0.68, ticks = 2, text = "【改版】掉率下调传闻发酵，商行压价收币↓" },
     { cur = "raid",    dir = "down", mom = -0.86, ticks = 2, text = "【抛压】大老板出坑退游清仓，比例急跌↓" },
 
     { cur = "private", dir = "up",   mom = 0.92,  ticks = 2, text = "【攻沙】今晚跨服沙城战，土豪高价抢元宝↑" },

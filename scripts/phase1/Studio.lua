@@ -1,8 +1,8 @@
 -- ============================================================================
 -- Studio: 极速网吧「VIP包厢打金工作室」（双层好感门槛 · 小弟进包厢挂机产菜 · 一键收菜）
---   * 定位：网吧内生态进阶副业——需先招募 >= 3 名小弟且其中 >= 3 人好感 >= 82，
---           向老王付押金 ¥3200 包下 VIP 联排包厢开启！自己腾出手去做高价值副业，
---           终极主线依然是攒钱盘店买下极速网吧进入第二阶段！
+--   * 定位：网吧内生态进阶副业——需先招募 >= 3 名小弟且其中 >= 3 人好感 >= 85，
+--           向老王付押金 ¥12000 包下 VIP 联排包厢开启！自己腾出手去做高价值副业，
+--           终极主线依然是攒钱入股极速网吧进入第二阶段！
 -- ============================================================================
 local State = require("core/State")
 local Crew = require("phase1/Crew")
@@ -229,7 +229,7 @@ function Studio.FeedWorkers(s)
         State.Toast("包厢里还没有小弟入驻挂机呢")
         return false
     end
-    local cost = cnt * 18
+    local cost = cnt * 10
     if (s.cash or 0) < cost then
         State.Toast("请包厢兄弟吃宵夜需 ¥" .. cost)
         return false
@@ -246,7 +246,7 @@ function Studio.FeedWorkers(s)
     end
     st.moraleBuffHours = 12
     Audio.Play("wb_eat")
-    State.Toast("请包厢兄弟吃猪脚饭+红牛！12小时产菜 +20%！")
+    State.Toast("请包厢兄弟吃猪脚饭+红牛！12小时产菜 +40%！")
     State.Bump(s)
     return true
 end
@@ -274,7 +274,7 @@ function Studio.CalcHourlyRate(s)
     if not st or not st.unlocked or (st.seats or 0) <= 0 then return 0, 0 end
     local gp = (s.market and s.market.goldPrice) or 1.25
     local mktMul = math.max(0.85, math.min(1.25, gp / 1.25))
-    local buffMul = ((st.moraleBuffHours or 0) > 0) and 1.20 or 1.00
+    local buffMul = ((st.moraleBuffHours or 0) > 0) and 1.40 or 1.00
     local sum, activeCount = 0, 0
 
     for _, id in ipairs(st.assignedIds or {}) do
@@ -283,7 +283,7 @@ function Studio.CalcHourlyRate(s)
         if m and not m.strike then
             activeCount = activeCount + 1
             local avgTech = ((m.specScore or 80) + (m.tech or 80)) * 0.5
-            local baseH = 4.2 + math.max(0, (avgTech - 75)) * 0.14
+            local baseH = 26.0 + math.max(0, (avgTech - 75)) * 0.85
             local mMul = 0.85 + 0.15 * math.min(100, (m.morale or 80)) / 100
             sum = sum + baseH * mMul
         end
@@ -305,6 +305,20 @@ function Studio.TickHour(s, rng)
     if banWave then banProb = banProb * 1.8 end
     if rng and rng:Next() < banProb then
         rate = rate * 0.55
+    end
+
+    -- A2: 低忠诚小弟可能摸鱼顺手（忠诚<45时8%概率缩水12%）
+    local hasLowLoyalty = false
+    for _, id in ipairs(st.assignedIds or {}) do
+        local m = Crew.GetMember(s, id)
+        if m and not m.strike and (m.loyalty or 70) < 45 then
+            hasLowLoyalty = true
+            break
+        end
+    end
+    if hasLowLoyalty and rng and rng:Next() < 0.08 then
+        rate = rate * 0.88
+        State.AddLog(s, "包厢有人忠诚偏低摸鱼顺手，本小时产币缩水12%")
     end
 
     st.vaultCash = (st.vaultCash or 0) + rate

@@ -98,6 +98,20 @@ local function defineSounds()
         end,
     })
 
+    SoundSynth.Define("wb_riser", {
+        sampleRate = 24000, variants = 1, peak = 0.72,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.85)
+            buf:Mix(T.Chirp(rate, 0.78, 220, 880):Decay(0.55), 0.0, 0.58)
+            buf:Mix(T.Bell(rate, T.Hz(64), 0.20), 0.25, 0.35)
+            buf:Mix(T.Bell(rate, T.Hz(71), 0.24), 0.50, 0.48)
+            buf:Mix(T.Bell(rate, T.Hz(76), 0.30), 0.72, 0.65)
+            return buf
+        end,
+    })
+
     SoundSynth.Define("wb_alert", {
         sampleRate = 24000, variants = 2, peak = 0.55,
         build = function(ctx)

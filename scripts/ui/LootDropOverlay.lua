@@ -22,9 +22,9 @@ local min = math.min
 local pi = math.pi
 
 local TIER_TIMINGS = {
-    [1] = { pop = 0.14, hold = 0.72, fly = 0.62 }, -- 1.48s 轻快
-    [2] = { pop = 0.16, hold = 1.00, fly = 0.68 }, -- 1.84s 标准
-    [3] = { pop = 0.18, hold = 1.28, fly = 0.74 }, -- 2.20s 天价史诗
+    [1] = { buildup = 0.00, pop = 0.14, hold = 0.72, fly = 0.59 }, -- 1.45s 轻快
+    [2] = { buildup = 0.25, pop = 0.16, hold = 0.74, fly = 0.60 }, -- 1.75s 金卡抖动+滚数
+    [3] = { buildup = 1.05, pop = 0.18, hold = 1.42, fly = 0.75 }, -- 3.40s 红卡3-2-1铺垫+扫光+震屏
 }
 
 local TIER_RANK = { gray = 1, blue = 2, purple = 3, gold = 4, red = 5 }
@@ -69,20 +69,25 @@ local function normalizeCard(card)
     local est = tonumber(card.estCash) or 0
     local tl = card.tierLevel or LootDropOverlay.ClassifyTierLevel(card.tier or "gold", est)
     local tm = TIER_TIMINGS[tl] or TIER_TIMINGS[2]
+    local buildD = tm.buildup or 0
     return {
         header = card.header or "恭喜通关副本",
         name = card.name,
         icon = card.icon or "Textures/ui_hd/market/mkt_dnf_mythic.png",
         tier = card.tier or "gold",
         tierLevel = tl,
+        isNew = (card.isNew == true),
+        buildupDur = buildD,
         popDur = tm.pop,
         holdDur = tm.hold,
         flyDur = tm.fly,
-        totalDur = tm.pop + tm.hold + tm.fly,
+        totalDur = buildD + tm.pop + tm.hold + tm.fly,
         estCash = est,
         subText = card.subText or "",
         color = card.color or (tl == 3 and { 255, 118, 92 } or (tl == 2 and { 255, 204, 68 } or { 166, 138, 255 })),
         t = 0,
+        buildupSfxPlayed = false,
+        revealSfxPlayed = false,
         arrived = false,
     }
 end
@@ -91,6 +96,8 @@ local function startNextFromQueue()
     if active_ or #queue_ == 0 then return end
     local card = table.remove(queue_, 1)
     card.t = 0
+    card.buildupSfxPlayed = false
+    card.revealSfxPlayed = false
     card.arrived = false
     active_ = card
 end
@@ -99,6 +106,7 @@ function LootDropOverlay.SetSuppressed(flag)
     suppressed_ = (flag == true)
     if overlay_ and suppressed_ then
         overlay_:SetVisible(false)
+        overlay_:SetStyle({ pointerEvents = "none" })
     end
 end
 
@@ -114,12 +122,34 @@ function LootDropOverlay.Enqueue(card)
         active_ = norm
         return true
     end
-    -- 队列最多压 1 张，优先保留更高品阶爆装
+    -- 金/红惊喜永不丢弃（队列上限 8 张），低品阶装饰最多保留 1 张排队
+    if rank >= 4 then
+        if #queue_ < 8 then
+            queue_[#queue_ + 1] = norm
+        else
+            table.remove(queue_, 1)
+            queue_[#queue_ + 1] = norm
+        end
+        return true
+    end
     if #queue_ == 0 then
         queue_[1] = norm
     elseif rank > (TIER_RANK[queue_[1].tier or "purple"] or 3)
         or (norm.tierLevel or 1) > (queue_[1].tierLevel or 1) then
         queue_[1] = norm
+    end
+    return true
+end
+
+function LootDropOverlay.SkipActive()
+    if not active_ or (active_.tierLevel or 1) < 2 then return false end
+    local buildD = active_.buildupDur or 0
+    local revealT = buildD + (active_.popDur or 0.16)
+    local flyStart = revealT + (active_.holdDur or 0.74)
+    if (active_.t or 0) < buildD then
+        active_.t = buildD
+    elseif (active_.t or 0) < flyStart then
+        active_.t = flyStart
     end
     return true
 end
@@ -138,16 +168,19 @@ end
 -- QA 截图 / 单测专用预览设置
 function LootDropOverlay.ForcePreview(card, elapsedSec, tx, ty)
     local norm = normalizeCard({
-        header = (card and card.header) or "恭喜打败【格兰迪领主】",
+        header = (card and card.header) or "打败领主",
         name = (card and card.name) or "+13强增幅券",
         icon = (card and card.icon) or "Textures/ui_hd/market/mkt_dnf_mythic.png",
         tier = (card and card.tier) or "gold",
         tierLevel = card and card.tierLevel,
+        isNew = card and card.isNew,
         estCash = (card and tonumber(card.estCash)) or 48.5,
         subText = (card and card.subText) or "+2.4万无色晶块",
         color = card and card.color,
     })
-    norm.t = tonumber(elapsedSec) or 0.55
+    norm.t = tonumber(elapsedSec) or ((norm.buildupDur or 0) + (norm.popDur or 0.16) + 0.55)
+    norm.buildupSfxPlayed = true
+    norm.revealSfxPlayed = true
     active_ = norm
     queue_ = {}
     suppressed_ = false
@@ -162,7 +195,10 @@ function LootDropOverlay.Update(dt, tx, ty)
     end
 
     if suppressed_ then
-        if overlay_ then overlay_:SetVisible(false) end
+        if overlay_ then
+            overlay_:SetVisible(false)
+            overlay_:SetStyle({ pointerEvents = "none" })
+        end
         return
     end
 
@@ -175,7 +211,22 @@ function LootDropOverlay.Update(dt, tx, ty)
     end
 
     if active_ then
+        local buildD = active_.buildupDur or 0
+        if (active_.t or 0) == 0 and buildD > 0 and not active_.buildupSfxPlayed then
+            active_.buildupSfxPlayed = true
+            if (active_.tierLevel or 1) >= 3 then
+                Audio.Play("wb_riser")
+            end
+        end
         active_.t = active_.t + step
+        if (active_.t or 0) >= buildD and not active_.revealSfxPlayed then
+            active_.revealSfxPlayed = true
+            if (active_.tierLevel or 1) >= 3 then
+                Audio.Play("wb_mythic")
+            elseif (active_.tierLevel or 1) == 2 then
+                Audio.Play("wb_bigdrop")
+            end
+        end
         if active_.t >= (active_.totalDur or 1.84) and not active_.arrived then
             active_.arrived = true
             local rx = targetX_ or 80
@@ -195,7 +246,10 @@ function LootDropOverlay.Update(dt, tx, ty)
     end
 
     if overlay_ then
-        overlay_:SetVisible(LootDropOverlay.IsActive() and not suppressed_)
+        local isAct = LootDropOverlay.IsActive() and not suppressed_
+        overlay_:SetVisible(isAct)
+        local canSkip = isAct and active_ ~= nil and (active_.tierLevel or 1) >= 2
+        overlay_:SetStyle({ pointerEvents = canSkip and "auto" or "none" })
     end
 end
 
@@ -307,6 +361,7 @@ function LootDropCanvas:Render(nvg)
 
     local t = card.t or 0
     local tl = card.tierLevel or 2
+    local buildD = card.buildupDur or 0
     local popD = card.popDur or 0.16
     local holdD = card.holdDur or 1.00
     local flyD = card.flyDur or 0.68
@@ -316,23 +371,81 @@ function LootDropCanvas:Render(nvg)
     local dstX = targetX_ or (l.x + l.w * 0.22)
     local dstY = targetY_ or (l.y + l.h * 0.62)
 
+    -- B2: 铺垫阶段（红卡 3-2-1 倒计时 + 箱体抖动 + 紫金红递进扫光；金卡短抖动）
+    if t < buildD and buildD > 0 then
+        local bp = clamp01(t / buildD)
+        local shakeAmp = (tl >= 3) and (2.5 + 4.0 * bp) or 3.0
+        local jx = sin(t * 58) * shakeAmp
+        local jy = cos(t * 47) * shakeAmp * 0.65
+        local bw, bh = 216, 178
+        local bx0, by0 = startCx + jx - bw * 0.5, startCy + jy - bh * 0.5
+
+        -- 颜色从白 -> 紫 -> 金 -> 红 递进
+        local beamCol
+        if tl >= 3 then
+            if bp < 0.30 then beamCol = { 235, 240, 255 }
+            elseif bp < 0.60 then beamCol = { 176, 118, 255 }
+            elseif bp < 0.85 then beamCol = { 255, 206, 82 }
+            else beamCol = { 255, 92, 82 } end
+        else
+            beamCol = { 255, 206, 82 }
+        end
+
+        UITheme.DrawNineSlice(nvg, "panel", bx0, by0, bw, bh, nil, 0.96, { accent = (tl >= 3 and bp >= 0.85) and "gold" or "cyan" })
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, bx0 + 4, by0 + 4, bw - 8, bh - 8, 10)
+        nvgStrokeWidth(nvg, 2.2)
+        nvgStrokeColor(nvg, nvgRGBA(beamCol[1], beamCol[2], beamCol[3], 225))
+        nvgStroke(nvg)
+
+        -- 边缘扫光进度条
+        local sweepW = (bw - 24) * bp
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, bx0 + 12, by0 + bh - 24, sweepW, 6, 3)
+        nvgFillColor(nvg, nvgRGBA(beamCol[1], beamCol[2], beamCol[3], 240))
+        nvgFill(nvg)
+
+        UITheme.DrawImageFit(nvg, "Textures/ui_hd/icons/mat_chest.png", startCx + jx - 40, startCy + jy - 46, 80, 80, 0.95, "contain")
+        nvgFontFace(nvg, UITheme.fontFace or "sans")
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+        if tl >= 3 then
+            local cd = math.max(1, 3 - floor(bp * 3))
+            nvgFontSize(nvg, 22)
+            nvgFillColor(nvg, nvgRGBA(beamCol[1], beamCol[2], beamCol[3], 255))
+            nvgText(nvg, startCx + jx, by0 + 26, string.format("撤离核验 %d", cd), nil)
+        else
+            nvgFontSize(nvg, 16)
+            nvgFillColor(nvg, nvgRGBA(255, 214, 92, 255))
+            nvgText(nvg, startCx + jx, by0 + 26, "出货鉴定中", nil)
+        end
+        nvgFontSize(nvg, 13)
+        nvgFillColor(nvg, nvgRGBA(190, 205, 232, 210))
+        nvgText(nvg, startCx, by0 + bh - 36, "轻触可跳过", nil)
+        return
+    end
+
+    local rt = t - buildD
     local cx, cy = startCx, startCy
     local sc = 1.0
     local alpha = 1.0
     local isFlying = false
     local flyP = 0
 
-    if t < popD then
-        local p = clamp01(t / popD)
+    if rt < popD then
+        local p = clamp01(rt / popD)
         sc = 0.52 + 0.48 * easeOutBack(p)
         alpha = clamp01(p * 1.7)
-    elseif t < (popD + holdD) then
+        if tl >= 3 then
+            cx = cx + sin(rt * 75) * 4.5 * (1 - p)
+            cy = cy + cos(rt * 65) * 3.5 * (1 - p)
+        end
+    elseif rt < (popD + holdD) then
         local pulseAmp = (tl >= 3) and 0.026 or 0.016
-        sc = 1.0 + pulseAmp * sin((t - popD) * 5.6)
+        sc = 1.0 + pulseAmp * sin((rt - popD) * 5.6)
         alpha = 1.0
     else
         isFlying = true
-        flyP = clamp01((t - popD - holdD) / flyD)
+        flyP = clamp01((rt - popD - holdD) / flyD)
         local moveE = flyP * flyP * (3 - 2 * flyP)
         local ctrlX = (startCx + dstX) * 0.5 + (dstX >= startCx and 42 or -42)
         local ctrlY = min(startCy, dstY) - 48
@@ -418,7 +531,7 @@ function LootDropCanvas:Render(nvg)
     nvgRestore(nvg)
 
     -- C. 中部无框超大核心掉落主图（按品阶差异化尺寸与星芒礼花）
-    local artCy = -22
+    local artCy = -26
     local rayR = (tl >= 3) and 112 or ((tl == 2) and 94 or 76)
     drawSunburst(nvg, 0, artCy, rayR, t, col, alpha, tl)
     local artSz = (tl >= 3) and 138 or ((tl == 2) and 126 or 112)
@@ -431,13 +544,13 @@ function LootDropCanvas:Render(nvg)
         drawSparkle(nvg,  60, artCy + 38, 6.0, alpha * (0.6 + 0.4 * abs(sin(t * 7 + 3.6))))
     end
 
-    -- 3档天价大红：24 颗金红礼花粒子从中心喷涌飞舞
+    -- 3档天价大红：24 颗金红礼花粒子从中心喷涌飞舞（避开下方物品标题区）
     if tl >= 3 then
         for sp = 1, 24 do
             local ang = sp * 0.2618 + t * ((sp % 2 == 0) and 0.65 or -0.55)
-            local dist = 36 + ((sp * 17 + floor(t * 85)) % 88)
+            local dist = 36 + ((sp * 17 + floor(t * 85)) % 68)
             local px = cos(ang) * dist
-            local py = artCy + sin(ang) * dist * 0.85
+            local py = artCy + sin(ang) * dist * 0.72
             local sCol = (sp % 3 == 0) and { 255, 118, 92 } or ((sp % 3 == 1) and { 255, 224, 112 } or { 255, 250, 220 })
             drawSparkle(nvg, px, py, 3.2 + (sp % 3) * 1.4, alpha * (0.55 + 0.45 * abs(sin(t * 9 + sp))), sCol)
         end
@@ -452,9 +565,11 @@ function LootDropCanvas:Render(nvg)
     nvgText(nvg, 0, nameY, card.name or "稀世战利品", nil)
 
     local estCash = tonumber(card.estCash) or 0
+    local countRatio = (tl >= 2 and not isFlying) and clamp01(rt / max(0.35, popD + 0.55)) or 1.0
+    local showCash = estCash * countRatio
     local valText = (estCash >= 100)
-        and string.format("约合 ¥%.0f", estCash)
-        or string.format("约合 ¥%.1f", max(0.5, estCash))
+        and string.format("约合 ¥%.0f", showCash)
+        or string.format("约合 ¥%.1f", max(0.5, showCash))
     local valW, valH = 158, 34
     local valX, valY = -valW * 0.5, y0 + (tl >= 3 and 226 or 216)
     UITheme.DrawNineSlice(nvg, tl >= 2 and "btn_gold" or "btn_cyan", valX, valY, valW, valH, nil, alpha)
@@ -463,8 +578,17 @@ function LootDropCanvas:Render(nvg)
     nvgFillColor(nvg, tl >= 2 and nvgRGBA(44, 24, 6, floor(255 * alpha)) or nvgRGBA(240, 248, 255, floor(255 * alpha)))
     nvgText(nvg, 0, valY + valH * 0.5, valText, nil)
 
+    if card.isNew and not isFlying then
+        local stW, stH = 74, 22
+        local stX, stY = cardW * 0.5 - stW - 10, ribY + ribH + 8
+        UITheme.DrawNineSlice(nvg, "btn_gold", stX, stY, stW, stH, nil, alpha)
+        nvgFontSize(nvg, 13)
+        nvgFillColor(nvg, nvgRGBA(120, 20, 12, floor(255 * alpha)))
+        nvgText(nvg, stX + stW * 0.5, stY + stH * 0.5, "★新发现", nil)
+    end
+
     if card.subText and card.subText ~= "" then
-        nvgFontSize(nvg, 12)
+        nvgFontSize(nvg, 13)
         nvgFillColor(nvg, nvgRGBA(118, 228, 255, floor(245 * alpha)))
         nvgText(nvg, 0, y0 + (tl >= 3 and 276 or 266), card.subText, nil)
     end
@@ -480,6 +604,7 @@ function LootDropOverlay.Build()
         zIndex = 92,
         pointerEvents = "none",
         backgroundColor = UITheme.C.transparent,
+        onClick = function() LootDropOverlay.SkipActive() end,
         children = { canvas_ },
     }
     overlay_:SetVisible(false)

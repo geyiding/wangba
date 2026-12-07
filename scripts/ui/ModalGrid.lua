@@ -1,7 +1,7 @@
 -- ============================================================================
--- ModalGrid: 通用高清 3 列网格弹窗（零重建 / 切页签零抖动 / B1 两行固定详情区）
---   * 预创建最多 4 个分类页签 + 9 个 3×3 网格格位 + 2 行固定高详情条 + 横排底部动作按钮
---   * 格内只放：大图（占主体 ≥60%）+ 短名（≤6字）+ 单一核心数值/状态
+-- ModalGrid: 通用高清 3 列网格弹窗（零重建 / 切页签零抖动 / 主从纯图网格）
+--   * 预创建最多 4 个分类页签 + 9 个 3×3 纯图格位 + 2 行固定高详情底座 + 横排底部动作按钮
+--   * 上方格内 100% 纯图 0 行文字（图占格 >=85%），名称/价格/状态全部落在下方详情底座
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
@@ -12,24 +12,28 @@ local ModalGrid = {}
 local MAX_TABS = 4
 local MAX_CELLS = 9
 
--- 格位全幅大图控件（占比 >65%，立绘类自动 cover 铺满，道具图标居中放大并带底渐隐承接文字）
+-- 格位全幅大图控件（占格 ≥88%，100% 纯图零文字，状态以微标图形呈现）
 local GridCellArt = UI.Widget:Extend("ModalGridCellArt")
 function GridCellArt:Init(props)
     props = props or {}
     props.position = "absolute"
-    props.left = 2
-    props.right = 2
-    props.top = 2
-    props.height = 70
+    props.left = 0
+    props.right = 0
+    props.top = 0
+    props.bottom = 0
     props.pointerEvents = "none"
     UI.Widget.Init(self, props)
     self._src = ""
     self._alpha = 1.0
     self._mode = "contain"
+    self._collected = false
+    self._locked = false
 end
-function GridCellArt:SetSource(src, alpha, fitMode)
+function GridCellArt:SetSource(src, alpha, fitMode, collected, locked)
     self._src = UITheme.ResolvePath(src or "")
     self._alpha = alpha or 1.0
+    self._collected = (collected == true)
+    self._locked = (locked == true)
     if fitMode then
         self._mode = fitMode
     else
@@ -42,15 +46,42 @@ function GridCellArt:Render(nvg)
     if not l or l.w <= 4 or l.h <= 4 then return end
     nvgSave(nvg)
     if self._mode == "cover" then
-        UITheme.DrawImageRounded(nvg, self._src, l.x, l.y, l.w, l.h, 9, self._alpha, "cover")
+        UITheme.DrawImageRounded(nvg, self._src, l.x + 1, l.y + 1, l.w - 2, l.h - 2, 8, self._alpha, "cover")
     else
-        UITheme.DrawImageRounded(nvg, self._src, l.x + 6, l.y + 3, l.w - 12, l.h - 10, 6, self._alpha, "contain")
+        UITheme.DrawImageRounded(nvg, self._src, l.x + 1, l.y + 1, l.w - 2, l.h - 2, 8, self._alpha, "contain")
     end
-    nvgBeginPath(nvg)
-    nvgRoundedRectVarying(nvg, l.x, l.y + l.h - 22, l.w, 22, 0, 0, 9, 9)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y + l.h - 22, l.x, l.y + l.h,
-        nvgRGBA(12, 16, 30, 0), nvgRGBA(12, 16, 30, 215)))
-    nvgFill(nvg)
+    if self._collected then
+        local bx, by = l.x + l.w - 11, l.y + 11
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, bx, by, 7)
+        nvgFillColor(nvg, nvgRGBA(24, 30, 48, 225))
+        nvgFill(nvg)
+        nvgStrokeColor(nvg, nvgRGBA(255, 210, 76, 235))
+        nvgStrokeWidth(nvg, 1.2)
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, bx - 3.2, by + 0.2)
+        nvgLineTo(nvg, bx - 0.6, by + 2.8)
+        nvgLineTo(nvg, bx + 3.6, by - 2.4)
+        nvgStrokeColor(nvg, nvgRGBA(255, 224, 102, 255))
+        nvgStrokeWidth(nvg, 1.8)
+        nvgStroke(nvg)
+    elseif self._locked then
+        local lx, ly = l.x + l.w - 12, l.y + l.h - 12
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, lx, ly, 8)
+        nvgFillColor(nvg, nvgRGBA(16, 22, 36, 220))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgArc(nvg, lx, ly - 1.8, 2.6, math.pi, 0, NVG_CW or 2)
+        nvgStrokeColor(nvg, nvgRGBA(175, 190, 216, 235))
+        nvgStrokeWidth(nvg, 1.3)
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, lx - 3.6, ly - 1.2, 7.2, 5.4, 1.2)
+        nvgFillColor(nvg, nvgRGBA(175, 190, 216, 235))
+        nvgFill(nvg)
+    end
     nvgRestore(nvg)
 end
 
@@ -60,6 +91,7 @@ local tabBtns = {}
 local cells = {}
 local curSpec = nil
 local curTabIdx = 1
+local curPage = 1
 local curSel = 1
 
 local function getActiveItems()
@@ -98,34 +130,49 @@ local function refreshModal()
     end
 
     local items = getActiveItems()
-    if curSel > #items then curSel = math.max(1, #items) end
+    local totalPages = math.max(1, math.ceil(#items / MAX_CELLS))
+    if curPage > totalPages then curPage = totalPages end
+    if curPage < 1 then curPage = 1 end
+    local pageStart = (curPage - 1) * MAX_CELLS + 1
+    local pageEnd = math.min(#items, pageStart + MAX_CELLS - 1)
+    if curSel < pageStart or curSel > pageEnd then
+        curSel = (pageEnd >= pageStart) and pageStart or 0
+    end
     if #items == 0 then curSel = 0 end
 
+    if refs.pagePrevBtn and refs.pageLbl and refs.pageNextBtn then
+        local showPage = totalPages > 1
+        refs.pagePrevBtn:SetVisible(showPage)
+        refs.pageLbl:SetVisible(showPage)
+        refs.pageNextBtn:SetVisible(showPage)
+        if showPage then
+            refs.pageLbl:SetText(string.format("%d/%d", curPage, totalPages))
+            refs.pagePrevBtn:SetBtnDisabled(curPage <= 1)
+            refs.pageNextBtn:SetBtnDisabled(curPage >= totalPages)
+        end
+    end
+
     for i = 1, MAX_CELLS do
-        local it = items[i]
+        local absIdx = pageStart + i - 1
+        local it = items[absIdx]
         local c = cells[i]
         if it then
             c._empty = false
+            c._absIdx = absIdx
             c.root:SetVisible(true)
             c.bg:SetVisible(true)
             c.img:SetVisible(true)
-            c.name:SetVisible(true)
-            c.num:SetVisible(true)
-            local isSel = (i == curSel)
-            c.bg:SetPreset(isSel and "cell_sel" or "cell", nil, it.disabled and 0.65 or 1.0)
-            c.img:SetSource("Textures/" .. (it.icon or "ui_hd/icons/nav_work.png"), it.disabled and 0.50 or 1.0, it.fitMode)
-            c.name:SetText(UITheme.Utf8Trunc(it.name or "", 6))
-            c.name:SetFontColor(it.disabled and UITheme.C.textDim or UITheme.C.text)
-            c.num:SetText(it.num or "")
-            c.num:SetFontColor(it.disabled and UITheme.C.textDim or (it.numColor or UITheme.C.gold))
+            local isSel = (absIdx == curSel)
+            local isLocked = (it.locked == true) or (it.disabled == true and not it.collected)
+            local alpha = isLocked and 0.42 or 1.0
+            c.bg:SetPreset(isSel and "cell_sel" or "cell", nil, isLocked and 0.65 or 1.0)
+            c.img:SetSource("Textures/" .. (it.icon or "ui_hd/icons/nav_work.png"), alpha, it.fitMode, it.collected, isLocked)
         else
             -- 透明占位保持 3 等分网格列宽不变，绝不拉伸同行卡片
             c._empty = true
             c.root:SetVisible(true)
             c.bg:SetVisible(false)
             c.img:SetVisible(false)
-            c.name:SetVisible(false)
-            c.num:SetVisible(false)
         end
     end
 
@@ -134,7 +181,16 @@ local function refreshModal()
         refs.detIcon:SetVisible(true)
         refs.detIcon:SetSource("Textures/" .. (sel.icon or "ui_hd/icons/nav_work.png"))
         refs.detTitle:SetText(sel.title or sel.name or "")
-        refs.detTag:SetText(sel.fx or "")
+        local tagTxt = ""
+        if sel.num and sel.num ~= "" and sel.fx and sel.fx ~= "" then
+            tagTxt = sel.num .. " · " .. sel.fx
+        elseif sel.fx and sel.fx ~= "" then
+            tagTxt = sel.fx
+        elseif sel.num and sel.num ~= "" then
+            tagTxt = sel.num
+        end
+        refs.detTag:SetText(tagTxt)
+        refs.detTag:SetFontColor(sel.numColor or UITheme.C.green)
         local bodyTxt = sel.desc or ""
         if sel.note and sel.note ~= "" then
             bodyTxt = bodyTxt .. "\n" .. sel.note
@@ -159,6 +215,36 @@ end
 
 function ModalGrid.Build()
     refs.title = UI.Label { text = "", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.pagePrevBtn = UITheme.Button {
+        text = "‹", variant = "slate", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0, flexShrink = 0,
+        onClick = function()
+            if curPage > 1 then
+                Audio.Play("wb_click")
+                curPage = curPage - 1
+                curSel = (curPage - 1) * MAX_CELLS + 1
+                refreshModal()
+            end
+        end,
+    }
+    refs.pageLbl = UI.Label {
+        text = "1/1", fontSize = 13, fontWeight = "bold", color = UITheme.C.textSub,
+        whiteSpace = "nowrap", flexShrink = 0,
+    }
+    refs.pageNextBtn = UITheme.Button {
+        text = "›", variant = "slate", width = 26, height = 26, fontSize = 14, paddingHorizontal = 0, flexShrink = 0,
+        onClick = function()
+            local totalP = math.max(1, math.ceil(#getActiveItems() / MAX_CELLS))
+            if curPage < totalP then
+                Audio.Play("wb_click")
+                curPage = curPage + 1
+                curSel = (curPage - 1) * MAX_CELLS + 1
+                refreshModal()
+            end
+        end,
+    }
+    refs.pagePrevBtn:SetVisible(false)
+    refs.pageLbl:SetVisible(false)
+    refs.pageNextBtn:SetVisible(false)
     refs.closeBtn = UITheme.Button {
         text = "×", variant = "slate", accent = "cyan", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
         onClick = function()
@@ -174,6 +260,7 @@ function ModalGrid.Build()
             onClick = function()
                 Audio.Play("wb_click")
                 curTabIdx = i
+                curPage = 1
                 curSel = 1
                 refreshModal()
             end,
@@ -181,12 +268,12 @@ function ModalGrid.Build()
         tabChildren[i] = tabBtns[i]
     end
     refs.subNote = UI.Label {
-        text = "", fontSize = 12, color = UITheme.C.cyan,
+        text = "", fontSize = 13, color = UITheme.C.cyan,
         width = "100%", textAlign = "left", whiteSpace = "nowrap", overflow = "hidden",
     }
     tabChildren[MAX_TABS + 1] = refs.subNote
 
-    -- 3×3 网格格位（固定 300px 高度区，3行×96px + 2×6px）
+    -- 3×3 网格格位（固定 300px 高度区，3行×96px + 2×6px，格内 100% 纯图零文字）
     local gridRows = {}
     for r = 1, 3 do
         local rowCols = {}
@@ -194,44 +281,36 @@ function ModalGrid.Build()
             local idx = (r - 1) * 3 + col
             local bg = UITheme.NineSlice { preset = "cell" }
             local img = GridCellArt {}
-            local name = UI.Label { text = "", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.text, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
-            local num = UI.Label { text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
             local cObj = { _empty = false }
             local cell = UI.Panel {
-                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 96, paddingHorizontal = 5, paddingBottom = 4, paddingTop = 2,
-                flexDirection = "column", alignItems = "center", justifyContent = "flex-end", gap = 1,
+                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 96, padding = 0,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
                 transition = "scale 0.08s easeOut",
-                children = {
-                    bg, img,
-                    UI.Column { width = "100%", gap = 0, alignItems = "center", pointerEvents = "none", children = { name, num } },
-                },
+                children = { bg, img },
                 onPointerDown = function(_, w) if not cObj._empty then w:SetStyle({ scale = 0.96 }) end end,
                 onPointerUp = function(_, w) w:SetStyle({ scale = 1.0 }) end,
                 onPointerLeave = function(_, w) w:SetStyle({ scale = 1.0 }) end,
                 onClick = function()
                     if cObj._empty then return end
                     Audio.Play("wb_click")
-                    curSel = idx
+                    curSel = cObj._absIdx or idx
                     refreshModal()
                 end,
             }
             cObj.root = cell
             cObj.bg = bg
             cObj.img = img
-            cObj.name = name
-            cObj.num = num
             cells[idx] = cObj
             rowCols[col] = cell
         end
         gridRows[r] = UI.Row { width = "100%", height = 96, gap = 6, children = rowCols }
     end
 
-    -- B1 固定高度两行详情区（首行图标+标题+短效，次行 100% 宽详情）
+    -- B1 固定高度两行详情区（首行图标+标题+短效，次行 100% 宽详情，全 ≥13px）
     refs.detIcon = UITheme.HDImage { src = "", width = 22, height = 22 }
-    refs.detTitle = UI.Label { text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.detTag = UI.Label { text = "", fontSize = 11, color = UITheme.C.green, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.detDesc = UI.Label { text = "", fontSize = 11.5, color = UITheme.C.textSub, lineHeight = 1.30, width = "100%", flexGrow = 1, whiteSpace = "normal", overflow = "hidden" }
+    refs.detTitle = UI.Label { text = "", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.detTag = UI.Label { text = "", fontSize = 13, color = UITheme.C.green, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.detDesc = UI.Label { text = "", fontSize = 13, color = UITheme.C.textSub, lineHeight = 1.30, width = "100%", flexGrow = 1, whiteSpace = "normal", overflow = "hidden" }
 
     refs.secBtn = UITheme.Button {
         text = "关闭", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 14,
@@ -276,7 +355,7 @@ function ModalGrid.Build()
                 onClick = function() end,
                 children = {
                     UITheme.NineSlice { preset = "panel" },
-                    UI.Row { width = "100%", height = 32, alignItems = "center", gap = 8, children = { refs.title, refs.closeBtn } },
+                    UI.Row { width = "100%", height = 32, alignItems = "center", gap = 6, children = { refs.title, refs.pagePrevBtn, refs.pageLbl, refs.pageNextBtn, refs.closeBtn } },
                     (function()
                         refs.tabRow = UI.Row { width = "100%", height = 32, alignItems = "center", gap = 6, children = tabChildren }
                         return refs.tabRow
@@ -304,6 +383,7 @@ end
 function ModalGrid.Open(spec)
     curSpec = spec
     curTabIdx = spec.tabIdx or 1
+    curPage = spec.page or 1
     curSel = spec.sel or 1
     if overlay then
         refreshModal()

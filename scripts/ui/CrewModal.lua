@@ -7,6 +7,7 @@
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
+local GameEngine = require("core/GameEngine")
 local Crew = require("phase1/Crew")
 local Studio = require("phase1/Studio")
 local Audio = require("core/AudioService")
@@ -833,7 +834,7 @@ function CrewModal.Build(getStateFn, callbacks)
                 flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 4, justifyContent = "center",
                 children = {
                     UI.Label { text = "网吧 VIP 包厢工作室", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
-                    UI.Label { text = "3位好感≥82小弟进包厢自动收菜！", fontSize = 10.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "normal", lineHeight = 1.3 },
+                    UI.Label { text = "3位好感≥85小弟进包厢自动收菜！", fontSize = 10.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "normal", lineHeight = 1.3 },
                 },
             },
         },
@@ -841,7 +842,7 @@ function CrewModal.Build(getStateFn, callbacks)
 
     local progSpecs = {
         { key = "crew",  label = "在编小弟", col = UITheme.C.cyan },
-        { key = "elite", label = "铁杆好感≥82", col = UITheme.C.neonPink },
+        { key = "elite", label = "铁杆好感≥85", col = UITheme.C.neonPink },
         { key = "cash",  label = "VIP包厢押金", col = UITheme.C.gold },
     }
     local progNodes = {}
@@ -883,10 +884,20 @@ function CrewModal.Build(getStateFn, callbacks)
     end
 
     refs.stuUnlockBtn = UITheme.Button {
-        text = "包下VIP包厢 · 开工作室 (¥3200)", variant = "gold", width = "100%", height = 40, fontSize = 12,
+        text = string.format("包下VIP包厢 · 开工作室 (¥%d)", Studio.BOOTH_DEPOSIT), variant = "gold", width = "100%", height = 40, fontSize = 12,
         onClick = function()
             local s = stateRef and stateRef()
             if s and Studio.UnlockBooth(s) then
+                notifyDirty(); CrewModal.Refresh()
+            end
+        end,
+    }
+
+    refs.stuLockCollectBtn = UITheme.Button {
+        text = "一键收账", variant = "cyan", width = "100%", height = 32, fontSize = 11.5,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if s and GameEngine.CollectIdlePool(s) then
                 notifyDirty(); CrewModal.Refresh()
             end
         end,
@@ -899,6 +910,7 @@ function CrewModal.Build(getStateFn, callbacks)
             UI.Column { width = "100%", gap = 6, paddingHorizontal = 2, flexShrink = 0, children = progNodes },
             UI.Panel { width = "100%", height = 1, backgroundColor = UITheme.C.divider, flexShrink = 0 },
             UI.Column { width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 4, children = candNodes },
+            refs.stuLockCollectBtn,
             refs.stuUnlockBtn,
         },
     }
@@ -912,10 +924,10 @@ function CrewModal.Build(getStateFn, callbacks)
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.stuCollectBtn = UITheme.Button {
-        text = "一键收菜", variant = "gold", width = 88, height = 38, fontSize = 12, paddingHorizontal = 4, flexShrink = 0,
+        text = "一键收账", variant = "gold", width = 88, height = 38, fontSize = 12, paddingHorizontal = 4, flexShrink = 0,
         onClick = function()
             local s = stateRef and stateRef()
-            if s and Studio.CollectVault(s) then
+            if s and GameEngine.CollectIdlePool(s) then
                 notifyDirty(); CrewModal.Refresh()
             end
         end,
@@ -1103,10 +1115,12 @@ function CrewModal.Refresh()
     refs.tabPayout:SetLabel(#payouts > 0 and string.format("发薪(%d)", #payouts) or "打手·发薪")
     refs.payoutDot:SetVisible(#payouts > 0)
     local stuAlert = Studio.HasCollectAlert(s)
-    if refs.studioDot then refs.studioDot:SetVisible(stuAlert) end
     local stObj = Studio.Ensure(s)
-    if stObj and stObj.unlocked and (stObj.vaultCash or 0) >= 1 then
-        refs.tabStudio:SetLabel(string.format("包厢¥%d", math.floor(stObj.vaultCash)))
+    local idlePoolAmt = math.floor((s.p1 and s.p1.idlePool or 0) + 0.5)
+    local totalVault = idlePoolAmt + ((stObj and stObj.unlocked) and math.floor(stObj.vaultCash or 0) or 0)
+    if refs.studioDot then refs.studioDot:SetVisible(stuAlert or totalVault >= 10) end
+    if totalVault >= 1 then
+        refs.tabStudio:SetLabel(string.format("收账¥%d", totalVault))
     else
         refs.tabStudio:SetLabel("包厢工作室")
     end
@@ -1420,7 +1434,7 @@ function CrewModal.Refresh()
                     crRow._memberId = m.id
                     crRow.av:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"))
                     crRow.nm:SetText(m.name .. " · " .. (m.specialtyName or "小弟"))
-                    crRow.trL:SetText(string.format("好感 %d/82", mr.trust))
+                    crRow.trL:SetText(string.format("好感 %d/%d", mr.trust, Studio.MIN_MEMBER_TRUST or 85))
                     crRow.trL:SetFontColor(mr.trustOk and UITheme.C.green or UITheme.C.neonPink)
                     setVis(crRow.btn, true)
                     if mr.trustOk then
@@ -1448,16 +1462,24 @@ function CrewModal.Refresh()
                 end
             end
 
-            refs.stuUnlockBtn:SetLabel(elig.canUnlock and "包下VIP包厢 · 开工作室 (¥3200)" or (elig.reason or "条件不足"))
+            local poolAmt = math.floor((s.p1 and s.p1.idlePool or 0) + 0.5)
+            if refs.stuLockCollectBtn then
+                setVis(refs.stuLockCollectBtn, poolAmt >= 1)
+                if poolAmt >= 1 then
+                    refs.stuLockCollectBtn:SetLabel("收账 ¥" .. poolAmt)
+                end
+            end
+            refs.stuUnlockBtn:SetLabel(elig.canUnlock and string.format("包下VIP包厢 · 开工作室 (¥%d)", Studio.BOOTH_DEPOSIT) or (elig.reason or "条件不足"))
             refs.stuUnlockBtn:SetBtnDisabled(not elig.canUnlock)
         else
             local rate, activeCnt = Studio.CalcHourlyRate(s)
-            local vaultAmt = math.floor((st.vaultCash or 0) + 0.5)
-            refs.stuVaultAmtLbl:SetText(string.format("待收菜 ¥%d", vaultAmt))
+            local poolAmt = math.floor((s.p1 and s.p1.idlePool or 0) + 0.5)
+            local vaultAmt = math.floor((st.vaultCash or 0) + poolAmt + 0.5)
+            refs.stuVaultAmtLbl:SetText(string.format("待收账 ¥%d", vaultAmt))
             refs.stuVaultMetaLbl:SetText(string.format("时产 ¥%.0f/h · %d/%d席 · 囤 %d/24h%s",
                 rate, activeCnt, st.seats or 3, math.floor(st.vaultHours or 0),
-                (st.moraleBuffHours or 0) > 0 and " · 宵夜+20%" or ""))
-            refs.stuCollectBtn:SetLabel(vaultAmt > 0 and ("收菜 ¥" .. vaultAmt) or "产币中")
+                (st.moraleBuffHours or 0) > 0 and " · 宵夜+40%" or ""))
+            refs.stuCollectBtn:SetLabel(vaultAmt > 0 and ("收账 ¥" .. vaultAmt) or "产币中")
             refs.stuCollectBtn:SetBtnDisabled(vaultAmt <= 0)
 
             local rows = elig.memberRows or {}
@@ -1486,7 +1508,7 @@ function CrewModal.Refresh()
                         sr.btn:SetBtnDisabled(#(st.assignedIds or {}) >= (st.seats or 3))
                     else
                         sr._action = "treat"
-                        sr.stL:SetText("需好感≥82")
+                        sr.stL:SetText("需好感≥" .. tostring(Studio.MIN_MEMBER_TRUST or 85))
                         sr.stL:SetFontColor(UITheme.C.neonPink)
                         local vs = Crew.GetVisitorState(s, m.id)
                         local treated = (vs and vs.treatedDay == (s.day or 1))
@@ -1501,10 +1523,11 @@ function CrewModal.Refresh()
             end
 
             local canExp = (st.seats or 3) < Studio.MAX_SEATS and (s.cash or 0) >= Studio.SEAT_PRICE
-            refs.stuExpandBtn:SetLabel((st.seats or 3) >= Studio.MAX_SEATS and "包厢已满5席" or ("扩席 ¥" .. Studio.SEAT_PRICE))
+            local curStSeats = st.seats or 3
+            refs.stuExpandBtn:SetLabel(curStSeats >= Studio.MAX_SEATS and "已满5席" or ("扩席 ¥" .. Studio.SEAT_PRICE))
             refs.stuExpandBtn:SetBtnDisabled(not canExp)
 
-            local feedCost = math.max(1, #(st.assignedIds or {})) * 18
+            local feedCost = math.max(1, #(st.assignedIds or {})) * (Studio.FEED_COST_PER_SEAT or 10)
             refs.stuFeedBtn:SetLabel("宵夜 ¥" .. feedCost)
             refs.stuFeedBtn:SetBtnDisabled(#(st.assignedIds or {}) == 0 or (s.cash or 0) < feedCost)
 

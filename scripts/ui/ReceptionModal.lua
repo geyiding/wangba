@@ -161,7 +161,7 @@ local function buildTabItems(s)
             }
         end
         local curSeat = Seats.Get(p1.seat)
-        local nCost = math.floor(curSeat.night * (p1.regularBonus and 0.85 or 1.0))
+        local nCost = Needs.GetNightCost(s, curSeat)
         local canNight = (p1.cardBalance or 0) >= nCost or (s.cash or 0) >= nCost
         out[#out + 1] = {
             kind = "night",

@@ -275,10 +275,14 @@ function CycleLedgerTable:Render(nvg)
     nvgFillColor(nvg, nvgRGBA(120, 220, 255, 255))
     nvgTextAlign(nvg, alignLeftMid())
     nvgText(nvg, x + 10, bY + barH * 0.5, "当前余额")
-    nvgFontSize(nvg, 12)
+    nvgFontSize(nvg, 11.5)
     nvgFillColor(nvg, nvgRGBA(242, 248, 255, 255))
     nvgTextAlign(nvg, alignRightMid())
-    nvgText(nvg, x + w - 10, bY + barH * 0.5, string.format("现金 ¥%d   |   网费卡 ¥%d", math.floor(d.cashVal or 0), math.floor(d.cardVal or 0)))
+    local balStr = string.format("现金 ¥%d  |  网费卡 ¥%d", math.floor(d.cashVal or 0), math.floor(d.cardVal or 0))
+    if (d.heldDeposits or 0) > 0 then
+        balStr = balStr .. string.format("  |  在途押金 ¥%d", math.floor(d.heldDeposits))
+    end
+    nvgText(nvg, x + w - 10, bY + barH * 0.5, balStr)
 
     nvgRestore(nvg)
 end

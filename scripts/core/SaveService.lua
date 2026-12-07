@@ -344,8 +344,12 @@ function SaveService.SaveLocal(gameState, opts)
     if not gameState then return false end
     if not opts.keepTimestamp then
         gameState.savedAt = nowSec()
+        gameState.lastSavedAt = gameState.savedAt
         SaveService.status.seq = SaveService.status.seq + 1
         gameState.saveSeq = SaveService.status.seq
+    end
+    if not gameState.lastSavedAt or gameState.lastSavedAt <= 0 then
+        gameState.lastSavedAt = (gameState.savedAt and gameState.savedAt > 0) and gameState.savedAt or nowSec()
     end
     local payload = State.Serialize(gameState)
     local ok = atomicWriteJson(SAVE_FILE, payload)
@@ -417,6 +421,9 @@ function SaveService.SaveCloud(gameState, isManual, cb)
         notifyStatus()
     end
 
+    if not gameState.lastSavedAt or gameState.lastSavedAt <= 0 then
+        gameState.lastSavedAt = (gameState.savedAt and gameState.savedAt > 0) and gameState.savedAt or nowSec()
+    end
     local payload = State.Serialize(gameState)
     local okJson, jsonStr = pcall(cjson.encode, payload)
     if not okJson or #jsonStr > MAX_CLOUD_BYTES then

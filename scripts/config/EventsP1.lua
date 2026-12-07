@@ -214,7 +214,158 @@ local CORE = {
     },
 }
 
--- 额外 40 个多样化日常情境事件（共凑齐 65 个一阶段事件池）
+-- 额外 18 个 D3 中期周期波次与网吧日常事件（83 总池 · >95% 双选决策）
+local MID_WAVES = {
+    {
+        id = "p1_m01", title = "封号潮预警", portrait = "portraits/buddy_ajie.png", minDay = 6, cd = 10,
+        body = "游戏群传今晚官方严查多开脚本，不少人号冻结。",
+        choices = {
+            { label = "切单开稳两天", fx = { mo = 2, en = 4 }, toast = "稳字当头，避开检测风头" },
+            { label = "清缓存硬顶刷", cost = 10, fx = { cash = 28, en = -5 }, toast = "清干净环境硬刷多赚 +¥28" },
+        },
+    },
+    {
+        id = "p1_m02", title = "新游公测黄金周", portrait = "portraits/buddy_dapeng.png", minDay = 8, cd = 12,
+        body = "新版本今天开荒，老板高价收成品材料和开荒位。",
+        choices = {
+            { label = "趁热接开荒单", fx = { cash = 65, en = -8, mo = 5 }, toast = "赶上首波红利，净入 +¥65！" },
+            { label = "先练图记路线", fx = { en = -4, mo = 6, fame = 1 }, toast = "摸熟新机制，名气 +1" },
+        },
+    },
+    {
+        id = "p1_m03", title = "网吧电价上涨风波", portrait = "portraits/npc_laowang.png", minDay = 9, cd = 14,
+        body = "电费上调，老王贴通知下周包时可能小幅调价。",
+        choices = {
+            { label = "趁低价多充卡", cost = 50, fx = { cardBalance = 58, mo = 4 }, toast = "提前囤卡入账 ¥58，省下一笔" },
+            { label = "问问老王转手价", fx = { trust_laowang = 3, mo = 2 }, toast = "老王感叹成本高，顺嘴聊了底价" },
+        },
+    },
+    {
+        id = "p1_m04", title = "文化执法突击夜查", portrait = "portraits/npc_xiaoliu.png", minDay = 10, cd = 12,
+        body = "深夜检查组进店核验证件与消防通道。",
+        choices = {
+            { label = "帮小刘递台账", fx = { trust_xiaoliu = 5, fame = 2, en = -3 }, toast = "配合查验顺利过关，小刘记你人情" },
+            { label = "坐直亮身份证", fx = { mo = -2, hy = 2 }, toast = "乖乖配合查完继续打本" },
+        },
+    },
+    {
+        id = "p1_m05", title = "城市网吧赛海选开", portrait = "portraits/buddy_xiaoya.png", minDay = 11, cd = 14,
+        body = "本地网吧联赛放出海选名额，报名前先练手感。",
+        choices = {
+            { label = "约搭子热身赛", fx = { en = -5, mo = 8, fame = 2 }, toast = "打赢两局练习赛，手感与名气双涨" },
+            { label = "旁观记战术点", fx = { mo = 4, en = 2 }, toast = "偷学了几套套路记在心里" },
+        },
+    },
+    {
+        id = "p1_m06", title = "二手硬件清仓潮", portrait = "portraits/npc_laowang.png", minDay = 12, cd = 12,
+        body = "对面网吧换机淘汰一批微动鼠标和机械键盘。",
+        choices = {
+            { label = "花¥35淘好微动", cost = 35, fx = { cash = 55, mo = 5 }, toast = "挑出良品转手挂咸鱼净赚 ¥20" },
+            { label = "留精力盯主力机", fx = { en = 4, mo = 2 }, toast = "不贪小利，踏实刷主号" },
+        },
+    },
+    {
+        id = "p1_m07", title = "金价早盘突然跳水", portrait = "portraits/buddy_ajie.png", minDay = 7, cd = 10,
+        body = "大商抛货砸盘，交易行金价短时下跌 15%。",
+        choices = {
+            { label = "捂住不急出金", fx = { mo = -2, fame = 1 }, toast = "忍住没割肉，等反弹再出" },
+            { label = "转接现金代练单", fx = { cash = 32, en = -4 }, toast = "灵机一动接现金单 +¥32" },
+        },
+    },
+    {
+        id = "p1_m08", title = "网线施工误挖断线", portrait = "portraits/npc_suwanqing.png", minDay = 9, cd = 14,
+        body = "门口修路挖断光缆，大厅掉线 40 分钟。",
+        choices = {
+            { label = "去吧台顺手理货", fx = { trust_suwanqing = 5, mo = 4, en = -3 }, toast = "苏晚晴退了你一小时网费" },
+            { label = "趁机闭眼补觉", fx = { en = 12, mo = 2 }, toast = "难得断网眯一觉，精力+12" },
+        },
+    },
+    {
+        id = "p1_m09", title = "邻座大佬退坑甩号", portrait = "portraits/patron_16.png", minDay = 13, cd = 16,
+        body = "旁边老哥要进厂拧螺丝，低价打包出账号材料。",
+        choices = {
+            { label = "花¥80整包拿下", cost = 80, fx = { cash = 135, mo = 6 }, toast = "分拆上架后实回 ¥135！" },
+            { label = "帮喊群里接盘", fx = { fame = 2, mo = 3 }, toast = "牵线成交，大佬请你喝罐红牛" },
+        },
+    },
+    {
+        id = "p1_m10", title = "暴雨夜大厅漏水", portrait = "portraits/npc_xiaoliu.png", minDay = 8, cd = 14,
+        body = "空调排水管反水，地板积了一滩。",
+        choices = {
+            { label = "帮拿拖把清理", fx = { trust_xiaoliu = 5, trust_laowang = 3, hy = -3 }, toast = "保住机箱电源，老王记你一回" },
+            { label = "换到靠墙高台座", fx = { mo = 2, en = 2 }, toast = "搬起外设躲开水洼继续刷" },
+        },
+    },
+    {
+        id = "p1_m11", title = "水吧上新夜宵套餐", portrait = "portraits/npc_suwanqing.png", minDay = 5, cd = 10,
+        body = "苏晚晴试做新口味卤蛋拌面，问你咸淡。",
+        choices = {
+            { label = "¥12尝鲜给建议", cost = 12, fx = { fu = 32, mo = 8, trust_suwanqing = 5 }, toast = "饱腹+32 心情+8，晚晴夸你会吃" },
+            { label = "先吃自带压缩饼", fx = { fu = 10, mo = -2 }, toast = "省钱垫垫肚子继续肝" },
+        },
+    },
+    {
+        id = "p1_m12", title = "老同学深夜撞见", portrait = "portraits/avatar_p1.png", minDay = 10, cd = 16,
+        body = "昔日同桌来网吧开黑，看到你在双开搬砖有点惊讶。",
+        choices = {
+            { label = "大方请杯冰可乐", cost = 6, fx = { mo = 6, fame = 2 }, toast = "聊起近况彼此佩服，名气+2" },
+            { label = "点头继续盯boss", fx = { en = -2, cash = 20 }, toast = "收完这波结算 +¥20 再叙" },
+        },
+    },
+    {
+        id = "p1_m13", title = "老王盘账找零出错", portrait = "portraits/npc_laowang.png", minDay = 7, cd = 14,
+        body = "老王刚才多收了一位熟客 ¥20 没察觉。",
+        choices = {
+            { label = "帮核对提醒老王", fx = { trust_laowang = 6, fame = 2, mo = 4 }, toast = "老王赞你眼尖细心，谈盘店好说话" },
+            { label = "只管自己卡余额", fx = { mo = 0 }, toast = "多一事不如少一事" },
+        },
+    },
+    {
+        id = "p1_m14", title = "高配机房散热大修", portrait = "portraits/npc_xiaoliu.png", minDay = 14, cd = 15,
+        body = "电竞赛区停机两小时清灰换硅脂。",
+        choices = {
+            { label = "打下手顺便学装机", fx = { en = -4, mo = 5, trust_xiaoliu = 4 }, toast = "学会拆清显卡风道，以后自配机用得上" },
+            { label = "去大厅凑合挂机", fx = { mo = -2, cash = 18 }, toast = "先用大厅机挂小号捞 +¥18" },
+        },
+    },
+    {
+        id = "p1_m15", title = "游戏主播来借包厢", portrait = "portraits/patron_14.png", minDay = 15, cd = 16,
+        body = "附近小主播直播间网络波动，急借稳定声卡接口。",
+        choices = {
+            { label = "借耳机顺便引流", fx = { fame = 3, cash = 38, mo = 5 }, toast = "主播顺嘴提你代练手稳，名气+3 +¥38" },
+            { label = "专注自己带粉局", fx = { en = -2, mo = 3 }, toast = "不掺和流量局，稳稳刷完本轮" },
+        },
+    },
+    {
+        id = "p1_m16", title = "房东半夜查消防门", portrait = "portraits/npc_laowang.png", minDay = 11, cd = 14,
+        body = "老楼走廊堆了几个空纸箱，物业催今晚清走。",
+        choices = {
+            { label = "搭把手搬下楼卖", fx = { cash = 16, hy = -4, trust_laowang = 4 }, toast = "废品卖了 ¥16，老王记你人情" },
+            { label = "提醒网管来搬", fx = { trust_xiaoliu = 1, mo = 1 }, toast = "发消息喊网管处理好了" },
+        },
+    },
+    {
+        id = "p1_m17", title = "赛季末冲分白热化", portrait = "portraits/buddy_xiaoya.png", minDay = 16, cd = 12,
+        body = "最后三天结算赛季框，接单群里喊价一路飙升。",
+        choices = {
+            { label = "趁高价接一单", fx = { cash = 54, en = -7, mo = 5 }, toast = "熬夜稳拿首胜，加急费 +¥54" },
+            { label = "先养足精力冲榜", fx = { en = 10, mo = 4 }, toast = "先回一口精神，明早继续冲" },
+        },
+    },
+    {
+        id = "p1_m18", title = "老网吧停业传闻起", portrait = "portraits/npc_suwanqing.png", minDay = 18, cd = 18,
+        body = "街对面传来对手扩建消息，老王在考虑股份让利。",
+        choices = {
+            { label = "抓紧攒钱冲股份", fx = { mo = 6, trust_suwanqing = 4 }, toast = "晚晴鼓励你早日入股管事" },
+            { label = "安抚熟客别流失", fx = { fame = 3, trust_laowang = 4 }, toast = "稳住大厅老主顾，店里氛围更好" },
+        },
+    },
+}
+for _, mv in ipairs(MID_WAVES) do
+    CORE[#CORE + 1] = mv
+end
+
+-- 额外 40 个多样化日常情境事件（全双选决策 · 共凑齐 83 个一阶段事件池）
 local FLAVORS = {
     { "p1_f01", "隔壁大哥打鼾如雷", "大半夜隔壁呼噜如雷，整排都在侧目。", -4, 0, 0, 0 },
     { "p1_f02", "免费试喝新汽水", "门口促销发试喝冰汽水，顺手领一罐。", 6, 4, 3, 0 },
@@ -260,16 +411,46 @@ local FLAVORS = {
 
 for _, f in ipairs(FLAVORS) do
     local id, title, body, mo, en, fu, cashBonus = table.unpack(f)
+    local hyFx = (id == "p1_f05" or id == "p1_f13") and fu or 0
+    local choice1, choice2
+    if cashBonus > 0 then
+        choice1 = {
+            label = "收下 +¥" .. cashBonus,
+            fx = { mo = mo, en = en, fu = fu, hy = hyFx, cash = cashBonus },
+            toast = title .. " · 收益 +¥" .. cashBonus,
+        }
+        choice2 = {
+            label = "让给熟人攒人情",
+            fx = { mo = 4, fame = 1 },
+            toast = "口碑微微看涨，名气+1",
+        }
+    elseif mo < 0 or en < 0 or fu < 0 then
+        choice1 = {
+            label = "起身活动缓口气",
+            fx = { mo = math.max(-2, mo + 3), en = math.max(1, en + 4), fu = fu, hy = hyFx },
+            toast = title .. " · 稍微缓了一口",
+        }
+        choice2 = {
+            label = "戴紧耳机硬肝到底",
+            fx = { mo = mo, en = en - 2, cash = 8 },
+            toast = "硬扛下来多赶一单 +¥8",
+        }
+    else
+        choice1 = {
+            label = "顺手互动沾沾喜",
+            fx = { mo = mo, en = en, fu = fu, hy = hyFx },
+            toast = title .. " · 状态舒畅",
+        }
+        choice2 = {
+            label = "趁机闭眼小憩5分",
+            fx = { en = math.max(3, en + 3), mo = 1 },
+            toast = "借隙喘了口气，精力略回",
+        }
+    end
     CORE[#CORE + 1] = {
         id = id, title = title, portrait = "portraits/avatar_p1.png", minDay = (id == "p1_f38") and 6 or 3, cd = 12,
         body = body,
-        choices = {
-            {
-                label = cashBonus > 0 and ("顺手收下 +¥" .. cashBonus) or "知道了",
-                fx = { mo = mo, en = en, fu = fu, hy = (id == "p1_f05" or id == "p1_f13") and fu or 0, cash = cashBonus },
-                toast = title .. " 处理完成",
-            },
-        },
+        choices = { choice1, choice2 },
     }
 end
 

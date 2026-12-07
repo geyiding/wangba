@@ -88,7 +88,7 @@ function GameEngine.StartNewGame(originId)
     State.RecordAssetSnapshot(s)
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
-    State.Toast("先找前台苏晚晴核验身份证开卡")
+    State.Toast("去前台核验身份证开卡")
     State.AddLog(s, "以「" .. origin.name .. "」开局，落地南城极速网吧")
     if onPhaseChangedCb then onPhaseChangedCb(s) end
     return s
@@ -107,6 +107,7 @@ function GameEngine.LoadStateIntoPlay(loadedState)
     end
     GameEngine.mode = "playing"
     State.ClearRuntime()
+    GameEngine.ComputeOfflineEarnings(loadedState, os.time())
     clockAccum, sliceCounter, p2HourAccum = 0, 0, 0
     SaveService.ResetTimers()
     State.Bump(loadedState)
@@ -165,8 +166,8 @@ local function checkChapters()
         elseif ch == 2 and (assets >= 2800 or (s.studio and s.studio.unlocked)) then
             s.chapter = 3
             s.npcs.laoli.met = true
-            QQBus.PushNpc(s, "xiaoliu", "「拉3位好感≥82铁杆小弟，就能包厢收菜买网吧！」")
-            State.runtime.chapterBanner = { title = "★ 开启铁杆团队冲刺阶段", subtitle = "培养3名好感≥82小弟包VIP包厢自动收菜，攒钱盘店买网吧！", t = 3.5 }
+            QQBus.PushNpc(s, "xiaoliu", "「拉3位好感≥85铁杆小弟，就能包厢收菜买网吧！」")
+            State.runtime.chapterBanner = { title = "★ 开启铁杆团队冲刺阶段", subtitle = "培养3名好感≥85小弟包VIP包厢自动收菜，攒钱买股份！", t = 3.5 }
             State.AddLog(s, "积蓄达标，开启包厢工作室冲刺买网吧阶段")
         elseif ch == 3 and (assets >= 15000 or ((s.pandian and (s.pandian.sharePct or 0) >= 5)) or ((s.studio and s.studio.unlocked) and assets >= 12000)) then
             s.chapter = 4
@@ -1660,12 +1661,22 @@ function GameEngine.ActivateRaidDoubleAd()
     local s = GameEngine.state
     if not s or not s.p1 then return false end
     local ab = State.EnsureAdBuffs(s)
-    ab.raidDoubleRounds = 6
+    local dNow = s.day or 1
+    if (ab.raidSupplyDay or 0) ~= dNow then
+        ab.raidSupplyDay = dNow
+        ab.raidSupplyCount = 0
+    end
+    if (ab.raidSupplyCount or 0) >= 3 then
+        State.Toast("今日八宝粥装备赞助已达 3/3 次上限")
+        return false
+    end
+    ab.raidSupplyCount = (ab.raidSupplyCount or 0) + 1
+    ab.raidDoubleRounds = 4
     SaveService.MarkDirty(s)
     State.Bump(s)
     Audio.Play("wb_upgrade")
-    State.Float("八宝粥爆率×2", "amber")
-    State.Toast("广告奖励：八宝粥大红爆率×2（6轮）")
+    State.Float("八宝粥赞助 +25%", "amber")
+    State.Toast(string.format("广告奖励：八宝粥装备赞助 +25%%产出（4轮，今日 %d/3）", ab.raidSupplyCount))
     return true
 end
 
@@ -1675,9 +1686,9 @@ function GameEngine.ClaimDailySummaryAdBonus(snapDay, snapIncome)
     local ab = State.EnsureAdBuffs(s)
     local dNum = tonumber(snapDay) or (s.day or 1)
     if (ab.dailyBonusClaimedDay or 0) == dNum then
-        return { ok = false, reason = "今日总结红包已领过" }
+        return { ok = false, reason = "今日加班费已领过" }
     end
-    local pct = (GameEngine.rng and GameEngine.rng:Int(30, 100)) or 60
+    local pct = 50
     local baseInc = tonumber(snapIncome)
     if baseInc == nil then
         local dl = (s.p1.dailyLedger and (s.p1.dailyLedger.day == dNum)) and s.p1.dailyLedger or s.p1.lastDailySummary
@@ -1688,11 +1699,11 @@ function GameEngine.ClaimDailySummaryAdBonus(snapDay, snapIncome)
     ab.dailyBonusLastAmt = bonus
     ab.dailyBonusLastPct = pct
     s.cash = (s.cash or 0) + bonus
-    State.RecordIncome(s, bonus, "other", "当日红包")
+    State.RecordIncome(s, bonus, "other", "今日加班费")
     SaveService.MarkDirty(s)
     State.Bump(s)
     Audio.Play("wb_bigdrop")
-    State.Toast(string.format("当日红包抽中 %d%% · +¥%d！", pct, bonus))
+    State.Toast(string.format("已领第%d天加班费（50%% · +¥%d）！", dNum, bonus))
     return { ok = true, amount = bonus, pct = pct, day = dNum }
 end
 
@@ -1868,7 +1879,7 @@ function GameEngine.AnswerNight(yes)
     if not s then return end
     local seat = Seats.Get(s.p1.seat)
     if yes then
-        local cost = math.floor(seat.night * (s.p1.regularBonus and 0.85 or 1.0))
+        local cost = Needs.GetNightCost(s, seat)
         local cardBal = s.p1.cardBalance or 0
         local cash = s.cash or 0
         if cardBal >= cost then
@@ -1959,6 +1970,121 @@ end
 -- ---------------------------------------------------------------------------
 -- 帧循环推进 (dt 已钳制 <= 0.05)
 -- ---------------------------------------------------------------------------
+function GameEngine.CalcPassiveHourlyRate(s)
+    if not s then return 0 end
+    if s.phase == 2 then
+        return math.max(0, State.EstimateP2DailyNet(s) / 24.0)
+    end
+    local studioRate = 0
+    if s.studio and s.studio.unlocked then
+        studioRate = Studio.CalcHourlyRate(s)
+    end
+    local crewRate = 0
+    local crewMembers = (s.p1 and s.p1.crew and s.p1.crew.members) or {}
+    local assignedMap = {}
+    for _, id in ipairs((s.studio and s.studio.assignedIds) or {}) do
+        assignedMap[id] = true
+    end
+    for _, m in ipairs(crewMembers) do
+        if m and not m.strike and not assignedMap[m.id] then
+            crewRate = crewRate + 10.0 + math.max(0, ((m.tech or 75) - 70) * 0.4)
+        end
+    end
+    return studioRate + crewRate
+end
+
+function GameEngine.TickRealTimeIdlePool(s, dt)
+    if not s or s.phase ~= 1 or not s.p1 then return 0 end
+    local rate = GameEngine.CalcPassiveHourlyRate(s)
+    if rate <= 0 then return 0 end
+    local cdt = math.max(0, tonumber(dt) or 0)
+    if cdt <= 0 then return 0 end
+    local cap = math.max(0, rate * 8.0)
+    local cur = s.p1.idlePool or 0
+    if cur >= cap then return 0 end
+    local gain = (rate / 60.0) * cdt
+    local nextPool = math.min(cap, cur + gain)
+    local added = nextPool - cur
+    s.p1.idlePool = nextPool
+    if math.floor(nextPool) > math.floor(cur) then
+        State.Bump(s)
+    end
+    return added
+end
+
+function GameEngine.CollectIdlePool(s)
+    s = s or GameEngine.state
+    if not s or not s.p1 then return false, 0 end
+    local poolAmt = math.floor((s.p1.idlePool or 0) + 0.5)
+    local studioAmt = 0
+    if s.studio and s.studio.unlocked and (s.studio.vaultCash or 0) >= 1 then
+        studioAmt = math.floor(s.studio.vaultCash + 0.5)
+        s.studio.vaultCash = 0
+        s.studio.vaultHours = 0
+        s.studio.totalEarned = (s.studio.totalEarned or 0) + studioAmt
+    end
+    local total = poolAmt + studioAmt
+    if total <= 0 then
+        State.Toast("挂机待收池空空如也，小弟正在继续攒账中")
+        return false, 0
+    end
+    s.p1.idlePool = 0
+    s.cash = (s.cash or 0) + total
+    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + total
+    State.RecordIncome(s, total, "studio", "一键收账+¥" .. total)
+    Audio.Play("wb_bigdrop")
+    State.Float("一键收账 +¥" .. total, "gold")
+    State.Toast(string.format("结清小弟与包厢挂机收益 +¥%d！", total))
+    State.AddLog(s, string.format("一键收账领回挂机收益 ¥%d", total))
+    SaveService.MarkDirty(s)
+    State.Bump(s)
+    return true, total
+end
+
+function GameEngine.ComputeOfflineEarnings(s, nowUnixSec)
+    if not s then return nil end
+    local lastTs = tonumber(s.lastSavedAt) or 0
+    local nowTs = tonumber(nowUnixSec) or 0
+    if lastTs <= 0 or nowTs <= lastTs then return nil end
+    local elapsed = nowTs - lastTs
+    if elapsed < 300 then return nil end
+    local cappedSec = math.min(8 * 3600, elapsed)
+    local hours = cappedSec / 3600.0
+    local hourlyRate = GameEngine.CalcPassiveHourlyRate(s)
+    local amt = math.floor(hourlyRate * hours * 0.50 + 0.5)
+    if amt <= 0 then return nil end
+    local rep = {
+        seconds = cappedSec,
+        hours = hours,
+        amount = amt,
+        note = string.format("离店 %.1f 小时（按50%%效率结算）", hours),
+    }
+    State.runtime.pendingOfflineReport = rep
+    return rep
+end
+
+function GameEngine.ClaimOfflineReport()
+    local s = GameEngine.state
+    local rep = State.runtime.pendingOfflineReport
+    State.runtime.pendingOfflineReport = nil
+    if not s or not rep or (rep.amount or 0) <= 0 then return 0 end
+    local amt = math.floor(rep.amount)
+    s.cash = (s.cash or 0) + amt
+    if s.phase == 1 and s.p1 then
+        s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + amt
+        State.RecordIncome(s, amt, "studio", "离线收益+¥" .. amt)
+    elseif s.phase == 2 and s.p2 and s.p2.daily then
+        s.p2.daily.revOther = (s.p2.daily.revOther or 0) + amt
+        s.p2.totalRevP2 = (s.p2.totalRevP2 or 0) + amt
+    end
+    Audio.Play("wb_bigdrop")
+    State.Float("离线收益 +¥" .. amt, "gold")
+    State.Toast(string.format("收下离线挂机收益 +¥%d", amt))
+    SaveService.MarkDirty(s)
+    State.Bump(s)
+    return amt
+end
+
 function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
     local cdt = math.min(math.max(dt or 0, 0), 0.05)
     if allowRandomEvents == nil then allowRandomEvents = true end
@@ -2000,6 +2126,7 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
         if allowRandomEvents and rt.pendingDeskAlert then
             return "desk_alert"
         end
+        GameEngine.TickRealTimeIdlePool(s, cdt)
         if not GameEngine.IsTimeFlowing(s) then
             return nil
         end
@@ -2052,7 +2179,7 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
                 if bs[i].ttl <= 0 then table.remove(bs, i) end
             end
 
-            local hourSeconds = (p2.speedMul == 2 or s.speedMul == 2) and 1.3 or 2.4
+            local hourSeconds = (p2.speedMul == 2 or s.speedMul == 2) and 3.4 or 6.8
             p2HourAccum = p2HourAccum + cdt
             if p2HourAccum >= hourSeconds then
                 p2HourAccum = p2HourAccum - hourSeconds

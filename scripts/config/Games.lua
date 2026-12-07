@@ -11,6 +11,19 @@ Games.RAID_BIG_REDS = {
     "海洋之泪",
     "复苏呼吸机",
     "曼德尔超算核",
+    "机械金表",
+    "军用加密盘",
+    "黑鹰匕首",
+    "鎏金王冠",
+    "热成像仪",
+    "黑金印章",
+    "量子密钥",
+}
+
+Games.RAID_TIERS = {
+    { id = 1, name = "裸跑", cost = 0,  baseWinRate = 0.70, baseRedProb = 0.01,  redMul = 8,  baseYieldMul = 0.95, failLoseLoot = false, desc = "0成本试手 · 大红=时金×8" },
+    { id = 2, name = "半装", cost = 15, baseWinRate = 0.65, baseRedProb = 0.03,  redMul = 15, baseYieldMul = 1.35, failLoseLoot = false, desc = "门票¥15 · 大红=时金×15" },
+    { id = 3, name = "满配", cost = 55, baseWinRate = 0.62, baseRedProb = 0.055, redMul = 20, baseYieldMul = 2.30, failLoseLoot = true,  desc = "门票¥55 · 大红=时金×20" },
 }
 
 Games.RECHARGE_TIERS = {
@@ -111,8 +124,8 @@ Games.DATA = {
     },
     companion = {
         key = "companion",
-        name = "《比心连麦》",
-        short = "比心连麦",
+        name = "《暖心连麦》",
+        short = "暖心连麦",
         tag = "情绪变现",
         tagColor = "magenta",
         minCh = 0,
@@ -238,7 +251,7 @@ Games.BOOST_ORDERS = {
     { id = "star_promo",      gameKey = "boost",     senderPref = "feijie",   tier = "normal", title = "星耀晋级加急单",       baseDeposit = 30,  baseReward = 68,  duration = 60,  slices = 2, expireMin = 45, baseWinRate = 0.88, volMin = 0.88, volMax = 1.22, weight = 24, minDay = 2, minFame = 0,  minSkill = 5 },
     { id = "raid_escort_qq",  gameKey = "raid",      senderPref = "kshen",    tier = "normal", title = "八宝粥绝密护航单",     baseDeposit = 36,  baseReward = 82,  duration = 60,  slices = 2, expireMin = 40, baseWinRate = 0.84, volMin = 0.90, volMax = 1.25, weight = 18, minDay = 2, minFame = 12, minSkill = 12 },
     { id = "boss_custom",     gameKey = "boost",     senderPref = "feijie",   tier = "normal", title = "排位指定英雄单",       baseDeposit = 38,  baseReward = 84,  duration = 60,  slices = 2, expireMin = 40, baseWinRate = 0.85, volMin = 0.88, volMax = 1.24, weight = 18, minDay = 2, minFame = 14, minSkill = 14 },
-    { id = "comp_vip_qq",     gameKey = "companion", senderPref = "bosslady", tier = "normal", title = "比心包厢开麦专陪",     baseDeposit = 32,  baseReward = 78,  duration = 60,  slices = 2, expireMin = 38, baseWinRate = 0.86, volMin = 0.90, volMax = 1.26, weight = 16, minDay = 3, minFame = 18, minSkill = 15 },
+    { id = "comp_vip_qq",     gameKey = "companion", senderPref = "bosslady", tier = "normal", title = "暖心包厢开麦专陪",     baseDeposit = 32,  baseReward = 78,  duration = 60,  slices = 2, expireMin = 38, baseWinRate = 0.86, volMin = 0.90, volMax = 1.26, weight = 16, minDay = 3, minFame = 18, minSkill = 15 },
     { id = "king_trial",      gameKey = "boost",     senderPref = "feijie",   tier = "normal", title = "王者渡劫冲星单",       baseDeposit = 48,  baseReward = 102, duration = 90,  slices = 3, expireMin = 35, baseWinRate = 0.82, volMin = 0.90, volMax = 1.28, weight = 15, minDay = 3, minFame = 22, minSkill = 20 },
     -- 大老板单（随名气与人脉提升权重与单价）
     { id = "gold_carry_vip",  gameKey = "gold",      senderPref = "feijie",   tier = "whale",  title = "团本带老板清票肥单",   baseDeposit = 60,  baseReward = 126, duration = 90,  slices = 3, expireMin = 34, baseWinRate = 0.80, volMin = 1.20, volMax = 1.65, weight = 14, minDay = 3, minFame = 26, minSkill = 24 },

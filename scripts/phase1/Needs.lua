@@ -52,13 +52,28 @@ function Needs.Efficiency(s)
     if (st.he or 80) < 30 then e = e * 0.75 end
     if (st.hy or 50) < 25 then e = e * 0.92 end
     if (p1.chronic and p1.chronic.cervical or 0) >= 60 then e = e * 0.92 end
-    if p1.hallLagActive then e = e * 0.78 end
+    if p1.hallLagActive and (not p1.customRig) then e = e * 0.78 end
     if p1.phoneBuffs and (p1.phoneBuffs.liuBoostSlices or 0) > 0 then e = e * 1.08 end
     local pb = Browser.GetPeripheralBonuses(s)
     if (pb.effBonus or 0) > 0 then
         e = e * (1.0 + pb.effBonus)
     end
-    return math.max(0.20, math.min(1.25, e))
+    if s and s.pandian and (s.pandian.sharePct or 0) >= 1 then
+        e = e * 1.05
+    end
+    return math.max(0.20, math.min(1.30, e))
+end
+
+function Needs.GetSeatCostFactor(s)
+    local p1 = s and s.p1
+    local reg = (p1 and p1.regularBonus) and 0.85 or 1.0
+    local share = (s and s.pandian and (s.pandian.sharePct or 0) >= 1) and 0.80 or 1.0
+    return reg * share
+end
+
+function Needs.GetNightCost(s, seat)
+    if not seat then return 0 end
+    return math.max(1, math.floor((seat.night or 18) * Needs.GetSeatCostFactor(s)))
 end
 
 function Needs.FormatFx(fx)
@@ -188,6 +203,7 @@ end
 
 function Needs.BuyItem(s, item, isStore, advanceMinutesFn, deferApply)
     if not item then return false, "无效商品" end
+    -- 注：morningOnly 当前配合 C4 便利店早点摊位恢复时生效（Items.STORE 为空时不触发）
     if item.morningOnly and not Clock.IsMorningWindow(s.minute) then
         State.Toast("包子豆浆仅 06:00-10:00 出摊")
         return false, "非早点时段"
@@ -231,8 +247,34 @@ function Needs.BuyGear(s, gear)
     s.p1.gear[gear.id] = true
     Audio.Play("wb_upgrade")
     State.Float("装备：" .. gear.name, "amber")
-    State.Toast("闲鱼淘到：" .. gear.name .. "（花费 ¥" .. price .. "）")
-    State.AddLog(s, "购入闲鱼外设：" .. gear.name)
+    State.Toast("咸鱼淘到：" .. gear.name .. "（花费 ¥" .. price .. "）")
+    State.AddLog(s, "购入咸鱼外设：" .. gear.name)
+    State.Bump(s)
+    return true
+end
+
+Needs.CUSTOM_RIG_COST = 2600
+
+function Needs.BuyCustomRig(s)
+    if not s or not s.p1 then return false end
+    if s.p1.customRig then
+        State.Toast("已组装好自配主力机")
+        return false
+    end
+    local cost = Needs.CUSTOM_RIG_COST
+    if (s.cash or 0) < cost then
+        State.Toast("组装主力机需现金 ¥" .. cost)
+        return false
+    end
+    s.cash = s.cash - cost
+    State.RecordExpense(s, cost, "rig")
+    s.p1.customRig = true
+    s.p1.hallLagActive = false
+    State.runtime.sceneFlash = { t = 1.0, kind = "rig" }
+    Audio.Play("wb_upgrade")
+    State.Float("自配主力机 +30%产出!", "gold")
+    State.Toast("装好主力机！免卡/+1窗/+30%")
+    State.AddLog(s, "花 ¥2600 组装自配主力机（大厅免卡顿，窗口+1，全产出+30%）")
     State.Bump(s)
     return true
 end
@@ -331,7 +373,7 @@ function Needs.StepSlice(s, rng)
     -- 1) 上网卡按半小时计费（仅当刷卡上机中且非离店睡眠、非包夜时段时扣卡；绝不扣现金）
     local offSiteSleep = p1.sleeping and (p1.sleepKind ~= "seat")
     if p1.pcOnline and not offSiteSleep and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
-        local fee = (seat.price * (p1.regularBonus and 0.85 or 1.0)) * 0.5
+        local fee = (seat.price * Needs.GetSeatCostFactor(s)) * 0.5
         if (p1.cardBalance or 0) >= fee then
             p1.cardBalance = math.max(0, (p1.cardBalance or 0) - fee)
             p1.pcSessionCost = (p1.pcSessionCost or 0) + fee
