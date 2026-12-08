@@ -19,6 +19,7 @@ local OrderGroup = require("phase1/OrderGroup")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
+local LifeFriends = require("phase1/LifeFriends")
 local Skills = require("phase1/Skills")
 local Audio = require("core/AudioService")
 local MarketDeskApp = require("ui/MarketDeskApp")
@@ -290,10 +291,10 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         width = "100%", height = 84, gap = 6, paddingHorizontal = 6, justifyContent = "space-between", alignItems = "center",
         flexShrink = 0, overflow = "visible",
         children = {
-            makeAppTile({ id = "xianyu", title = "咸鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeAppTile({ id = "tieba",  title = "水吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",  hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeAppTile({ id = "esports", title = "电竞赛事", icon = "Textures/ui_hd/phone_apps/app_esports.png", hasDot = true, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
-            makeEmptySlot(),
+            makeAppTile({ id = "xianyu",     title = "咸鱼淘货", icon = "Textures/ui_hd/phone_apps/app_xianyu.png",     hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "tieba",      title = "水吧招单", icon = "Textures/ui_hd/phone_apps/app_tieba.png",      hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "esports",    title = "电竞赛事", icon = "Textures/ui_hd/phone_apps/app_esports.png",    hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "shortvideo", title = "短视频",   icon = "Textures/ui_hd/phone_apps/app_shortvideo.png", hasDot = false, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
         },
     }
 
@@ -356,6 +357,7 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         local hasQq = false
         if OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then hasQq = true end
         if not hasQq and QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then hasQq = true end
+        if not hasQq and LifeFriends and LifeFriends.HasUnread and LifeFriends.HasUnread(s) then hasQq = true end
         if not hasQq and PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then hasQq = true end
         if not hasQq then
             for _, st in pairs(s.npcs or {}) do

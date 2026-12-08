@@ -178,6 +178,7 @@ do
     -- 测试：先开陪玩(single, 60m/轮)跑30m(半轮未结算)，期间QQ急单到来，强切抢单应作废陪玩半轮收益！
     -- 先清空前序对赌章节顺带触发的NPC消息，隔离验证仅靠QQ急单不会强亮QQ红点
     for _, n in pairs(s.npcs or {}) do n.unread = false; n.requestPending = false end
+    for _, lf in pairs(s.p1.lifeFriends or {}) do lf.unread = false end
     s.p1.st.en = 95; s.p1.st.mo = 90; s.p1.st.fu = 85; s.p1.sleeping = false
     s.p1.companionFans = 0
     local cashBeforeSemi = s.cash
@@ -188,6 +189,7 @@ do
     V.assert(#(s.p1.boostDispatch.offers or {}) >= 1, "到点未生成QQ群待抢单!")
     -- 陪玩途中可能解锁「老板娘」好友申请(属真实可操作红点)，此处清空NPC标志以隔离验证“仅群内可选抢单”不亮QQ红点
     for _, n in pairs(s.npcs or {}) do n.unread = false; n.requestPending = false end
+    for _, lf in pairs(s.p1.lifeFriends or {}) do lf.unread = false end
     V.assert(PhoneModal.HasAlert(s) == false, "群内可选抢单不应强挂QQ红点逼玩家接单")
     -- 用《农药》QQ单测强切打断（同时测试全品类单进ClaimQQOrder）
     local boostCut = GameEngine.RollBoostOrder(s, "normal", "boost")
@@ -4592,4 +4594,307 @@ do
     V.assert(ratio <= 1.50, "D5: 三流派抵达二阶段时长比应 <= 1.50（当前 " .. string.format("%.2f", ratio) .. "）")
 
     print("[PASS] B30 整改方案 Batch 4 全量与全流程节奏测试通过 (D4/D2/D3/C3/D5)")
+end
+
+-- ---------------------------------------------------------------------------
+-- B31: 招募名气+好感双门槛、好感命名统一、慢节奏(+1/+2)、每日限请客1次与灰态点击提醒
+-- ---------------------------------------------------------------------------
+do
+    local s31 = GameEngine.StartNewGame("street")
+    Crew.InitRoster(s31, GameEngine.rng)
+    s31.cash = 500
+    s31.day = 3
+
+    -- 1) 初始好感慢起步：过客=0，非搭子常驻(胖虎)=3，阿杰=4，大鹏=3，小雅=2
+    V.assert(Crew.GetCandidateTrust(s31, "sutang") == 0, "B31: 过客苏糖初始好感应为 0")
+    V.assert(Crew.GetCandidateTrust(s31, "panghu") == 3, "B31: 非搭子常驻(胖虎)初始好感应为 3")
+    V.assert(Crew.GetCandidateTrust(s31, "ajie") == 4, "B31: 阿杰初始好感应为 4")
+
+    -- 2) 聊聊 +1 / 请红牛 +2 且同日限请客1次（含跨入口共用 treatedDay）
+    s31.p1.crew.visitors.sutang.present = true
+    local okChat = Crew.InteractPerson(s31, "sutang", "chat")
+    V.assert(okChat == true and Crew.GetCandidateTrust(s31, "sutang") == 1, "B31: 聊聊应仅增加 1 点好感")
+    local okChat2 = Crew.InteractPerson(s31, "sutang", "chat")
+    V.assert(okChat2 == false, "B31: 同日同一人只能闲聊 1 次")
+
+    local cashBeforeTreat = s31.cash
+    local okTreat = Crew.TreatBeforeTalk(s31, "sutang")
+    V.assert(okTreat == true and s31.cash == cashBeforeTreat - 12, "B31: 请喝红牛应扣 ¥12")
+    V.assert(Crew.GetCandidateTrust(s31, "sutang") == 3, "B31: 请喝红牛应增加 2 点好感 (1+2=3)")
+    local okTreat2 = Crew.TreatBeforeTalk(s31, "sutang")
+    local okTreatBar = Crew.InteractPerson(s31, "sutang", "treat")
+    V.assert(okTreat2 == false and okTreatBar == false, "B31: 同一人每日只能请客 1 次")
+
+    s31.day = 4
+    local okNextDay = Crew.TreatBeforeTalk(s31, "sutang")
+    V.assert(okNextDay == true and Crew.GetCandidateTrust(s31, "sutang") == 5, "B31: 次日应刷新每日请客次数并好感+2")
+
+    -- 3) 名气+好感双门槛检验：两者皆缺 / 仅缺名气 / 仅缺好感
+    State.AddFame(s31, 17 - State.GetFame(s31))
+    local okBoth, rBoth = Crew.CanNegotiate(s31, "sutang", "fair")
+    V.assert(okBoth == false and rBoth == "需名气20·好感48", "B31: 名气与好感均不足时应提示双门槛: " .. tostring(rBoth))
+
+    Crew.AddCandidateTrust(s31, "sutang", 48 - Crew.GetCandidateTrust(s31, "sutang"))
+    local okRepOnly, rRepOnly = Crew.CanNegotiate(s31, "sutang", "fair")
+    V.assert(okRepOnly == false and rRepOnly == "需名气20", "B31: 仅缺名气时应提示需名气20: " .. tostring(rRepOnly))
+
+    State.AddFame(s31, 22 - State.GetFame(s31))
+    local okTrustSkim, rTrustSkim = Crew.CanNegotiate(s31, "sutang", "skim")
+    V.assert(okTrustSkim == false and rTrustSkim == "需好感58", "B31: 名气够但三五分成好感不够时应提示需好感58: " .. tostring(rTrustSkim))
+    Crew.AddCandidateTrust(s31, "sutang", 10)
+    V.assert(Crew.CanNegotiate(s31, "sutang", "skim") == true, "B31: 名气22+好感58应允许签三五分成")
+
+    -- 4) 置灰按钮点击回调提醒 (UITheme.Button SetDisabledHint / SetOnDisabledClick)
+    local UIThemeMod = require("ui/UITheme")
+    local testBtn = UIThemeMod.Button { text = "测试", disabledHint = "需先达到名气20" }
+    testBtn:SetBtnDisabled(true)
+    V.assert(testBtn._disabled == true and testBtn._disabledHint == "需先达到名气20", "B31: 置灰按钮应绑定 disabledHint 提醒文案")
+    local clickFn = (type(testBtn.onClick) == "function" and testBtn.onClick)
+        or (testBtn.props and testBtn.props.onClick)
+        or (testBtn._props and testBtn._props.onClick)
+    if clickFn then
+        State.runtime.toast.text = ""
+        clickFn(testBtn, {})
+        V.assert(State.runtime.toast.text == "需先达到名气20", "B31: 置灰按钮点击应触发 disabledHint Toast 提醒")
+    end
+
+    -- 5) 契约与文案无单字「情」歧义简称
+    for _, ct in ipairs(Crew.CONTRACTS) do
+        V.assert(not tostring(ct.tag or ""):find("情"), "B31: 合约标签不得使用易混淆简称「情」: " .. tostring(ct.tag))
+    end
+
+    print("[PASS] B31 小弟双门槛、好感明晰命名、慢节奏请客限制与置灰提醒测试通过")
+end
+
+-- ============================================================================
+-- B32: 毒奶粉掉落飞向金币 / 吃喝联动清桌 / 23点包夜提醒 / 置灰对比度与累倒快捷出金
+-- ============================================================================
+do
+    GameEngine.StartNewGame("street")
+    local s = GameEngine.state
+    s.p1.idVerified = true
+    s.tutorialStep = 0
+
+    -- 1) PcAutoLootShow 爆出道具进入飞向金币队列并可正常飞抵归零
+    local PcAutoLootShow = require("ui/PcAutoLootShow")
+    PcAutoLootShow.ResetAll()
+    PcAutoLootShow.SetCanvasRect(20, 40, 320, 180)
+    local fakeWin = { id = 99, key = "gold", mode = 1, active = true }
+    -- Tick 钳制 dt <= 0.10，循环 60 次 = 6.0s > 2.60 + 0.45 + 2.45 = 5.50s
+    for _ = 1, 60 do
+        PcAutoLootShow.Tick(0.10, s, fakeWin, GameEngine.rng)
+    end
+    local flyBefore = PcAutoLootShow.GetFlyingCount()
+    V.assert(flyBefore > 0, "B32: 毒奶粉爆装退场后应转入屏幕级飞向金币队列, got " .. tostring(flyBefore))
+    local arrivedCount = 0
+    for _ = 1, 20 do
+        PcAutoLootShow.TickFlying(0.10, 48, 360, function()
+            arrivedCount = arrivedCount + 1
+        end)
+    end
+    V.assert(arrivedCount > 0 and PcAutoLootShow.GetFlyingCount() == 0,
+        "B32: 飞行掉落物应在规定时间内飞抵金币图标并触发回调, arrived=" .. tostring(arrivedCount)
+        .. ", left=" .. tostring(PcAutoLootShow.GetFlyingCount()))
+    PcAutoLootShow.ResetAll()
+
+    -- 2) 清桌与吃东西/喝水挂钩：纯挂机不产生垃圾，吃喝后产生垃圾且 CleanDeskTrash 可清理
+    s.p1.deskTrash = 0
+    s.p1.pcOnline = true
+    s.p1.st.en = 80
+    s.p1.st.fu = 80
+    s.p1.st.mo = 80
+    for _ = 1, 8 do
+        Needs.StepSlice(s, GameEngine.rng)
+    end
+    V.assert((s.p1.deskTrash or 0) == 0, "B32: 仅坐着不上食饮不应自动产生桌面垃圾, got " .. tostring(s.p1.deskTrash))
+    V.assert(GameEngine.CleanDeskTrash() == false, "B32: 桌面干净时 CleanDeskTrash 应返回 false")
+
+    s.cash = 200
+    local foodItem = Items.BAR[1]
+    V.assert(foodItem ~= nil, "B32: Items.BAR[1] 应存在")
+    local okBuy = Needs.BuyItem(s, foodItem, false)
+    V.assert(okBuy == true and (s.p1.deskTrash or 0) >= 1, "B32: 吃喝消费后桌面应产生待清理包装垃圾")
+    local okClean = GameEngine.CleanDeskTrash()
+    V.assert(okClean == true and (s.p1.deskTrash or 0) == 0, "B32: CleanDeskTrash 应清空桌面垃圾")
+
+    -- 3) 23:00 包夜提醒在 2x 跳过整点(23:02)仍必触发，且拒绝后当晚不再重复弹窗
+    GameEngine.StartNewGame("street")
+    s = GameEngine.state
+    s.p1.idVerified = true
+    s.tutorialStep = 0
+    s.phase = 1
+    s.p1.pcOnline = true
+    s.p1.cardBalance = 30
+    s.p1.activity = "gold"
+    s.p1.nightPass = false
+    s.p1.askedNight = false
+    s.p1.sleeping = false
+    s.p1.inShift = false
+    s.p1.st.en = 75
+    s.p1.st.fu = 75
+    s.p1.st.mo = 75
+    s.p1.st.he = 85
+    s.speedMul = 2
+    s.minute = 23 * 60 + 2
+    local sigNight = nil
+    for _ = 1, 15 do
+        local sig = GameEngine.Update(0.05, false, true)
+        if sig == "ask_night" then
+            sigNight = sig
+            break
+        end
+    end
+    V.assert(sigNight == "ask_night" and s.p1.askedNight == true and State.runtime.pendingNightAsk == true,
+        "B32: 23:02 2倍速越过整点仍应触发 ask_night 并标记 askedNight, sig=" .. tostring(sigNight))
+    GameEngine.AnswerNight(false)
+    V.assert(s.p1.askedNight == true and State.runtime.pendingNightAsk == false,
+        "B32: 拒绝包夜后应保持 askedNight=true 且清空 pendingNightAsk")
+    s.minute = 23 * 60 + 25
+    local reaskFound = false
+    for _ = 1, 15 do
+        if GameEngine.Update(0.05, false, true) == "ask_night" then
+            reaskFound = true
+            break
+        end
+    end
+    V.assert(not reaskFound, "B32: 拒绝包夜后当晚不应反复弹窗提醒")
+
+    -- 4) UITheme 置灰按钮对比度 + NarrativeModals 累倒界面平台快捷出金解锁青旅/洗浴
+    local UIThemeMod = require("ui/UITheme")
+    local disBtn = UIThemeMod.Button { text = "不可点", variant = "slate" }
+    disBtn:SetBtnDisabled(true)
+    V.assert(disBtn._disabled == true and disBtn._frameBg._disabled == true,
+        "B32: 暗色主题置灰按钮应同步设置 _disabled 与底框 _disabled 状态")
+
+    GameEngine.StartNewGame("street")
+    s = GameEngine.state
+    s.p1.idVerified = true
+    s.tutorialStep = 0
+    s.cash = 26
+    s.p1.wallets.gold = 184.1
+    s.p1.gold = 184.1
+    NarrativeModals.OpenRestPrompt()
+    local spotNet, spotWan = Market.CalcSpotSellAll(s)
+    V.assert((spotWan or 0) >= 184 and (spotNet or 0) > 50,
+        "B32: 累倒时应正确估算可秒到账的现价出金额度")
+    local okSell, gotCash = Market.SpotSellAll(s)
+    V.assert(okSell == true and (gotCash or 0) > 50,
+        "B32: 累倒时现价出金应立即变现到账现金, gotCash=" .. tostring(gotCash))
+    NarrativeModals.OpenRestPrompt()
+    V.assert(s.cash >= 48 and (s.p1.gold or 0) < 0.5,
+        "B32: 现价出金后现金应立即足以解锁青旅/洗浴且清空已售币, cash=" .. tostring(s.cash))
+
+    print("[PASS] B32 飞向金币 / 吃喝清桌 / 23点包夜提醒 / 置灰对比与累倒快捷出金测试通过")
+end
+
+-- ============================================================================
+-- B33: 手机「短视频」App（24条/上滑无限刷/每日回精力上限10）& QQ 三段式/生活好友/主动联系频率
+-- ============================================================================
+do
+    local ShortVideoData = require("data/ShortVideoData")
+    local ShortVideo = W.ShortVideo or require("phase1/ShortVideo")
+    local LifeFriends = W.LifeFriends or require("phase1/LifeFriends")
+    local QQBus = require("phase1/QQBus")
+
+    GameEngine.StartNewGame("street")
+    local s = GameEngine.state
+    s.p1.idVerified = true
+    s.tutorialStep = 0
+    s.p1.hasEverBooted = true
+
+    -- 1) 短视频数据校验 + 上滑无限循环 + 每日回复精力上限 10
+    V.assert(#(ShortVideoData.LIST or {}) == 24, "B33: ShortVideoData 应包含 24 条短视频, got " .. tostring(#(ShortVideoData.LIST or {})))
+    s.p1.st.en = 50
+    local firstEntry = ShortVideo.GetEntryAt(s, 0)
+    V.assert(firstEntry and firstEntry.id and firstEntry.img, "B33: ShortVideo.GetEntryAt(0) 应返回有效短视频条目")
+
+    -- 同一条当天重复领取只能 +1 一次
+    local g1, tot1, dup1 = ShortVideo.ClaimWatchEnergy(s, firstEntry.id)
+    V.assert(g1 == 1 and tot1 == 1 and dup1 == false and s.p1.st.en == 51,
+        "B33: 首条未看短视频应 +1 精力, en=" .. tostring(s.p1.st.en))
+    local gDup, totDup, isDup = ShortVideo.ClaimWatchEnergy(s, firstEntry.id)
+    V.assert(gDup == 0 and totDup == 1 and isDup == true and s.p1.st.en == 51,
+        "B33: 当天重复看同一条不应重复回精力")
+
+    -- 连续上滑 30 次（超过24条，验证无限循环），每日回精力严格封顶 10
+    for _ = 1, 30 do
+        local nxt = ShortVideo.Advance(s, 1, GameEngine.rng)
+        V.assert(nxt and nxt.id, "B33: 上滑循环切换应始终返回有效短视频")
+        ShortVideo.ClaimWatchEnergy(s, nxt.id)
+    end
+    local enToday, enCap = ShortVideo.GetDailyProgress(s)
+    V.assert(enCap == 10 and enToday == 10 and s.p1.st.en == 60,
+        string.format("B33: 当日刷短视频最多回复 10 精力, enToday=%s, en=%s", tostring(enToday), tostring(s.p1.st.en)))
+
+    -- 点赞切换
+    V.assert(ShortVideo.ToggleLike(s, firstEntry.id) == true, "B33: ToggleLike 应置为已赞")
+    V.assert(ShortVideo.ToggleLike(s, firstEntry.id) == false, "B33: 再次 ToggleLike 应取消赞")
+
+    -- 跨天后每日额度清零刷新
+    s.day = (s.day or 1) + 1
+    ShortVideo.Ensure(s, GameEngine.rng)
+    local enNextDay = ShortVideo.GetDailyProgress(s)
+    V.assert(enNextDay == 0, "B33: 跨天后短视频当日已回精力应清零, got " .. tostring(enNextDay))
+
+    -- 2) QQ 三段式（群聊 / 常用联系人 / 好友）、8位生活好友默认在好友栏、主动发消息才升入常用联系人
+    GameEngine.StartNewGame("street")
+    s = GameEngine.state
+    V.assert(PhoneModal.HasAlert(s) == false and PhoneModal.HasAnyAppAlert(s) == false,
+        "B33: 新档开局不得因新增生活好友而出现初始假红点")
+    V.assert(#(LifeFriends.ORDER or {}) == 8, "B33: 应恰好配置 8 位生活化普通好友")
+
+    for _, fid in ipairs(LifeFriends.ORDER) do
+        local lf = s.p1.lifeFriends and s.p1.lifeFriends[fid]
+        V.assert(lf and lf.added == true and lf.unread == false,
+            "B33: 生活好友应默认已加在好友栏且初始未亮红点: " .. tostring(fid))
+        V.assert(QQBus.IsFrequentContact(s, "life:" .. fid) == false,
+            "B33: 开局所有生活好友均不得预先进入常用联系人: " .. tostring(fid))
+    end
+    V.assert(QQBus.IsFrequentContact(s, "npc:mom") == false and QQBus.IsFrequentContact(s, "npc:xiaoliu") == false,
+        "B33: 开局所有 NPC 均应先在好友栏，玩家主动联系后才进常用联系人")
+
+    -- 第2天被动收到好友消息 -> 只增加未读，不进入常用联系人
+    s.day = 2
+    s.p1.hasEverBooted = true
+    s.tutorialStep = 0
+    local sentCnt = LifeFriends.TickProactive(s, GameEngine.rng)
+    V.assert(sentCnt >= 1 and LifeFriends.HasUnread(s) == true,
+        "B33: 第2天应有生活好友主动发来日常消息并点亮未读")
+    local pingFid = nil
+    for _, fid in ipairs(LifeFriends.ORDER) do
+        local rec = s.p1.lifeFriends[fid]
+        if rec and rec.pendingPing then
+            pingFid = fid
+            break
+        end
+    end
+    V.assert(pingFid ~= nil, "B33: 应存在带 pendingPing 选项的待回复好友")
+    V.assert(QQBus.IsFrequentContact(s, "life:" .. pingFid) == false,
+        "B33: 仅对方发来消息而玩家未主动回复时，不得升入常用联系人")
+
+    -- 玩家第2天主动选择第2个选项（没空/礼貌回复）+ 第3天再主动聊一次 -> 连续每日联系，升入常用联系人
+    V.assert(LifeFriends.ReplyPing(s, pingFid, 2, GameEngine.rng) == true, "B33: 选择「没空」档回复应正常完成")
+    V.assert(QQBus.IsFrequentContact(s, "life:" .. pingFid) == false,
+        "B33: 仅单日联系 1 次尚不足以升入常用联系人")
+    s.day = 3
+    V.assert(LifeFriends.SendCasualChat(s, pingFid, 1) == true, "B33: 第3天主动发消息聊聊应成功")
+    V.assert(QQBus.IsFrequentContact(s, "life:" .. pingFid) == true,
+        "B33: 连续两天主动发消息联系后，该好友应自动升入常用联系人")
+
+    -- 连续数日不联系后自动退出常用联系人
+    s.day = 8
+    V.assert(QQBus.IsFrequentContact(s, "life:" .. pingFid) == false,
+        "B33: 多日未主动联系后，该好友应自动回落回好友栏")
+
+    -- 3) UI 打开/切页/打开生活好友聊天与短视频 App 无 nil 报错
+    PhoneModal.OpenApp("shortvideo")
+    V.assert(PhoneModal.IsOpen() == true and PhoneModal.GetActiveApp() == "shortvideo", "B33: 手机应可打开短视频 App")
+    PhoneModal.OpenApp("qq")
+    V.assert(PhoneModal.GetActiveApp() == "qq", "B33: 应正常切换至企鹅QQ")
+    PhoneModal.Open(pingFid)
+    local _, vm = PhoneModal.GetQQViewState()
+    V.assert(vm == "life_chat", "B33: 打开生活好友应进入 life_chat 聊天界面, got " .. tostring(vm))
+    PhoneModal.Close()
+
+    print("[PASS] B33 手机短视频(24条/回精力10) & QQ三段式/8生活好友/主动联系频率测试通过")
 end

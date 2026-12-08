@@ -1151,6 +1151,46 @@ function Market.SpotSell(s, curKey, wanAmount)
     }
 end
 
+function Market.CalcSpotSellAll(s)
+    if not s or not s.p1 then return 0, 0 end
+    Market.SyncGold(s)
+    local totalNet, totalWan = 0, 0
+    for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+        local bal = Market.GetWallet(s, k)
+        if bal >= 0.5 then
+            local net = Market.GetSpotSellQuote(s, k, bal)
+            totalNet = totalNet + (net or 0)
+            totalWan = totalWan + bal
+        end
+    end
+    return totalNet, totalWan
+end
+
+function Market.SpotSellAll(s)
+    if not s or not s.p1 then return false, 0 end
+    Market.SyncGold(s)
+    local soldAny, soldKinds, totalCash = false, 0, 0
+    for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
+        local bal = Market.GetWallet(s, k)
+        if bal >= 0.5 then
+            local ok, info = Market.SpotSell(s, k, bal)
+            if ok then
+                soldAny = true
+                soldKinds = soldKinds + 1
+                totalCash = totalCash + ((info and info.net) or 0)
+            end
+        end
+    end
+    if not soldAny then
+        State.Toast("各币种均不足 0.5 万，暂无法现价出金")
+        return false, 0
+    end
+    if soldKinds >= 2 then
+        State.Toast(string.format("现价出金全部秒到 +¥%.1f", totalCash))
+    end
+    return true, totalCash
+end
+
 function Market.ProcessDuePayouts(s)
     local p1 = s.p1
     if (p1.bankFrozenDays or 0) > 0 then return end

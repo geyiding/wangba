@@ -200,7 +200,7 @@ function SceneView:HandleTap(x, y)
     end
 
     -- 4. 点击前台实体吧台区域 -> 打开前台·苏晚晴
-    if x < l.x + l.w * 0.48 and y > l.y + l.h * 0.58 and y < l.y + l.h * 0.88 then
+    if x < l.x + l.w * 0.52 and y > l.y + l.h * 0.68 and y < l.y + l.h * 0.88 then
         if self.onOpenReception then self.onOpenReception(1) end
     end
 end
@@ -532,14 +532,14 @@ function SceneView:Render(nvg)
             { key = "booth",     wx = 264, wy = 132, dot = { 255, 206, 92 },  name = "包厢区" },
             { key = "hall",      wx = 232, wy = 256, dot = { 80, 220, 255 },  name = "大厅区" },
             { key = "esports",   wx = 192, wy = 412, dot = { 255, 96, 196 },  name = "电竞区" },
-            { key = "frontdesk", wx = 104, wy = 424, dot = { 96, 240, 175 },  name = "前台·苏晚晴", clampVisible = true },
+            { key = "frontdesk", wx = 136, wy = 548, dot = { 96, 240, 175 },  name = "前台·苏晚晴", clampVisible = true },
         }
         nvgFontFace(nvg, UITheme.fontFace or "sans")
         for _, z in ipairs(zones) do
             local zx = ox + z.wx * sc
             local zy = oy + z.wy * sc
             if z.clampVisible then
-                zy = math.max(l.y + 62, math.min(l.y + l.h - 216, zy))
+                zy = math.max(l.y + 62, math.min(l.y + l.h - 132, zy))
             end
             if zy > l.y + 52 and zy < l.y + l.h - 115 then
                 local activeSeat = (s.phase == 1 and s.p1 and s.p1.seat == z.key)

@@ -538,10 +538,12 @@ function NeutralGlassBar:Init(props)
     self._selected = selected
     self._alert = alert
     self._warm = warm
+    self._muted = false
 end
-function NeutralGlassBar:SetVisualState(sel, alert)
+function NeutralGlassBar:SetVisualState(sel, alert, muted)
     if sel ~= nil then self._selected = not not sel end
     if alert ~= nil then self._alert = not not alert end
+    if muted ~= nil then self._muted = not not muted end
 end
 function NeutralGlassBar:Render(nvg)
     local l = self:GetAbsoluteLayout()
@@ -550,16 +552,21 @@ function NeutralGlassBar:Render(nvg)
 
     nvgSave(nvg)
     -- 极柔和环境投影
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x, y + 2, w, h, r)
-    nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y, w, h, r, 10,
-        nvgRGBA(3, 5, 10, 128), nvgRGBA(3, 5, 10, 0)))
-    nvgFill(nvg)
+    if not self._muted then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, y + 2, w, h, r)
+        nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y, w, h, r, 10,
+            nvgRGBA(3, 5, 10, 128), nvgRGBA(3, 5, 10, 0)))
+        nvgFill(nvg)
+    end
 
-    -- 温润透亮烟灰磨砂玻璃
+    -- 温润透亮烟灰磨砂玻璃（置灰态显著沉暗）
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
-    if self._alert then
+    if self._muted then
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+            nvgRGBA(32, 34, 42, 148), nvgRGBA(22, 24, 30, 168)))
+    elseif self._alert then
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
             nvgRGBA(112, 74, 50, 198), nvgRGBA(70, 44, 32, 214)))
     elseif self._selected then
@@ -572,11 +579,13 @@ function NeutralGlassBar:Render(nvg)
     nvgFill(nvg)
 
     -- 上半 45% 极柔玻璃通透反光
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x + 1, y + 1, math.max(0, w - 2), h * 0.45, math.max(2, r - 1))
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h * 0.45,
-        nvgRGBA(255, 255, 255, 18), nvgRGBA(255, 255, 255, 0)))
-    nvgFill(nvg)
+    if not self._muted then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 1, y + 1, math.max(0, w - 2), h * 0.45, math.max(2, r - 1))
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h * 0.45,
+            nvgRGBA(255, 255, 255, 18), nvgRGBA(255, 255, 255, 0)))
+        nvgFill(nvg)
+    end
 
     -- 产出主卡左侧金币柔和暖背光
     if self._warm then
@@ -590,18 +599,22 @@ function NeutralGlassBar:Render(nvg)
     end
 
     -- 顶部 1px 清晰玻璃高光线
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, x + r, y + 0.8)
-    nvgLineTo(nvg, x + w - r, y + 0.8)
-    nvgStrokeWidth(nvg, 0.9)
-    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, self._selected and 155 or 136))
-    nvgStroke(nvg)
+    if not self._muted then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, x + r, y + 0.8)
+        nvgLineTo(nvg, x + w - r, y + 0.8)
+        nvgStrokeWidth(nvg, 0.9)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, self._selected and 155 or 136))
+        nvgStroke(nvg)
+    end
 
     -- 四周清晰磨砂玻璃描边（常温柔白透明，仅选中/告警泛暖金/琥珀）
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
     nvgStrokeWidth(nvg, self._selected and 1.35 or 1.0)
-    if self._alert then
+    if self._muted then
+        nvgStrokeColor(nvg, nvgRGBA(120, 128, 146, 56))
+    elseif self._alert then
         nvgStrokeColor(nvg, nvgRGBA(252, 184, 102, 225))
     elseif self._selected then
         nvgStrokeColor(nvg, nvgRGBA(248, 206, 98, 238))
@@ -973,6 +986,7 @@ function PcGameCanvas:Render(nvg)
         nvgFill(nvg)
     end
 
+    PcAutoLootShow.SetCanvasRect(l.x, l.y, l.w, l.h)
     PcAutoLootShow.Render(nvg, l.x, l.y, l.w, l.h, self.t, s, win)
 
     if en < 28 then
@@ -983,6 +997,32 @@ function PcGameCanvas:Render(nvg)
         nvgFill(nvg)
     end
     nvgRestore(nvg)
+end
+
+local PcLootFlyLayer = UI.Widget:Extend("PcLootFlyLayer")
+function PcLootFlyLayer:Init(props)
+    props = props or {}
+    props.position = "absolute"
+    props.left = 0
+    props.top = 0
+    props.width = "100%"
+    props.height = "100%"
+    props.pointerEvents = "none"
+    props.zIndex = 12
+    UI.Widget.Init(self, props)
+end
+function PcLootFlyLayer:Tick(dt)
+    local tx, ty = PcDesktopModal.GetCoinTarget()
+    if (not tx or not ty) and refs.topCashLbl and refs.topCashLbl.GetAbsoluteLayout then
+        local cl = refs.topCashLbl:GetAbsoluteLayout()
+        if cl and cl.w > 2 then
+            tx, ty = cl.x + cl.w * 0.5, cl.y + cl.h * 0.5
+        end
+    end
+    PcAutoLootShow.TickFlying(dt, tx, ty)
+end
+function PcLootFlyLayer:Render(nvg)
+    PcAutoLootShow.RenderFlying(nvg)
 end
 
 -- ============================================================================
@@ -1907,6 +1947,7 @@ function PcDesktopModal.Build(getStateFn, actions)
                 PcDesktopModal.Refresh()
                 if actionsRef and actionsRef.onAction then actionsRef.onAction() end
             end),
+            PcLootFlyLayer {},
         },
     }
     overlay_:SetVisible(false)
@@ -2455,9 +2496,9 @@ function PcDesktopModal.Refresh()
             end
         end
         if refs.liveCleanDeskBg and refs.liveCleanDeskLbl then
-            refs.liveCleanDeskBg:SetVisualState(false, trash > 0)
+            refs.liveCleanDeskBg:SetVisualState(false, trash > 0, trash == 0)
             refs.liveCleanDeskLbl:SetText(trash > 0 and ("清桌(" .. trash .. ")") or "桌面净")
-            refs.liveCleanDeskLbl:SetFontColor(trash > 0 and UITheme.C.gold or UITheme.C.white)
+            refs.liveCleanDeskLbl:SetFontColor(trash > 0 and UITheme.C.gold or { 120, 126, 140, 210 })
         end
 
         local lagProne = (seatCfg and seatCfg.lagProne == true)

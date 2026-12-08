@@ -459,9 +459,6 @@ function Needs.StepSlice(s, rng)
             State.runtime.pendingLowHungerAlert = true
         end
         p1.continuousSitSlices = (p1.continuousSitSlices or 0) + 1
-        if (p1.continuousSitSlices % 4) == 0 and (p1.deskTrash or 0) < 4 then
-            p1.deskTrash = math.min(4, (p1.deskTrash or 0) + 1)
-        end
 
         if not p1.gear.headset and seat.moodPerHour ~= 0 then
             local moDelta = seat.moodPerHour * 0.5

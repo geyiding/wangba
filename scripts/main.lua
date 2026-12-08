@@ -26,6 +26,8 @@ local NightShift = require("phase1/NightShift")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
+local LifeFriends = require("phase1/LifeFriends")
+local ShortVideo = require("phase1/ShortVideo")
 local CafeSim = require("phase2/CafeSim")
 local CafeMystery = require("phase2/CafeMystery")
 local Competitor = require("phase2/Competitor")
@@ -924,6 +926,8 @@ function Start()
         AdService = AdService,
         RedPacketGroup = RedPacketGroup,
         EsportsApp = EsportsApp,
+        LifeFriends = LifeFriends,
+        ShortVideo = ShortVideo,
         EsportsBattleModal = EsportsBattleModal,
         SleepCutsceneOverlay = SleepCutsceneOverlay,
         PanDianGoalModal = PanDianGoalModal,
@@ -1127,7 +1131,8 @@ function HandleUpdate(eventType, eventData)
                 end,
             }, modalBlocksPopup)
         end
-    elseif signal == "ask_night" and not modalBlocksPopup then
+    elseif signal == "ask_night" and canModalInterrupt then
+        State.runtime.pendingNightAsk = false
         ModalRouter.OpenNightAsk()
     elseif signal == "p1_daily_summary" and not modalBlocksPopup then
         NarrativeModals.OpenP1DailySummary(false)

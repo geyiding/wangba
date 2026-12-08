@@ -377,7 +377,7 @@ function CrewModal.Build(getStateFn, callbacks)
     -- 底部大图速览底座（零框中框，左侧放大无框透明立绘 96x96 + 右侧紧凑数值）
     refs.selPortrait = CrewPortrait { src = "Textures/ui_hd/portraits/buddy_ajie.png", width = 96, height = 96, flexShrink = 0, glow = true }
     refs.selName = UI.Label { text = "阿杰 · 大厅37号", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.selTag = UI.Label { text = "常驻 · 情10", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
+    refs.selTag = UI.Label { text = "常驻 · 好感0", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
     refs.selSpec = UI.Label { text = "专精 · 毒奶粉代肝", fontSize = 11, color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.selStats = UI.Label { text = "专86 · 技84 · 素88 · 体100", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.selInfo = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 24, whiteSpace = "normal", lineHeight = 1.24, overflow = "hidden" }
@@ -474,7 +474,7 @@ function CrewModal.Build(getStateFn, callbacks)
     refs.negGateRepLbl = UI.Label { text = "名气 8 / 20", fontSize = 12, fontWeight = "bold", color = UITheme.C.amber, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.negGateTrustLbl = UI.Label { text = "好感 10 / 60", fontSize = 12, fontWeight = "bold", color = UITheme.C.neonPink, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.negTreatBtn = UITheme.Button {
-        text = "请红牛 ¥12 (+5情)", variant = "cyan", width = "100%", height = 30, fontSize = 11, paddingHorizontal = 4, flexShrink = 0,
+        text = "请红牛¥12 +2好感", variant = "cyan", width = "100%", height = 30, fontSize = 11, paddingHorizontal = 4, flexShrink = 0,
         onClick = function()
             local s = stateRef and stateRef()
             if s then Crew.TreatBeforeTalk(s, selectedPersonId_) end
@@ -1161,7 +1161,12 @@ function CrewModal.Refresh()
         refs.negGateTrustLbl:SetFontColor(trustOk and UITheme.C.green or UITheme.C.neonPink)
 
         local vs = Crew.GetVisitorState(s, cand.id)
-        refs.negTreatBtn:SetBtnDisabled(((vs and vs.treatedDay) == (s.day or 1)) or (s.cash or 0) < 12)
+        local negTreated = (vs and vs.treatedDay) == (s.day or 1)
+        refs.negTreatBtn:SetLabel(negTreated and "今日已请(限1次)" or "请红牛¥12 +2好感")
+        refs.negTreatBtn:SetBtnDisabled(negTreated or (s.cash or 0) < 12)
+        refs.negTreatBtn:SetDisabledHint(negTreated
+            and ("每人每日限请客1次，今天已请过" .. cand.name .. "，明天再来")
+            or "请喝冰红牛需要 ¥12，当前随身现金不足")
 
         for _, row in ipairs(refs.negContractCards) do
             local isSel = (row.ct.id == selectedContractId_)
@@ -1172,6 +1177,25 @@ function CrewModal.Refresh()
         local okSign, reason = Crew.CanNegotiate(s, cand.id, selectedContractId_)
         refs.negSignBtn:SetLabel(okSign and ("签下【" .. selCt.name .. "】") or (reason or "条件不足"))
         refs.negSignBtn:SetBtnDisabled(not okSign)
+        if not okSign then
+            if #(cr.members or {}) >= (Crew.MAX_MEMBERS or 6) then
+                refs.negSignBtn:SetDisabledHint("核心班底最多招募 6 位兄弟")
+            else
+                local dRep = math.max(0, (gate.minRep or 20) - rep)
+                local dTrust = math.max(0, needTrust - trust)
+                if dRep > 0 and dTrust > 0 then
+                    refs.negSignBtn:SetDisabledHint(string.format("还差名气%d、好感%d（需名气%d·好感%d）", dRep, dTrust, gate.minRep, needTrust))
+                elseif dRep > 0 then
+                    refs.negSignBtn:SetDisabledHint(string.format("还差名气%d（需%d），多打单比赛涨名气", dRep, gate.minRep))
+                elseif dTrust > 0 then
+                    refs.negSignBtn:SetDisabledHint(string.format("还差好感%d（需%d），聊聊请客涨好感", dTrust, needTrust))
+                else
+                    refs.negSignBtn:SetDisabledHint(reason or "暂不满足签约条件")
+                end
+            end
+        else
+            refs.negSignBtn:SetDisabledHint(nil)
+        end
     elseif activeTab_ == "map" then
         local zLabels = {
             all     = string.format("全部(%d)", zoneCounts.all),
@@ -1235,7 +1259,9 @@ function CrewModal.Refresh()
         end
 
         refs.pagePrevBtn:SetBtnDisabled(curPage_ <= 1)
+        refs.pagePrevBtn:SetDisabledHint("已经是第一页了")
         refs.pageNextBtn:SetBtnDisabled(curPage_ >= maxPage)
+        refs.pageNextBtn:SetDisabledHint("已经是最后一页了")
         local zTag = (zoneFilter_ == "all") and "全场" or (ZONE_META[zoneFilter_] and ZONE_META[zoneFilter_].short or "")
         local zPres = zoneCounts[zoneFilter_] or presentCnt
         refs.pageLbl:SetText(string.format("%d/%d 页 · %s %d/%d", curPage_, maxPage, zTag, zPres, #entries))
@@ -1273,7 +1299,7 @@ function CrewModal.Refresh()
             refs.btnRecruit:SetVariant(member.strike and "danger" or (member.activeOrder and "green" or "gold"))
             refs.btnRecruit:SetBtnDisabled(false)
         else
-            local tagTxt = selP.permanent and ("常驻 · 情" .. trust) or ("过客" .. math.max(1, (vs and vs.stayLeft) or 1) .. "天 · 情" .. trust)
+            local tagTxt = selP.permanent and ("常驻 · 好感" .. trust) or ("过客" .. math.max(1, (vs and vs.stayLeft) or 1) .. "天 · 好感" .. trust)
             refs.selTag:SetText(tagTxt)
             refs.selTag:SetFontColor(selP.permanent and UITheme.C.cyan or UITheme.C.neonPink)
             refs.selSpec:SetText("专精 · " .. selP.specialtyName)
@@ -1282,9 +1308,20 @@ function CrewModal.Refresh()
             refs.btnRecruit:SetVariant("gold")
             refs.btnRecruit:SetBtnDisabled(false)
         end
-        refs.btnChat:SetBtnDisabled((vs and vs.chattedDay) == (s.day or 1))
-        refs.btnTreat:SetBtnDisabled(((vs and vs.treatedDay) == (s.day or 1)) or (s.cash or 0) < 10)
+        local chattedToday = (vs and vs.chattedDay) == (s.day or 1)
+        local treatedToday = (vs and vs.treatedDay) == (s.day or 1)
+        refs.btnChat:SetLabel(chattedToday and "今日已聊" or "聊聊")
+        refs.btnChat:SetBtnDisabled(chattedToday)
+        refs.btnChat:SetDisabledHint("今天已经跟" .. selP.name .. "聊过近况（每日限1次）")
+        refs.btnTreat:SetLabel(treatedToday and "今日已请" or "请客¥10")
+        refs.btnTreat:SetBtnDisabled(treatedToday or (s.cash or 0) < 10)
+        refs.btnTreat:SetDisabledHint(treatedToday
+            and ("每人每日限请客1次，今天已请过" .. selP.name .. "，明天再来")
+            or "请客买水递烟需要 ¥10，当前随身现金不足")
         refs.btnSquad:SetBtnDisabled(trust < 30 or (s.p1.buddySlicesLeft or 0) > 0)
+        refs.btnSquad:SetDisabledHint((trust < 30)
+            and string.format("好感满 30 才肯双排开黑（还差%d）", 30 - trust)
+            or "已有开黑搭子在车上，先打完当前3小时")
     elseif activeTab_ == "payout" then
         local members = cr.members or {}
         setVis(refs.payoutRosterGrid, #members > 0)
@@ -1393,6 +1430,9 @@ function CrewModal.Refresh()
             rowSt.bar:SetProgress(stVal / mst.maxStamina, stCol)
 
             refs.btnRosterCare:SetBtnDisabled((s.cash or 0) < 8 or stVal >= mst.maxStamina)
+            refs.btnRosterCare:SetDisabledHint((stVal >= mst.maxStamina)
+                and "当前体力已满，无需补充"
+                or "泡面补体力需 ¥8，随身现金不足")
             if selM.strike and (selM.owedWage or 0) > 0 then
                 refs.btnRosterAssign:SetLabel("补清欠薪 ¥" .. selM.owedWage)
                 refs.btnRosterAssign:SetVariant("danger")
@@ -1441,19 +1481,23 @@ function CrewModal.Refresh()
                         crRow.btn:SetLabel("已达铁杆 ✓")
                         crRow.btn:SetVariant("green")
                         crRow.btn:SetBtnDisabled(true)
+                        crRow.btn:SetDisabledHint("已达到包厢铁杆好感门槛")
                     else
                         local vs = Crew.GetVisitorState(s, m.id)
                         local treated = (vs and vs.treatedDay == (s.day or 1))
                         crRow.btn:SetLabel(treated and "今日已请" or "请红牛¥12")
                         crRow.btn:SetVariant("cyan")
                         crRow.btn:SetBtnDisabled(treated or (s.cash or 0) < 12)
+                        crRow.btn:SetDisabledHint(treated
+                            and ("今天已请过" .. m.name .. "，每日限1次")
+                            or "请喝红牛需 ¥12，随身现金不足")
                     end
                 elseif ci == 1 and #rows == 0 then
                     setVis(crRow.panel, true)
                     crRow._memberId = nil
                     crRow.av:SetSource("Textures/ui_hd/portraits/buddy_ajie.png")
                     crRow.nm:SetText("先去「机位」招收小弟")
-                    crRow.trL:SetText("普通好感45+即可")
+                    crRow.trL:SetText("需名气20·好感48")
                     crRow.trL:SetFontColor(UITheme.C.amber)
                     setVis(crRow.btn, false)
                 else
@@ -1471,6 +1515,7 @@ function CrewModal.Refresh()
             end
             refs.stuUnlockBtn:SetLabel(elig.canUnlock and string.format("包下VIP包厢 · 开工作室 (¥%d)", Studio.BOOTH_DEPOSIT) or (elig.reason or "条件不足"))
             refs.stuUnlockBtn:SetBtnDisabled(not elig.canUnlock)
+            refs.stuUnlockBtn:SetDisabledHint(elig.reason or "暂未满足开启工作室条件")
         else
             local rate, activeCnt = Studio.CalcHourlyRate(s)
             local poolAmt = math.floor((s.p1 and s.p1.idlePool or 0) + 0.5)
@@ -1481,6 +1526,7 @@ function CrewModal.Refresh()
                 (st.moraleBuffHours or 0) > 0 and " · 宵夜+40%" or ""))
             refs.stuCollectBtn:SetLabel(vaultAmt > 0 and ("收账 ¥" .. vaultAmt) or "产币中")
             refs.stuCollectBtn:SetBtnDisabled(vaultAmt <= 0)
+            refs.stuCollectBtn:SetDisabledHint("包厢工作室暂无待收收益，挂机中")
 
             local rows = elig.memberRows or {}
             for si = 1, 6 do
@@ -1491,7 +1537,7 @@ function CrewModal.Refresh()
                     setVis(sr.panel, true)
                     sr._memberId = m.id
                     sr.av:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"))
-                    sr.nm:SetText(string.format("%s（情%d）", m.name, mr.trust))
+                    sr.nm:SetText(string.format("%s（好感%d）", m.name, mr.trust))
                     if mr.inBooth then
                         sr._action = "assign"
                         sr.stL:SetText("包厢挂机中")
@@ -1506,6 +1552,7 @@ function CrewModal.Refresh()
                         sr.btn:SetLabel("进包厢")
                         sr.btn:SetVariant("gold")
                         sr.btn:SetBtnDisabled(#(st.assignedIds or {}) >= (st.seats or 3))
+                        sr.btn:SetDisabledHint("包厢席位已满，请先扩席或撤出")
                     else
                         sr._action = "treat"
                         sr.stL:SetText("需好感≥" .. tostring(Studio.MIN_MEMBER_TRUST or 85))
@@ -1515,6 +1562,9 @@ function CrewModal.Refresh()
                         sr.btn:SetLabel(treated and "已请水" or "请红牛¥12")
                         sr.btn:SetVariant("cyan")
                         sr.btn:SetBtnDisabled(treated or (s.cash or 0) < 12)
+                        sr.btn:SetDisabledHint(treated
+                            and ("今天已请过" .. m.name .. "，每日限1次")
+                            or "请喝红牛需 ¥12，随身现金不足")
                     end
                 else
                     sr._memberId = nil
@@ -1526,14 +1576,23 @@ function CrewModal.Refresh()
             local curStSeats = st.seats or 3
             refs.stuExpandBtn:SetLabel(curStSeats >= Studio.MAX_SEATS and "已满5席" or ("扩席 ¥" .. Studio.SEAT_PRICE))
             refs.stuExpandBtn:SetBtnDisabled(not canExp)
+            refs.stuExpandBtn:SetDisabledHint((curStSeats >= Studio.MAX_SEATS)
+                and "工作室包厢已达最大席位"
+                or string.format("扩建包厢席位需 ¥%d，现金不足", Studio.SEAT_PRICE))
 
             local feedCost = math.max(1, #(st.assignedIds or {})) * (Studio.FEED_COST_PER_SEAT or 10)
             refs.stuFeedBtn:SetLabel("宵夜 ¥" .. feedCost)
             refs.stuFeedBtn:SetBtnDisabled(#(st.assignedIds or {}) == 0 or (s.cash or 0) < feedCost)
+            refs.stuFeedBtn:SetDisabledHint((#(st.assignedIds or {}) == 0)
+                and "请先安排小弟进包厢坐班"
+                or string.format("请全员宵夜需 ¥%d，随身现金不足", feedCost))
 
             refs.stuSpreadBtn:SetLabel(st.spreadAccounts and "防封池(已开)" or "防封池 ¥300")
             refs.stuSpreadBtn:SetVariant(st.spreadAccounts and "slate" or "cyan")
             refs.stuSpreadBtn:SetBtnDisabled(not st.spreadAccounts and (s.cash or 0) < 300)
+            refs.stuSpreadBtn:SetDisabledHint(st.spreadAccounts
+                and "已开启多号防封分散池"
+                or "开启防封池需 ¥300，随身现金不足")
         end
     end
 end

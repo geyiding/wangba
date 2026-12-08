@@ -253,9 +253,9 @@ end
 Crew.CANDIDATES = Crew.ROSTER
 
 Crew.CONTRACTS = {
-    { id = "fair",  name = "五五分成", share = 0.50, fixedWage = nil, reqExtra = 0,  initLoyalty = 72, initMorale = 80, ratioTxt = "50%",   tag = "高忠稳签", desc = "50%分账 · 稳签高忠" },
-    { id = "skim",  name = "三五分成", share = 0.35, fixedWage = nil, reqExtra = 10, initLoyalty = 58, initMorale = 70, ratioTxt = "35%",   tag = "需+10情",  desc = "35%分成 · 需+10好感" },
-    { id = "fixed", name = "一口价",   share = nil,  fixedWage = 28,  reqExtra = 5,  initLoyalty = 66, initMorale = 76, ratioTxt = "¥28",   tag = "吃溢价",   desc = "固定¥28/单 · 吃溢价" },
+    { id = "fair",  name = "五五分成", share = 0.50, fixedWage = nil, reqExtra = 0,  initLoyalty = 72, initMorale = 80, ratioTxt = "50%",   tag = "需好感+0",  desc = "50%分账 · 基础门槛" },
+    { id = "skim",  name = "三五分成", share = 0.35, fixedWage = nil, reqExtra = 10, initLoyalty = 58, initMorale = 70, ratioTxt = "35%",   tag = "需好感+10", desc = "35%分成 · 需+10好感" },
+    { id = "fixed", name = "一口价",   share = nil,  fixedWage = 28,  reqExtra = 5,  initLoyalty = 66, initMorale = 76, ratioTxt = "¥28",   tag = "需好感+5",  desc = "固定¥28/单 · 需+5好感" },
 }
 
 -- 9 类差异化订单池（接下后可在「我的订单」由自己亲打或转派小弟）
@@ -343,7 +343,7 @@ function Crew.InitRoster(s, rng)
             local initPresent = (p.permanent == true) or (p.initPresent == true)
             cr.visitors[p.id] = {
                 present = initPresent,
-                trust = (p.id == "laoli" and 18) or (p.permanent and 10) or 6,
+                trust = (p.id == "laoli" and 8) or (p.permanent and 3) or 0,
                 stayLeft = p.permanent and 999 or (p.stayDays or 5),
                 returnInDays = initPresent and 0 or (idx % 3 + 1),
                 chattedDay = 0,
@@ -367,7 +367,7 @@ function Crew.GetVisitorState(s, personId)
         local p = findPerson(personId)
         vs = {
             present = (p and p.permanent) or false,
-            trust = 8,
+            trust = 0,
             stayLeft = (p and p.stayDays) or 5,
             returnInDays = 2,
             chattedDay = 0,
@@ -489,19 +489,19 @@ function Crew.InteractPerson(s, personId, action)
 
     if action == "chat" then
         if (vs.chattedDay or 0) == curDay then
-            State.Toast("今天已经跟" .. p.name .. "吹过水啦")
+            State.Toast("今天已和" .. p.name .. "聊过（每日限1次）")
             return false
         end
         vs.chattedDay = curDay
-        Crew.AddCandidateTrust(s, p, 2)
+        Crew.AddCandidateTrust(s, p, 1)
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 3)
         Audio.Play("wb_click")
-        State.Toast(string.format("和%s聊近况：好感+2，心情+3", p.name))
+        State.Toast(string.format("和%s聊近况：好感+1，心情+3", p.name))
         State.Bump(s)
         return true
     elseif action == "treat" then
         if (vs.treatedDay or 0) == curDay then
-            State.Toast("今天已经请过" .. p.name .. "喝水散烟了")
+            State.Toast("今天已请过" .. p.name .. "（每日限1次），明天再来")
             return false
         end
         if (s.cash or 0) < 10 then
@@ -511,10 +511,10 @@ function Crew.InteractPerson(s, personId, action)
         s.cash = s.cash - 10
         State.RecordExpense(s, 10, "social")
         vs.treatedDay = curDay
-        Crew.AddCandidateTrust(s, p, 3)
+        Crew.AddCandidateTrust(s, p, 2)
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 4)
         Audio.Play("wb_eat")
-        State.Toast(string.format("请%s喝冰可乐(-¥10)：好感+3!", p.name))
+        State.Toast(string.format("请%s喝可乐(-¥10)：好感+2（限1次）", p.name))
         State.Bump(s)
         return true
     elseif action == "squad" then
@@ -596,7 +596,7 @@ function Crew.TreatBeforeTalk(s, candId)
     end
     local vs = Crew.GetVisitorState(s, candId)
     if (vs.treatedDay or 0) == (s.day or 1) then
-        State.Toast("今天已请过" .. cand.name .. "喝红牛了，明天再来")
+        State.Toast("今天已请过" .. cand.name .. "（每日限1次），明天再来")
         return false
     end
     if (s.cash or 0) < 12 then
@@ -606,10 +606,10 @@ function Crew.TreatBeforeTalk(s, candId)
     s.cash = s.cash - 12
     State.RecordExpense(s, 12, "social")
     vs.treatedDay = s.day or 1
-    cr.treatBonus[candId] = math.min(12, (cr.treatBonus[candId] or 0) + 5)
-    Crew.AddCandidateTrust(s, cand, 5)
+    cr.treatBonus[candId] = math.min(6, (cr.treatBonus[candId] or 0) + 2)
+    Crew.AddCandidateTrust(s, cand, 2)
     Audio.Play("wb_eat")
-    State.Toast("请喝红牛！好感大涨")
+    State.Toast(string.format("请%s喝红牛(-¥12)：好感+2（限1次）", cand.name))
     State.Bump(s)
     return true
 end
@@ -624,12 +624,15 @@ function Crew.CanNegotiate(s, candId, contractId)
 
     local gate = Crew.GetRecruitGate(s)
     local rep = State.GetFame(s)
-    if rep < gate.minRep then
-        return false, string.format("需名气%d", gate.minRep)
-    end
     local trust = Crew.GetCandidateTrust(s, cand)
     local needTrust = math.min(100, (gate.trust or 60) + (ct.reqExtra or 0))
-    if trust < needTrust then
+    local missRep = rep < gate.minRep
+    local missTrust = trust < needTrust
+    if missRep and missTrust then
+        return false, string.format("需名气%d·好感%d", gate.minRep, needTrust)
+    elseif missRep then
+        return false, string.format("需名气%d", gate.minRep)
+    elseif missTrust then
         return false, string.format("需好感%d", needTrust)
     end
     return true, nil
@@ -647,9 +650,20 @@ function Crew.Recruit(s, candId, contractId, rng)
     local ok, reason = Crew.CanNegotiate(s, candId, contractId)
     if not ok then
         local gate = Crew.GetRecruitGate(s)
+        local rep = math.floor(State.GetFame(s) or 0)
+        local trust = math.floor(Crew.GetCandidateTrust(s, cand) or 0)
         local needTrust = math.min(100, (gate.trust or 60) + (ct.reqExtra or 0))
-        State.Toast(string.format("尚不能签%s：%s（需名气%d · 好感%d）",
-            cand.name, reason or "条件不足", gate.minRep, needTrust))
+        local dRep = math.max(0, (gate.minRep or 20) - rep)
+        local dTrust = math.max(0, needTrust - trust)
+        if dRep > 0 and dTrust > 0 then
+            State.Toast(string.format("还差名气%d、好感%d（需名气%d·好感%d）", dRep, dTrust, gate.minRep, needTrust))
+        elseif dRep > 0 then
+            State.Toast(string.format("还差名气%d（需%d），多打单比赛涨名气", dRep, gate.minRep))
+        elseif dTrust > 0 then
+            State.Toast(string.format("还差好感%d（需%d），聊聊请客涨好感", dTrust, needTrust))
+        else
+            State.Toast(string.format("尚不能签%s：%s", cand.name, reason or "条件不足"))
+        end
         return false, reason
     end
     cr.treatBonus[candId] = 0

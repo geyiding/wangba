@@ -116,6 +116,9 @@ local LOOT_DUR   = 2.45
 local VACUUM_DUR = 0.78
 
 local shows_ = {}
+local canvasRect_ = nil
+local flyingToCoin_ = {}
+local flyPops_ = {}
 
 local function additiveBegin(nvg)
     if nvgGlobalCompositeOperation and NVG_LIGHTER then
@@ -315,6 +318,90 @@ end
 
 function PcAutoLootShow.ResetAll()
     shows_ = {}
+    flyingToCoin_ = {}
+    flyPops_ = {}
+    canvasRect_ = nil
+end
+
+function PcAutoLootShow.SetCanvasRect(x, y, w, h)
+    if x and y and w and h and w > 4 and h > 4 then
+        canvasRect_ = { x = x, y = y, w = w, h = h }
+    end
+end
+
+function PcAutoLootShow.GetFlyingCount()
+    return #flyingToCoin_
+end
+
+function PcAutoLootShow.TickFlying(dt, tx, ty, onArriveFn)
+    local step = min(max(dt or 0, 0), 0.05)
+    for i = #flyPops_, 1, -1 do
+        local p = flyPops_[i]
+        p.t = p.t + step
+        if p.t >= p.dur then table.remove(flyPops_, i) end
+    end
+    if not tx or not ty then
+        if #flyingToCoin_ > 0 and canvasRect_ then
+            tx = canvasRect_.x + canvasRect_.w * 0.14
+            ty = canvasRect_.y + canvasRect_.h + 88
+        else
+            return
+        end
+    end
+    for i = #flyingToCoin_, 1, -1 do
+        local f = flyingToCoin_[i]
+        f.t = f.t + step
+        if f.t >= (f.delay + f.dur) then
+            local c = f.color or { 255, 206, 78 }
+            flyPops_[#flyPops_ + 1] = { x = tx, y = ty, r0 = f.isMain and 16 or 10, color = c, t = 0, dur = 0.24 }
+            if #flyPops_ > 10 then table.remove(flyPops_, 1) end
+            if onArriveFn then onArriveFn(f.isMain) end
+            table.remove(flyingToCoin_, i)
+        else
+            f.tx = tx
+            f.ty = ty
+        end
+    end
+end
+
+function PcAutoLootShow.RenderFlying(nvg)
+    for _, f in ipairs(flyingToCoin_) do
+        if f.t >= f.delay and f.tx and f.ty then
+            local u = max(0, min(1, (f.t - f.delay) / max(0.01, f.dur)))
+            local e = 1 - (1 - u) * (1 - u)
+            local mx = (f.sx + f.tx) * 0.5 + (f.arc or 0)
+            local my = (f.sy + f.ty) * 0.5 - 22
+            local inv = 1 - e
+            local px = inv * inv * f.sx + 2 * inv * e * mx + e * e * f.tx
+            local py = inv * inv * f.sy + 2 * inv * e * my + e * e * f.ty
+            local sz = (f.size or 24) * (1.0 - 0.36 * u)
+            local alpha = (u > 0.85) and max(0.25, 1.0 - (u - 0.85) / 0.15 * 0.75) or 1.0
+            local c = f.color or { 255, 206, 78 }
+
+            additiveBegin(nvg)
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, px, py, sz * 0.62)
+            nvgFillPaint(nvg, nvgRadialGradient(nvg, px, py, 2, sz * 0.62,
+                nvgRGBA(c[1], c[2], c[3], floor(170 * alpha)), nvgRGBA(c[1], c[2], c[3], 0)))
+            nvgFill(nvg)
+            additiveEnd(nvg)
+
+            if f.icon then
+                UITheme.DrawImageFit(nvg, f.icon, px - sz * 0.5, py - sz * 0.5, sz, sz, alpha, "contain")
+            end
+        end
+    end
+    for _, p in ipairs(flyPops_) do
+        local u = max(0, min(1, p.t / p.dur))
+        local c = p.color or { 255, 212, 82 }
+        additiveBegin(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, p.x, p.y, 4 + u * (p.r0 or 14))
+        nvgStrokeWidth(nvg, max(0.8, 2.6 * (1 - u)))
+        nvgStrokeColor(nvg, nvgRGBA(c[1], c[2], c[3], floor(220 * (1 - u))))
+        nvgStroke(nvg)
+        additiveEnd(nvg)
+    end
 end
 
 function PcAutoLootShow.GetPrewarmTextures()
@@ -435,9 +522,27 @@ function PcAutoLootShow.Tick(dt, s, win, rng)
         if st.phaseT >= LOOT_DUR then
             st.phase = "vacuum"
             st.phaseT = 0
+            if canvasRect_ and #st.lootItems > 0 then
+                for i, it in ipairs(st.lootItems) do
+                    flyingToCoin_[#flyingToCoin_ + 1] = {
+                        sx = canvasRect_.x + (it.x or 0.65) * canvasRect_.w,
+                        sy = canvasRect_.y + (it.y or 0.62) * canvasRect_.h,
+                        icon = it.icon,
+                        size = (it.size or 24) * 0.92,
+                        color = it.color,
+                        isMain = (it.isMain == true),
+                        delay = it.vacDelay or ((i - 1) * 0.04),
+                        t = 0,
+                        dur = 0.58,
+                        arc = (i % 2 == 0 and -26 or 24),
+                    }
+                end
+                while #flyingToCoin_ > 18 do table.remove(flyingToCoin_, 1) end
+                st.lootItems = {}
+            end
         end
     elseif st.phase == "vacuum" then
-        local vacDestX, vacDestY = 0.27, 0.54
+        local vacDestX, vacDestY = 0.14, 1.08
         for _, it in ipairs(st.lootItems) do
             local tLocal = max(0, st.phaseT - (it.vacDelay or 0))
             if tLocal > 0 then

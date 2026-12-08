@@ -300,9 +300,9 @@ function State.New(originCfg, ngPlusMeta)
                 retainUnlocked = false,
             },
             buddies = {
-                ajie   = { trust = 8, chattedDay = 0, treatedDay = 0, debt = 0 },
-                dapeng = { trust = 6, chattedDay = 0, treatedDay = 0, debt = 0 },
-                xiaoya = { trust = 5, chattedDay = 0, treatedDay = 0, debt = 0 },
+                ajie   = { trust = 4, chattedDay = 0, treatedDay = 0, debt = 0 },
+                dapeng = { trust = 3, chattedDay = 0, treatedDay = 0, debt = 0 },
+                xiaoya = { trust = 2, chattedDay = 0, treatedDay = 0, debt = 0 },
             },
             boostLeft = 0,
             boostDeposit = 0,
@@ -1403,6 +1403,7 @@ State.runtime = {
     chapterBanner = nil,   -- { title, subtitle, t }
     pendingOrderResult = nil,
     pendingRestPrompt = false,
+    pendingNightAsk = false,
     pendingLowHungerAlert = false,
     pendingLootCard = nil,
     pendingSurpriseCards = {},
@@ -1432,6 +1433,7 @@ function State.ClearRuntime()
     State.runtime.chapterBanner = nil
     State.runtime.pendingOrderResult = nil
     State.runtime.pendingRestPrompt = false
+    State.runtime.pendingNightAsk = false
     State.runtime.pendingLowHungerAlert = false
     State.runtime.pendingLootCard = nil
     State.runtime.pendingSurpriseCards = {}

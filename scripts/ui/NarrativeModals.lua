@@ -12,6 +12,7 @@ local Games = require("config/Games")
 local Seats = require("config/Seats")
 local SleepCfg = require("config/Sleep")
 local Npcs = require("config/Npcs")
+local Skills = require("phase1/Skills")
 local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
 local NpcStories = require("phase1/NpcStories")
@@ -882,7 +883,19 @@ function NarrativeModals.BuildAll(onActionRefresh)
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { UITheme.NineSlice { preset = "pill" }, restRefs.netLbl },
     }
-    restRefs.ledgerTable = CycleLedgerWidget.CycleLedgerTable { width = "100%", height = 290 }
+    restRefs.ledgerTable = CycleLedgerWidget.CycleLedgerTable { width = "100%", height = 254 }
+    restRefs.sellBtn = UITheme.Button {
+        text = "现价急售出金", width = "100%", height = 34, fontSize = 12, paddingHorizontal = 8,
+        variant = "gold",
+        onClick = function()
+            local s = GameEngine.state
+            if not s then return end
+            if Market.SpotSellAll(s) then
+                NarrativeModals.OpenRestPrompt()
+                if onActionRefresh then onActionRefresh() end
+            end
+        end,
+    }
     restRefs.btns = {}
     local restBtnsCol = {}
     for _, opt in ipairs(SleepCfg.OPTIONS) do
@@ -903,13 +916,14 @@ function NarrativeModals.BuildAll(onActionRefresh)
         restBtnsCol[#restBtnsCol + 1] = b
     end
     local restCard = UI.Panel {
-        width = "94%", maxWidth = 358, padding = 10, gap = 7, flexDirection = "column", flexShrink = 0,
+        width = "94%", maxWidth = 358, padding = 10, gap = 6, flexDirection = "column", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
             UI.Row { width = "100%", height = 28, alignItems = "center", gap = 6, children = { restRefs.title, netBadge } },
             restRefs.ledgerTable,
+            restRefs.sellBtn,
             UI.Row {
                 width = "100%", height = 16, gap = 6, alignItems = "center",
                 children = {
@@ -1126,6 +1140,7 @@ function NarrativeModals.OpenNightAsk()
     nightRefs.seatNote:SetText(string.format("%s · 包夜 ¥%d（卡¥%d/现¥%d）", seat.name, cost, math.floor(cardBal), math.floor(cash)))
     nightRefs.btnYes:SetLabel(canPay and ("办理包夜 ¥" .. cost) or ("余额不足 ¥" .. cost))
     nightRefs.btnYes:SetBtnDisabled(not canPay)
+    nightRefs.btnYes:SetDisabledHint(string.format("卡内与现金均不足 ¥%d，可先出金或充卡", cost))
     overlays.nightAsk:SetVisible(true)
 end
 
@@ -1540,6 +1555,20 @@ function NarrativeModals.OpenRestPrompt()
         })
     end
 
+    local spotNet, spotWan = Market.CalcSpotSellAll(s)
+    local hasCoins = (spotWan or 0) >= 0.5 and (spotNet or 0) > 0
+    if restRefs.sellBtn then
+        if hasCoins then
+            setVis(restRefs.sellBtn, true)
+            restRefs.sellBtn:SetLabel(string.format("现价出金 · 秒到+¥%d", math.floor(spotNet + 0.5)))
+            restRefs.sellBtn:SetVariant("gold")
+            restRefs.sellBtn:SetBtnDisabled(false)
+            restRefs.sellBtn:SetDisabledHint(nil)
+        else
+            setVis(restRefs.sellBtn, false)
+        end
+    end
+
     for id, item in pairs(restRefs.btns or {}) do
         local opt = item.opt
         local isHome = (id == "home")
@@ -1550,7 +1579,17 @@ function NarrativeModals.OpenRestPrompt()
             local costTxt = (opt.cost or 0) > 0 and ("¥" .. opt.cost) or "免费"
             local extra = (id == "bath") and "·饱腹卫生" or ((id == "hostel") and "·卫生+40" or ((id == "home") and "·心情+12" or ""))
             item.btn:SetLabel(string.format("%s · %s (%dh回满%s)", opt.name, costTxt, opt.hours or 6, extra))
-            item.btn:SetBtnDisabled((opt.cost or 0) > 0 and (s.cash or 0) < opt.cost)
+            local dis = (opt.cost or 0) > 0 and (s.cash or 0) < opt.cost
+            item.btn:SetBtnDisabled(dis)
+            if dis then
+                if hasCoins then
+                    item.btn:SetDisabledHint(string.format("现金不足¥%d，点「现价出金」秒到账", opt.cost))
+                else
+                    item.btn:SetDisabledHint(string.format("现金不足 ¥%d，可选免费网吧趴睡", opt.cost))
+                end
+            else
+                item.btn:SetDisabledHint(nil)
+            end
         end
     end
     overlays.must_rest:SetVisible(true)

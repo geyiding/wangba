@@ -33,6 +33,8 @@ local NightShift = require("phase1/NightShift")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
+local LifeFriends = require("phase1/LifeFriends")
+local ShortVideo = require("phase1/ShortVideo")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
@@ -85,6 +87,8 @@ function GameEngine.StartNewGame(originId)
     Browser.OnNewDay(s, GameEngine.rng)
     IdSniper.RefreshDaily(s, GameEngine.rng, true)
     AuctionFlip.Ensure(s, GameEngine.rng)
+    LifeFriends.Ensure(s)
+    ShortVideo.Ensure(s, GameEngine.rng)
     State.RecordAssetSnapshot(s)
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
@@ -101,6 +105,8 @@ function GameEngine.LoadStateIntoPlay(loadedState)
         NightShift.Ensure(loadedState)
         IdSniper.Ensure(loadedState, GameEngine.rng)
         AuctionFlip.Ensure(loadedState, GameEngine.rng)
+        LifeFriends.Ensure(loadedState)
+        ShortVideo.Ensure(loadedState, GameEngine.rng)
     end
     if SaveService.prefs.seenUpdateNoteId and SaveService.prefs.seenUpdateNoteId ~= "" then
         loadedState.seenUpdateNoteId = SaveService.prefs.seenUpdateNoteId
@@ -550,7 +556,7 @@ function GameEngine.CleanDeskTrash()
     if not s or s.phase ~= 1 then return false end
     local p1 = s.p1
     if (p1.deskTrash or 0) <= 0 then
-        State.Toast("桌面挺利索，没垃圾可收")
+        State.Toast("桌面很干净，吃完泡面饮料后再来清")
         return false
     end
     p1.deskTrash = 0
@@ -558,7 +564,7 @@ function GameEngine.CleanDeskTrash()
     Needs.ApplyFx(s, { hy = 8, mo = 4 })
     Audio.Play("wb_eat")
     State.Float("卫生+8 心情+4", "green")
-    State.Toast("把空罐和泡面盒打包扔了，桌面瞬间清爽！")
+    State.Toast("把吃完的泡面盒和空罐收干净，桌面清爽！")
     State.Bump(s)
     return true
 end
@@ -1026,6 +1032,9 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
             if hasHotId and s.p1.hasEverBooted then
                 State.runtime.pendingSniperNotice = { day = s.day or 1 }
             end
+        end
+        if s.minute == 10 * 60 or s.minute == 20 * 60 + 30 then
+            LifeFriends.TickProactive(s, GameEngine.rng)
         end
         if s.minute == 20 * 60 then
             Market.TickSession(s, "evening")
@@ -1902,7 +1911,8 @@ function GameEngine.AnswerNight(yes)
     else
         State.Toast("可在「前台 → 充卡包夜」补办")
     end
-    s.p1.askedNight = false
+    s.p1.askedNight = true
+    State.runtime.pendingNightAsk = false
     SaveService.MarkDirty(s)
     State.Bump(s)
 end
@@ -2117,6 +2127,13 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
         if rt.pendingRestPrompt and not s.p1.sleeping then
             return "must_rest"
         end
+        if rt.pendingNightAsk then
+            local inShift0 = s.p1.nightShift and s.p1.nightShift.active ~= nil
+            if s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass and not inShift0 then
+                return "ask_night"
+            end
+            rt.pendingNightAsk = false
+        end
         if rt.pendingLowHungerAlert and not s.p1.sleeping then
             return "low_hunger"
         end
@@ -2151,10 +2168,12 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
             if allowRandomEvents and rt.pendingDeskAlert then
                 return "desk_alert"
             end
-            -- 23点问包夜（仅已开机、未持包夜卡且未在顶夜班时）
+            -- 23点问包夜（放宽至23:00~01:00首次触发窗口并队列兜底，防止2倍速跳分或看屏弹窗吞掉）
             local inShift = s.p1.nightShift and s.p1.nightShift.active ~= nil
-            if prevMin ~= 23 * 60 and s.minute == 23 * 60 and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass and not inShift then
+            local inAskWindow = ((s.minute or 0) >= 23 * 60) or ((s.minute or 0) < 60)
+            if inAskWindow and not s.p1.askedNight and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass and not inShift then
                 s.p1.askedNight = true
+                rt.pendingNightAsk = true
                 return "ask_night"
             end
             -- 一阶段每日总结弹窗（零点后醒来或零点时主动汇总昨日收入与支出）

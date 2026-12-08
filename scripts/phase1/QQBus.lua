@@ -17,7 +17,75 @@ function QQBus.Ensure(s)
     s.p1.phoneLogs = s.p1.phoneLogs or {}
     s.p1.patronFriends = s.p1.patronFriends or {}
     s.p1.qqUnreadCrew = s.p1.qqUnreadCrew or {}
+    s.p1.contactFreq = s.p1.contactFreq or {}
     return s.p1
+end
+
+function QQBus.RecordPlayerContact(s, contactKey)
+    local p1 = QQBus.Ensure(s)
+    if not p1 or not contactKey then return end
+    local key = tostring(contactKey)
+    local curDay = math.max(1, math.floor(s.day or 1))
+    local rec = p1.contactFreq[key]
+    if not rec then
+        rec = { days = {}, lastDay = 0, total = 0 }
+        p1.contactFreq[key] = rec
+    end
+    rec.days = rec.days or {}
+    local dk = tostring(curDay)
+    rec.days[dk] = (rec.days[dk] or 0) + 1
+    rec.lastDay = curDay
+    rec.total = (rec.total or 0) + 1
+    -- 清理 7 天前旧记录保持存档紧凑
+    for dayStr, _ in pairs(rec.days) do
+        local dNum = tonumber(dayStr)
+        if not dNum or dNum < (curDay - 7) then
+            rec.days[dayStr] = nil
+        end
+    end
+end
+
+function QQBus.GetContactStats(s, contactKey)
+    local empty = { isFrequent = false, recentDays = 0, streak = 0, todaySends = 0, lastDay = 0, total = 0 }
+    local p1 = s and s.p1
+    if not p1 or not p1.contactFreq or not contactKey then return empty end
+    local rec = p1.contactFreq[tostring(contactKey)]
+    if not rec or not rec.days then return empty end
+    local curDay = math.max(1, math.floor(s.day or 1))
+    local days = rec.days
+    local todaySends = days[tostring(curDay)] or 0
+
+    local recentDays = 0
+    for d = math.max(1, curDay - 2), curDay do
+        if (days[tostring(d)] or 0) >= 1 then
+            recentDays = recentDays + 1
+        end
+    end
+
+    local streak = 0
+    local startD = (todaySends >= 1) and curDay or (curDay - 1)
+    for d = startD, math.max(1, curDay - 7), -1 do
+        if (days[tostring(d)] or 0) >= 1 then
+            streak = streak + 1
+        else
+            break
+        end
+    end
+
+    local isFreq = (streak >= 2) or (recentDays >= 2) or (todaySends >= 2)
+    return {
+        isFrequent = isFreq,
+        recentDays = recentDays,
+        streak = streak,
+        todaySends = todaySends,
+        lastDay = rec.lastDay or 0,
+        total = rec.total or 0,
+    }
+end
+
+function QQBus.IsFrequentContact(s, contactKey)
+    local stats = QQBus.GetContactStats(s, contactKey)
+    return stats.isFrequent == true, stats
 end
 
 function QQBus.GetPatronState(s, patronId)

@@ -164,8 +164,8 @@ local function drawGlassButton(nvg, x, y, w, h, variant, opt, op)
         nvgRoundedRect(nvg, x, by, w, bh, r)
         if opt.disabled then
             nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
-                nvgRGBA(224, 232, 244, clampAlpha(246, op)),
-                nvgRGBA(212, 222, 236, clampAlpha(246, op))))
+                nvgRGBA(206, 212, 224, clampAlpha(182, op)),
+                nvgRGBA(192, 198, 212, clampAlpha(186, op))))
         elseif variant == "light_slate" then
             nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
                 nvgRGBA(255, 255, 255, clampAlpha(252, op)),
@@ -183,7 +183,7 @@ local function drawGlassButton(nvg, x, y, w, h, variant, opt, op)
 
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, x + 0.5, by + 0.5, w - 1, bh - 1, r)
-        nvgStrokeColor(nvg, rgba(v.line, opt.disabled and 130 or 240, op))
+        nvgStrokeColor(nvg, rgba(v.line, opt.disabled and 90 or 240, op))
         nvgStrokeWidth(nvg, 1.1)
         nvgStroke(nvg)
         return
@@ -220,32 +220,40 @@ local function drawGlassButton(nvg, x, y, w, h, variant, opt, op)
 
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, by, w, bh, r)
-    if isDark or opt.disabled then
+    if opt.disabled then
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
-            nvgRGBA(76, 76, 84, clampAlpha(opt.disabled and 130 or 186, op)),
-            nvgRGBA(50, 52, 60, clampAlpha(opt.disabled and 150 or 204, op))))
+            nvgRGBA(28, 30, 36, clampAlpha(148, op)),
+            nvgRGBA(20, 22, 28, clampAlpha(168, op))))
+    elseif isDark then
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+            nvgRGBA(66, 78, 104, clampAlpha(214, op)),
+            nvgRGBA(46, 55, 76, clampAlpha(232, op))))
     else
         nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
-            rgba(v.tint, 192, op),
-            nvgRGBA(44, 46, 54, clampAlpha(210, op))))
+            rgba(v.tint, 210, op),
+            nvgRGBA(44, 46, 54, clampAlpha(220, op))))
     end
     nvgFill(nvg)
 
-    -- 顶部 1px 清晰柔白高光线
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, x + r, by + 0.8)
-    nvgLineTo(nvg, x + w - r, by + 0.8)
-    nvgStrokeColor(nvg, rgba(WHITE_RGB, opt.disabled and 48 or 120, op))
-    nvgStrokeWidth(nvg, 0.9)
-    nvgStroke(nvg)
+    -- 顶部 1px 清晰柔白高光线（置灰态不亮高光，拉大可点与灰态视觉区隔）
+    if not opt.disabled then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, x + r, by + 0.8)
+        nvgLineTo(nvg, x + w - r, by + 0.8)
+        nvgStrokeColor(nvg, rgba(WHITE_RGB, isDark and 148 or 136, op))
+        nvgStrokeWidth(nvg, 0.9)
+        nvgStroke(nvg)
+    end
 
-    -- 清晰细边框（中性或克制语义）
+    -- 清晰细边框（置灰沉暗无光，可点态描边亮且清晰）
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x + 0.5, by + 0.5, w - 1, bh - 1, r)
-    if isDark or opt.disabled then
-        nvgStrokeColor(nvg, rgba(WHITE_RGB, opt.disabled and 42 or 88, op))
+    if opt.disabled then
+        nvgStrokeColor(nvg, nvgRGBA(112, 118, 130, clampAlpha(52, op)))
+    elseif isDark then
+        nvgStrokeColor(nvg, rgba(WHITE_RGB, 142, op))
     else
-        nvgStrokeColor(nvg, rgba(v.line, 185, op))
+        nvgStrokeColor(nvg, rgba(v.line, 215, op))
     end
     nvgStrokeWidth(nvg, 1.0)
     nvgStroke(nvg)
@@ -1097,25 +1105,46 @@ function UITheme.Button(opts)
             lbl:SetStyle({ translateY = 0 })
         end,
         onClick = function(w, ev)
-            if btn._disabled then return end
+            if btn._disabled then
+                if btn._onDisabledClick then
+                    btn._onDisabledClick(w, ev)
+                elseif btn._disabledHint then
+                    local msg = type(btn._disabledHint) == "function" and btn._disabledHint(w) or btn._disabledHint
+                    if type(msg) == "string" and msg ~= "" then
+                        local okA, Audio = pcall(require, "core/AudioService")
+                        if okA and Audio and Audio.Play then Audio.Play("wb_click") end
+                        local okS, State = pcall(require, "core/State")
+                        if okS and State and State.Toast then State.Toast(msg) end
+                    end
+                end
+                return
+            end
             if opts.onClick then opts.onClick(w, ev) end
         end,
     }
     btn._frameBg = frameBg
     btn._label = lbl
     btn._disabled = false
+    btn._onDisabledClick = opts.onDisabledClick
+    btn._disabledHint = opts.disabledHint
     btn._variant = variant
     btn._isLight = opts.lightSurface or isLightVariant(variant)
     function btn:SetLabel(txt)
         lbl:SetText(txt)
     end
+    function btn:SetOnDisabledClick(fn)
+        btn._onDisabledClick = fn
+    end
+    function btn:SetDisabledHint(hintOrFn)
+        btn._disabledHint = hintOrFn
+    end
     function btn:SetVariant(v)
         btn._variant = v or "slate"
         local lightMode = btn._isLight or isLightVariant(btn._variant)
         local disPreset = lightMode and "btn_light_slate" or "btn_slate"
-        local disTxt = lightMode and { 88, 104, 130, 255 } or UITheme.C.textDim
+        local disTxt = lightMode and { 136, 146, 162, 200 } or { 112, 118, 134, 205 }
         if btn._disabled then
-            frameBg:SetPreset(disPreset, nil, lightMode and 0.96 or 0.72)
+            frameBg:SetPreset(disPreset, nil, lightMode and 0.84 or 0.56)
             lbl:SetFontColor(disTxt)
         else
             frameBg:SetPreset(variantToPreset(btn._variant), nil, 1.0)
@@ -1127,8 +1156,8 @@ function UITheme.Button(opts)
         frameBg._disabled = btn._disabled
         local lightMode = btn._isLight or isLightVariant(btn._variant)
         local disPreset = lightMode and "btn_light_slate" or "btn_slate"
-        local disTxt = lightMode and { 88, 104, 130, 255 } or UITheme.C.textDim
-        frameBg:SetPreset(btn._disabled and disPreset or variantToPreset(btn._variant), nil, btn._disabled and (lightMode and 0.96 or 0.72) or 1.0)
+        local disTxt = lightMode and { 136, 146, 162, 200 } or { 112, 118, 134, 205 }
+        frameBg:SetPreset(btn._disabled and disPreset or variantToPreset(btn._variant), nil, btn._disabled and (lightMode and 0.84 or 0.56) or 1.0)
         lbl:SetFontColor(btn._disabled and disTxt or UITheme.ButtonTextColor(btn._variant))
     end
     return btn
