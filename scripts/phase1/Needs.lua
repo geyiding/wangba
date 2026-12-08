@@ -61,6 +61,10 @@ function Needs.Efficiency(s)
     if s and s.pandian and (s.pandian.sharePct or 0) >= 1 then
         e = e * 1.05
     end
+    local tEff = (p1.tasks and p1.tasks.effBonus) or 0
+    if tEff > 0 then
+        e = e * (1.0 + tEff)
+    end
     return math.max(0.20, math.min(1.30, e))
 end
 
@@ -195,6 +199,7 @@ function Needs.FinishConsume(s, payload)
         payload.advanceMinutesFn(20)
     end
     Audio.Play("wb_eat")
+    State.AddDailyStat(s, "barConsumes", 1)
     State.Float(Needs.FormatFx(fxCopy), "green")
     State.Toast((item and ("享用了" .. item.name .. "：" .. Needs.FormatFx(fxCopy)) or "补给完成"))
     State.Bump(s)
@@ -247,8 +252,8 @@ function Needs.BuyGear(s, gear)
     s.p1.gear[gear.id] = true
     Audio.Play("wb_upgrade")
     State.Float("装备：" .. gear.name, "amber")
-    State.Toast("咸鱼淘到：" .. gear.name .. "（花费 ¥" .. price .. "）")
-    State.AddLog(s, "购入咸鱼外设：" .. gear.name)
+    State.Toast("电脑城入手：" .. gear.name .. "（花费 ¥" .. price .. "）")
+    State.AddLog(s, "南城电脑城购入外设：" .. gear.name)
     State.Bump(s)
     return true
 end
@@ -295,6 +300,32 @@ function Needs.RentRoom(s)
     Audio.Play("wb_upgrade")
     State.Toast("租下城中村单间！解锁安心睡觉与免丢物")
     State.AddLog(s, "租下城中村单间（月租¥600）")
+    State.Bump(s)
+    return true
+end
+
+function Needs.VisitClinic(s, advanceMinutesFn)
+    if not s or not s.p1 then return false end
+    local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
+    if (s.p1.clinicDay or 0) == curDay then
+        State.Toast("今天已在社区诊所理疗过，明天再来")
+        return false
+    end
+    local cost = 28
+    if (s.cash or 0) < cost then
+        State.Toast("社区诊所理疗需要 ¥" .. cost)
+        return false
+    end
+    s.cash = s.cash - cost
+    State.RecordExpense(s, cost, "other")
+    s.p1.clinicDay = curDay
+    s.p1.clinicCount = (s.p1.clinicCount or 0) + 1
+    Needs.ApplyFx(s, { he = 22, hy = 15, mo = 10, cervical = -20, stomach = -20, insomnia = -20 })
+    if advanceMinutesFn then advanceMinutesFn(60) end
+    Audio.Play("wb_eat")
+    State.Float("健康+22 卫生+15 劳损减轻", "green")
+    State.Toast("社区诊所理疗完毕：健康+22 劳损-20")
+    State.AddLog(s, "去社区诊所做线下理疗（-¥28），缓解久坐熬夜劳损")
     State.Bump(s)
     return true
 end

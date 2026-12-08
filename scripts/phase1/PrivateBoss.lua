@@ -350,6 +350,7 @@ function PrivateBoss.CreatePost(s, gameKey, styleId, rng)
         bossTriggered = 0,
     }
     Audio.Play("wb_upgrade")
+    State.AddDailyStat(s, "tiebaPosts", 1)
     State.Float("水吧招单已发!", "cyan")
     State.Toast(string.format("已在水吧发布《%s》%s！每%d分按名气判定一次私人老板",
         gCfg.short, st.name, PrivateBoss.ROLL_INTERVAL_MIN))

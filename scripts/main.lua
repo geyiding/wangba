@@ -28,6 +28,7 @@ local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
 local LifeFriends = require("phase1/LifeFriends")
 local ShortVideo = require("phase1/ShortVideo")
+local Tasks = require("phase1/Tasks")
 local CafeSim = require("phase2/CafeSim")
 local CafeMystery = require("phase2/CafeMystery")
 local Competitor = require("phase2/Competitor")
@@ -49,6 +50,7 @@ local OrderModal = require("ui/OrderModal")
 local SidePlayModal = require("ui/SidePlayModal")
 local NightShiftModal = require("ui/NightShiftModal")
 local SkillModal = require("ui/SkillModal")
+local TaskModal = require("ui/TaskModal")
 local BrowserModal = require("ui/BrowserModal")
 local BossOpsModal = require("ui/BossOpsModal")
 local RivalWarModal = require("ui/RivalWarModal")
@@ -98,6 +100,7 @@ local function SyncScreens()
         SidePlayModal.Close()
         NightShiftModal.Close()
         SkillModal.Close()
+        TaskModal.Close()
         BrowserModal.Close()
         BrowserModal.CloseAlert()
         CornerPopupOverlay.ClearAll()
@@ -128,6 +131,7 @@ local function SyncScreens()
             SidePlayModal.Close()
             NightShiftModal.Close()
             SkillModal.Close()
+            TaskModal.Close()
             BrowserModal.Close()
             BrowserModal.CloseAlert()
             ConsumeModal.CancelSilent()
@@ -149,7 +153,7 @@ local function IsAnyModalOpen()
     return ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
-        or NightShiftModal.IsOpen() or SkillModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
+        or NightShiftModal.IsOpen() or SkillModal.IsOpen() or TaskModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
         or InteractiveAlertModal.IsOpen()
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
         or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
@@ -160,7 +164,7 @@ end
 -- 仅当玩家当前「独占浏览网吧电脑屏」且上方没有任何覆盖弹窗时返回 true（用于隔离爆装浮窗，绝不抢占其他界面）
 local function IsPcDesktopExclusive()
     if GameEngine.mode ~= "playing" or not PcDesktopModal.IsOpen() then return false end
-    if PhoneModal.IsOpen() or SkillModal.IsOpen() or ReceptionModal.IsOpen()
+    if PhoneModal.IsOpen() or SkillModal.IsOpen() or TaskModal.IsOpen() or ReceptionModal.IsOpen()
         or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
         or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
         or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
@@ -177,7 +181,7 @@ end
 
 local function IsSurpriseModalBlocked()
     if GameEngine.mode ~= "playing" then return true end
-    return PhoneModal.IsOpen() or SkillModal.IsOpen() or ReceptionModal.IsOpen()
+    return PhoneModal.IsOpen() or SkillModal.IsOpen() or TaskModal.IsOpen() or ReceptionModal.IsOpen()
         or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
         or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
         or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
@@ -198,7 +202,7 @@ local function IsCornerPopupAllowed()
         or InteractiveAlertModal.IsOpen()
         or (PcDesktopModal.HasMiniPlayOpen and PcDesktopModal.HasMiniPlayOpen())
         or (PcDesktopModal.HasInlineLiveEvent and PcDesktopModal.HasInlineLiveEvent())
-        or SkillModal.IsOpen() or ReceptionModal.IsOpen()
+        or SkillModal.IsOpen() or TaskModal.IsOpen() or ReceptionModal.IsOpen()
         or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
         or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
@@ -227,6 +231,7 @@ local function RefreshAllHud()
     if SidePlayModal.IsOpen() then SidePlayModal.Refresh() end
     if NightShiftModal.IsOpen() then NightShiftModal.Refresh() end
     if SkillModal.IsOpen() then SkillModal.Refresh() end
+    if TaskModal.IsOpen() then TaskModal.Refresh() end
     if BrowserModal.IsOpen() then BrowserModal.Refresh() end
     if BossOpsModal.IsOpen() then BossOpsModal.Refresh() end
     if RivalWarModal.IsOpen() then RivalWarModal.Refresh() end
@@ -238,6 +243,7 @@ local function RefreshAllHud()
         or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
         or NightShiftModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
+        or TaskModal.IsOpen() or SkillModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
     )
 end
@@ -311,10 +317,10 @@ local function BuildRootUI()
         onWork = function()
             if PcDesktopModal.IsOpen() then
                 local covered = PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen()
-                    or ReceptionModal.IsOpen() or SkillModal.IsOpen() or ModalGrid.IsOpen()
+                    or ReceptionModal.IsOpen() or SkillModal.IsOpen() or TaskModal.IsOpen() or ModalGrid.IsOpen()
                     or SidePlayModal.IsOpen()
                 PhoneModal.Close(); CrewModal.Close(); OrderModal.Close()
-                ReceptionModal.Close(); SkillModal.Close(); ModalGrid.Close(); SidePlayModal.Close()
+                ReceptionModal.Close(); SkillModal.Close(); TaskModal.Close(); ModalGrid.Close(); SidePlayModal.Close()
                 if not covered then PcDesktopModal.Close() end
                 RefreshAllHud()
                 return
@@ -328,6 +334,7 @@ local function BuildRootUI()
         onSleep = ModalRouter.OpenSleep,
         onOut = ModalRouter.OpenOut,
         onSkill = ModalRouter.OpenSkills,
+        onTask = ModalRouter.OpenTasks,
         onOrders = ModalRouter.OpenOrders,
         onSocial = ModalRouter.OpenCrew,
         onPhoneHome = function() PhoneModal.OpenHome(); RefreshAllHud() end,
@@ -679,6 +686,18 @@ local function BuildRootUI()
     local skillOverlay = SkillModal.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
+    local taskOverlay = TaskModal.Build(function() return GameEngine.state end, {
+        onAction = function(meta)
+            if meta and meta.enteredPhase2 then
+                SyncScreens()
+            end
+            RefreshAllHud()
+        end,
+        onJumpRoute = function(route)
+            ModalRouter.JumpToTaskRoute(route)
+            RefreshAllHud()
+        end,
+    })
     local bossOpsOverlay = BossOpsModal.Build(function() RefreshAllHud() end)
     local rivalWarOverlay = RivalWarModal.Build(function() RefreshAllHud() end)
     local esportsMatchOverlay = EsportsMatchModal.Build(function() RefreshAllHud() end)
@@ -708,6 +727,7 @@ local function BuildRootUI()
             SidePlayModal.Close()
             NightShiftModal.Close()
             SkillModal.Close()
+            TaskModal.Close()
             BrowserModal.Close()
             BrowserModal.CloseAlert()
             BossOpsModal.Close()
@@ -741,6 +761,7 @@ local function BuildRootUI()
             SidePlayModal.Close()
             NightShiftModal.Close()
             SkillModal.Close()
+            TaskModal.Close()
             BrowserModal.Close()
             BrowserModal.CloseAlert()
             BossOpsModal.Close()
@@ -789,7 +810,7 @@ local function BuildRootUI()
         RefreshAllHud()
     end)
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -905,6 +926,8 @@ function Start()
         AuctionFlip = AuctionFlip,
         Skills = Skills,
         SkillModal = SkillModal,
+        Tasks = Tasks,
+        TaskModal = TaskModal,
         Browser = Browser,
         Collection = Collection,
         ItemMarket = ItemMarket,

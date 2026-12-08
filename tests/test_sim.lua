@@ -19,6 +19,8 @@ local PanDian = require("phase1/PanDian")
 local Crew = W.Crew or require("phase1/Crew")
 local LiveEvents = W.LiveEvents or require("phase1/LiveEvents")
 local Skills = W.Skills or require("phase1/Skills")
+local Tasks = W.Tasks or require("phase1/Tasks")
+local ShortVideo = W.ShortVideo or require("phase1/ShortVideo")
 local Browser = W.Browser or require("phase1/Browser")
 local PrivateBoss = W.PrivateBoss or require("phase1/PrivateBoss")
 local NightShift = W.NightShift or require("phase1/NightShift")
@@ -42,6 +44,7 @@ local SidePlayModal = W.SidePlayModal or require("ui/SidePlayModal")
 local NightShiftModal = W.NightShiftModal or require("ui/NightShiftModal")
 local CornerPopupOverlay = W.CornerPopupOverlay or require("ui/CornerPopupOverlay")
 local SkillModal = W.SkillModal or require("ui/SkillModal")
+local TaskModal = W.TaskModal or require("ui/TaskModal")
 local BrowserModal = W.BrowserModal or require("ui/BrowserModal")
 local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
 local TutorialGuide = W.TutorialGuide or require("ui/TutorialGuide")
@@ -1502,13 +1505,20 @@ end)
 V.atFrame(166, function()
     local iSkillList = assertNoClippedLabels(UI.GetRoot())
     V.assert(#iSkillList == 0, "技能养成列表弹窗存在裁字: " .. table.concat(iSkillList, "; "))
-    SkillModal.Open("ach")
+    SkillModal.Close()
+    TaskModal.Open("daily")
+end)
+
+V.atFrame(168, function()
+    local iTaskDaily = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iTaskDaily == 0, "网吧任务每日页弹窗存在裁字: " .. table.concat(iTaskDaily, "; "))
+    TaskModal.Open("milestone")
 end)
 
 V.atFrame(170, function()
-    local iSkillAch = assertNoClippedLabels(UI.GetRoot())
-    V.assert(#iSkillAch == 0, "成就里程碑页弹窗存在裁字: " .. table.concat(iSkillAch, "; "))
-    SkillModal.Close()
+    local iTaskMile = assertNoClippedLabels(UI.GetRoot())
+    V.assert(#iTaskMile == 0, "网吧任务里程碑页弹窗存在裁字: " .. table.concat(iTaskMile, "; "))
+    TaskModal.Close()
 
     -- v17 电脑双波动桌面 + 闲鱼贴吧浏览器全标签页 + 桌面抢修弹窗 B7 巡检
     GameEngine.state.cash = 1800
@@ -4897,4 +4907,151 @@ do
     PhoneModal.Close()
 
     print("[PASS] B33 手机短视频(24条/回精力10) & QQ三段式/8生活好友/主动联系频率测试通过")
+end
+
+-- B34) 底部「任务」体系（每日4桶任务+满勤箱+里程碑迁入+南城上位履历6档干股+自由度双轨闭环）
+do
+    -- 1) 技能弹窗彻底去成就化：仅剩 3 个分类；成就可领不亮技能红点，改亮任务红点
+    V.assert(#Skills.CATEGORIES == 3, "B34: Skills.CATEGORIES 应仅保留生活/搬砖/人脉 3 系")
+    for _, c in ipairs(Skills.CATEGORIES) do
+        V.assert(c.id ~= "ach", "B34: 技能养成不应再包含成就分页")
+    end
+
+    GameEngine.StartNewGame("street")
+    local s = GameEngine.state
+    local tk = Tasks.Ensure(s)
+    V.assert(tk ~= nil and #(Tasks.GetDailyTasks(s)) == 4, "B34: 每日任务应按4桶抽满4项")
+    V.assert(Tasks.HasNavAlert(s) == false and Skills.HasNavAlert(s) == false, "B34: 新档开局任务与技能均不应亮假红点")
+
+    -- 达成 1 项里程碑 -> 仅任务亮红点，技能红点不亮；领取后获技能点 -> 技能亮红点
+    Skills.AddStat(s, "roundsDone", 3)
+    local _, _, mileReady = Tasks.CountAlerts(s)
+    V.assert(mileReady >= 1 and Tasks.HasNavAlert(s) == true, "B34: 里程碑可领时任务图标必须亮红点")
+    V.assert(Skills.HasNavAlert(s) == false, "B34: 未领技能点前，成就红点不得再亮在技能按钮上")
+
+    local fameBefore = State.GetFame(s)
+    local cardBefore = s.p1.cardBalance or 0
+    local xpBefore = tk.xp or 0
+    V.assert(Skills.ClaimMilestone(s, "m_round_3") == true, "B34: 里程碑领奖失败")
+    V.assert((tk.xp or 0) == xpBefore + 15, "B34: 1点里程碑应额外发放 +15 历练")
+    V.assert(State.GetFame(s) >= fameBefore + 1, "B34: 1点里程碑应额外发放 +1 名气")
+    V.assert(Skills.HasNavAlert(s) == true, "B34: 获得1技能点后技能按钮应亮起")
+
+    -- 2) 每日全天实质日程（核心/副业/创收/精力4桶）+ 自动耗精统计 + 满勤箱 + 跨天刷新校验
+    local dailyList = Tasks.GetDailyTasks(s)
+    V.assert(#dailyList == 4
+        and dailyList[1].cfg.id == "d_grind_4"
+        and dailyList[2].cfg.id == "d_day_job"
+        and dailyList[3].cfg.id == "d_earn_120"
+        and dailyList[4].cfg.id == "d_spend_65",
+        "B34: Day1 应固定抽出 4 项实质全天日程（搬砖4轮/跑零工/创收120/消耗65精）")
+    Skills.AddStat(s, "roundsDone", 1) -- 前面已+3，凑齐4轮
+    State.AddDailyStat(s, "dayJobs", 1)
+    State.RecordIncome(s, 130, "other")
+    -- 验证 State.Bump 自动累计日常精力消耗（非睡眠降精65）
+    s.p1.st.en = 90
+    State.Bump(s)
+    s.p1.st.en = 25
+    State.Bump(s)
+
+    local claimedToday = 0
+    for _, it in ipairs(Tasks.GetDailyTasks(s)) do
+        if it.ready and Tasks.ClaimDaily(s, it.cfg.id) then
+            V.assert(Tasks.ClaimDaily(s, it.cfg.id) == false, "B34: 同一每日任务不可重复领取")
+            claimedToday = claimedToday + 1
+        end
+    end
+    V.assert(claimedToday == 4, "B34: 完成实质全天日程后应可全领 4 项每日任务, got " .. tostring(claimedToday))
+    local chestSt = Tasks.GetChestStatus(s)
+    V.assert(chestSt.ready == true, "B34: 领满3项日常后满勤箱应就绪")
+    local lwBeforeChest = s.npcs.laowang.trust or 15
+    local ptsBeforeChest = Skills.Ensure(s).pts or 0
+    V.assert(Tasks.ClaimDailyChest(s) == true, "B34: 领取每日满勤箱失败")
+    V.assert(Tasks.ClaimDailyChest(s) == false, "B34: 每日满勤箱不可重复领取")
+    V.assert((Skills.Ensure(s).pts or 0) == ptsBeforeChest + 1 and (s.npcs.laowang.trust or 0) >= lwBeforeChest + 4,
+        "B34: 每日满勤箱应额外发放 +1 技能点与老王好感 +4")
+
+    -- 跨天清零每日状态但保留累计历练与履历档位
+    local keepXp = tk.xp
+    s.day = 2
+    Tasks.Ensure(s)
+    V.assert((tk.xp or 0) == keepXp and tk.chestClaimed == false and #(Tasks.GetDailyTasks(s)) == 4,
+        "B34: 跨天应刷新今日4项实质日程与满勤箱并保留累计历练值")
+
+    -- 3) 自由度校验：仅靠 30 项里程碑产出的总历练必须 >= 满档 620
+    local totalMileXp = 0
+    for _, m in ipairs(Skills.MILESTONES) do
+        totalMileXp = totalMileXp + (Skills.GetMilestoneBonus(m).xp or 0)
+    end
+    V.assert(totalMileXp >= 620, "B34: 仅靠里程碑总历练(" .. tostring(totalMileXp) .. ")必须覆盖履历满档620")
+
+    -- 4) 南城上位履历 6 档实效校验（效率+5%、白揭尽调、股价-¥200、1%+2%干股与二阶段继承）
+    GameEngine.StartNewGame("street")
+    local sTier = GameEngine.state
+    local tkT = Tasks.Ensure(sTier)
+    sTier.p1.st.en = 90; sTier.p1.st.fu = 80; sTier.p1.st.mo = 80
+    local effBefore = Needs.Efficiency(sTier)
+
+    tkT.xp = 650
+    -- 1档：网吧熟面孔（晚晴+10情、网费+30）
+    local sqT0 = sTier.p1.suwanqing.trust or 18
+    local card0 = sTier.p1.cardBalance or 0
+    V.assert(Tasks.ClaimTier(sTier, 1) == true, "B34: 领1档履历失败")
+    V.assert((sTier.p1.suwanqing.trust or 0) >= sqT0 + 10 and (sTier.p1.cardBalance or 0) >= card0 + 30,
+        "B34: 1档未正确发晚晴好感与网费")
+    -- 2档：大厅技术流（效率+5%）
+    V.assert(Tasks.ClaimTier(sTier, 2) == true, "B34: 领2档履历失败")
+    V.assert(Needs.Efficiency(sTier) > effBefore * 1.04, "B34: 2档永久+5%搬砖效率未生效")
+    -- 3档：极速自己人（白揭1项尽调）
+    V.assert(Tasks.ClaimTier(sTier, 3) == true, "B34: 领3档履历失败")
+    local invDone = 0
+    for _, v in pairs(sTier.pandian.investigated or {}) do if v then invDone = invDone + 1 end end
+    V.assert(invDone == 1, "B34: 3档应免费揭开1项盘店尽调")
+    -- 4档：南城扛把子（每股再减¥200，即便满尽调也能减至¥3400）
+    sTier.npcs.laowang.trust = 100
+    for _, inv in ipairs(PanDian.INVESTIGATIONS) do sTier.pandian.investigated[inv.key] = true end
+    PanDian.RecomputeTerms(sTier)
+    local ppsBefore = sTier.pandian.pricePerShare
+    V.assert(Tasks.ClaimTier(sTier, 4) == true, "B34: 领4档履历失败")
+    V.assert(sTier.pandian.pricePerShare == ppsBefore - 200, "B34: 4档每股认购价必须真实下降 ¥200")
+    -- 5档：准合伙人（赠 1% 干股）
+    local sh0 = sTier.pandian.sharePct or 0
+    V.assert(Tasks.ClaimTier(sTier, 5) == true and sTier.pandian.sharePct == sh0 + 1 and sTier.pandian.unlocked == true,
+        "B34: 5档应赠予 1% 干股并提前解锁盘店")
+    -- 6档：极速接班人（再赠 2% 干股；且当持有至 >=11% 触发二阶段时附带额外口碑权威）
+    V.assert(Tasks.ClaimTier(sTier, 6) == true and sTier.pandian.sharePct == sh0 + 3,
+        "B34: 6档应再赠 2% 干股")
+    local okGr, grRes = PanDian.GrantFreeShares(sTier, 8, "测试补齐")
+    V.assert(okGr and grRes and grRes.enteredPhase2 == true and sTier.phase == 2,
+        "B34: 免费干股合计满11%应正常切入二阶段管理员")
+    V.assert(sTier.p2.reputation >= 3.4 and sTier.p2.authority >= 25,
+        "B34: 6档履历二阶段开局口碑+0.2与权威+10未生效")
+
+    -- 5) UI 打开与切换无 nil 报错
+    GameEngine.StartNewGame("street")
+    TaskModal.Open("daily")
+    V.assert(TaskModal.IsOpen() == true and TaskModal.GetActiveTab() == "daily", "B34: TaskModal 默认应打开每日任务页")
+    TaskModal.Open("milestone")
+    V.assert(TaskModal.GetActiveTab() == "milestone", "B34: TaskModal 应可切至里程碑页")
+    TaskModal.Close()
+    SkillModal.Open("ach")
+    V.assert(SkillModal.IsOpen() == true, "B34: SkillModal 传入旧 ach 参数时应安全回退打开技能页")
+    SkillModal.Close()
+
+    -- 6) 「出门办事」去手机咸鱼 + 新增社区诊所理疗校验
+    GameEngine.StartNewGame("street")
+    local sOut = GameEngine.state
+    sOut.cash = 100
+    sOut.p1.st.he = 50; sOut.p1.st.hy = 40; sOut.p1.st.mo = 40
+    sOut.p1.chronic = { cervical = 45, stomach = 30, insomnia = 25 }
+    local advMin = 0
+    V.assert(Needs.VisitClinic(sOut, function(m) advMin = advMin + m end) == true, "B34: 社区诊所理疗应成功")
+    V.assert(sOut.cash == 72 and advMin == 60 and sOut.p1.st.he == 72 and sOut.p1.chronic.cervical == 25,
+        "B34: 社区诊所理疗扣费/耗时/回血/降劳损数值异常")
+    V.assert(Needs.VisitClinic(sOut, function() end) == false, "B34: 社区诊所同日不可重复理疗")
+    ModalRouter.OpenOut()
+    V.assert(ModalGrid.IsOpen() == true, "B34: ModalRouter.OpenOut() 应正常开启出门办事弹窗")
+    ModalGrid.Close()
+
+    print("[PASS] B34 底部「任务」体系(每日4桶/满勤箱/里程碑/履历6档干股)全量测试通过")
 end

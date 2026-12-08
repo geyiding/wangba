@@ -2174,6 +2174,7 @@ function LiveEvents.PlayTournamentRound(s, tacticId, rng)
         p1.st.mo = State.Clamp((p1.st.mo or 50) - 4)
         Audio.Play("wb_alert")
     end
+    State.AddDailyStat(s, "tourneyRounds", 1)
     State.Bump(s)
     return true, won
 end

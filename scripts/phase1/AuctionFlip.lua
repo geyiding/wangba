@@ -293,6 +293,7 @@ function AuctionFlip.Buy(s, itemId, qty, rng)
     au.holdings[itemId] = rec
 
     Audio.Play("wb_click")
+    State.AddDailyStat(s, "auctionTrades", 1)
     State.Float(string.format("吃货 %s ×%d", cfg.short, count), "cyan")
     State.Toast(string.format("¥%d 扫货【%s】×%d（单价 ¥%d，持仓 %d）", cost, cfg.name, count, px, newQty))
     State.Bump(s)
@@ -343,6 +344,7 @@ function AuctionFlip.Sell(s, itemId, qtyMode, rng)
         au.holdings[itemId] = nil
     end
 
+    State.AddDailyStat(s, "auctionTrades", 1)
     s.cash = (s.cash or 0) + netCash
     au.profitTotal = (au.profitTotal or 0) + profit
     if profit > 0 then

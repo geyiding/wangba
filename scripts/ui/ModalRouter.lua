@@ -27,6 +27,7 @@ local CrewModal = require("ui/CrewModal")
 local OrderModal = require("ui/OrderModal")
 local SidePlayModal = require("ui/SidePlayModal")
 local SkillModal = require("ui/SkillModal")
+local TaskModal = require("ui/TaskModal")
 local BrowserModal = require("ui/BrowserModal")
 local BossOpsModal = require("ui/BossOpsModal")
 local RivalWarModal = require("ui/RivalWarModal")
@@ -74,8 +75,8 @@ function ModalRouter.OpenGear()
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
     ModalGrid.Open({
-        title = "咸鱼二手外设",
-        subtitle = "一次淘货永久加成（无阶段门槛，攒够钱就能买）",
+        title = "南城电脑城",
+        subtitle = "实体档口淘外设与自配主机，一次购入永久生效",
         items = function()
             local out = {}
             local baseH = State.EstimateIncomePerHour(s)
@@ -151,21 +152,25 @@ function ModalRouter.OpenOut()
     if not s or s.phase ~= 1 then return end
     ModalGrid.Open({
         title = "出门办事",
-        subtitle = "二手捡漏砍价 · 夜场水友赛 · 外设淘货 · 日结零工",
+        subtitle = "电脑城 · 线下赛事 · 租房安家 · 社区理疗 · 街头零工",
         items = function()
+            local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
+            local clinicDone = ((s.p1.clinicDay or 0) == curDay)
+            local clinicOk = (not clinicDone) and ((s.cash or 0) >= 28)
             local out = {
-                { key = "flips", icon = "ui_hd/phone_apps/app_xianyu.png", name = "手机咸鱼", num = "淘货/情报", fx = "倒卖+外设自用", desc = "手机淘二手外设提效或翻新倒卖", action = "打开咸鱼" },
-                { key = "tourn", icon = "ui_hd/icons/achieve.png", name = "夜场水友赛", num = "¥25报名", fx = "3轮夺冠赢¥210", desc = "挑赛道选战术过3轮淘汰赛，随时领奖见好就收。", action = "报名参赛" },
-                { key = "gear",  icon = "ui_hd/gear/gear_keyboard.png", name = "咸鱼外设", num = "淘货", fx = "永久增益", desc = "淘二手高刷鼠标、降噪耳机、护腰垫与多开盒子。", action = "逛咸鱼" },
-                { key = "room",  icon = "ui_hd/icons/nav_sleep.png", name = "城中村单间", num = s.p1.hasHome and "已租" or "¥600", fx = "安家休息免丢物", desc = "花 ¥600 租下握手楼单间安顿下来，睡醒满卫生心情。", action = s.p1.hasHome and "已租单间" or "租下 ¥600", disabled = s.p1.hasHome or (s.cash < 600) },
+                { key = "gear",   icon = "ui_hd/icons/out_pc_market.png", name = "南城电脑城",   num = "外设/装机", fx = "永久硬件提效", desc = "去电脑城实体档口买外设、攒主力机。", action = "进电脑城" },
+                { key = "tourn",  icon = "ui_hd/icons/out_tourney.png",   name = "夜场水友赛",   num = "¥25报名",   fx = "3轮夺冠赢¥210", desc = "线下电竞馆打3轮淘汰赛，随时领奖。", action = "报名参赛" },
+                { key = "room",   icon = "ui_hd/icons/out_room.png",      name = "城中村租房",   num = s.p1.hasHome and "已租" or "¥600", fx = "安家休息免丢物", desc = "花 ¥600 租下城中村单间，睡醒满状态。", action = s.p1.hasHome and "已租单间" or "租下 ¥600", disabled = s.p1.hasHome or (s.cash < 600) },
+                { key = "clinic", icon = "ui_hd/icons/out_clinic.png",    name = "社区诊所理疗", num = clinicDone and "今日已去" or "¥28理疗", numColor = clinicOk and UITheme.C.green or UITheme.C.red, fx = "1小时 · 健+22卫+15心+10", desc = "线下理疗降颈椎胃病劳损，每日限 1 次。", action = clinicDone and "今日已去" or (clinicOk and "理疗 ¥28" or "余额不足"), disabled = (not clinicOk) },
             }
             for _, dj in ipairs(Games.DAY_JOBS) do
                 local okJob, jobReason = Work.CheckDayJob(s, dj)
                 local doneToday = (s.p1.dayJobDoneDay == s.day)
                 local numTxt = doneToday and "今日已接" or (okJob and ("+¥" .. dj.pay) or "状态不足")
                 local actTxt = doneToday and "今日已接" or (okJob and ("去干+¥" .. dj.pay) or "状态不足")
+                local jobIcon = (dj.id == "express") and "ui_hd/icons/out_express.png" or "ui_hd/icons/out_flyer.png"
                 out[#out + 1] = {
-                    key = "job_" .. dj.id, jobId = dj.id, icon = "ui_hd/icons/cash.png", name = dj.name,
+                    key = "job_" .. dj.id, jobId = dj.id, icon = jobIcon, name = dj.name,
                     num = numTxt,
                     numColor = okJob and UITheme.C.gold or UITheme.C.red,
                     fx = dj.hours .. "小时 · " .. (jobReason or ("需精" .. dj.minEn .. "/饱" .. dj.minFu .. "/健" .. dj.minHe)),
@@ -177,11 +182,14 @@ function ModalRouter.OpenOut()
             return out
         end,
         onConfirm = function(_, sel)
-            if sel.key == "flips" then ModalGrid.Close(); PhoneModal.OpenApp("xianyu"); return false
-            elseif sel.key == "tourn" then ModalGrid.Close(); SidePlayModal.OpenTournament(); return false
+            if sel.key == "tourn" then ModalGrid.Close(); SidePlayModal.OpenTournament(); return false
             elseif sel.key == "gear" then ModalRouter.OpenGear(); return true
             elseif sel.key == "room" then
                 Needs.RentRoom(s); markDirty(); return true
+            elseif sel.key == "clinic" then
+                Needs.VisitClinic(s, function(mins) GameEngine.AdvanceMinutes(mins) end)
+                markDirty()
+                return true
             elseif sel.jobId then
                 Work.DoDayJob(s, sel.jobId, function(hrs) GameEngine.AdvanceMinutes(hrs * 60) end)
                 markDirty()
@@ -208,6 +216,50 @@ function ModalRouter.OpenSkills(cat)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
     SkillModal.Open(cat)
+end
+
+function ModalRouter.OpenTasks(tab)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 then return end
+    TaskModal.Open(tab)
+end
+
+function ModalRouter.JumpToTaskRoute(route)
+    local s = GameEngine.state
+    if not s or s.phase ~= 1 then return end
+    if route == "work" then
+        ModalRouter.OpenWork()
+    elseif route == "market" then
+        PhoneModal.OpenApp("market")
+    elseif route == "orders" then
+        ModalRouter.OpenOrders()
+    elseif route == "bar" then
+        ModalRouter.OpenBar(1)
+    elseif route == "reception_chat" then
+        ModalRouter.OpenReception(4)
+    elseif route == "qq" then
+        PhoneModal.Open()
+    elseif route == "shortvideo" then
+        PhoneModal.OpenApp("shortvideo")
+    elseif route == "crew" then
+        ModalRouter.OpenCrew()
+    elseif route == "out" then
+        ModalRouter.OpenOut()
+    elseif route == "xianyu" then
+        PhoneModal.OpenApp("xianyu")
+    elseif route == "tieba" then
+        PhoneModal.OpenApp("tieba")
+    elseif route == "auction" then
+        PhoneModal.OpenApp("auction")
+    elseif route == "sniper" then
+        PhoneModal.OpenApp("sniper")
+    elseif route == "nightshift" then
+        ReceptionModal.OpenNightShiftEntry()
+    elseif route == "skills" then
+        ModalRouter.OpenSkills()
+    elseif route == "pandian" then
+        ModalRouter.OpenChapterGoal()
+    end
 end
 
 function ModalRouter.OpenBrowser(tabId)

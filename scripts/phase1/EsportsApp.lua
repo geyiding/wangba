@@ -1004,6 +1004,7 @@ function EsportsApp.CommitRoundBattle(s, plan)
 
     plan.fameAfter = State.GetFame(s)
     plan.committed = true
+    State.AddDailyStat(s, "tourneyRounds", 1)
     State.Bump(s)
     return true, b.lastBout
 end

@@ -11,7 +11,6 @@ Skills.CATEGORIES = {
     { id = "life",   name = "生活" },
     { id = "work",   name = "搬砖" },
     { id = "social", name = "人脉" },
-    { id = "ach",    name = "成就" },
 }
 
 -- 20小时长线加点曲线：Lv.1=1点, Lv.2=2点, Lv.3=3点, Lv.4=5点, Lv.5=8点
@@ -239,6 +238,7 @@ function Skills.AddStat(s, key, delta)
     if not tl or not key then return 0 end
     local d = tonumber(delta) or 1
     tl.stats[key] = (tl.stats[key] or 0) + d
+    State.AddDailyStat(s, key, d)
     return tl.stats[key]
 end
 
@@ -300,7 +300,7 @@ end
 function Skills.Upgrade(s, id)
     local ok, reason = Skills.CanUpgrade(s, id)
     if not ok then
-        State.Toast(reason == "已满级" and "该技能已达最高级" or ("技能点不足（" .. (reason or "") .. "），完成成就可获点数"))
+        State.Toast(reason == "已满级" and "该技能已达最高级" or ("技能点不足（" .. (reason or "") .. "），去「任务」领点数"))
         return false
     end
     local d = DEF_MAP[id]
@@ -309,6 +309,7 @@ function Skills.Upgrade(s, id)
     tl.pts = math.max(0, (tl.pts or 0) - ptsCost)
     local nextLv = Skills.GetLevel(s, id) + 1
     tl.levels[id] = nextLv
+    State.AddDailyStat(s, "skillUpgrades", 1)
     Audio.Play("wb_bigdrop")
     State.Float(d.name .. " Lv." .. nextLv, "gold")
     State.Toast(string.format("%s 升至 Lv.%d（-%d技能点）", d.name, nextLv, ptsCost))
@@ -369,13 +370,28 @@ function Skills.GetSortedMilestones(s)
     return out
 end
 
+function Skills.GetMilestoneBonus(m)
+    local pts = (m and m.rewardPts) or 1
+    if pts >= 5 then
+        return { xp = 45, fame = 6, lwTrust = 6, text = "+45历练·名气+6·老王+6情" }
+    elseif pts == 4 then
+        return { xp = 35, fame = 4, lwTrust = 4, text = "+35历练·名气+4·老王+4情" }
+    elseif pts == 3 then
+        return { xp = 25, fame = 3, lwTrust = 3, text = "+25历练·名气+3·老王+3情" }
+    elseif pts == 2 then
+        return { xp = 20, fame = 2, sqTrust = 2, text = "+20历练·名气+2·晚晴+2情" }
+    else
+        return { xp = 15, fame = 1, text = "+15历练·名气+1" }
+    end
+end
+
 function Skills.ClaimMilestone(s, id)
     local m = MILESTONE_MAP[id]
     local tl = Skills.Ensure(s)
     if not m or not tl then return false end
     local st = Skills.GetMilestoneStatus(s, m)
     if st.claimed then
-        State.Toast("该成就奖励已领取过啦")
+        State.Toast("该里程碑奖励已领取过")
         return false
     end
     if not st.ready then
@@ -385,18 +401,32 @@ function Skills.ClaimMilestone(s, id)
     tl.claimedMilestones[m.id] = true
     local pts = m.rewardPts or 1
     tl.pts = (tl.pts or 0) + pts
+    local bonus = Skills.GetMilestoneBonus(m)
+    s.p1.tasks = s.p1.tasks or {
+        day = math.max(1, math.floor(tonumber(s.day) or 1)),
+        dailyIds = {}, dailyClaimed = {}, dailyStats = {}, chestClaimed = false,
+        xp = 0, claimedTiers = {}, shareDiscountPerPct = 0, effBonus = 0, totalDailyDone = 0,
+    }
+    s.p1.tasks.xp = (s.p1.tasks.xp or 0) + (bonus.xp or 15)
+    if (bonus.fame or 0) > 0 then State.AddFame(s, bonus.fame) end
+    if (bonus.sqTrust or 0) > 0 and s.p1.suwanqing then
+        s.p1.suwanqing.trust = State.Clamp((s.p1.suwanqing.trust or 18) + bonus.sqTrust, 0, 100)
+        if s.p1.suwanqing.trust >= 75 then s.p1.suwanqing.retainUnlocked = true end
+    end
+    if (bonus.lwTrust or 0) > 0 and s.npcs and s.npcs.laowang then
+        s.npcs.laowang.trust = State.Clamp((s.npcs.laowang.trust or 15) + bonus.lwTrust, 0, 100)
+    end
     Audio.Play("wb_bigdrop")
-    State.Float("成就达成 +" .. pts .. "技能点", "gold")
-    State.Toast(string.format("领取【%s】：技能点 +%d（当前%d点）", m.name, pts, tl.pts))
-    State.AddLog(s, string.format("达成成就【%s】，获得 +%d 技能点", m.name, pts))
+    State.Float(string.format("+%d技能点 +%d历练", pts, bonus.xp or 15), "gold")
+    State.Toast(string.format("领【%s】：+%d技能点 %s", m.name, pts, bonus.text))
+    State.AddLog(s, string.format("达成里程碑【%s】，获 +%d 技能点与 %s", m.name, pts, bonus.text))
     State.Bump(s)
     return true
 end
 
 function Skills.HasNavAlert(s)
     if not s or s.phase ~= 1 then return false end
-    local readyCnt = Skills.CountClaimableMilestones(s)
-    return readyCnt > 0 or Skills.HasUpgradeable(s)
+    return Skills.HasUpgradeable(s)
 end
 
 -- ============================================================================

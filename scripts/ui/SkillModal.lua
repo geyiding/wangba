@@ -1,5 +1,5 @@
 -- ============================================================================
--- SkillModal: 视觉图标优先技能养成与成就里程碑（图标+等级条+精简数值，去大段描述）
+-- SkillModal: 视觉图标优先技能养成（三系纯技能加点，成就里程碑已迁入「任务」）
 --   * zIndex = 62，保留 Open / Close / IsOpen / Refresh 接口
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -13,9 +13,7 @@ local stateRef = nil
 local onActionCb = nil
 local overlay_ = nil
 local isOpen_ = false
-local activeCat_ = "life" -- "life" | "work" | "social" | "ach"
-local achPage_ = 1
-local ACH_PER_PAGE = 5
+local activeCat_ = "life" -- "life" | "work" | "social"
 
 local SKILL_ICONS = {
     iron_body     = "Textures/ui_hd/icons/nav_sleep.png",
@@ -39,12 +37,7 @@ local refs = {
     tabBtns = {},
     tabDots = {},
     skillsView = nil,
-    achView = nil,
     cards = {},
-    achCards = {},
-    achPageLbl = nil,
-    achPrevBtn = nil,
-    achNextBtn = nil,
 }
 
 local function setVis(w, v)
@@ -137,7 +130,7 @@ function SkillModal.Build(getStateFn, onAction)
     }
 
     refs.sumLbl = UI.Label {
-        text = "总等级 Lv.0/60 · 成就 0/24", fontSize = 11.5, color = UITheme.C.cyan,
+        text = "总等级 Lv.0/60 · 做任务领点数", fontSize = 11.5, color = UITheme.C.cyan,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
     local sumPill = UI.Panel {
@@ -218,82 +211,6 @@ function SkillModal.Build(getStateFn, onAction)
         children = { UI.Column { width = "100%", gap = 7, children = cardNodes } },
     }
 
-    -- 2. 成就里程碑卡片（40x40 奖杯/星标 + 标题进度 + 精简目标 + 领点钮）
-    local achNodes = {}
-    for ai = 1, ACH_PER_PAGE do
-        local aIcon = SkillIconBox { src = "Textures/ui_hd/icons/achieve.png", width = 40, height = 40, flexShrink = 0 }
-        local aName = UI.Label { text = "", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-        local aProg = UI.Label { text = "0/1", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
-        local aDesc = UI.Label { text = "", fontSize = 10.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-        local aBtn = UITheme.Button {
-            text = "领 +1点", variant = "gold", width = 72, height = 34, fontSize = 11.5, paddingHorizontal = 2, flexShrink = 0,
-            onClick = function()
-                local s = stateRef and stateRef()
-                if not s then return end
-                local sorted = Skills.GetSortedMilestones(s)
-                local idx = (achPage_ - 1) * ACH_PER_PAGE + ai
-                local item = sorted[idx]
-                if item and Skills.ClaimMilestone(s, item.cfg.id) then
-                    notifyDirty()
-                    SkillModal.Refresh()
-                end
-            end,
-        }
-        local box = UI.Panel {
-            width = "100%", height = 60, paddingHorizontal = 9, paddingVertical = 6, gap = 8,
-            flexDirection = "row", alignItems = "center", flexShrink = 0,
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = {
-                UITheme.NineSlice { preset = "cell" },
-                aIcon,
-                UI.Column {
-                    flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3,
-                    children = {
-                        UI.Row { width = "100%", gap = 4, alignItems = "center", children = { aName, aProg } },
-                        aDesc,
-                    },
-                },
-                aBtn,
-            },
-        }
-        refs.achCards[ai] = { box = box, aIcon = aIcon, aName = aName, aProg = aProg, aDesc = aDesc, aBtn = aBtn }
-        achNodes[ai] = box
-    end
-
-    refs.achPrevBtn = UITheme.Button {
-        text = "上页", variant = "slate", width = 76, height = 30, fontSize = 12, paddingHorizontal = 4,
-        onClick = function()
-            Audio.Play("wb_click")
-            if achPage_ > 1 then achPage_ = achPage_ - 1; SkillModal.Refresh() end
-        end,
-    }
-    refs.achPageLbl = UI.Label {
-        text = "1 / 5", fontSize = 12, color = UITheme.C.textSub,
-        flexGrow = 1, flexBasis = 0, textAlign = "center", whiteSpace = "nowrap",
-    }
-    refs.achNextBtn = UITheme.Button {
-        text = "下页", variant = "slate", width = 76, height = 30, fontSize = 12, paddingHorizontal = 4,
-        onClick = function()
-            Audio.Play("wb_click")
-            local totalPages = math.max(1, math.ceil(#Skills.MILESTONES / ACH_PER_PAGE))
-            if achPage_ < totalPages then achPage_ = achPage_ + 1; SkillModal.Refresh() end
-        end,
-    }
-
-    refs.achView = UI.Column {
-        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6,
-        children = {
-            UI.ScrollView {
-                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, scrollY = true,
-                children = { UI.Column { width = "100%", gap = 6, children = achNodes } },
-            },
-            UI.Row {
-                width = "100%", height = 30, gap = 6, paddingHorizontal = 2, alignItems = "center", flexShrink = 0,
-                children = { refs.achPrevBtn, refs.achPageLbl, refs.achNextBtn },
-            },
-        },
-    }
-
     local card = UI.Panel {
         width = "92%", maxWidth = 358, height = 516, padding = 12, gap = 8,
         flexDirection = "column", flexShrink = 0,
@@ -305,7 +222,6 @@ function SkillModal.Build(getStateFn, onAction)
             sumPill,
             tabBar,
             refs.skillsView,
-            refs.achView,
         },
     }
     refs.card = card
@@ -325,14 +241,11 @@ function SkillModal.Open(cat)
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
     Skills.Ensure(s)
-    if cat == "life" or cat == "work" or cat == "social" or cat == "ach" then
+    if cat == "life" or cat == "work" or cat == "social" then
         activeCat_ = cat
-    elseif Skills.CountClaimableMilestones(s) > 0 and (Skills.Ensure(s).pts or 0) == 0 then
-        activeCat_ = "ach"
     else
-        activeCat_ = activeCat_ or "life"
+        activeCat_ = (activeCat_ == "work" or activeCat_ == "social") and activeCat_ or "life"
     end
-    achPage_ = 1
     isOpen_ = true
     if overlay_ then overlay_:SetVisible(true) end
     SkillModal.Refresh()
@@ -353,115 +266,66 @@ function SkillModal.Refresh()
     if not s or s.phase ~= 1 then return end
     local tl = Skills.Ensure(s)
     local totLv, totMax = Skills.GetTotalLevel(s)
-    local readyAch, claimedAch = Skills.CountClaimableMilestones(s)
 
     refs.ptsLbl:SetText("技能点 " .. tostring(math.floor(tl.pts or 0)))
-    refs.sumLbl:SetText(string.format("Lv.%d/%d · 成就 %d/%d%s", totLv, totMax, claimedAch, #Skills.MILESTONES, readyAch > 0 and (" · 可领" .. readyAch) or ""))
+    refs.sumLbl:SetText(string.format("总等级 Lv.%d/%d · 做任务领点数", totLv, totMax))
 
     for _, cat in ipairs(Skills.CATEGORIES) do
         local b = refs.tabBtns[cat.id]
         local dot = refs.tabDots[cat.id]
         if b then
-            if cat.id == "ach" then
-                b:SetLabel(readyAch > 0 and ("成就(" .. readyAch .. ")") or "成就")
-            else
-                local curC, maxC = Skills.GetTotalLevel(s, cat.id)
-                b:SetLabel(string.format("%s%d/%d", cat.name:sub(1, 6), curC, maxC))
-            end
+            local curC, maxC = Skills.GetTotalLevel(s, cat.id)
+            b:SetLabel(string.format("%s%d/%d", cat.name:sub(1, 6), curC, maxC))
             b:SetVariant((activeCat_ == cat.id) and "gold" or "slate")
         end
         if dot then
-            if cat.id == "ach" then
-                dot:SetVisible(readyAch > 0)
-            else
-                dot:SetVisible(Skills.HasUpgradeable(s, cat.id))
-            end
+            dot:SetVisible(Skills.HasUpgradeable(s, cat.id))
         end
     end
 
-    local inAch = (activeCat_ == "ach")
-    setVis(refs.skillsView, not inAch)
-    setVis(refs.achView, inAch)
+    setVis(refs.skillsView, true)
 
-    if not inAch then
-        local list = Skills.GetByCategory(activeCat_)
-        for ci = 1, 4 do
-            local row = refs.cards[ci]
-            local d = list[ci]
-            if d then
-                setVis(row.box, true)
-                local lv = Skills.GetLevel(s, d.id)
-                local maxLv = d.maxLv or 5
-                local canUp = Skills.CanUpgrade(s, d.id)
-                local needPts = Skills.GetUpgradeCost(s, d.id)
-                row.iconBox:SetSource(SKILL_ICONS[d.id] or "Textures/ui_hd/icons/star.png")
-                row.nm:SetText(d.name)
-                row.lvL:SetText(string.format("Lv.%d/%d", lv, maxLv))
-                row.lvL:SetFontColor(lv >= maxLv and UITheme.C.gold or UITheme.C.cyan)
-                row.bar:SetLevel(lv, maxLv)
-                local curText = ""
-                if lv <= 0 then
-                    curText = "下级：" .. (d.effShort and d.effShort(1) or "")
-                elseif lv >= maxLv then
-                    curText = "已满：" .. (d.effShort and d.effShort(lv) or "")
-                else
-                    curText = string.format("当前：%s\n下级：%s", d.effShort and d.effShort(lv) or "", d.effShort and d.effShort(lv + 1) or "")
-                end
-                row.effL:SetText(curText)
-                row.effL:SetFontColor(lv > 0 and UITheme.C.green or UITheme.C.cyan)
-                if lv >= maxLv then
-                    row.btn:SetLabel("满级")
-                    row.btn:SetVariant("slate")
-                    row.btn:SetBtnDisabled(true)
-                elseif canUp then
-                    row.btn:SetLabel("升 " .. needPts .. "点")
-                    row.btn:SetVariant("gold")
-                    row.btn:SetBtnDisabled(false)
-                else
-                    row.btn:SetLabel("需" .. needPts .. "点")
-                    row.btn:SetVariant("slate")
-                    row.btn:SetBtnDisabled(true)
-                end
+    local list = Skills.GetByCategory(activeCat_)
+    for ci = 1, 4 do
+        local row = refs.cards[ci]
+        local d = list[ci]
+        if d then
+            setVis(row.box, true)
+            local lv = Skills.GetLevel(s, d.id)
+            local maxLv = d.maxLv or 5
+            local canUp = Skills.CanUpgrade(s, d.id)
+            local needPts = Skills.GetUpgradeCost(s, d.id)
+            row.iconBox:SetSource(SKILL_ICONS[d.id] or "Textures/ui_hd/icons/star.png")
+            row.nm:SetText(d.name)
+            row.lvL:SetText(string.format("Lv.%d/%d", lv, maxLv))
+            row.lvL:SetFontColor(lv >= maxLv and UITheme.C.gold or UITheme.C.cyan)
+            row.bar:SetLevel(lv, maxLv)
+            local curText = ""
+            if lv <= 0 then
+                curText = "下级：" .. (d.effShort and d.effShort(1) or "")
+            elseif lv >= maxLv then
+                curText = "已满：" .. (d.effShort and d.effShort(lv) or "")
             else
-                setVis(row.box, false)
+                curText = string.format("当前：%s\n下级：%s", d.effShort and d.effShort(lv) or "", d.effShort and d.effShort(lv + 1) or "")
             end
-        end
-    else
-        local sorted = Skills.GetSortedMilestones(s)
-        local totalPages = math.max(1, math.ceil(#sorted / ACH_PER_PAGE))
-        achPage_ = math.max(1, math.min(totalPages, achPage_))
-        local startIdx = (achPage_ - 1) * ACH_PER_PAGE
-        for ai = 1, ACH_PER_PAGE do
-            local row = refs.achCards[ai]
-            local st = sorted[startIdx + ai]
-            if st then
-                setVis(row.box, true)
-                local m = st.cfg
-                row.aIcon:SetSource((st.ready or st.claimed) and "Textures/ui_hd/icons/achieve.png" or "Textures/ui_hd/icons/star.png")
-                row.aName:SetText(m.name)
-                row.aProg:SetText(string.format("%d/%d", st.cur, st.target))
-                row.aProg:SetFontColor(st.ready and UITheme.C.green or (st.claimed and UITheme.C.textDim or UITheme.C.cyan))
-                row.aDesc:SetText(UITheme.Utf8Trunc(m.desc, 16))
-                if st.claimed then
-                    row.aBtn:SetLabel("已领")
-                    row.aBtn:SetVariant("slate")
-                    row.aBtn:SetBtnDisabled(true)
-                elseif st.ready then
-                    row.aBtn:SetLabel("领 +" .. m.rewardPts .. "点")
-                    row.aBtn:SetVariant("gold")
-                    row.aBtn:SetBtnDisabled(false)
-                else
-                    row.aBtn:SetLabel("+" .. m.rewardPts .. "点")
-                    row.aBtn:SetVariant("slate")
-                    row.aBtn:SetBtnDisabled(true)
-                end
+            row.effL:SetText(curText)
+            row.effL:SetFontColor(lv > 0 and UITheme.C.green or UITheme.C.cyan)
+            if lv >= maxLv then
+                row.btn:SetLabel("满级")
+                row.btn:SetVariant("slate")
+                row.btn:SetBtnDisabled(true)
+            elseif canUp then
+                row.btn:SetLabel("升 " .. needPts .. "点")
+                row.btn:SetVariant("gold")
+                row.btn:SetBtnDisabled(false)
             else
-                setVis(row.box, false)
+                row.btn:SetLabel("需" .. needPts .. "点")
+                row.btn:SetVariant("slate")
+                row.btn:SetBtnDisabled(true)
             end
+        else
+            setVis(row.box, false)
         end
-        refs.achPageLbl:SetText(string.format("%d / %d", achPage_, totalPages))
-        refs.achPrevBtn:SetBtnDisabled(achPage_ <= 1)
-        refs.achNextBtn:SetBtnDisabled(achPage_ >= totalPages)
     end
 end
 

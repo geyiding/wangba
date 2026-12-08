@@ -308,6 +308,18 @@ function State.New(originCfg, ngPlusMeta)
             boostDeposit = 0,
             boostReward = 0,
             companionSlices = 0,
+            tasks = {
+                day = 1,
+                dailyIds = {},
+                dailyClaimed = {},
+                dailyStats = {},
+                chestClaimed = false,
+                xp = 0,
+                claimedTiers = {},
+                shareDiscountPerPct = 0,
+                effBonus = 0,
+                totalDailyDone = 0,
+            },
             privateInvest = 0,
             privateDays = 0,
             privateRugged = false,
@@ -343,6 +355,7 @@ function State.New(originCfg, ngPlusMeta)
             scamCount = 0,
             banCount = 0,
             clinicCount = 0,
+            clinicDay = 0,
             dailyLedger = {
                 day = 1,
                 income = 0,
@@ -778,6 +791,33 @@ function State.Migrate(raw)
         base.p1.idleAccumSec = tonumber(base.p1.idleAccumSec) or 0
         if type(base.p1._hourlySamples) ~= "table" then base.p1._hourlySamples = {} end
         if type(base.p1.bigRedBag) ~= "table" then base.p1.bigRedBag = {} end
+        if type(base.p1.tasks) ~= "table" then
+            base.p1.tasks = {
+                day = base.day or 1,
+                dailyIds = {},
+                dailyClaimed = {},
+                dailyStats = {},
+                chestClaimed = false,
+                xp = 0,
+                claimedTiers = {},
+                shareDiscountPerPct = 0,
+                effBonus = 0,
+                totalDailyDone = 0,
+            }
+        else
+            local tk = base.p1.tasks
+            tk.day = math.max(1, math.floor(tonumber(tk.day) or (base.day or 1)))
+            tk.dailyIds = tk.dailyIds or {}
+            tk.dailyClaimed = tk.dailyClaimed or {}
+            tk.dailyStats = tk.dailyStats or {}
+            tk.chestClaimed = (tk.chestClaimed == true)
+            tk.xp = math.max(0, math.floor(tonumber(tk.xp) or 0))
+            tk.claimedTiers = tk.claimedTiers or {}
+            tk.shareDiscountPerPct = math.max(0, tonumber(tk.shareDiscountPerPct) or 0)
+            tk.effBonus = math.max(0, tonumber(tk.effBonus) or 0)
+            tk.totalDailyDone = math.max(0, math.floor(tonumber(tk.totalDailyDone) or 0))
+        end
+        base.p1.clinicDay = math.max(0, math.floor(tonumber(base.p1.clinicDay) or 0))
         if type(base.collection) ~= "table" then
             base.collection = { items = {}, claimedSets = {}, trophyUnlocked = false }
         else
@@ -1107,6 +1147,9 @@ function State.RecordIncome(s, amt, cat, fxLabel)
     l.inc[k] = (l.inc[k] or 0) + v
     if k ~= "loan" then
         l.bestSingle = math.max(l.bestSingle or 0, v)
+        if s.phase == 1 then
+            State.AddDailyStat(s, "earnedToday", v)
+        end
     end
     pushHourlySample(s, v, k)
 end
@@ -1384,7 +1427,20 @@ function State.EnsureAdBuffs(s)
 end
 
 function State.Bump(s)
-    if s then s.uiVer = (s.uiVer or 0) + 1 end
+    if not s then return end
+    if s.phase == 1 and s.p1 and s.p1.st and s.p1.tasks then
+        local tk = State.AddDailyStat(s, "_touch", 0) and s.p1.tasks or s.p1.tasks
+        local curEn = tonumber(s.p1.st.en) or 0
+        if s.p1.sleeping then
+            tk.lastEn = curEn
+        else
+            if tk.lastEn ~= nil and curEn < tk.lastEn then
+                tk.dailyStats.enSpent = (tk.dailyStats.enSpent or 0) + (tk.lastEn - curEn)
+            end
+            tk.lastEn = curEn
+        end
+    end
+    s.uiVer = (s.uiVer or 0) + 1
 end
 
 function State.Serialize(s)
@@ -1508,6 +1564,41 @@ function State.AddFame(s, delta)
     s.p1.st.fm = nextVal
     if s.p1.crew then s.p1.crew.rep = nextVal end
     return nextVal
+end
+
+function State.AddDailyStat(s, key, delta)
+    if not s or not s.p1 or not key then return 0 end
+    local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
+    local tk = s.p1.tasks
+    if type(tk) ~= "table" then
+        tk = {
+            day = curDay,
+            dailyIds = {},
+            dailyClaimed = {},
+            dailyStats = {},
+            chestClaimed = false,
+            xp = 0,
+            claimedTiers = {},
+            shareDiscountPerPct = 0,
+            effBonus = 0,
+            totalDailyDone = 0,
+        }
+        s.p1.tasks = tk
+    end
+    if (tk.day or 0) ~= curDay then
+        tk.day = curDay
+        tk.dailyIds = {}
+        tk.dailyClaimed = {}
+        tk.dailyStats = {}
+        tk.chestClaimed = false
+        tk.lastEn = (s.p1.st and tonumber(s.p1.st.en)) or nil
+    end
+    tk.dailyStats = tk.dailyStats or {}
+    local d = tonumber(delta) or 0
+    if d ~= 0 then
+        tk.dailyStats[key] = (tk.dailyStats[key] or 0) + d
+    end
+    return tk.dailyStats[key] or 0
 end
 
 return State

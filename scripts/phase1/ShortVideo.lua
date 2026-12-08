@@ -119,6 +119,7 @@ function ShortVideo.ClaimWatchEnergy(s, videoId)
     end
     sv.watchedToday[videoId] = true
     sv.totalWatched = (sv.totalWatched or 0) + 1
+    State.AddDailyStat(s, "shortVideos", 1)
     if (sv.enToday or 0) < ShortVideo.DAILY_EN_CAP then
         local gain = math.min(ShortVideo.EN_PER_VIDEO, ShortVideo.DAILY_EN_CAP - sv.enToday)
         sv.enToday = sv.enToday + gain

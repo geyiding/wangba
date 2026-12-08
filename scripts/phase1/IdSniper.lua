@@ -245,6 +245,7 @@ function IdSniper.AttemptSnipe(s, uid, rng)
                 }
                 sn.snipedCount = (sn.snipedCount or 0) + 1
                 Skills.AddStat(s, "sniperWins", 1)
+                State.AddDailyStat(s, "sniperActs", 1)
                 Audio.Play("wb_bigdrop")
                 State.Float("秒抢到手!", "gold")
                 State.Toast(string.format("手速封神！抢到【%s】，当前估值 ¥%d（囤2-3天更肥）", o.title, initVal))
@@ -298,6 +299,7 @@ function IdSniper.PolishAccount(s, uid)
             Audio.Play("wb_upgrade")
             State.Float("养号镀金 ¥" .. h.curVal, "cyan")
             State.Toast(string.format("【%s】做好全套初始战绩，估值涨至 ¥%d！", h.title, h.curVal))
+            State.AddDailyStat(s, "sniperActs", 1)
             State.Bump(s)
             return true, nil
         end
@@ -339,6 +341,7 @@ function IdSniper.SellHolding(s, uid, rng)
             sn.profitTotal = (sn.profitTotal or 0) + profit
             sn.soldCount = (sn.soldCount or 0) + 1
             State.RecordIncome(s, payout, "sniper", string.format("卖号+¥%d", payout))
+            State.AddDailyStat(s, "sniperActs", 1)
             table.remove(sn.holdings, i)
 
             if whaleBonus > 0 then

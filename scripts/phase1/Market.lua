@@ -532,6 +532,7 @@ function Market.BuyCurrency(s, curKey, wanAmount)
     s.market.avgCost[k] = (oldCostSum + cost) / math.max(0.1, newTotalWan)
     m.boughtWan[k] = (m.boughtWan[k] or 0) + wan
     Audio.Play("wb_cash")
+    State.AddDailyStat(s, "marketTrades", 1)
     State.Float(string.format("收币 +%.0f万", wan), "cyan")
     State.Toast(string.format("¥%.2f买入%.0f万%s(-¥%d)", price, wan, Market.GetCurrencyName(k), cost))
     State.AddLog(s, string.format("比例¥%.2f买入 %.0f万%s（花¥%d）", price, wan, Market.GetCurrencyName(k), cost))
@@ -671,6 +672,8 @@ function Market.Sell(s, channel, rng, currencyKey)
     if p1 and p1.st then
         p1.st.en = State.Clamp((p1.st.en or 0) - Market.EN_COST.sell)
     end
+    State.AddDailyStat(s, "goldSales", 1)
+    State.AddDailyStat(s, "marketTrades", 1)
     State.Bump(s)
     return true
 end
@@ -1042,6 +1045,7 @@ function Market.SpotBuy(s, curKey, wanAmount)
     end
 
     Audio.Play("wb_cash")
+    State.AddDailyStat(s, "marketTrades", 1)
     State.Float(string.format("买入 +%.1f万", wan), "cyan")
     if slip > 0 then
         State.Toast(string.format("大单滑点+%.1f%% · 买入%.1f万%s(-¥%.1f)", slip * 100, wan, Market.GetCurrencyName(k), cost))
@@ -1138,6 +1142,8 @@ function Market.SpotSell(s, curKey, wanAmount)
     if s.p1 and s.p1.st then
         s.p1.st.en = State.Clamp((s.p1.st.en or 0) - Market.EN_COST.sell)
     end
+    State.AddDailyStat(s, "goldSales", 1)
+    State.AddDailyStat(s, "marketTrades", 1)
     State.Bump(s)
     return true, {
         curKey = k,

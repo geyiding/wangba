@@ -16,6 +16,7 @@ local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
 local Skills = require("phase1/Skills")
+local Tasks = require("phase1/Tasks")
 local Crew = require("phase1/Crew")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
@@ -203,13 +204,15 @@ function HudP1.Build(actions)
     refs.rateLbl = UI.Label { text = "实收 ¥0/h", fontSize = 11, fontWeight = "bold", color = UITheme.C.textSub, whiteSpace = "nowrap" }
     refs.actLbl  = UI.Label { text = "空闲 · 点下方开工赚钱", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
-    -- 底部 5 格常驻导航（开机 / 前台 / 手机 / 技能 / 出门）
+    -- 底部 5 格常驻导航（开机 / 任务 / 手机 / 技能 / 出门）
     local navWork  = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "开机", true, "gold", actions.onWork)
-    local navBar   = makeNavBtn("Textures/ui_hd/icons/nav_bar.png", "前台", false, "cyan", actions.onBar)
+    local navTask  = makeNavBtn("Textures/ui_hd/icons/nav_task.png", "任务", false, "cyan", actions.onTask, true)
     local navPhone = makeNavBtn("Textures/ui_hd/icons/phone.png", "手机", false, "cyan", actions.onPhoneHome or actions.onPhone, true)
     local navSkill = makeNavBtn("Textures/ui_hd/icons/nav_upgrade.png", "技能", false, "amber", actions.onSkill, true)
     local navOut   = makeNavBtn("Textures/ui_hd/icons/nav_out.png", "出门", false, "magenta", actions.onOut)
     refs.navWork = navWork
+    refs.navTask = navTask
+    refs.taskDot = navTask.dot
     refs.navPhone = navPhone
     refs.phoneDot = navPhone.dot
     refs.skillDot = navSkill.dot
@@ -392,7 +395,7 @@ function HudP1.Build(actions)
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         children = {
             UITheme.NineSlice { preset = "dock" },
-            navWork.btn, navBar.btn, navPhone.btn, navSkill.btn, navOut.btn,
+            navWork.btn, navTask.btn, navPhone.btn, navSkill.btn, navOut.btn,
         },
     }
     dockOverlay = UI.Panel {
@@ -499,6 +502,7 @@ function HudP1.Refresh()
     local hasPhoneAlert = PhoneModal.HasAnyAppAlert(s)
     if refs.phoneDot then refs.phoneDot:SetVisible(hasPhoneAlert) end
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
+    if refs.taskDot then refs.taskDot:SetVisible(Tasks.HasNavAlert(s)) end
     if refs.skillDot then refs.skillDot:SetVisible(Skills.HasNavAlert(s)) end
     if refs.ordersDot then refs.ordersDot:SetVisible(Crew.HasOrderAlert(s)) end
 

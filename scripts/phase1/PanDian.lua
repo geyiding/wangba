@@ -67,6 +67,7 @@ function PanDian.Investigate(s, key)
                 s.npcs.xiaoliu.trust = State.Clamp((s.npcs.xiaoliu.trust or 20) + 15)
             end
             PanDian.RecomputeTerms(s)
+            State.AddDailyStat(s, "pandianActs", 1)
             Audio.Play("wb_click")
             State.Toast("发现估值依据：" .. inv.name)
             State.Bump(s)
@@ -95,8 +96,10 @@ function PanDian.RecomputeTerms(s)
     end
     local lwTrust = (s.npcs and s.npcs.laowang and s.npcs.laowang.trust) or 15
     local lwBonus = math.min(30000, math.floor(lwTrust * 300))
-    pd.negotiatedPrice = math.max(PanDian.MIN_VALUATION, price - lwBonus)
-    pd.pricePerShare = math.floor(pd.negotiatedPrice / 100)
+    local taskDisc = math.max(0, tonumber(s.p1 and s.p1.tasks and s.p1.tasks.shareDiscountPerPct) or 0) * 100
+    local minCap = math.max(340000, PanDian.MIN_VALUATION - taskDisc)
+    pd.negotiatedPrice = math.max(minCap, price - lwBonus - taskDisc)
+    pd.pricePerShare = math.max(3400, math.floor(pd.negotiatedPrice / 100))
     pd.managerTargetCost = PanDian.MANAGER_SHARE_MIN * pd.pricePerShare
     pd.bossTargetCost = PanDian.BOSS_SHARE_MIN * pd.pricePerShare
 
@@ -260,6 +263,11 @@ local function enterPhase2AsManager(s)
     if gearCount >= 2 then
         p2.upgrades.periph = math.max(p2.upgrades.periph or 1, 2)
     end
+    -- 6. 履历满档接班人：开局额外+0.2★口碑与+10权威
+    if s.p1 and s.p1.tasks and s.p1.tasks.claimedTiers and s.p1.tasks.claimedTiers[6] then
+        p2.reputation = math.min(4.8, (p2.reputation or 3.2) + 0.20)
+        p2.authority = (p2.authority or 15) + 10
+    end
 end
 
 local function promoteToBoss(s)
@@ -358,10 +366,47 @@ function PanDian.BuyShares(s, pct)
         end
     end
 
+    State.AddDailyStat(s, "pandianActs", 1)
     State.Bump(s)
     return true, {
         bought = buyPct,
         cost = cost,
+        sharePct = pd.sharePct,
+        enteredPhase2 = enteredPhase2,
+        promotedBoss = promotedBoss,
+    }
+end
+
+function PanDian.GrantFreeShares(s, pct, reason)
+    if not s then return false end
+    local pd = ensurePd(s)
+    local req = math.max(1, math.floor(tonumber(pct) or 1))
+    local avail = math.max(0, 100 - (pd.sharePct or 0))
+    local grant = math.min(req, avail)
+    pd.unlocked = true
+    if grant <= 0 then
+        PanDian.RecomputeTerms(s)
+        State.Bump(s)
+        return true, { granted = 0, sharePct = pd.sharePct, enteredPhase2 = false, promotedBoss = false }
+    end
+
+    pd.sharePct = (pd.sharePct or 0) + grant
+    local enteredPhase2 = false
+    local promotedBoss = false
+    if s.phase == 1 and pd.sharePct >= PanDian.MANAGER_SHARE_MIN then
+        enterPhase2AsManager(s)
+        enteredPhase2 = true
+    end
+    if pd.sharePct >= PanDian.BOSS_SHARE_MIN and not pd.bossPromoted then
+        promotedBoss = promoteToBoss(s)
+    end
+    PanDian.RecomputeTerms(s)
+    State.RecordAssetSnapshot(s)
+    local why = reason or "履历干股"
+    State.AddLog(s, string.format("%s获赠极速网吧 %d%% 干股（当前持股 %d%%）", why, grant, pd.sharePct))
+    State.Bump(s)
+    return true, {
+        granted = grant,
         sharePct = pd.sharePct,
         enteredPhase2 = enteredPhase2,
         promotedBoss = promotedBoss,

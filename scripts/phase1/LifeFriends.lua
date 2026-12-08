@@ -582,6 +582,7 @@ function LifeFriends.ReplyPing(s, fid, choiceIdx, rng)
     end
 
     Audio.Play("wb_click")
+    State.AddDailyStat(s, "qqChats", 1)
     State.Bump(s)
     return true
 end
@@ -621,6 +622,7 @@ function LifeFriends.SendCasualChat(s, fid, topicIdx)
         Needs.ApplyFx(s, { mo = ch.mood })
     end
     Audio.Play("wb_click")
+    State.AddDailyStat(s, "qqChats", 1)
     State.Toast(string.format("%s好感+%d · 心情+%d", cfg.shortName or cfg.name, trGain, ch.mood or 3))
     State.Bump(s)
     return true
