@@ -26,9 +26,30 @@ function RevMiniCard:Init(props)
     self._revText = "¥0"
     self._deltaText = "+0%"
     self._deltaUp = true
+    self._bars = { 0, 0, 0, 0, 0 }
 end
 function RevMiniCard:SetData(revTxt, deltaTxt, up)
     self._revText, self._deltaText, self._deltaUp = revTxt, deltaTxt, up
+end
+--- bars: 最近 5 天营收（旧→新），内部按最大值归一化成 4~22px
+function RevMiniCard:SetBars(bars)
+    if type(bars) ~= "table" then return end
+    local mx = 0
+    for i = 1, #bars do
+        local v = tonumber(bars[i]) or 0
+        if v > mx then mx = v end
+    end
+    ---@type number[]
+    local out = { 0.0, 0.0, 0.0, 0.0, 0.0 }
+    if mx > 0 then
+        for i = 1, 5 do
+            local v = tonumber(bars[i]) or 0
+            out[i] = 4 + (math.max(0, v) / mx) * 18
+        end
+    else
+        for i = 1, 5 do out[i] = 4.0 end
+    end
+    self._bars = out
 end
 function RevMiniCard:Render(nvg)
     local l = self:GetAbsoluteLayout()
@@ -46,11 +67,11 @@ function RevMiniCard:Render(nvg)
     nvgFillColor(nvg, nvgRGBA(255, 224, 102, 255))
     nvgText(nvg, l.x + 12, l.y + 22, self._revText)
 
-    -- 右侧 5 根亮青蓝上升柱（对标概念图柱状图样式）
+    -- 右侧 5 根亮青蓝柱：高度来自最近 5 天真实营收
     local bx0 = l.x + 12
     local by0 = l.y + l.h - 9
-    local heights = { 5, 7, 9, 11, 14 }
-    for i, h in ipairs(heights) do
+    for i = 1, 5 do
+        local h = self._bars[i] or 4
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, bx0 + (i - 1) * 7, by0 - h, 5, h, 1.5)
         nvgFillColor(nvg, nvgRGBA(80, 220, 255, 145 + i * 22))
@@ -389,6 +410,19 @@ function HudP2.Refresh()
     if rev == 0 and d.lastReport then rev = d.lastReport.grossRev or 0 end
     local pct = d.revDeltaPct or 12
     refs.revCard:SetData(UITheme.FormatCash(rev), (pct >= 0 and "+" or "") .. tostring(pct) .. "%", pct >= 0)
+    -- 柱状图取最近 5 天已结算营收（旧→新），当天未结算时补上今日实时额
+    local hist = p2.reportHistory or {}
+    local bars = {}
+    local startIdx = math.max(1, #hist - 4)
+    for i = startIdx, #hist do
+        bars[#bars + 1] = hist[i].grossRev or 0
+    end
+    if #bars < 5 and rev > 0 then bars[#bars + 1] = rev end
+    while #bars < 5 do table.insert(bars, 1, 0) end
+    if #bars > 5 then
+        for i = 1, 5 do bars[i] = bars[#bars - 5 + i] end
+    end
+    refs.revCard:SetBars(bars)
 end
 
 function HudP2.SetVisible(vis)

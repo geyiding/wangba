@@ -105,6 +105,7 @@ local function SyncScreens()
         BrowserModal.CloseAlert()
         CornerPopupOverlay.ClearAll()
         LootDropOverlay.Clear()
+        CashFxOverlay.Clear()
         ConsumeModal.CancelSilent()
         DialogChatModal.Close()
         BossOpsModal.Close()
@@ -149,48 +150,64 @@ local function SyncScreens()
     end
 end
 
+-- ---------------------------------------------------------------------------
+-- 弹窗清单（单一事实来源）
+--   四个判定函数共用一张表，避免手抄多份后漏加新弹窗导致互相漂移。
+--   每项是 function(): boolean，统一在 AnyModalOpen 里求值。
+-- ---------------------------------------------------------------------------
+local MODAL_GUARDS = {
+    function() return ModalGrid.IsOpen() end,
+    function() return NarrativeModals.IsOpen() end,
+    function() return SystemModals.IsOpen() end,
+    function() return PcDesktopModal.IsOpen() end,
+    function() return ReceptionModal.IsOpen() end,
+    function() return SocialModal.IsOpen() end,
+    function() return PhoneModal.IsOpen() end,
+    function() return CrewModal.IsOpen() end,
+    function() return OrderModal.IsOpen() end,
+    function() return SidePlayModal.IsOpen() end,
+    function() return NightShiftModal.IsOpen() end,
+    function() return SkillModal.IsOpen() end,
+    function() return TaskModal.IsOpen() end,
+    function() return BrowserModal.IsOpen() end,
+    function() return BrowserModal.IsAlertOpen() end,
+    function() return InteractiveAlertModal.IsOpen() end,
+    function() return BossOpsModal.IsOpen() end,
+    function() return RivalWarModal.IsOpen() end,
+    function() return EsportsMatchModal.IsOpen() end,
+    function() return EsportsBattleModal.IsOpen() end,
+    function() return SleepCutsceneOverlay.IsOpen() end,
+    function() return PanDianGoalModal.IsOpen() end,
+    function() return ConsumeModal.IsOpen() end,
+    function() return DialogChatModal.IsOpen() end,
+    function() return TutorialGuide.IsBlockingModalOpen() end,
+}
+
+--- 逐项求值；skip 指定要跳过的判断（用于「桌面本身不算遮挡」这类场景）
+local function AnyModalOpen(skip)
+    for i = 1, #MODAL_GUARDS do
+        if i ~= skip and MODAL_GUARDS[i]() then return true end
+    end
+    return false
+end
+
+local PC_DESKTOP_GUARD_IDX = 4
+
 local function IsAnyModalOpen()
-    return ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
-        or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
-        or NightShiftModal.IsOpen() or SkillModal.IsOpen() or TaskModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
-        or InteractiveAlertModal.IsOpen()
-        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
-        or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
-        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
-        or TutorialGuide.IsBlockingModalOpen()
+    return AnyModalOpen(nil)
 end
 
 -- 仅当玩家当前「独占浏览网吧电脑屏」且上方没有任何覆盖弹窗时返回 true（用于隔离爆装浮窗，绝不抢占其他界面）
 local function IsPcDesktopExclusive()
     if GameEngine.mode ~= "playing" or not PcDesktopModal.IsOpen() then return false end
-    if PhoneModal.IsOpen() or SkillModal.IsOpen() or TaskModal.IsOpen() or ReceptionModal.IsOpen()
-        or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
-        or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
-        or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
-        or InteractiveAlertModal.IsOpen() or EsportsBattleModal.IsOpen()
-        or PanDianGoalModal.IsOpen() or SleepCutsceneOverlay.IsOpen()
-        or ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or AdService.IsShowing()
-        or TutorialGuide.IsBlockingModalOpen()
-    then
-        return false
-    end
+    if AnyModalOpen(PC_DESKTOP_GUARD_IDX) then return false end
+    if AdService.IsShowing() then return false end
     return true
 end
 
 local function IsSurpriseModalBlocked()
     if GameEngine.mode ~= "playing" then return true end
-    return PhoneModal.IsOpen() or SkillModal.IsOpen() or TaskModal.IsOpen() or ReceptionModal.IsOpen()
-        or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
-        or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
-        or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
-        or InteractiveAlertModal.IsOpen() or EsportsBattleModal.IsOpen()
-        or PanDianGoalModal.IsOpen() or SleepCutsceneOverlay.IsOpen()
-        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
-        or ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or AdService.IsShowing()
-        or TutorialGuide.IsBlockingModalOpen()
+    return AnyModalOpen(nil) or AdService.IsShowing()
 end
 
 -- 右下角随机事件与提示角标情景白名单：
@@ -198,25 +215,57 @@ end
 --   * 玩家正在浏览手机、闲鱼/贴吧、技能、前台（或其它非白名单弹窗）时一律抑制弹出并隐藏当前角标。
 local function IsCornerPopupAllowed()
     if GameEngine.mode ~= "playing" then return false end
-    if PhoneModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
-        or InteractiveAlertModal.IsOpen()
-        or (PcDesktopModal.HasMiniPlayOpen and PcDesktopModal.HasMiniPlayOpen())
+    if (PcDesktopModal.HasMiniPlayOpen and PcDesktopModal.HasMiniPlayOpen())
         or (PcDesktopModal.HasInlineLiveEvent and PcDesktopModal.HasInlineLiveEvent())
-        or SkillModal.IsOpen() or TaskModal.IsOpen() or ReceptionModal.IsOpen()
-        or CrewModal.IsOpen() or OrderModal.IsOpen() or SocialModal.IsOpen()
-        or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
-        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
-        or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
-        or ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
-        or TutorialGuide.IsBlockingModalOpen()
     then
         return false
     end
-    return true
+    -- 电脑桌面本身是允许的场景，跳过对它的遮挡判断
+    return not AnyModalOpen(PC_DESKTOP_GUARD_IDX)
 end
 
-local function RefreshAllHud()
+-- 非 HUD 模块的 Refresh 依赖 uiVer 门控：只有状态真正变化（State.Bump）时才重算，
+-- 避免打开手机/浏览器等重界面时每帧 60 次全量重建控件内容。
+local lastRefreshUiVer_ = -1
+local lastRefreshPhase_ = 0
+local lastRefreshMode_ = ""
+local lastRefreshModals_ = ""
+
+--- 当前弹窗开关状态的指纹；任一弹窗打开/关闭都会变化，用于强制刷新
+local function ModalFingerprint()
+    local parts = {}
+    for i = 1, #MODAL_GUARDS do
+        if MODAL_GUARDS[i]() then parts[#parts + 1] = i end
+    end
+    return table.concat(parts, ",")
+end
+
+--- 强制下一次 RefreshAllHud 无视门控（切场景、重载存档等场合调用）
+local function InvalidateHudRefresh()
+    lastRefreshUiVer_ = -1
+    lastRefreshModals_ = ""
+end
+
+--- force 默认 true：外部显式调用（打开弹窗/切换界面后）一律立即刷新。
+--- 只有 HandleUpdate 末尾的每帧调用传 false，走 uiVer + 弹窗指纹门控。
+local function RefreshAllHud(force)
+    if force == nil then force = true end
+    local s = GameEngine.state
+    local ver = s and s.uiVer or 0
+    local phase = s and s.phase or 0
+    local mode = GameEngine.mode
+    local modalSig = ModalFingerprint()
+    -- 满足任一条件才刷新：显式 force / 模式或阶段切换 / 弹窗开关变化 / uiVer 变化
+    local dirty = force or mode ~= lastRefreshMode_ or phase ~= lastRefreshPhase_
+        or lastRefreshUiVer_ < 0 or ver ~= lastRefreshUiVer_ or modalSig ~= lastRefreshModals_
+    if not dirty then
+        return
+    end
+    lastRefreshUiVer_ = ver
+    lastRefreshPhase_ = phase
+    lastRefreshMode_ = mode
+    lastRefreshModals_ = modalSig
+
     if GameEngine.mode == "title" then
         TitleScreen.Refresh()
     elseif GameEngine.state then
@@ -1372,5 +1421,6 @@ function HandleUpdate(eventType, eventData)
         bannerPanel_:SetVisible(false)
     end
 
-    RefreshAllHud()
+    -- 每帧调用：走 uiVer + 弹窗指纹门控，无变化时不重算任何界面
+    RefreshAllHud(false)
 end

@@ -542,6 +542,7 @@ function State.New(originCfg, ngPlusMeta)
                 esportsTeam = false,
                 teamWins = 0,
             },
+            reportHistory = {},
             daily = {
                 revSeat = 0,
                 revBar = 0,
@@ -854,6 +855,22 @@ function State.Migrate(raw)
         base.p2.hardBoxDayCount = base.p2.hardBoxDayCount or 0
         base.p2.inheritedCrew = base.p2.inheritedCrew or 0
         base.p2.checkinRealDate = tostring(base.p2.checkinRealDate or "")
+        if type(base.p2.competitor) ~= "table" then
+            base.p2.competitor = {
+                active = false, threat = 0, priceWarDays = 0,
+                reviewAttackDays = 0, hotelOpen = false, countered = 0,
+            }
+        else
+            local cp = base.p2.competitor
+            cp.active = (cp.active == true)
+            cp.threat = tonumber(cp.threat) or 0
+            cp.priceWarDays = math.max(0, math.floor(tonumber(cp.priceWarDays) or 0))
+            cp.reviewAttackDays = math.max(0, math.floor(tonumber(cp.reviewAttackDays) or 0))
+            cp.hotelOpen = (cp.hotelOpen == true)
+            cp.countered = tonumber(cp.countered) or 0
+        end
+        base.p2.reportHistory = base.p2.reportHistory or {}
+        base.p2.overdraftDays = math.max(0, math.floor(tonumber(base.p2.overdraftDays) or 0))
         if type(base.p2.zoneOpen) ~= "table" then
             base.p2.zoneOpen = { hall = true, esports = true, booth = true }
         else

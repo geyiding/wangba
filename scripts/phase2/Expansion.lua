@@ -178,7 +178,12 @@ function Expansion.CheckEnding(s)
     local ex = p2.expansion
 
     -- 1) 破产隐藏结局：现金跌破 -3000 或负债无法运转
-    if s.cash < -2500 or (s.cash <= 5 and p2.cafeDay >= 4 and (s.pandian.debtLeft or 0) > 20000 and (p2.daily.lastReport and p2.daily.lastReport.netProfit < -600)) then
+    --    现金为负时先给 2 个营业日宽限期（欠费催缴），期间不判破产，让玩家有机会翻盘
+    local inGrace = (p2.overdraftDays or 0) > 0 and (p2.overdraftDays or 0) < 2
+    if s.cash < -2500 and not inGrace then
+        return Chapters.ENDINGS.bankrupt
+    end
+    if (s.cash <= 5 and p2.cafeDay >= 4 and (s.pandian.debtLeft or 0) > 20000 and (p2.daily.lastReport and p2.daily.lastReport.netProfit < -600)) then
         return Chapters.ENDINGS.bankrupt
     end
 

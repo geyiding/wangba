@@ -637,7 +637,7 @@ function CafeSim.StepHour(s, rng)
         + p2.upgrades.ac * 0.12 + p2.upgrades.net * 0.14 + (p2.licensed and 0.25 or 0)
     local repMul = 0.55 + (p2.reputation or 3.0) * 0.22
     local promoMul = (p2.promoActive == "promo_night") and 1.18 or 1.0
-    local warPenalty = (p2.competitor.priceWarDays > 0) and 0.80 or 1.0
+    local warPenalty = ((p2.competitor or {}).priceWarDays or 0) > 0 and 0.80 or 1.0
 
     -- 定价心理接受度与 3 细分客群需求（价格敏感弹性 + 分区独立收入）
     local hallP = isNight and p2.prices.hall.night or p2.prices.hall.day
@@ -818,7 +818,7 @@ function CafeSim.FinishDay(s, rng)
     if p2.licensed then repDelta = repDelta + 0.03 end
     if p2.zones.stream then repDelta = repDelta + 0.03 end
     if p2.promoActive == "promo_local" then repDelta = repDelta + 0.08 end
-    if p2.competitor.reviewAttackDays > 0 then repDelta = repDelta - 0.05 end
+    if ((p2.competitor or {}).reviewAttackDays or 0) > 0 then repDelta = repDelta - 0.05 end
     local unresolved = #(d.complaints or {})
     if unresolved > 0 then repDelta = repDelta - unresolved * 0.03 end
     if (d.walkedAway or 0) > 15 then repDelta = repDelta - 0.04 end
@@ -871,6 +871,32 @@ function CafeSim.FinishDay(s, rng)
         rep = p2.reputation,
         repDelta = repDelta,
     }
+    -- 保留最近 7 天日报，供日报弹窗翻页与迷你柱状图回看趋势
+    p2.reportHistory = p2.reportHistory or {}
+    table.insert(p2.reportHistory, d.lastReport)
+    while #p2.reportHistory > 7 do table.remove(p2.reportHistory, 1) end
+
+    -- 现金健康度：转负时给 2 天欠费宽限期并预警，避免玩家毫无防备直接进破产结局
+    if s.cash < 0 then
+        p2.overdraftDays = (p2.overdraftDays or 0) + 1
+        if p2.overdraftDays <= 2 then
+            local left = 3 - p2.overdraftDays
+            State.Toast(string.format("资金已透支 ¥%d！%s", math.floor(-s.cash),
+                left > 0 and ("还剩 " .. left .. " 个营业日筹钱，否则将被清退") or "明日再不还清将被清退"))
+            State.AddLog(s, string.format("资金透支 ¥%d（宽限第%d天）", math.floor(-s.cash), p2.overdraftDays))
+            Audio.Play("wb_alert")
+        end
+    else
+        if (p2.overdraftDays or 0) > 0 then
+            State.Toast("欠费已还清，恢复正常经营")
+            State.AddLog(s, "欠费结清，恢复宽限")
+        end
+        p2.overdraftDays = 0
+    end
+    -- 现金偏低（但仍为正）提前提示，让玩家有时间调整定价/裁员
+    if s.cash >= 0 and s.cash < 300 and p2.cafeDay >= 2 then
+        State.Toast(string.format("账面仅剩 ¥%d，注意控制成本", math.floor(s.cash)))
+    end
     Audio.Play("wb_cash")
     State.Bump(s)
     return d.lastReport

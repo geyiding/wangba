@@ -521,9 +521,30 @@ function NarrativeModals.BuildAll(onActionRefresh)
         UI.Column { width = "100%", gap = 6, children = invList },
     }, { pdRefs.btnFull, pdRefs.btnInst }, false)
 
-    -- E. 二阶段每日营业日报
+    -- E. 二阶段每日营业日报（支持翻看最近 7 天）
     repRefs.body = UI.Label { text = "", fontSize = 13, color = UITheme.C.text, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
-    built[#built + 1] = makeShell("report", "今日营业日报", "92%", 420, {
+    repRefs.pageLbl = UI.Label {
+        text = "", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
+        width = 110, textAlign = "center", whiteSpace = "nowrap",
+    }
+    local function repPageBtn(txt, delta)
+        return UITheme.Button {
+            text = txt, width = 34, height = 28, fontSize = 13, paddingHorizontal = 0,
+            onClick = function()
+                local hist = GameEngine.state and GameEngine.state.p2 and GameEngine.state.p2.reportHistory or {}
+                if #hist == 0 then return end
+                repRefs.pageIdx = ((repRefs.pageIdx or #hist) + delta - 1) % #hist + 1
+                NarrativeModals.OpenDailyReport(hist[repRefs.pageIdx])
+            end,
+        }
+    end
+    built[#built + 1] = makeShell("report", "营业日报", "92%", 420, {
+        UI.Row {
+            width = "100%", height = 30, alignItems = "center", justifyContent = "center", gap = 6,
+            children = {
+                repPageBtn("◀", -1), repRefs.pageLbl, repPageBtn("▶", 1),
+            },
+        },
         UI.Panel {
             width = "100%", flexGrow = 1, flexBasis = 0, padding = 4, flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
             children = {
@@ -1233,6 +1254,21 @@ function NarrativeModals.OpenDailyReport(rep)
     end
     closeAll()
     activeKind = "report"
+
+    -- 页码：在历史里定位当前这份日报；无参打开时停在最新一天
+    local hist = s.p2.reportHistory or {}
+    local idx = 0
+    for i, r in ipairs(hist) do
+        if r == rep then idx = i; break end
+    end
+    if idx == 0 then idx = #hist end
+    if #hist == 0 then idx = 1 end
+    repRefs.pageIdx = idx
+    if repRefs.pageLbl then
+        repRefs.pageLbl:SetText(#hist > 0 and string.format("第 %d 天（%d/%d）", rep.cafeDay or 1, idx, #hist)
+            or string.format("第 %d 天", rep.cafeDay or 1))
+    end
+
     local divLine = ((rep.dividendPaid or 0) > 0)
         and string.format("5日分红到账：+¥%d（已入账）", rep.dividendPaid)
         or string.format("5日分红倒计时：还剩 %d 天", rep.dividendDaysLeft or 5)

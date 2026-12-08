@@ -225,6 +225,21 @@ function CashFxOverlay.SpawnTest(amount, label, hourlyRef)
     spawnEffect(amount or 20, label, nil, nil, hourlyRef)
 end
 
+--- 清空所有进行中的飞币 / 波纹 / 横幅（返回标题、重开新档时调用，避免残留到标题页）
+function CashFxOverlay.Clear()
+    activeCoins_ = {}
+    activeRipples_ = {}
+    activeBanners_ = {}
+    shakeTime_ = 0
+    shakeAmp_ = 0
+    if State.runtime then State.runtime.cashFxQueue = {} end
+    for i = 1, MAX_BANNERS do
+        local b = banners_[i]
+        if b and b.panel then b.panel:SetVisible(false) end
+    end
+    if overlay_ then overlay_:SetStyle({ left = 0, top = 0 }) end
+end
+
 function CashFxOverlay.Update(dt, targetX, targetY, hourlyRef)
     local step = math.min(math.max(dt or 0, 0), 0.05)
     if shakeTime_ > 0 then

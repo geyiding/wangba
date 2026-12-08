@@ -136,11 +136,24 @@ function TutorialGuide.Build(onChanged)
         refs.tierCards[idx] = { card = card, bg = bg, titleL = titleL, totalL = totalL, cfg = tierCfg }
         if idx <= 2 then row1Kids[#row1Kids + 1] = card else row2Kids[#row2Kids + 1] = card end
     end
+    refs.skipRechargeBtn = UITheme.Button {
+        text = "先不充值，直接去开机", variant = "ghost",
+        width = "100%", height = 34, fontSize = 12,
+        onClick = function()
+            if (GameEngine.state and GameEngine.state.tutorialStep or 0) == 2 then
+                GameEngine.state.tutorialStep = 3
+            end
+            TutorialGuide.Refresh(false)
+            if onChangedCb then onChangedCb() end
+        end,
+    }
+    refs.skipRechargeBtn:SetVisible(false)
     refs.step2Box = UI.Column {
         width = "100%", gap = 6,
         children = {
             UI.Row { width = "100%", height = 74, gap = 6, children = row1Kids },
             UI.Row { width = "100%", height = 74, gap = 6, children = row2Kids },
+            refs.skipRechargeBtn,
         },
     }
 
@@ -275,11 +288,20 @@ function TutorialGuide.Refresh(otherModalOpen)
     elseif st == 2 then
         refs.stepTag:SetText("前台登记 2/3 · 首充开卡")
         refs.dialogTxt:SetText("「核验通过！选档首充开卡吧，多充多送。」")
+        local affordable = 0
         for _, tc in ipairs(refs.tierCards) do
             local canAfford = (s.cash or 0) >= tc.cfg.cost
+            if canAfford then affordable = affordable + 1 end
             tc.card:SetStyle({ opacity = canAfford and 1.0 or 0.42 })
             tc.titleL:SetFontColor(canAfford and UITheme.C.gold or UITheme.C.textDim)
             tc.totalL:SetFontColor(canAfford and UITheme.C.green or UITheme.C.textDim)
+        end
+        -- 四档全买不起时给出逃生口，避免全屏遮罩把新玩家锁死在教程里
+        if refs.skipRechargeBtn then
+            refs.skipRechargeBtn:SetVisible(affordable == 0)
+        end
+        if refs.dialogTxt and affordable == 0 then
+            refs.dialogTxt:SetText("「现金不够充卡也没事，先去大厅开机赚点钱再说。」")
         end
     elseif st == 3 then
         refs.stepTag:SetText("前台登记 3/3 · 选区上机")
