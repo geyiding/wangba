@@ -26,6 +26,7 @@ local MiniPlayEngine = require("phase1/MiniPlayEngine")
 local PcAutoLootShow = require("ui/PcAutoLootShow")
 local PcLiveEventPopup = require("ui/PcLiveEventPopup")
 local PcMiniPlayStage = require("ui/PcMiniPlayStage")
+local MultiOpenModal = require("ui/MultiOpenModal")
 
 local PcDesktopModal = {}
 
@@ -1695,6 +1696,28 @@ function PcDesktopModal.Build(getStateFn, actions)
             end
             local fn = actionsRef.onOpenWindow or actionsRef.onStartWork
             if fn then
+                -- 支持多开的游戏：先弹数量选择，让玩家一次选好几开，省去反复点启动
+                if sNow and selectedKey_ then
+                    local g = Games.Get(selectedKey_)
+                    if g and g.multiMode == "multi" then
+                        local popped = MultiOpenModal.TryOpen(sNow, selectedKey_, nil, function(count)
+                            local opened = 0
+                            for i = 1, count do
+                                if fn(selectedKey_) then
+                                    opened = opened + 1
+                                else
+                                    break
+                                end
+                            end
+                            if opened > 0 then
+                                viewMode_ = "live"
+                                PcDesktopModal.Refresh()
+                                if actionsRef.onAction then actionsRef.onAction() end
+                            end
+                        end)
+                        if popped then return end
+                    end
+                end
                 local ok = fn(selectedKey_)
                 if ok then viewMode_ = "live"; PcDesktopModal.Refresh() end
             end

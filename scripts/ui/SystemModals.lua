@@ -483,8 +483,16 @@ function SystemModals.Refresh()
 end
 
 function SystemModals.OpenSettings()
+    -- 设置面板里能看到公告入口，打开即视为已读，避免红点与实际内容不一致
+    if UpdateNotes.HasUnread(GameEngine.state, SaveService.prefs) then
+        if UpdateNotes.MarkRead(GameEngine.state, SaveService.prefs) then
+            SaveService.SavePrefs()
+            if GameEngine.state then SaveService.SaveLocal(GameEngine.state) end
+        end
+    end
     SystemModals.Refresh()
     if settingsOverlay then settingsOverlay:SetVisible(true) end
+    if onUpdatedCb then onUpdatedCb() end
 end
 
 function SystemModals.OpenUpdateNotes()

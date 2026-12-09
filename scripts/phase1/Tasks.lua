@@ -604,8 +604,11 @@ function Tasks.CountAlerts(s)
 end
 
 function Tasks.HasNavAlert(s)
-    local total = Tasks.CountAlerts(s)
-    return total > 0
+    if not s or s.phase ~= 1 then return false end
+    local _, dailyReady, mileReady, tierReady = Tasks.CountAlerts(s)
+    -- 只统计点进任务面板能直接看到并可领取的部分：
+    -- 履历档位的「领档」按钮常驻在面板底部，日常/里程碑页都看得见，一并计入。
+    return (dailyReady + mileReady + tierReady) > 0
 end
 
 return Tasks

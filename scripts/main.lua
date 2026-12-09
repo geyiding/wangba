@@ -60,6 +60,7 @@ local SleepCutsceneOverlay = require("ui/SleepCutsceneOverlay")
 local PanDianGoalModal = require("ui/PanDianGoalModal")
 local TutorialGuide = require("ui/TutorialGuide")
 local ConsumeModal = require("ui/ConsumeModal")
+local MultiOpenModal = require("ui/MultiOpenModal")
 local DialogChatModal = require("ui/DialogChatModal")
 local CashFxOverlay = require("ui/CashFxOverlay")
 local LootDropOverlay = require("ui/LootDropOverlay")
@@ -107,6 +108,7 @@ local function SyncScreens()
         LootDropOverlay.Clear()
         CashFxOverlay.Clear()
         ConsumeModal.CancelSilent()
+        MultiOpenModal.Close()
         DialogChatModal.Close()
         BossOpsModal.Close()
         RivalWarModal.Close()
@@ -179,6 +181,7 @@ local MODAL_GUARDS = {
     function() return SleepCutsceneOverlay.IsOpen() end,
     function() return PanDianGoalModal.IsOpen() end,
     function() return ConsumeModal.IsOpen() end,
+    function() return MultiOpenModal.IsOpen() end,
     function() return DialogChatModal.IsOpen() end,
     function() return TutorialGuide.IsBlockingModalOpen() end,
 }
@@ -864,6 +867,7 @@ local function BuildRootUI()
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
     rootChildren[#rootChildren + 1] = consumeOverlay
+    rootChildren[#rootChildren + 1] = MultiOpenModal.Build()
     for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = toastPanel_
     rootChildren[#rootChildren + 1] = CornerPopupOverlay.Build()
