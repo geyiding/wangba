@@ -206,12 +206,33 @@ function Needs.FinishConsume(s, payload)
     return true
 end
 
+Needs.REDBULL_DAILY_CAP = 2
+
+function Needs.GetRedbullRemaining(s)
+    local cap = Needs.REDBULL_DAILY_CAP
+    if not s or not s.p1 then return cap, cap end
+    local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
+    if (s.p1.redbullDay or 0) ~= curDay then
+        return cap, cap
+    end
+    local used = math.max(0, math.floor(tonumber(s.p1.redbullCount) or 0))
+    return math.max(0, cap - used), cap
+end
+
 function Needs.BuyItem(s, item, isStore, advanceMinutesFn, deferApply)
     if not item then return false, "无效商品" end
     -- 注：morningOnly 当前配合 C4 便利店早点摊位恢复时生效（Items.STORE 为空时不触发）
     if item.morningOnly and not Clock.IsMorningWindow(s.minute) then
         State.Toast("包子豆浆仅 06:00-10:00 出摊")
         return false, "非早点时段"
+    end
+    local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
+    if item.id == "bar_redbull" then
+        local rem = Needs.GetRedbullRemaining(s)
+        if rem <= 0 then
+            State.Toast("今日红牛已喝满 2 瓶，多喝伤身，明天再买吧")
+            return false, "今日红牛上限"
+        end
     end
     local price = isStore and item.price or Needs.GetBarPrice(s, item)
     if s.cash < price then
@@ -220,6 +241,14 @@ function Needs.BuyItem(s, item, isStore, advanceMinutesFn, deferApply)
     end
     s.cash = s.cash - price
     State.RecordExpense(s, price, "food")
+    if item.id == "bar_redbull" and s.p1 then
+        if (s.p1.redbullDay or 0) ~= curDay then
+            s.p1.redbullDay = curDay
+            s.p1.redbullCount = 1
+        else
+            s.p1.redbullCount = (s.p1.redbullCount or 0) + 1
+        end
+    end
     local fxCopy = State.DeepCopy(item.fx or {})
     if item.lateMo and Clock.IsNight(s.minute) then
         fxCopy.mo = (fxCopy.mo or 0) + item.lateMo

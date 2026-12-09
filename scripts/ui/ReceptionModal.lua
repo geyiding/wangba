@@ -131,16 +131,29 @@ local function buildTabItems(s)
         local isVip = (sq.trust or 0) >= (Npcs.SUWANQING.vipTrust or 50)
         for _, it in ipairs(Items.BAR) do
             local price = Needs.GetBarPrice(s, it)
+            local fxTxt = Needs.FormatFx(it.fx)
+            local numTxt = isVip and ("折¥" .. price) or ("¥" .. price)
+            local actTxt = "点单 ¥" .. tostring(price)
+            local dis = s.cash < price
+            if it.id == "bar_redbull" then
+                local rem, cap = Needs.GetRedbullRemaining(s)
+                fxTxt = fxTxt .. string.format(" · 今日余%d/%d", rem, cap)
+                if rem <= 0 then
+                    numTxt = "已限购"
+                    actTxt = string.format("今日已上限(%d/%d)", cap, cap)
+                    dis = true
+                end
+            end
             out[#out + 1] = {
                 kind = "bar",
                 cfg = it,
                 icon = it.icon,
                 name = it.name,
-                num = isVip and ("折¥" .. price) or ("¥" .. price),
-                fx = Needs.FormatFx(it.fx),
+                num = numTxt,
+                fx = fxTxt,
                 desc = it.desc .. "（买完自动摆上电脑桌边）",
-                action = "点单 ¥" .. tostring(price),
-                disabled = s.cash < price,
+                action = actTxt,
+                disabled = dis,
             }
         end
         return out

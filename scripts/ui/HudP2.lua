@@ -11,6 +11,7 @@ local Clock = require("core/Clock")
 local Chapters = require("config/Chapters")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
+local Expansion = require("phase2/Expansion")
 
 local HudP2 = {}
 local rootPanel
@@ -146,6 +147,7 @@ function HudP2.Build(actions)
     refs.cashLbl  = UI.Label { text = "¥0", fontSize = 13, fontWeight = "bold", color = UITheme.C.green, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.starLbl  = UI.Label { text = "3.2", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.shareLbl = UI.Label { text = "持股11% · 5日分红›", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.empireLbl = UI.Label { text = "估值 ¥0 · 排行›", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
 
     for i = 1, 3 do
         local nameL = UI.Label { text = "今日任务", fontSize = 11, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, height = 16, whiteSpace = "nowrap", overflow = "hidden" }
@@ -284,6 +286,17 @@ function HudP2.Build(actions)
                                         gap = 6, overflow = "visible", pointerEvents = "box-none",
                                         children = { btnNotice.btn, btnComp.btn, btnReport.btn },
                                     },
+                                    UI.Panel {
+                                        width = 166, height = 26, paddingHorizontal = 8, gap = 5,
+                                        flexDirection = "row", alignItems = "center",
+                                        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                                        onClick = actions.onLeaderboard,
+                                        children = {
+                                            UITheme.NineSlice { preset = "pill", accent = "cyan" },
+                                            UITheme.HDImage { src = "Textures/ui_hd/icons/esports_trophy.png", width = 15, height = 15 },
+                                            refs.empireLbl,
+                                        },
+                                    },
                                 },
                             },
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
@@ -365,6 +378,13 @@ function HudP2.Refresh()
     end
     refs.cashLbl:SetText(UITheme.FormatCash(s.cash))
     refs.starLbl:SetText(string.format("%.1f", p2.reputation or 3.0))
+    if refs.empireLbl then
+        local val = Expansion.CalcEmpireValuation(s)
+        local tierCode = Expansion.GetEmpireTier(s)
+        local prefix = (tierCode ~= "P2" and tierCode ~= "P1") and (tierCode .. "·") or "估值 "
+        refs.empireLbl:SetText(string.format("%s%s · 排行›", prefix, UITheme.FormatCash(val)))
+        refs.empireLbl:SetFontColor((tierCode ~= "P2" and tierCode ~= "P1") and UITheme.C.gold or UITheme.C.cyan)
+    end
 
     local d = p2.daily
     refs.seatsLbl:SetText(string.format("%d/%d", math.floor(d.occNow or 0), math.floor(d.occCap or 28)))

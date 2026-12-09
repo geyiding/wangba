@@ -2619,6 +2619,10 @@ function PhoneModal.OpenApp(appId, arg1, arg2)
     elseif appId == "shortvideo" then
         activeApp_ = "shortvideo"
         if shortVideoApi_ and shortVideoApi_.onOpen then shortVideoApi_.onOpen() end
+    elseif appId == "rank" then
+        PhoneModal.Close()
+        if callbacksRef.onOpenLeaderboard then callbacksRef.onOpenLeaderboard("valuation") end
+        return
     else
         PhoneModal.OpenHome()
         return

@@ -39,6 +39,7 @@ local Tasks = require("phase1/Tasks")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
+local LeaderboardService = require("core/LeaderboardService")
 local RedeemCodes = require("data/RedeemCodes")
 local UpdateNotes = require("data/UpdateNotes")
 
@@ -328,7 +329,7 @@ function GameEngine.ResolveEventChoice(choiceIdx)
             table.remove(s.p2.staff, #s.p2.staff)
         end
         if fx.playTourney then
-            Expansion.PlayTournament(s, GameEngine.rng)
+            Expansion.PlayTournament(s, GameEngine.rng, SaveService.prefs)
         end
         Competitor.ApplyEffect(s, fx)
     end
@@ -1036,6 +1037,7 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
             PanDian.OnDayPassed(s, 0, GameEngine.rng)
             Tasks.Ensure(s)
             State.RecordAssetSnapshot(s)
+            LeaderboardService.SubmitProgress(s, false)
             SaveService.MarkDirty(s, true)
         end
         if s.minute == 8 * 60 then
@@ -1938,9 +1940,13 @@ function GameEngine.BuyCafeShares(pct)
     local ok, info = PanDian.BuyShares(s, pct)
     if ok then
         if info and info.enteredPhase2 then
+            LeaderboardService.SubmitProgress(s, true)
             SaveService.SaveLocal(s)
             if onPhaseChangedCb then onPhaseChangedCb(s) end
         else
+            if info and (info.sharePct or 0) >= 100 then
+                LeaderboardService.SubmitProgress(s, true)
+            end
             SaveService.MarkDirty(s, true)
         end
     end
@@ -1953,6 +1959,7 @@ function GameEngine.CompletePanDian(mode)
     local ok, info = PanDian.CompleteTransfer(s, mode)
     if ok then
         if info and info.enteredPhase2 then
+            LeaderboardService.SubmitProgress(s, true)
             SaveService.SaveLocal(s)
             if onPhaseChangedCb then onPhaseChangedCb(s) end
         else
@@ -2229,11 +2236,13 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
                     local ending = Expansion.CheckEnding(s)
                     if ending then
                         Expansion.TriggerEnding(s, ending, SaveService.prefs)
+                        LeaderboardService.SubmitProgress(s, true)
                         SaveService.SavePrefs()
                         SaveService.SaveLocal(s)
                         if onEndingCb then onEndingCb(ending) end
                         return "ending"
                     end
+                    LeaderboardService.SubmitProgress(s, false)
                     return "daily_report"
                 end
             end

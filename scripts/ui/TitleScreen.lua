@@ -133,9 +133,9 @@ function TitleScreen.Build(callbacks)
         pcall(function() cache:GetResource("Texture2D", "Textures/ui_hd/portraits/avatar_street.png") end)
     end
 
-    -- 快捷音乐/音效/设置顶栏（右侧留空避让平台胶囊）
+    -- 快捷音乐/音效/排行/设置顶栏（右侧留空避让平台胶囊）
     refs.bgmBtn = UITheme.Button {
-        text = "音乐:开", variant = "slate", accent = "cyan", width = 88, height = 32, fontSize = 12, paddingHorizontal = 14,
+        text = "音乐:开", variant = "slate", accent = "cyan", width = 74, height = 32, fontSize = 11.5, paddingHorizontal = 6,
         onClick = function()
             SaveService.prefs.bgmOn = not SaveService.prefs.bgmOn
             SaveService.SavePrefs()
@@ -145,13 +145,27 @@ function TitleScreen.Build(callbacks)
         end,
     }
     refs.sfxBtn = UITheme.Button {
-        text = "音效:开", variant = "slate", accent = "cyan", width = 88, height = 32, fontSize = 12, paddingHorizontal = 14,
+        text = "音效:开", variant = "slate", accent = "cyan", width = 74, height = 32, fontSize = 11.5, paddingHorizontal = 6,
         onClick = function()
             SaveService.prefs.sfxOn = not SaveService.prefs.sfxOn
             SaveService.SavePrefs()
             Audio.ApplyPrefs(SaveService.prefs)
             Audio.Play("wb_click")
             TitleScreen.Refresh()
+        end,
+    }
+    refs.rankBtn = UI.Panel {
+        width = 64, height = 32, paddingHorizontal = 6, gap = 3,
+        flexDirection = "row", justifyContent = "center", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "btn_slate", accent = "gold" },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/esports_trophy.png", width = 18, height = 18, flexShrink = 0 },
+            UI.Label { text = "排行", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
+        },
+        onClick = function()
+            Audio.Play("wb_click")
+            if callbacksRef.onOpenLeaderboard then callbacksRef.onOpenLeaderboard() end
         end,
     }
     refs.settingsDot = UITheme.RedDot { right = -3, top = -3 }
@@ -365,13 +379,14 @@ function TitleScreen.Build(callbacks)
                 paddingHorizontal = 14, paddingTop = 8, paddingBottom = 14,
                 flexDirection = "column", justifyContent = "space-between",
                 children = {
-                    -- 顶栏：左侧快捷声音开关 + 设置红点（右侧留空避让胶囊）
+                    -- 顶栏：左侧快捷声音开关 + 排行 + 设置红点（右侧留空避让胶囊）
                     UI.Row {
-                        width = "100%", height = 38, alignItems = "center", gap = 8, paddingRight = 92,
+                        width = "100%", height = 38, alignItems = "center", gap = 6, paddingRight = 92,
                         overflow = "visible",
                         children = {
                             refs.bgmBtn,
                             refs.sfxBtn,
+                            refs.rankBtn,
                             refs.settingsBtn,
                         },
                     },

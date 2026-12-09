@@ -2,6 +2,7 @@
 -- ModalRouter: 连接一/二阶段 HUD 入口与 ModalGrid / NarrativeModals / SystemModals
 -- ============================================================================
 local GameEngine = require("core/GameEngine")
+local SaveService = require("core/SaveService")
 local State = require("core/State")
 local Seats = require("config/Seats")
 local Items = require("config/Items")
@@ -39,8 +40,12 @@ local Audio = require("core/AudioService")
 local ModalRouter = {}
 
 local onUiDirtyCb = nil
+local onLeaderboardCb = nil
 function ModalRouter.SetDirtyCallback(cb)
     onUiDirtyCb = cb
+end
+function ModalRouter.SetLeaderboardCallback(cb)
+    onLeaderboardCb = cb
 end
 local function markDirty()
     if onUiDirtyCb then onUiDirtyCb() end
@@ -344,27 +349,86 @@ function ModalRouter.OpenManage(defaultTab)
                     for _, item in ipairs(P2Data.EXPANSIONS) do
                         local realCost = Expansion.GetItemCost(s, item)
                         local statusTxt = UITheme.FormatCash(realCost)
+                        local nameTxt = item.name
+                        local fxTxt = "目标冲刺结局"
+                        local descTxt = item.desc
+                        local actTxt = "投入 " .. UITheme.FormatCash(realCost)
                         local dis = (s.p2.level < 4) or (s.cash < realCost)
                         if item.id == "branch" then
-                            statusTxt = ex.branches .. "/5家"
-                            if ex.branches >= 5 then dis = true end
-                        elseif item.id == "hotel" and ex.esportsHotel then statusTxt = "已建成"; dis = true
-                        elseif item.id == "studio_b" and ex.studioBranch then statusTxt = "已并网"; dis = true
-                        elseif item.id == "team" and ex.esportsTeam then statusTxt = ex.teamWins .. "/3冠"; dis = true end
+                            local br = ex.branches or 1
+                            if br >= 5 then
+                                nameTxt = "跨城连锁分店"
+                                statusTxt = "已有" .. br .. "家"
+                                fxTxt = "旗舰日收+¥" .. (2600 + (ex.brandLv or 0) * 250)
+                                descTxt = string.format("商业帝国跨城扩店（上限%d家），大幅拉升估值", Expansion.MAX_EMPIRE_BRANCHES)
+                                actTxt = (br >= Expansion.MAX_EMPIRE_BRANCHES) and "已达上限" or ("扩建 " .. UITheme.FormatCash(realCost))
+                                if br >= Expansion.MAX_EMPIRE_BRANCHES then dis = true end
+                            else
+                                statusTxt = br .. "/5家"
+                            end
+                        elseif item.id == "hotel" and ex.esportsHotel then statusTxt = "已建成"; actTxt = "已建成"; dis = true
+                        elseif item.id == "studio_b" and ex.studioBranch then statusTxt = "已并网"; actTxt = "已并网"; dis = true
+                        elseif item.id == "team" and ex.esportsTeam then
+                            statusTxt = ((ex.teamWins or 0) >= 3) and ("超级" .. (ex.superWins or 0) .. "胜") or ((ex.teamWins or 0) .. "/3冠")
+                            actTxt = "已组建"
+                            dis = true
+                        end
                         out[#out + 1] = {
-                            key = "exp_" .. item.id, expId = item.id, icon = item.icon, name = item.name,
-                            num = statusTxt, fx = "目标冲刺结局", desc = item.desc,
-                            action = (item.id == "team" and ex.esportsTeam) and "已组建" or ("投入 " .. UITheme.FormatCash(realCost)),
+                            key = "exp_" .. item.id, expId = item.id, icon = item.icon, name = nameTxt,
+                            num = statusTxt, fx = fxTxt, desc = descTxt,
+                            action = actTxt,
                             disabled = dis,
                         }
                     end
-                    if ex.esportsTeam then
+                    if (ex.branches or 1) >= 5 or ex.empireUnlocked then
+                        local bLv = math.max(0, math.floor(ex.brandLv or 0))
+                        local bMaxed = bLv >= Expansion.MAX_BRAND_LV
+                        local bCost = Expansion.GetBrandUpgradeCost(s)
                         out[#out + 1] = {
-                            key = "play_tourney", icon = "ui_hd/icons/achieve.png", name = "出征城市赛",
-                            num = ex.teamWins .. "/3冠", fx = "夺3冠成战队老板", desc = "选战术看三局自动直播打城市赛！",
-                            action = "进赛场", disabled = s.cash < 1500,
+                            key = "brand_upg", icon = "ui_hd/icons/star.png", name = "品牌超频精装",
+                            num = bMaxed and "满级" or ("Lv." .. bLv .. "/" .. Expansion.MAX_BRAND_LV),
+                            fx = string.format("全营收+%d%% · 估值+%d%%", bLv * 4, bLv * 5),
+                            desc = "升级连锁高端视觉超频，全店与分店营收大涨",
+                            action = bMaxed and "已满级" or ("投入 " .. UITheme.FormatCash(bCost)),
+                            disabled = bMaxed or (s.cash < bCost),
                         }
                     end
+                    if ex.esportsTeam then
+                        local tier = Expansion.GetTournamentTier(s)
+                        local canToday = Expansion.CanPlayTournamentToday(s)
+                        local tStatus = tier.isSuper and ("连胜" .. (ex.superStreak or 0)) or ((ex.teamWins or 0) .. "/3冠")
+                        local tFx = tier.isSuper and string.format("夺冠奖%s · 每日1场", UITheme.FormatCash(tier.basePrize)) or "夺3冠成战队老板 · 每日1场"
+                        out[#out + 1] = {
+                            key = "play_tourney", icon = "ui_hd/icons/achieve.png", name = "出征" .. tier.name,
+                            num = canToday and UITheme.FormatCash(tier.fee) or "今日已赛",
+                            fx = tStatus .. " · " .. tFx,
+                            desc = tier.isSuper and "无尽超级联赛，连胜叠加丰厚奖金与传奇估值！" or "选战术看三局自动直播打城市赛！",
+                            action = canToday and "进赛场" or "明日再战",
+                            disabled = (not canToday) or (s.cash < tier.fee),
+                        }
+                        if (ex.teamWins or 0) >= 3 then
+                            local trLv = math.max(0, math.floor(ex.teamTrainLv or 0))
+                            local trMaxed = trLv >= Expansion.MAX_TRAIN_LV
+                            local trCost = Expansion.GetTeamTrainCost(s)
+                            out[#out + 1] = {
+                                key = "team_train", icon = "ui_hd/icons/nav_upgrade.png", name = "战队赛前集训",
+                                num = trMaxed and "满级" or ("Lv." .. trLv .. "/" .. Expansion.MAX_TRAIN_LV),
+                                fx = string.format("联赛胜率+%d%%", trLv * 3),
+                                desc = "聘退役教练封闭特训，冲刺国家级国际大赛",
+                                action = trMaxed and "已满级" or ("特训 " .. UITheme.FormatCash(trCost)),
+                                disabled = trMaxed or (s.cash < trCost),
+                            }
+                        end
+                    end
+                    local _, tierName = Expansion.GetEmpireTier(s)
+                    local val = Expansion.CalcEmpireValuation(s)
+                    out[#out + 1] = {
+                        key = "open_lb", icon = "ui_hd/icons/esports_trophy.png", name = "商业市值排行",
+                        num = UITheme.FormatCash(val),
+                        fx = tierName,
+                        desc = "查看真实玩家市值、盘店、毕业与本周排行",
+                        action = "看榜单",
+                    }
                     return out
                 end,
             },
@@ -380,10 +444,24 @@ function ModalRouter.OpenManage(defaultTab)
                 elseif s.p2.stage == "report" then s.p2.stage = "prep"; s.p2.minute = 9 * 60 end
                 markDirty(); return false
             elseif sel.expId then
-                Expansion.Buy(s, sel.expId); markDirty(); return true
+                Expansion.Buy(s, sel.expId, SaveService and SaveService.prefs)
+                if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
+                markDirty(); return true
+            elseif sel.key == "brand_upg" then
+                Expansion.UpgradeBrand(s, SaveService and SaveService.prefs)
+                if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
+                markDirty(); return true
+            elseif sel.key == "team_train" then
+                Expansion.TrainTeam(s, SaveService and SaveService.prefs)
+                if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
+                markDirty(); return true
             elseif sel.key == "play_tourney" then
                 ModalGrid.Close()
                 EsportsMatchModal.Open()
+                return false
+            elseif sel.key == "open_lb" then
+                ModalGrid.Close()
+                if onLeaderboardCb then onLeaderboardCb("valuation") end
                 return false
             end
             return false
@@ -523,13 +601,16 @@ function ModalRouter.OpenMarketing()
         end,
         items = function()
             local out = {}
+            local rechCd = math.max(0, math.floor((s.p2 and s.p2.promoRechargeCd) or 0))
             for _, m in ipairs(P2Data.MARKETING) do
+                local isRech = (m.id == "promo_recharge")
+                local inCd = isRech and rechCd > 0
                 out[#out + 1] = {
                     id = m.id, icon = m.icon, name = m.name,
-                    num = m.cost > 0 and UITheme.FormatCash(m.cost) or "吸储现金",
+                    num = inCd and ("冷却" .. rechCd .. "天") or (m.cost > 0 and UITheme.FormatCash(m.cost) or "吸储现金"),
                     fx = "持续 " .. m.days .. " 天", desc = m.desc,
-                    action = m.cost > 0 and ("投入 " .. UITheme.FormatCash(m.cost)) or "立刻开启",
-                    disabled = m.cost > 0 and s.cash < m.cost,
+                    action = inCd and ("冷却中(" .. rechCd .. "天)") or (m.cost > 0 and ("投入 " .. UITheme.FormatCash(m.cost)) or "立刻开启"),
+                    disabled = inCd or (m.cost > 0 and s.cash < m.cost),
                 }
             end
             return out

@@ -4,6 +4,7 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local GameEngine = require("core/GameEngine")
+local SaveService = require("core/SaveService")
 local P2Data = require("config/Phase2Data")
 local Expansion = require("phase2/Expansion")
 local Audio = require("core/AudioService")
@@ -21,6 +22,7 @@ local shownRounds_ = 0
 local tickAccum_ = 0
 
 local refs = {
+    titleLbl = nil,
     cupLbl = nil,
     probLbl = nil,
     prepView = nil,
@@ -51,6 +53,7 @@ function EsportsMatchModal.Build(onDirty)
         end,
     }
 
+    refs.titleLbl = UI.Label { text = "城市联赛", fontSize = 16, fontWeight = "bold", color = UITheme.C.white }
     local heroStage = UI.Panel {
         width = "100%", height = 140, padding = 8, gap = 8,
         flexDirection = "row", alignItems = "center",
@@ -64,7 +67,7 @@ function EsportsMatchModal.Build(onDirty)
                     UI.Row {
                         width = "100%", alignItems = "center", justifyContent = "space-between",
                         children = {
-                            UI.Label { text = "城市联赛", fontSize = 16, fontWeight = "bold", color = UITheme.C.white },
+                            refs.titleLbl,
                             closeBtn,
                         },
                     },
@@ -148,7 +151,8 @@ function EsportsMatchModal.Build(onDirty)
             if stage_ ~= "done" then return end
             local s = GameEngine.state
             if s and matchData_ then
-                Expansion.CommitTournamentResult(s, matchData_)
+                Expansion.CommitTournamentResult(s, matchData_, SaveService and SaveService.prefs)
+                if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
             end
             notifyDirty()
             EsportsMatchModal.Close()
@@ -213,11 +217,19 @@ function EsportsMatchModal.Refresh()
     local s = GameEngine.state
     if not s or s.phase ~= 2 or not overlay_ then return end
     local ex = s.p2.expansion or {}
-    refs.cupLbl:SetText(string.format("城市赛冠军 %d/3", math.floor(ex.teamWins or 0)))
+    local tier = Expansion.GetTournamentTier(s)
+    if refs.titleLbl then refs.titleLbl:SetText(tier.name or "城市联赛") end
+    if (ex.teamWins or 0) < 3 then
+        refs.cupLbl:SetText(string.format("城市赛冠军 %d/3", math.floor(ex.teamWins or 0)))
+    else
+        refs.cupLbl:SetText(string.format("超级赛 %d胜 · 连胜%d(最高%d)",
+            math.floor(ex.superWins or 0), math.floor(ex.superStreak or 0), math.floor(ex.bestSuperStreak or 0)))
+    end
 
-    local tac = (P2Data.TEAM_TACTICS or {})[selTactic_] or { winBonus = 0.06 }
-    local est = math.min(90, math.floor((0.45 + ((s.p2.upgrades.pc or 1) - 1) * 0.11 + (ex.teamWins or 0) * 0.06 + (tac.winBonus or 0.06)) * 100))
-    refs.probLbl:SetText(string.format("预估胜率 %d%%", est))
+    local tac = (P2Data.TEAM_TACTICS or {})[selTactic_] or { id = "steady", winBonus = 0.06 }
+    local estProb = Expansion.EstimateTournamentWinProb(s, tac.id)
+    local est = math.floor(estProb * 100 + 0.5)
+    refs.probLbl:SetText(string.format("预估胜率 %d%% · 每日限1场", est))
 
     refs.prepView:SetVisible(stage_ == "prep")
     refs.liveView:SetVisible(stage_ ~= "prep")
@@ -226,9 +238,16 @@ function EsportsMatchModal.Refresh()
         for i, tb in ipairs(refs.tacticBtns) do
             tb.bg:SetPreset(i == selTactic_ and "cell_sel" or "cell")
         end
-        local canStart = ex.esportsTeam and (s.cash or 0) >= 1500
+        local canToday = Expansion.CanPlayTournamentToday(s)
+        local canStart = ex.esportsTeam and canToday and (s.cash or 0) >= (tier.fee or 1500)
         refs.startBtn:SetBtnDisabled(not canStart)
-        refs.startBtn:SetLabel(ex.esportsTeam and "出战 ¥1500" or "需先建战队")
+        if not ex.esportsTeam then
+            refs.startBtn:SetLabel("需先建战队")
+        elseif not canToday then
+            refs.startBtn:SetLabel("今日已赛·明日再战")
+        else
+            refs.startBtn:SetLabel(string.format("出战 %s", UITheme.FormatCash(tier.fee or 1500)))
+        end
     elseif matchData_ then
         local curR = matchData_.rounds[math.max(1, math.min(3, shownRounds_))]
         local scoreTxt = (stage_ == "done") and matchData_.finalScore or (curR and curR.scoreText or "0 : 0")

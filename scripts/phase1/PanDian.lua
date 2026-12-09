@@ -7,6 +7,7 @@
 --   * 100% ：独资老板（老王彻底退股，0抽成，独享全额派息分红）
 -- ============================================================================
 local State = require("core/State")
+local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
 
 local PanDian = {}
@@ -205,6 +206,22 @@ local function enterPhase2AsManager(s)
     p2.minute = 9 * 60
     pd.completed = true
 
+    s.records = s.records or { phase2Day = 0, graduatedDay = 0, peakValuation = 0, bestSuperStreak = 0 }
+    if (s.records.phase2Day or 0) <= 0 then
+        local p2Day = math.max(1, math.floor(tonumber(s.day) or 1))
+        s.records.phase2Day = p2Day
+        if SaveService and SaveService.prefs then
+            if type(SaveService.prefs.lbRecords) ~= "table" then
+                SaveService.prefs.lbRecords = { bestPhase2Day = 0, bestGraduatedDay = 0, peakValuation = 0, bestWeekKey = "", bestWeekVal = 0 }
+            end
+            local prevBest = SaveService.prefs.lbRecords.bestPhase2Day or 0
+            if prevBest == 0 or p2Day < prevBest then
+                SaveService.prefs.lbRecords.bestPhase2Day = p2Day
+            end
+            SaveService.SavePrefs()
+        end
+    end
+
     local hasStaffId = {}
     for _, st in ipairs(p2.staff or {}) do
         hasStaffId[st.id] = true
@@ -367,6 +384,12 @@ function PanDian.BuyShares(s, pct)
     end
 
     State.AddDailyStat(s, "pandianActs", 1)
+    if s.phase == 2 and pd.sharePct >= 100 then
+        local Expansion = require("phase2/Expansion")
+        if Expansion.CheckGraduation(s, SaveService and SaveService.prefs) then
+            SaveService.SavePrefs()
+        end
+    end
     State.Bump(s)
     return true, {
         bought = buyPct,

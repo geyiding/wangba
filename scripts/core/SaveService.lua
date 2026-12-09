@@ -26,6 +26,13 @@ SaveService.prefs = {
     ngPlusUnlocked = false,
     ngPlusCount = 0,
     endingsUnlocked = {},
+    lbRecords = {
+        bestPhase2Day = 0,
+        bestGraduatedDay = 0,
+        peakValuation = 0,
+        bestWeekKey = "",
+        bestWeekVal = 0,
+    },
 }
 
 SaveService.status = {
@@ -188,6 +195,15 @@ function SaveService.LoadPrefs()
             end
         end
     end
+    if type(SaveService.prefs.lbRecords) ~= "table" then
+        SaveService.prefs.lbRecords = {}
+    end
+    local lbr = SaveService.prefs.lbRecords
+    lbr.bestPhase2Day = math.max(0, math.floor(tonumber(lbr.bestPhase2Day) or 0))
+    lbr.bestGraduatedDay = math.max(0, math.floor(tonumber(lbr.bestGraduatedDay) or 0))
+    lbr.peakValuation = math.max(0, math.floor(tonumber(lbr.peakValuation) or 0))
+    lbr.bestWeekKey = tostring(lbr.bestWeekKey or "")
+    lbr.bestWeekVal = math.max(0, math.floor(tonumber(lbr.bestWeekVal) or 0))
     if onPrefsChangedCb then onPrefsChangedCb(SaveService.prefs) end
     return SaveService.prefs
 end

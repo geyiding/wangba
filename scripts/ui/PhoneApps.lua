@@ -287,6 +287,17 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
             borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none",
         }
     end
+    local topAppRow = UI.Row {
+        width = "100%", height = 84, gap = 6, paddingHorizontal = 6, justifyContent = "space-between", alignItems = "center",
+        flexShrink = 0, overflow = "visible",
+        children = {
+            makeAppTile({ id = "rank", title = "南城排行", icon = "Textures/ui_hd/icons/esports_trophy.png", hasDot = false, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeEmptySlot(),
+            makeEmptySlot(),
+            makeEmptySlot(),
+        },
+    }
+
     local upperRow = UI.Row {
         width = "100%", height = 84, gap = 6, paddingHorizontal = 6, justifyContent = "space-between", alignItems = "center",
         flexShrink = 0, overflow = "visible",
@@ -328,9 +339,10 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
             clockHeader,
             liveWidget,
             UI.Panel {
-                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 40,
+                width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 8,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none",
             },
+            topAppRow,
             upperRow,
             PhonePageDotsWidget { width = "100%", height = 8, flexShrink = 0 },
             dockBar,

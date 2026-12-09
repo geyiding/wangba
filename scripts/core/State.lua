@@ -370,6 +370,8 @@ function State.New(originCfg, ngPlusMeta)
             lastDailySummary = nil,
             pendingDailySummary = false,
             assetHistory = {},      -- 每日盘店资产进度快照 { { day, assets, cash, delta }, ... }
+            redbullDay = 0,         -- 红牛上次购买日（每日限2瓶）
+            redbullCount = 0,       -- 今日已购红牛瓶数
             adBuffs = {
                 needFreezeDays = 0,
                 raidDoubleRounds = 0,
@@ -527,6 +529,7 @@ function State.New(originCfg, ngPlusMeta)
             staff = {},            -- { id, name, role, wage, skill, morale }
             promoActive = nil,
             promoDays = 0,
+            promoRechargeCd = 0,   -- 充100送30活动冷却天数（每次7天）
             competitor = {
                 active = false,
                 threat = 0,
@@ -541,6 +544,13 @@ function State.New(originCfg, ngPlusMeta)
                 studioBranch = false,
                 esportsTeam = false,
                 teamWins = 0,
+                empireUnlocked = false,
+                brandLv = 0,
+                teamTrainLv = 0,
+                superWins = 0,
+                superStreak = 0,
+                bestSuperStreak = 0,
+                lastTourneyDay = 0,
             },
             reportHistory = {},
             daily = {
@@ -579,6 +589,12 @@ function State.New(originCfg, ngPlusMeta)
         achievements = {},
         collection = { items = {}, claimedSets = {}, trophyUnlocked = false },
         story = { flags = {}, seenNodes = {}, seenChats = {}, momSeen = {}, lastMomDay = 0 },
+        records = {             -- 排行榜/里程碑成绩记录
+            phase2Day = 0,
+            graduatedDay = 0,
+            peakValuation = 0,
+            bestSuperStreak = 0,
+        },
         historyLog = {},           -- 最近 25 条大事件日志
     }
     return s
@@ -846,6 +862,8 @@ function State.Migrate(raw)
         base.p1.suwanqing.dailyActionDay = base.p1.suwanqing.dailyActionDay or 0
         base.p1.suwanqing.dailyActions = base.p1.suwanqing.dailyActions or 0
         base.p1.suwanqing.retainUnlocked = (base.p1.suwanqing.retainUnlocked == true)
+        base.p1.redbullDay = math.max(0, math.floor(tonumber(base.p1.redbullDay) or 0))
+        base.p1.redbullCount = math.max(0, math.floor(tonumber(base.p1.redbullCount) or 0))
     end
     if base.p2 then
         base.p2.suwanqingRetained = (base.p2.suwanqingRetained == true)
@@ -871,6 +889,28 @@ function State.Migrate(raw)
         end
         base.p2.reportHistory = base.p2.reportHistory or {}
         base.p2.overdraftDays = math.max(0, math.floor(tonumber(base.p2.overdraftDays) or 0))
+        base.p2.promoRechargeCd = math.max(0, math.floor(tonumber(base.p2.promoRechargeCd) or 0))
+        if type(base.p2.expansion) ~= "table" then
+            base.p2.expansion = {
+                branches = 1, esportsHotel = false, studioBranch = false, esportsTeam = false, teamWins = 0,
+                empireUnlocked = false, brandLv = 0, teamTrainLv = 0, superWins = 0, superStreak = 0,
+                bestSuperStreak = 0, lastTourneyDay = 0,
+            }
+        else
+            local ex = base.p2.expansion
+            ex.branches = math.max(1, math.floor(tonumber(ex.branches) or 1))
+            ex.esportsHotel = (ex.esportsHotel == true)
+            ex.studioBranch = (ex.studioBranch == true)
+            ex.esportsTeam = (ex.esportsTeam == true)
+            ex.teamWins = math.max(0, math.floor(tonumber(ex.teamWins) or 0))
+            ex.empireUnlocked = (ex.empireUnlocked == true) or (ex.branches > 5)
+            ex.brandLv = math.max(0, math.floor(tonumber(ex.brandLv) or 0))
+            ex.teamTrainLv = math.max(0, math.floor(tonumber(ex.teamTrainLv) or 0))
+            ex.superWins = math.max(0, math.floor(tonumber(ex.superWins) or 0))
+            ex.superStreak = math.max(0, math.floor(tonumber(ex.superStreak) or 0))
+            ex.bestSuperStreak = math.max(0, math.floor(tonumber(ex.bestSuperStreak) or 0))
+            ex.lastTourneyDay = math.max(0, math.floor(tonumber(ex.lastTourneyDay) or 0))
+        end
         if type(base.p2.zoneOpen) ~= "table" then
             base.p2.zoneOpen = { hall = true, esports = true, booth = true }
         else
@@ -938,6 +978,14 @@ function State.Migrate(raw)
             raid = "摸金热潮↑",
             private = "新区波动",
         }
+    end
+    if type(base.records) ~= "table" then
+        base.records = { phase2Day = 0, graduatedDay = 0, peakValuation = 0, bestSuperStreak = 0 }
+    else
+        base.records.phase2Day = math.max(0, math.floor(tonumber(base.records.phase2Day) or 0))
+        base.records.graduatedDay = math.max(0, math.floor(tonumber(base.records.graduatedDay) or 0))
+        base.records.peakValuation = math.max(0, math.floor(tonumber(base.records.peakValuation) or 0))
+        base.records.bestSuperStreak = math.max(0, math.floor(tonumber(base.records.bestSuperStreak) or 0))
     end
     return base
 end

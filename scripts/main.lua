@@ -67,6 +67,8 @@ local LootDropOverlay = require("ui/LootDropOverlay")
 local CornerPopupOverlay = require("ui/CornerPopupOverlay")
 local InteractiveAlertModal = require("ui/InteractiveAlertModal")
 local Npcs = require("config/Npcs")
+local LeaderboardService = require("core/LeaderboardService")
+local LeaderboardModal = require("ui/LeaderboardModal")
 local ModalRouter = require("ui/ModalRouter")
 
 local CONFIG = {
@@ -116,6 +118,7 @@ local function SyncScreens()
         EsportsBattleModal.Close()
         SleepCutsceneOverlay.Close()
         PanDianGoalModal.Close()
+        LeaderboardModal.Close()
         TitleScreen.SetVisible(true)
         HudP1.SetVisible(false)
         HudP2.SetVisible(false)
@@ -184,6 +187,7 @@ local MODAL_GUARDS = {
     function() return MultiOpenModal.IsOpen() end,
     function() return DialogChatModal.IsOpen() end,
     function() return TutorialGuide.IsBlockingModalOpen() end,
+    function() return LeaderboardModal.IsOpen() end,
 }
 
 --- 逐项求值；skip 指定要跳过的判断（用于「桌面本身不算遮挡」这类场景）
@@ -289,6 +293,7 @@ local function RefreshAllHud(force)
     if RivalWarModal.IsOpen() then RivalWarModal.Refresh() end
     if EsportsMatchModal.IsOpen() then EsportsMatchModal.Refresh() end
     if PanDianGoalModal.IsOpen() then PanDianGoalModal.Refresh() end
+    if LeaderboardModal.IsOpen() then LeaderboardModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
     TutorialGuide.Refresh(
         ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
@@ -296,7 +301,7 @@ local function RefreshAllHud(force)
         or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
         or NightShiftModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
         or TaskModal.IsOpen() or SkillModal.IsOpen()
-        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen()
+        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or LeaderboardModal.IsOpen()
     )
 end
 
@@ -363,6 +368,10 @@ local function BuildRootUI()
         end,
         onRetryCloud = RunStartupCloudSync,
         onOpenSettings = function() SystemModals.OpenSettings() end,
+        onOpenLeaderboard = function()
+            LeaderboardModal.Open("valuation")
+            RefreshAllHud()
+        end,
     })
 
     local hudP1Root = HudP1.Build({
@@ -419,6 +428,10 @@ local function BuildRootUI()
         onAchieve = ModalRouter.OpenAchieve,
         onExpand = function()
             ModalRouter.OpenManage(2)
+        end,
+        onLeaderboard = function()
+            LeaderboardModal.Open("valuation")
+            RefreshAllHud()
         end,
         onSettings = SystemModals.OpenSettings,
         onToggleBusiness = function()
@@ -693,6 +706,10 @@ local function BuildRootUI()
             EsportsBattleModal.OpenBattle(s2, GameEngine.rng)
             RefreshAllHud()
         end,
+        onOpenLeaderboard = function(boardId)
+            LeaderboardModal.Open(boardId or "valuation")
+            RefreshAllHud()
+        end,
     })
     local esportsBattleOverlay = EsportsBattleModal.Build(function() return GameEngine.state end, {
         onDirty = function() RefreshAllHud() end,
@@ -788,6 +805,7 @@ local function BuildRootUI()
             EsportsBattleModal.Close()
             SleepCutsceneOverlay.Close()
             PanDianGoalModal.Close()
+            LeaderboardModal.Close()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             SystemModals.CloseAll()
@@ -822,6 +840,7 @@ local function BuildRootUI()
             EsportsBattleModal.Close()
             SleepCutsceneOverlay.Close()
             PanDianGoalModal.Close()
+            LeaderboardModal.Close()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             NarrativeModals.Close()
@@ -858,11 +877,12 @@ local function BuildRootUI()
     }
     toastPanel_:SetVisible(false)
 
+    local leaderboardOverlay = LeaderboardModal.Build(function() return GameEngine.state end)
     local pcMiniPlayOverlay = PcMiniPlayStage.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay, leaderboardOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -940,6 +960,10 @@ function Start()
         onEnding = function(ending) NarrativeModals.OpenEnding(ending) end,
     })
     ModalRouter.SetDirtyCallback(RefreshAllHud)
+    ModalRouter.SetLeaderboardCallback(function(boardId)
+        LeaderboardModal.Open(boardId or "valuation")
+        RefreshAllHud()
+    end)
 
     UI.SetRoot(BuildRootUI())
     SyncScreens()
@@ -1007,6 +1031,8 @@ function Start()
         EsportsBattleModal = EsportsBattleModal,
         SleepCutsceneOverlay = SleepCutsceneOverlay,
         PanDianGoalModal = PanDianGoalModal,
+        LeaderboardService = LeaderboardService,
+        LeaderboardModal = LeaderboardModal,
         IsPcDesktopExclusive = IsPcDesktopExclusive,
         IsCornerPopupAllowed = IsCornerPopupAllowed,
         SyncScreens = SyncScreens,
@@ -1055,6 +1081,7 @@ function HandleUpdate(eventType, eventData)
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
         or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
+        or LeaderboardModal.IsOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen() or AdService.IsShowing()
@@ -1077,6 +1104,7 @@ function HandleUpdate(eventType, eventData)
     EsportsBattleModal.Update(dt)
     SleepCutsceneOverlay.Update(dt)
     AdService.Update(dt)
+    LeaderboardService.Tick(dt)
     HudP1.Update(dt)
     if State.runtime.openBossMystery then
         State.runtime.openBossMystery = false

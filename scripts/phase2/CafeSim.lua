@@ -6,6 +6,7 @@ local Clock = require("core/Clock")
 local P2Data = require("config/Phase2Data")
 local CafeMystery = require("phase2/CafeMystery")
 local PanDian = require("phase1/PanDian")
+local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
 
 local CafeSim = {}
@@ -492,6 +493,10 @@ function CafeSim.RunMarketing(s, campId)
     local p2 = s.p2
     for _, m in ipairs(P2Data.MARKETING) do
         if m.id == campId then
+            if campId == "promo_recharge" and (p2.promoRechargeCd or 0) > 0 then
+                State.Toast(string.format("会员充值活动冷却中，还需 %d 天后可再次开启", p2.promoRechargeCd))
+                return false
+            end
             if m.cost > 0 and s.cash < m.cost then
                 State.Toast("活动预算不足 ¥" .. m.cost)
                 return false
@@ -504,11 +509,12 @@ function CafeSim.RunMarketing(s, campId)
                 State.Toast("购入15天正版网吧授权！")
             elseif campId == "promo_recharge" then
                 p2.promoRecharge = true
+                p2.promoRechargeCd = m.days or 7
                 local bonusCash = 1200 + math.floor(p2.reputation * 300)
                 s.cash = s.cash + bonusCash
                 p2.daily.revRecharge = (p2.daily.revRecharge or 0) + bonusCash
                 p2.memberLiability = (p2.memberLiability or 0) + math.floor(bonusCash * 0.30)
-                State.Toast(string.format("预付充100送30！收现 +¥%d（新增负债 +¥%d）", bonusCash, math.floor(bonusCash * 0.30)))
+                State.Toast(string.format("预付充100送30！收现 +¥%d（新增负债 +¥%d，冷却%d天）", bonusCash, math.floor(bonusCash * 0.30), p2.promoRechargeCd))
             else
                 p2.promoActive = campId
                 p2.promoDays = m.days
@@ -700,6 +706,9 @@ function CafeSim.StepHour(s, rng)
         p2.memberLiability = p2.memberLiability - liabilityUsed
     end
     local cashSeat = math.max(0, seatIncome - liabilityUsed)
+    local brandLv = math.max(0, math.floor((p2.expansion and p2.expansion.brandLv) or 0))
+    local brandMul = 1.0 + brandLv * 0.04
+    cashSeat = math.floor(cashSeat * brandMul + 0.5)
     s.cash = s.cash + cashSeat
     p2.daily.revSeat = (p2.daily.revSeat or 0) + cashSeat
 
@@ -722,7 +731,7 @@ function CafeSim.StepHour(s, rng)
     local mNeed = math.floor(seated * barRate * 0.12)
     local mSold = math.min(p2.barStock.meals or 0, mNeed)
     p2.barStock.meals = (p2.barStock.meals or 0) - mSold
-    barSales = barSales + mSold * 16
+    barSales = math.floor((barSales + mSold * 16) * brandMul + 0.5)
 
     s.cash = s.cash + barSales
     p2.daily.revBar = (p2.daily.revBar or 0) + barSales
@@ -775,11 +784,18 @@ function CafeSim.FinishDay(s, rng)
 
     -- 扩张与政策被动收入
     local passive = 0
+    local ex = p2.expansion or {}
+    local brandLv = math.max(0, math.floor(ex.brandLv or 0))
     if p2.policyAbiaoDesk then passive = passive + 350 end
     if p2.competitor and p2.competitor.acquired then passive = passive + 2200 end
-    if p2.expansion.branches > 1 then passive = passive + (p2.expansion.branches - 1) * 1950 end
-    if p2.expansion.esportsHotel then passive = passive + 2400 end
-    if p2.expansion.studioBranch then passive = passive + 1100 end
+    local extraBr = math.max(0, (ex.branches or 1) - 1)
+    if extraBr > 0 then
+        local coreBr = math.min(4, extraBr)
+        local empireBr = math.max(0, extraBr - 4)
+        passive = passive + coreBr * (1950 + brandLv * 250) + empireBr * (2600 + brandLv * 250)
+    end
+    if ex.esportsHotel then passive = passive + 2400 end
+    if ex.studioBranch then passive = passive + 1100 end
     s.cash = s.cash + passive
     d.revOther = (d.revOther or 0) + passive
 
@@ -841,6 +857,10 @@ function CafeSim.FinishDay(s, rng)
         p2.promoDays = p2.promoDays - 1
         if p2.promoDays <= 0 then p2.promoActive = nil end
     end
+    if (p2.promoRechargeCd or 0) > 0 then
+        p2.promoRechargeCd = p2.promoRechargeCd - 1
+        if p2.promoRechargeCd <= 0 then p2.promoRecharge = false end
+    end
 
     p2.stage = "report"
     p2.cafeDay = (p2.cafeDay or 1) + 1
@@ -896,6 +916,10 @@ function CafeSim.FinishDay(s, rng)
     -- 现金偏低（但仍为正）提前提示，让玩家有时间调整定价/裁员
     if s.cash >= 0 and s.cash < 300 and p2.cafeDay >= 2 then
         State.Toast(string.format("账面仅剩 ¥%d，注意控制成本", math.floor(s.cash)))
+    end
+    local Expansion = require("phase2/Expansion")
+    if Expansion.CheckGraduation(s, SaveService and SaveService.prefs) then
+        if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
     end
     Audio.Play("wb_cash")
     State.Bump(s)
