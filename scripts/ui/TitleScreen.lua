@@ -133,27 +133,7 @@ function TitleScreen.Build(callbacks)
         pcall(function() cache:GetResource("Texture2D", "Textures/ui_hd/portraits/avatar_street.png") end)
     end
 
-    -- 快捷音乐/音效/排行/设置顶栏（右侧留空避让平台胶囊）
-    refs.bgmBtn = UITheme.Button {
-        text = "音乐:开", variant = "slate", accent = "cyan", width = 74, height = 32, fontSize = 11.5, paddingHorizontal = 6,
-        onClick = function()
-            SaveService.prefs.bgmOn = not SaveService.prefs.bgmOn
-            SaveService.SavePrefs()
-            Audio.ApplyPrefs(SaveService.prefs)
-            Audio.Play("wb_click")
-            TitleScreen.Refresh()
-        end,
-    }
-    refs.sfxBtn = UITheme.Button {
-        text = "音效:开", variant = "slate", accent = "cyan", width = 74, height = 32, fontSize = 11.5, paddingHorizontal = 6,
-        onClick = function()
-            SaveService.prefs.sfxOn = not SaveService.prefs.sfxOn
-            SaveService.SavePrefs()
-            Audio.ApplyPrefs(SaveService.prefs)
-            Audio.Play("wb_click")
-            TitleScreen.Refresh()
-        end,
-    }
+    -- 顶栏：排行 + 设置（音乐/音效开关已移入设置面板，右侧留空避让平台胶囊）
     refs.rankBtn = UI.Panel {
         width = 64, height = 32, paddingHorizontal = 6, gap = 3,
         flexDirection = "row", justifyContent = "center", alignItems = "center",
@@ -377,45 +357,24 @@ function TitleScreen.Build(callbacks)
             UI.SafeAreaView {
                 nativeMenuInset = false, width = "100%", height = "100%",
                 paddingHorizontal = 14, paddingTop = 8, paddingBottom = 14,
-                flexDirection = "column", justifyContent = "space-between",
+                flexDirection = "column", justifyContent = "flex-end",
                 children = {
-                    -- 顶栏：左侧快捷声音开关 + 排行 + 设置红点（右侧留空避让胶囊）
-                    UI.Row {
-                        width = "100%", height = 38, alignItems = "center", gap = 6, paddingRight = 92,
-                        overflow = "visible",
-                        children = {
-                            refs.bgmBtn,
-                            refs.sfxBtn,
-                            refs.rankBtn,
-                            refs.settingsBtn,
-                        },
-                    },
-                    -- 标题铭牌（通透展示，下方让出像素风深夜网吧主景）
-                    UI.Panel {
-                        width = "100%", paddingVertical = 11, paddingHorizontal = 14, gap = 4,
-                        flexDirection = "column", alignItems = "center",
-                        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                        children = {
-                            UITheme.NineSlice { preset = "hud_panel" },
-                            UI.Label {
-                                text = "网吧搬砖模拟器", fontSize = 26, fontWeight = "bold", color = UITheme.C.gold,
-                                width = "100%", textAlign = "center",
-                                textStroke = { width = 2, color = "#101428" },
-                            },
-                            UI.Label {
-                                text = "深夜南城 · 兜里68块起家的网吧逆袭路", fontSize = 12, color = UITheme.C.cyan,
-                                width = "100%", textAlign = "center",
-                            },
-                        },
-                    },
-                    -- 中间留白透出网吧大厅实景动画
+                    -- 中间留白透出网吧大厅实景动画（标题铭牌已移除，画面更通透）
                     UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
-                    -- 底部操作区
+                    -- 合并卡片：顶部排行/设置按钮行 + 存档信息 + 继续游戏/重开新档
                     UI.Panel {
-                        width = "100%", padding = 12, gap = 8, flexDirection = "column",
+                        width = "100%", padding = 12, gap = 10, flexDirection = "column",
                         borderWidth = 0, backgroundColor = UITheme.C.transparent,
                         children = {
                             UITheme.NineSlice { preset = "hud_panel" },
+                            UI.Row {
+                                width = "100%", height = 34, alignItems = "center", gap = 6,
+                                paddingRight = 92, overflow = "visible",
+                                children = {
+                                    refs.rankBtn,
+                                    refs.settingsBtn,
+                                },
+                            },
                             refs.syncLbl,
                             UI.Row {
                                 width = "100%", gap = 10,
@@ -437,8 +396,6 @@ end
 function TitleScreen.Refresh()
     if not rootPanel then return end
     local prefs = SaveService.prefs
-    refs.bgmBtn:SetLabel(prefs.bgmOn and "音乐:开" or "音乐:关")
-    refs.sfxBtn:SetLabel(prefs.sfxOn and "音效:开" or "音效:关")
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(GameEngine.state, prefs))
 
     local ng = prefs.ngPlusUnlocked
