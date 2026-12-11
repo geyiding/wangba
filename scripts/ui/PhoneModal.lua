@@ -2734,6 +2734,10 @@ function PhoneModal.OpenGroup()
     isOpen_ = true
     if overlay_ then overlay_:SetVisible(true) end
     PhoneModal.Refresh()
+    -- 打开群聊时强制滚到最新消息：消息数没变（没新消息）时不会自动触发滚动
+    if groupChatApi_ and groupChatApi_.scrollToBottom then
+        groupChatApi_.scrollToBottom()
+    end
 end
 
 function PhoneModal.IsViewingGroup()

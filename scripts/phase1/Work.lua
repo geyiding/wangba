@@ -700,6 +700,11 @@ function Work.CloseWindow(s, idx)
         if lostDep > 0 then State.RecordExpense(s, lostDep, "invest") end
         State.Toast("代练单没打完关闭窗口，押金 ¥" .. lostDep .. " 已没收")
         p1.boostLeft = 0
+        -- 关窗后释放订单槽位，避免 boostDispatch 残留导致无法再开其他游戏
+        p1.boostDispatch = p1.boostDispatch or {}
+        p1.boostDispatch.active = nil
+        p1.boostDeposit = 0
+        p1.boostReward = 0
     elseif w and (w.roundProgress or 0) > 0 then
         State.Toast(string.format("强行中止《%s》(%d/%d分)，本轮未结收益已作废！",
             w.label or "", (w.roundProgress or 0) * 30, (w.roundSlices or 2) * 30))
@@ -739,6 +744,10 @@ function Work.Stop(s)
         if lostDep > 0 then State.RecordExpense(s, lostDep, "invest") end
         State.Toast("代练单没打完撤单，押金 ¥" .. lostDep .. " 已没收")
         p1.boostLeft = 0
+        p1.boostDispatch = p1.boostDispatch or {}
+        p1.boostDispatch.active = nil
+        p1.boostDeposit = 0
+        p1.boostReward = 0
     end
     p1.windows = {}
     p1.activeWinIdx = 0

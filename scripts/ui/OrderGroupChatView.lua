@@ -527,6 +527,13 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
 
     local api = { view = view }
 
+    --- 打开群聊时强制滚到最新消息（消息数未变时不会自动触发滚动，需显式调用）
+    function api.scrollToBottom()
+        pendingScrollFrames = 3
+        if scroll.UpdateContentSize then scroll:UpdateContentSize() end
+        if scroll.ScrollToBottom then scroll:ScrollToBottom() end
+    end
+
     local function updateOpenOrderSlotCountdown(slot, offer)
         if not slot or not offer then return end
         local tier = offer.competeTier or "race"
