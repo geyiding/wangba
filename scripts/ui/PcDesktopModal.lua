@@ -27,6 +27,7 @@ local PcAutoLootShow = require("ui/PcAutoLootShow")
 local PcLiveEventPopup = require("ui/PcLiveEventPopup")
 local PcMiniPlayStage = require("ui/PcMiniPlayStage")
 local MultiOpenModal = require("ui/MultiOpenModal")
+local SystemModals = require("ui/SystemModals")
 
 local PcDesktopModal = {}
 
@@ -1384,7 +1385,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         onClick = function()
             local s2 = stateRef and stateRef()
             local _, aIdx = s2 and Work.GetActiveWindow(s2)
-            if actionsRef.onCloseWindow and aIdx then actionsRef.onCloseWindow(aIdx) end
+            if aIdx then PcDesktopModal.RequestCloseWindow(aIdx) end
             if not s2 or #(s2.p1.windows or {}) == 0 then viewMode_ = "desktop" end
             PcDesktopModal.Refresh()
         end,
@@ -1524,10 +1525,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             backgroundColor = { 10, 14, 24, 195 },
             children = { UI.Label { text = "×", fontSize = 8, color = UITheme.C.text } },
             onClick = function()
-                if actionsRef.onCloseWindow then actionsRef.onCloseWindow(wIdx) end
-                local s2 = stateRef and stateRef()
-                if not s2 or #(s2.p1.windows or {}) == 0 then viewMode_ = "desktop" end
-                PcDesktopModal.Refresh()
+                PcDesktopModal.RequestCloseWindow(wIdx)
             end,
         }
         local tabCard = UI.Panel {
@@ -2557,6 +2555,55 @@ function PcDesktopModal.Refresh()
         end
         refs.hideActionLbl:SetText("后台挂机 ›")
     end
+end
+
+--- 关闭窗口统一入口：未完成的代练单 / 进行中的一轮先弹确认，避免误点造成损失
+function PcDesktopModal.RequestCloseWindow(idx)
+    local s = stateRef and stateRef()
+    local w = s and s.p1 and s.p1.windows and s.p1.windows[idx]
+    if not s or not w then
+        if actionsRef.onCloseWindow then actionsRef.onCloseWindow(idx) end
+        return
+    end
+
+    local isBoostRunning = (w.key == "boost" and (w.boostLeft or 0) > 0)
+    local isRoundRunning = ((w.roundProgress or 0) > 0) and not isBoostRunning
+
+    local function doClose()
+        if actionsRef.onCloseWindow then actionsRef.onCloseWindow(idx) end
+        local s2 = stateRef and stateRef()
+        if not s2 or #(s2.p1.windows or {}) == 0 then viewMode_ = "desktop" end
+        PcDesktopModal.Refresh()
+    end
+
+    if isBoostRunning then
+        local lostDep = math.max(0, tonumber(w.boostDeposit) or 40)
+        SystemModals.OpenConfirm({
+            title = "代练单还没打完",
+            msg = string.format("《%s》还剩 %d 轮没打完。\n现在关闭会没收押金 ¥%d，并清空本轮进度。",
+                w.label or "代练单", (w.boostLeft or 0), lostDep),
+            yesText = "没收押金并关闭",
+            noText = "继续打完",
+            danger = true,
+            onYes = doClose,
+        })
+        return
+    end
+
+    if isRoundRunning then
+        SystemModals.OpenConfirm({
+            title = "本轮还没结算",
+            msg = string.format("《%s》本轮已进行 %d/%d 分钟。\n现在关闭，本轮未结收益将全部作废。",
+                w.label or "游戏", (w.roundProgress or 0) * 30, (w.roundSlices or 2) * 30),
+            yesText = "放弃本轮并关闭",
+            noText = "继续打完",
+            danger = true,
+            onYes = doClose,
+        })
+        return
+    end
+
+    doClose()
 end
 
 function PcDesktopModal.GetCoinTarget()

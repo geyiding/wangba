@@ -12,14 +12,102 @@ local State = require("core/State")
 
 local SystemModals = {}
 
-local settingsOverlay, notesOverlay, resetConfirmOverlay
+local settingsOverlay, notesOverlay, resetConfirmOverlay, confirmOverlay
 local sRefs = {}
 local nRefs = {}
 local rRefs = {}
+local cRefs = {}
 local resetStep_ = 0
 local resetOpts_ = nil
 local onUpdatedCb = nil
 local pendingCloudState = nil
+local confirmOnYes_ = nil
+
+-- ---------------------------------------------------------------------------
+-- 1b) 通用确认弹窗（关闭未完成订单等场景，避免误操作直接造成损失）
+-- ---------------------------------------------------------------------------
+local function buildConfirmModal()
+    cRefs.iconLbl = UI.Label {
+        text = "⚠", fontSize = 26, color = UITheme.C.gold,
+        width = "100%", textAlign = "center", whiteSpace = "nowrap",
+    }
+    cRefs.titleLbl = UI.Label {
+        text = "", fontSize = 17, fontWeight = "bold",
+        color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "normal",
+    }
+    cRefs.msgLbl = UI.Label {
+        text = "", fontSize = 13, lineHeight = 1.5,
+        color = UITheme.C.text, width = "100%", textAlign = "center", whiteSpace = "normal",
+    }
+    cRefs.cancelBtn = UITheme.Button {
+        text = "继续打完", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 13,
+        onClick = function()
+            Audio.Play("wb_click")
+            SystemModals.CloseConfirm()
+        end,
+    }
+    cRefs.confirmBtn = UITheme.Button {
+        text = "确认关闭", variant = "danger", flexGrow = 1.1, flexBasis = 0, height = 38, fontSize = 13, fontWeight = "bold",
+        onClick = function()
+            Audio.Play("wb_click")
+            local fn = confirmOnYes_
+            SystemModals.CloseConfirm()
+            if fn then fn() end
+        end,
+    }
+
+    confirmOverlay = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
+        zIndex = 96,
+        onClick = function() end,
+        children = {
+            UI.Panel {
+                width = "86%", maxWidth = 330, padding = 18, gap = 10,
+                flexDirection = "column", flexShrink = 0,
+                borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                onClick = function() end,
+                children = {
+                    UITheme.NineSlice { preset = "panel" },
+                    cRefs.iconLbl,
+                    cRefs.titleLbl,
+                    cRefs.msgLbl,
+                    UI.Row { width = "100%", gap = 10, children = { cRefs.cancelBtn, cRefs.confirmBtn } },
+                },
+            },
+        },
+    }
+    confirmOverlay:SetVisible(false)
+    return confirmOverlay
+end
+
+--- 通用确认框。opts: { title, msg, yesText, noText, danger, onYes }
+function SystemModals.OpenConfirm(opts)
+    opts = opts or {}
+    confirmOnYes_ = opts.onYes
+    if cRefs.titleLbl then cRefs.titleLbl:SetText(opts.title or "确认操作") end
+    if cRefs.msgLbl then cRefs.msgLbl:SetText(opts.msg or "") end
+    if cRefs.confirmBtn then
+        cRefs.confirmBtn:SetLabel(opts.yesText or "确认")
+        cRefs.confirmBtn:SetVariant(opts.danger == false and "gold" or "danger")
+    end
+    if cRefs.cancelBtn then
+        cRefs.cancelBtn:SetLabel(opts.noText or "取消")
+    end
+    if cRefs.titleLbl then
+        cRefs.titleLbl:SetFontColor(opts.danger == false and UITheme.C.cyan or UITheme.C.gold)
+    end
+    if confirmOverlay then confirmOverlay:SetVisible(true) end
+end
+
+function SystemModals.CloseConfirm()
+    confirmOnYes_ = nil
+    if confirmOverlay then confirmOverlay:SetVisible(false) end
+end
+
+function SystemModals.IsConfirmOpen()
+    return confirmOverlay ~= nil and confirmOverlay:IsVisible()
+end
 
 -- ---------------------------------------------------------------------------
 -- 1) 更新公告弹窗（倒序、仅建一次、ScrollToTop 复位）
@@ -241,6 +329,7 @@ function SystemModals.BuildAll(onChanged)
     onUpdatedCb = onChanged
     local notesOv = buildNotesModal()
     local resetConfirmOv = buildResetConfirmModal()
+    local confirmOv = buildConfirmModal()
 
     sRefs.togBgm = UI.Toggle {
         value = SaveService.prefs.bgmOn, label = "背景音乐", labelFontSize = 13,
@@ -465,7 +554,7 @@ function SystemModals.BuildAll(onChanged)
         },
     }
     settingsOverlay:SetVisible(false)
-    return { settingsOverlay, notesOv, resetConfirmOv }
+    return { settingsOverlay, notesOv, resetConfirmOv, confirmOv }
 end
 
 function SystemModals.Refresh()
@@ -512,13 +601,15 @@ function SystemModals.IsOpen()
     local sOpen = settingsOverlay ~= nil and settingsOverlay:IsVisible()
     local nOpen = notesOverlay ~= nil and notesOverlay:IsVisible()
     local rOpen = resetConfirmOverlay ~= nil and resetConfirmOverlay:IsVisible()
-    return sOpen or nOpen or rOpen
+    local cOpen = confirmOverlay ~= nil and confirmOverlay:IsVisible()
+    return sOpen or nOpen or rOpen or cOpen
 end
 
 function SystemModals.CloseAll()
     if settingsOverlay then settingsOverlay:SetVisible(false) end
     if notesOverlay then notesOverlay:SetVisible(false) end
     SystemModals.CloseResetConfirm()
+    SystemModals.CloseConfirm()
 end
 
 return SystemModals
