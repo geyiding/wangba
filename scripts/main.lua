@@ -1118,11 +1118,13 @@ function HandleUpdate(eventType, eventData)
     if not ltx then ltx, lty = cx, cy end
     local pcExclusive = IsPcDesktopExclusive()
     local surpriseBlocked = IsSurpriseModalBlocked()
+    -- 亲自上手期间：后台窗口的掉落卡片不弹，避免盖住小游戏；卡片保留到退出手玩后再处理
+    local playingMini = PcMiniPlayStage.IsOpen()
     if State.runtime.pendingLootCard then
         local lc = State.runtime.pendingLootCard
         State.runtime.pendingLootCard = nil
         local isBig = (lc.tier == "gold" or lc.tier == "red" or (lc.tierLevel or 0) >= 2)
-        if isBig or (sNow and sNow.phase == 1 and pcExclusive) then
+        if (isBig or (sNow and sNow.phase == 1 and pcExclusive)) and not playingMini then
             LootDropOverlay.Enqueue(lc)
         end
     end
@@ -1134,8 +1136,10 @@ function HandleUpdate(eventType, eventData)
         State.runtime.pendingSurpriseCards = {}
     end
     local hasBigOverlay = LootDropOverlay.IsActive() and not surpriseBlocked
-    LootDropOverlay.SetSuppressed(surpriseBlocked and not pcExclusive)
-    if not hasBigOverlay and not pcExclusive and surpriseBlocked then
+    LootDropOverlay.SetSuppressed((surpriseBlocked and not pcExclusive) or playingMini)
+    if playingMini then
+        LootDropOverlay.SetSuppressed(true)
+    elseif not hasBigOverlay and not pcExclusive and surpriseBlocked then
         LootDropOverlay.SetSuppressed(true)
     elseif not surpriseBlocked then
         LootDropOverlay.SetSuppressed(false)

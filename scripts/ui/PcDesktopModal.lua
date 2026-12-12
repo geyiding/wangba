@@ -960,6 +960,8 @@ end
 function PcGameCanvas:Tick(dt)
     self.t = self.t + (dt or 0.016)
     local s = self.getState and self.getState()
+    -- 亲自上手时冻结背后窗口的自动演出，避免手玩时后台还在爆装刷屏
+    if PcMiniPlayStage.IsOpen() then return end
     if s and s.p1 and s.p1.pcOnline then
         local win = Work.GetActiveWindow(s)
         if win or s.p1.activity then

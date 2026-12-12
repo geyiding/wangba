@@ -531,6 +531,13 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         onClick = function(w, ev)
             if not sess_ then return end
             if interactiveMode_ == "raid" then
+                local l = w and w:GetAbsoluteLayout()
+                local cw = (l and l.w > 8) and l.w or 320
+                local ch = (l and l.h > 8) and l.h or 264
+                -- 破译阶段：点滚轮上下半格调数字
+                if ev and ev.x and ev.y and RaidScavenge.TapWheel(ev.x, ev.y, 0, 0, cw, ch) then
+                    return
+                end
                 RaidScavenge.TapScene()
                 return
             end
@@ -746,7 +753,7 @@ function PcMiniPlayStage.Refresh()
             for i = 1, 3 do
                 if st.wheel[i] ~= st.code[i] then allOk = false; break end
             end
-            lbl, variant = allOk and "开锁" or (st.activeWheel < 3 and "下一位" or "验证"), allOk and "green" or "cyan"
+            lbl, variant = allOk and "开锁 ✓" or "开锁", allOk and "green" or "cyan"
         elseif phase == "spin" then
             lbl, variant = (st.spinSpeed > 0) and "定格!" or "探索中…", "cyan"
         elseif phase == "reveal" then

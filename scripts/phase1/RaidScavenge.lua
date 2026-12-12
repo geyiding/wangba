@@ -147,6 +147,27 @@ function RaidScavenge.TapScene()
     return false
 end
 
+--- 点击滚轮区域：点上半 = +1，点下半 = -1；返回是否命中
+function RaidScavenge.TapWheel(wx, wy, x, y, w, h)
+    local st = S.spot
+    if not st or st.phase ~= "crack" then return false end
+    local wheelW, wheelH = w * 0.16, h * 0.34
+    local gap = w * 0.06
+    local totalW = wheelW * 3 + gap * 2
+    local startX = x + (w - totalW) * 0.5
+    local cy = y + h * 0.5
+    for i = 1, 3 do
+        local wx0 = startX + (i - 1) * (wheelW + gap)
+        local top = cy - wheelH * 0.5
+        if wx >= wx0 and wx <= wx0 + wheelW and wy >= top and wy <= top + wheelH then
+            st.activeWheel = i
+            RaidScavenge.ScrollWheel((wy < cy) and 1 or -1)
+            return true
+        end
+    end
+    return false
+end
+
 --- 滚轮上下滑动调整当前位
 function RaidScavenge.ScrollWheel(delta)
     local st = S.spot
@@ -156,6 +177,10 @@ function RaidScavenge.ScrollWheel(delta)
     Audio.Play("wb_click")
     if st.wheel[w] == st.code[w] then
         Audio.Play("wb_cash")
+        -- 对上一位自动跳到下一位，减少操作
+        if w < 3 then
+            st.activeWheel = w + 1
+        end
     end
     RaidScavenge._refresh()
     return true
@@ -198,9 +223,12 @@ end
 function RaidScavenge.StopSpin()
     local st = S.spot
     if not st or st.phase ~= "spin" then return false end
-    st.spinSpeed = 0
-    Audio.Play("wb_click")
-    RaidScavenge._refresh()
+    if st.spinSpeed > 0 then
+        st.spinSpeed = 0
+        st.stopT = 0
+        Audio.Play("wb_click")
+        RaidScavenge._refresh()
+    end
     return true
 end
 
@@ -220,21 +248,22 @@ function RaidScavenge.Tick(dt)
     if st.revealT > 0 then st.revealT = max(0, st.revealT - step) end
 
     if st.phase == "spin" then
-        st.spinT = st.spinT + step
         if st.spinSpeed > 0 then
+            st.spinT = st.spinT + step
             st.spinAngle = (st.spinAngle + st.spinSpeed * step) % (2 * pi)
             -- 指针扫过的格子点亮（营造「逐格探索」感）
             local segs = 8
             local seg = floor((st.spinAngle / (2 * pi)) * segs) + 1
             st.spinLit[seg] = true
-            -- 自动探索完一圈多后可停下
-            if st.spinT > 2.2 and st.spinSpeed > 0 then
-                -- 不自动停，等玩家点停；但给个提示
+            -- 自动探索完两圈后自动停下，避免玩家干等
+            if st.spinT > 3.0 then
+                st.spinSpeed = 0
+                st.stopT = 0
             end
         else
             -- 已停下：定格 0.8s 后翻牌
-            st.spinT = st.spinT + step
-            if st.spinT > 0.8 then
+            st.stopT = (st.stopT or 0) + step
+            if st.stopT > 0.8 then
                 RaidScavenge.Resolve()
             end
         end
@@ -401,7 +430,10 @@ function RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
     local topY = y + h * 0.1
     nvgFontSize(nvg, 13)
     nvgFillColor(nvg, nvgRGBA(255, 220, 130, 255))
-    nvgText(nvg, x + w * 0.5, topY, "破译密码 · 上下滑动对齐", nil)
+    nvgText(nvg, x + w * 0.5, topY, "点滚轮上下半格调数字", nil)
+    nvgFontSize(nvg, 10.5)
+    nvgFillColor(nvg, nvgRGBA(160, 180, 205, 220))
+    nvgText(nvg, x + w * 0.5, topY + 17, "对齐 3 位密码 → 开锁", nil)
 
     local wheelW, wheelH = w * 0.16, h * 0.34
     local gap = w * 0.06
@@ -413,6 +445,7 @@ function RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
         local wx = startX + (i - 1) * (wheelW + gap)
         local active = (st.activeWheel == i)
         local matched = (st.wheel[i] == st.code[i])
+        local top = cy - wheelH * 0.5
         -- 面板
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, wx, cy - wheelH * 0.5, wheelW, wheelH, 8)
@@ -431,6 +464,13 @@ function RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
         nvgFillColor(nvg, nvgRGBA(120, 140, 165, 140))
         nvgText(nvg, wx + wheelW * 0.5, cy - wheelH * 0.3, tostring((v + 1) % 10), nil)
         nvgText(nvg, wx + wheelW * 0.5, cy + wheelH * 0.3, tostring((v + 9) % 10), nil)
+
+        -- 上下可点区域箭头
+        local arrowA = active and 235 or 120
+        nvgFontSize(nvg, 9)
+        nvgFillColor(nvg, nvgRGBA(255, 226, 150, arrowA))
+        nvgText(nvg, wx + wheelW * 0.5, top + 7, "▲", nil)
+        nvgText(nvg, wx + wheelW * 0.5, top + wheelH - 7, "▼", nil)
 
         -- 当前数字
         nvgFontSize(nvg, 26)
