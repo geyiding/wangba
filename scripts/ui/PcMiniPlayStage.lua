@@ -10,6 +10,7 @@ local Work = require("phase1/Work")
 local State = require("core/State")
 local Audio = require("core/AudioService")
 local GameEngine = require("core/GameEngine")
+local RaidScavenge = require("phase1/RaidScavenge")
 
 local PcMiniPlayStage = {}
 
@@ -74,6 +75,12 @@ local hitFlashT_ = 0
 local lastCritOriginX_ = 0.65
 local particles_ = {}
 local displayYield_ = 0
+
+-- 交互模式：raid = 亲自搜刮（三角洲三段仪式）；nil = 原无脑模式
+local interactiveMode_ = nil
+local pointerDown_ = false
+local lastPointerY_ = 0
+local wheelAccum_ = 0
 
 local refs = {
     gameIcon = nil,
@@ -402,6 +409,16 @@ function MiniPlayCanvas:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 8 or l.h <= 8 or not sess_ then return end
     local cfg = MiniPlayEngine.GetConfig(sess_.gameKey)
+
+    -- 交互模式：全屏交给专属玩法绘制
+    if interactiveMode_ == "raid" then
+        nvgSave(nvg)
+        RaidScavenge.Render(nvg, l.x, l.y, l.w, l.h, animT_)
+        drawParticles(nvg, l.x, l.y)
+        nvgRestore(nvg)
+        return
+    end
+
     local sx = (shakeT_ > 0) and sin(animT_ * 68) * (shakeT_ / 0.34) * 5 or 0
     local sy = (shakeT_ > 0) and cos(animT_ * 54) * (shakeT_ / 0.34) * 3 or 0
 
@@ -476,8 +493,47 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
 
     canvas_ = MiniPlayCanvas {
         width = "100%", height = 264, flexShrink = 0,
+        onPointerDown = function(event, w)
+            if not interactiveMode_ then return end
+            pointerDown_ = true
+            lastPointerY_ = event and event.y or 0
+            wheelAccum_ = 0
+            if interactiveMode_ == "raid" then
+                local st = RaidScavenge.GetState().spot
+                if st and st.phase == "spin" and st.spinSpeed > 0 then
+                    RaidScavenge.StopSpin()
+                end
+            end
+        end,
+        onPointerMove = function(event, w)
+            if not interactiveMode_ or not pointerDown_ then return end
+            if not event or not event.y then return end
+            local dy = lastPointerY_ - event.y
+            lastPointerY_ = event.y
+            if interactiveMode_ == "raid" then
+                local st = RaidScavenge.GetState().spot
+                if st and st.phase == "crack" then
+                    wheelAccum_ = wheelAccum_ + dy
+                    while wheelAccum_ >= 22 do
+                        wheelAccum_ = wheelAccum_ - 22
+                        RaidScavenge.ScrollWheel(1)
+                    end
+                    while wheelAccum_ <= -22 do
+                        wheelAccum_ = wheelAccum_ + 22
+                        RaidScavenge.ScrollWheel(-1)
+                    end
+                end
+            end
+        end,
+        onPointerUp = function(event, w)
+            pointerDown_ = false
+        end,
         onClick = function(w, ev)
             if not sess_ then return end
+            if interactiveMode_ == "raid" then
+                RaidScavenge.TapScene()
+                return
+            end
             local l = w and w:GetAbsoluteLayout()
             local cw = (l and l.w > 8) and l.w or 320
             local ch = (l and l.h > 8) and l.h or 264
@@ -504,6 +560,20 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
     refs.actionBtn = UITheme.Button {
         text = "搜刮物资", variant = "gold", flexGrow = 1, flexBasis = 0, height = 42, fontSize = 14,
         onClick = function()
+            if interactiveMode_ == "raid" then
+                local st = RaidScavenge.GetState().spot
+                if not st then return end
+                if st.phase == "idle" then
+                    RaidScavenge.TapScene()
+                elseif st.phase == "crack" then
+                    RaidScavenge.NextWheel()
+                elseif st.phase == "spin" then
+                    if st.spinSpeed > 0 then RaidScavenge.StopSpin() end
+                elseif st.phase == "reveal" then
+                    RaidScavenge.Collect()
+                end
+                return
+            end
             PcMiniPlayStage.TapPrimary(nil)
         end,
     }
@@ -541,6 +611,8 @@ function PcMiniPlayStage.Open(gameKey)
     local key = gameKey or "gold"
     sess_ = MiniPlayEngine.CreateSession(key, GameEngine.rng)
     local s = stateRef and stateRef()
+    -- 八宝粥走亲自搜刮（三角洲三段仪式）；其余游戏保持原演出
+    interactiveMode_ = (key == "raid") and "raid" or nil
     if key == "boost" and s then
         local bw = MiniPlayEngine.FindActiveBoostWindow(s)
         if bw then
@@ -556,12 +628,44 @@ function PcMiniPlayStage.Open(gameKey)
     hitFlashT_ = 0
     particles_ = {}
     displayYield_ = 0
+    pointerDown_ = false
+    if interactiveMode_ == "raid" then
+        RaidScavenge.Reset()
+        RaidScavenge.SetCallbacks(function(spotDef)
+            -- 由搜刮点类型决定收益档位加成后，走标准掉落
+            local drop = MiniPlayEngine.RollLoot(s, "raid", GameEngine.rng)
+            -- 高价值搜刮点：提升一档
+            if spotDef.tierBonus > 0 then
+                local order = MiniPlayEngine.TIER_ORDER
+                local cur = order[drop.tier] or 1
+                local boosted = min(5, cur + spotDef.tierBonus)
+                for tk, lv in pairs(order) do
+                    if lv == boosted then drop.tier = tk; break end
+                end
+                local meta = MiniPlayEngine.TIER_META[drop.tier]
+                drop.color = meta.color
+                drop.tierLabel = meta.label
+            end
+            MiniPlayEngine.ApplyDrop(s, "raid", drop)
+            sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
+            sess_.roundsDone = (sess_.roundsDone or 0) + 1
+            if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
+                sess_.bestTier = drop.tier
+            end
+            return drop.tier
+        end, function()
+            PcMiniPlayStage.Refresh()
+            if onActionCb then onActionCb() end
+        end)
+    end
     if root_ then root_:SetVisible(true) end
     PcMiniPlayStage.Refresh()
 end
 
 function PcMiniPlayStage.Close()
     isOpen_ = false
+    interactiveMode_ = nil
+    PcMiniPlayStage._lastRaidPhase = nil
     if root_ then root_:SetVisible(false) end
     if onActionCb then onActionCb() end
 end
@@ -593,6 +697,18 @@ function PcMiniPlayStage.Tick(dt)
         displayYield_ = targetY
     end
 
+    -- 交互模式：交给专属玩法推进
+    if interactiveMode_ == "raid" then
+        RaidScavenge.Tick(step)
+        local st = RaidScavenge.GetState().spot
+        local phaseNow = st and st.phase or "idle"
+        if phaseNow ~= PcMiniPlayStage._lastRaidPhase then
+            PcMiniPlayStage._lastRaidPhase = phaseNow
+            PcMiniPlayStage.Refresh()
+        end
+        return
+    end
+
     local prevCd = floor((sess_.cooldownLeft or 0) * 10)
     local readyNow = MiniPlayEngine.Tick(sess_, step, GameEngine.rng)
     local nextCd = floor((sess_.cooldownLeft or 0) * 10)
@@ -614,6 +730,32 @@ function PcMiniPlayStage.Refresh()
     local cfg = MiniPlayEngine.GetConfig(sess_.gameKey)
     refs.gameIcon:SetSource(ICON_TEX[sess_.gameKey] or ICON_TEX.gold, 1.0)
     refs.titleLbl:SetText(cfg.title or "实机开玩")
+
+    -- 交互模式：文案随仪式阶段变化
+    if interactiveMode_ == "raid" then
+        local st = RaidScavenge.GetState().spot
+        local phase = st and st.phase or "idle"
+        refs.tallyLbl:SetText(string.format("本场 +%.1f万", displayYield_))
+        refs.tallyLbl:SetFontColor(#particles_ > 0 and UITheme.C.gold or UITheme.C.cyan)
+        refs.statusLbl:SetText(string.format("第%d处 · %s", RaidScavenge.GetState().spotIdx, st and st.def.name or ""))
+        local lbl, variant = "搜刮", "gold"
+        if phase == "idle" then
+            lbl, variant = "搜刮这里", "gold"
+        elseif phase == "crack" then
+            local allOk = true
+            for i = 1, 3 do
+                if st.wheel[i] ~= st.code[i] then allOk = false; break end
+            end
+            lbl, variant = allOk and "开锁" or (st.activeWheel < 3 and "下一位" or "验证"), allOk and "green" or "cyan"
+        elseif phase == "spin" then
+            lbl, variant = (st.spinSpeed > 0) and "定格!" or "探索中…", "cyan"
+        elseif phase == "reveal" then
+            lbl, variant = "收下", "green"
+        end
+        refs.actionBtn:SetLabel(lbl)
+        refs.actionBtn:SetVariant(variant)
+        return
+    end
 
     local valShow = displayYield_
     if (sess_.totalYield or 0) > 0 and valShow < (sess_.totalYield or 0) * 0.2 then
