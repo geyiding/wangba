@@ -64,17 +64,26 @@ RaidScavenge.LOOT = {
 -- ---------------------------------------------------------------------------
 -- 状态
 -- ---------------------------------------------------------------------------
+---@class RaidClue
+---@field digit integer
+---@field x number   -- 0~1，相对画布
+---@field y number
+---@field found boolean
+---@field r number   -- 点击热区半径(px)
+
 local function newSpotState(idx)
     ---@type RaidSpotDef
     local def = RaidScavenge.SPOTS[((idx - 1) % #RaidScavenge.SPOTS) + 1]
     return {
         idx = idx,
         def = def,
-        phase = "idle",          -- idle | crack | spin | reveal | done
+        phase = "idle",          -- idle | clue | crack | spin | reveal
         -- 密码破译
         code = { 0, 0, 0 },
         wheel = { 0, 0, 0 },     -- 玩家当前滚轮值 0~9
         activeWheel = 1,
+        ---@type RaidClue[]
+        clues = {},
         -- 转圈探索
         spinAngle = 0,
         spinSpeed = 0,
@@ -113,55 +122,138 @@ function RaidScavenge.GetState()
     return S
 end
 
-function RaidScavenge.SetCallbacks(onSettle, onRefresh)
+function RaidScavenge.SetCallbacks(onSettle, onRefresh, rng)
     S.onSettle = onSettle
     S.onRefresh = onRefresh
+    S.rng = rng
+end
+
+local function nextInt(lo, hi)
+    local rng = S.rng
+    if rng and rng.Int then return rng:Int(lo, hi) end
+    return math.random(lo, hi)
+end
+
+local function nextFloat(lo, hi)
+    local rng = S.rng
+    if rng and rng.Next then return lo + rng:Next() * (hi - lo) end
+    return lo + math.random() * (hi - lo)
 end
 
 -- ---------------------------------------------------------------------------
 -- 交互
 -- ---------------------------------------------------------------------------
---- 点击场景：idle 时进入破译/转圈
+local CLUE_SPOTS = {
+    { x = 0.16, y = 0.20 }, { x = 0.50, y = 0.13 }, { x = 0.84, y = 0.21 },
+    { x = 0.13, y = 0.52 }, { x = 0.87, y = 0.50 }, { x = 0.20, y = 0.82 },
+    { x = 0.50, y = 0.88 }, { x = 0.80, y = 0.83 },
+}
+
+function RaidScavenge.BeginCrack(st)
+    st.phase = "crack"
+    st.wheel = { 0, 0, 0 }
+    st.activeWheel = 1
+    Audio.Play("wb_bigdrop")
+    RaidScavenge._refresh()
+end
+
+--- 点击场景：idle 时进入找线索 / 直接转圈
 function RaidScavenge.TapScene()
     local st = S.spot
-    if not st then return end
+    if not st then return false end
     if st.phase == "idle" then
         if st.def.crack then
-            st.phase = "crack"
-            local seed = (S.spotIdx * 7 + 3) % 10
-            st.code = { seed, (seed + 3) % 10, (seed + 6) % 10 }
-            st.wheel = { 0, 0, 0 }
-            st.activeWheel = 1
-            Audio.Play("wb_click")
+            -- 找线索：密码的 3 位数字散落在画面里，点齐才能开锁（对应原作「先破译再开箱」）
+            st.phase = "clue"
+            local pool = {}
+            for i = 1, #CLUE_SPOTS do pool[i] = CLUE_SPOTS[i] end
+            st.clues = {}
+            for i = 1, 3 do
+                local pickIdx = nextInt(1, #pool)
+                local pos = pool[pickIdx]
+                table.remove(pool, pickIdx)
+                st.clues[i] = {
+                    digit = nextInt(0, 9),
+                    x = pos.x + nextFloat(-0.025, 0.025),
+                    y = pos.y + nextFloat(-0.02, 0.02),
+                    found = false,
+                    r = 30,
+                }
+            end
+            st.code = { st.clues[1].digit, st.clues[2].digit, st.clues[3].digit }
         else
             st.phase = "spin"
             st.spinAngle = 0
             st.spinSpeed = 5.2
             st.spinLit = {}
             st.spinT = 0
-            Audio.Play("wb_click")
         end
+        Audio.Play("wb_click")
         RaidScavenge._refresh()
         return true
     end
     return false
 end
 
+--- 找线索阶段点击：命中未找到的线索即收集，集齐 3 条自动进入破译
+function RaidScavenge.TapClue(wx, wy, x, y, w, h)
+    local st = S.spot
+    if not st or st.phase ~= "clue" then return false end
+    for _, c in ipairs(st.clues) do
+        if not c.found then
+            local cxp, cyp = x + c.x * w, y + c.y * h
+            local dx, dy = wx - cxp, wy - cyp
+            -- 触屏热区按画布尺寸放大，避免手机上点不中
+            local hitR = max(c.r, min(w, h) * 0.11)
+            if dx * dx + dy * dy <= hitR * hitR then
+                c.found = true
+                Audio.Play("wb_cash")
+                local all = true
+                for _, cc in ipairs(st.clues) do
+                    if not cc.found then all = false; break end
+                end
+                if all then
+                    RaidScavenge.BeginCrack(st)
+                else
+                    RaidScavenge._refresh()
+                end
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- 滚轮几何：点击判定与绘制共用，避免两处各算一遍导致错位
+local function wheelRects(x, y, w, h)
+    local wheelW, wheelH = w * 0.2, h * 0.34
+    local gap = w * 0.05
+    local totalW = wheelW * 3 + gap * 2
+    local startX = x + (w - totalW) * 0.5
+    local cy = y + h * 0.52
+    local rects = {}
+    for i = 1, 3 do
+        rects[i] = {
+            x = startX + (i - 1) * (wheelW + gap),
+            y = cy - wheelH * 0.5,
+            w = wheelW,
+            h = wheelH,
+            cy = cy,
+        }
+    end
+    return rects
+end
+
 --- 点击滚轮区域：点上半 = +1，点下半 = -1；返回是否命中
 function RaidScavenge.TapWheel(wx, wy, x, y, w, h)
     local st = S.spot
     if not st or st.phase ~= "crack" then return false end
-    local wheelW, wheelH = w * 0.16, h * 0.34
-    local gap = w * 0.06
-    local totalW = wheelW * 3 + gap * 2
-    local startX = x + (w - totalW) * 0.5
-    local cy = y + h * 0.5
+    local rects = wheelRects(x, y, w, h)
     for i = 1, 3 do
-        local wx0 = startX + (i - 1) * (wheelW + gap)
-        local top = cy - wheelH * 0.5
-        if wx >= wx0 and wx <= wx0 + wheelW and wy >= top and wy <= top + wheelH then
+        local r = rects[i]
+        if wx >= r.x and wx <= r.x + r.w and wy >= r.y and wy <= r.y + r.h then
             st.activeWheel = i
-            RaidScavenge.ScrollWheel((wy < cy) and 1 or -1)
+            RaidScavenge.ScrollWheel((wy < r.cy) and 1 or -1)
             return true
         end
     end
@@ -175,39 +267,24 @@ function RaidScavenge.ScrollWheel(delta)
     local w = st.activeWheel
     st.wheel[w] = ((st.wheel[w] + delta) % 10 + 10) % 10
     Audio.Play("wb_click")
-    if st.wheel[w] == st.code[w] then
-        Audio.Play("wb_cash")
-        -- 对上一位自动跳到下一位，减少操作
-        if w < 3 then
-            st.activeWheel = w + 1
-        end
-    end
     RaidScavenge._refresh()
     return true
-end
-
-function RaidScavenge.NextWheel()
-    local st = S.spot
-    if not st or st.phase ~= "crack" then return false end
-    if st.activeWheel < 3 then
-        st.activeWheel = st.activeWheel + 1
-        RaidScavenge._refresh()
-        return true
-    end
-    -- 三位都填完：尝试开锁
-    return RaidScavenge.TryUnlock()
 end
 
 function RaidScavenge.TryUnlock()
     local st = S.spot
     if not st or st.phase ~= "crack" then return false end
+    local wrong = {}
     for i = 1, 3 do
-        if st.wheel[i] ~= st.code[i] then
-            Audio.Play("wb_alert")
-            st.shakeT = 0.3
-            RaidScavenge._refresh()
-            return false
-        end
+        if st.wheel[i] ~= st.code[i] then wrong[#wrong + 1] = i end
+    end
+    if #wrong > 0 then
+        -- 密码错：抖动并跳到第一个错的位，不泄露具体数字
+        Audio.Play("wb_alert")
+        st.shakeT = 0.3
+        st.activeWheel = wrong[1]
+        RaidScavenge._refresh()
+        return false
     end
     Audio.Play("wb_bigdrop")
     st.phase = "spin"
@@ -411,8 +488,10 @@ function RaidScavenge.Render(nvg, x, y, w, h, t)
         nvgFontSize(nvg, 10.5)
         nvgFillColor(nvg, nvgRGBA(150, 168, 190, 220))
         nvgText(nvg, cx, cy + spotSize * 0.62 + 30, st.def.sub, nil)
+    elseif st.phase == "clue" then
+        drawSpot(nvg, cx, cy + 4, spotSize * 0.5, st.def, t, false)
+        RaidScavenge.RenderClue(nvg, x, y, w, h, st, t)
     elseif st.phase == "crack" then
-        drawSpot(nvg, cx, cy - 20, spotSize * 0.7, st.def, t, false)
         RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
     elseif st.phase == "spin" or st.phase == "reveal" then
         drawSpot(nvg, cx, cy - 4, spotSize * 0.55, st.def, t, false)
@@ -430,33 +509,34 @@ function RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
     local topY = y + h * 0.1
     nvgFontSize(nvg, 13)
     nvgFillColor(nvg, nvgRGBA(255, 220, 130, 255))
-    nvgText(nvg, x + w * 0.5, topY, "点滚轮上下半格调数字", nil)
+    nvgText(nvg, x + w * 0.5, topY, "破译密码", nil)
     nvgFontSize(nvg, 10.5)
     nvgFillColor(nvg, nvgRGBA(160, 180, 205, 220))
-    nvgText(nvg, x + w * 0.5, topY + 17, "对齐 3 位密码 → 开锁", nil)
+    nvgText(nvg, x + w * 0.5, topY + 17, "点 ▲▼ 调数字 · 也可上下滑动", nil)
 
-    local wheelW, wheelH = w * 0.16, h * 0.34
-    local gap = w * 0.06
-    local totalW = wheelW * 3 + gap * 2
-    local startX = x + (w - totalW) * 0.5
-    local cy = y + h * 0.5
+    local rects = wheelRects(x, y, w, h)
 
     for i = 1, 3 do
-        local wx = startX + (i - 1) * (wheelW + gap)
+        local r = rects[i]
+        local wx, cy, wheelW, wheelH = r.x, r.cy, r.w, r.h
         local active = (st.activeWheel == i)
-        local matched = (st.wheel[i] == st.code[i])
-        local top = cy - wheelH * 0.5
+        local top = r.y
         -- 面板
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, wx, cy - wheelH * 0.5, wheelW, wheelH, 8)
+        nvgRoundedRect(nvg, wx, top, wheelW, wheelH, 8)
         nvgFillColor(nvg, nvgRGBA(12, 16, 26, 235))
         nvgFill(nvg)
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, wx, cy - wheelH * 0.5, wheelW, wheelH, 8)
+        nvgRoundedRect(nvg, wx, top, wheelW, wheelH, 8)
         nvgStrokeWidth(nvg, active and 2.4 or 1.2)
-        nvgStrokeColor(nvg, matched and nvgRGBA(110, 230, 150, 230)
-            or (active and nvgRGBA(255, 210, 100, 230) or nvgRGBA(110, 130, 160, 120)))
+        nvgStrokeColor(nvg, active and nvgRGBA(255, 210, 100, 230) or nvgRGBA(110, 130, 160, 120))
         nvgStroke(nvg)
+        -- 上/下两个半格的点击区提示
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, wx + 3, top + 3, wheelW - 6, wheelH * 0.5 - 6, 5)
+        nvgRoundedRect(nvg, wx + 3, cy + 3, wheelW - 6, wheelH * 0.5 - 6, 5)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, active and 14 or 6))
+        nvgFill(nvg)
 
         -- 上下滚轮刻度（当前位上下各显示一个）
         local v = st.wheel[i]
@@ -474,7 +554,7 @@ function RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
 
         -- 当前数字
         nvgFontSize(nvg, 26)
-        nvgFillColor(nvg, matched and nvgRGBA(130, 240, 160, 255) or nvgRGBA(240, 246, 255, 255))
+        nvgFillColor(nvg, nvgRGBA(240, 246, 255, 255))
         nvgText(nvg, wx + wheelW * 0.5, cy, tostring(v), nil)
 
         -- 中线
@@ -486,15 +566,62 @@ function RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
         nvgStroke(nvg)
     end
 
-    -- 确认提示
-    local allOk = true
-    for i = 1, 3 do
-        if st.wheel[i] ~= st.code[i] then allOk = false; break end
-    end
+    -- 已收集的密码线索常驻显示，输错后能对照着重输
     nvgFontSize(nvg, 11)
-    nvgFillColor(nvg, allOk and nvgRGBA(130, 240, 160, 240) or nvgRGBA(170, 186, 205, 200))
+    nvgFillColor(nvg, nvgRGBA(255, 220, 130, 235))
     nvgText(nvg, x + w * 0.5, y + h * 0.86,
-        allOk and "密码正确！点「开锁」" or (st.activeWheel < 3 and "对齐后点「下一位」" or "点「开锁」验证"), nil)
+        string.format("线索  %d · %d · %d   按顺序对齐后点「开锁」", st.code[1], st.code[2], st.code[3]), nil)
+end
+
+--- 找线索：密码 3 位数字散落在画面里，点齐才能开锁
+function RaidScavenge.RenderClue(nvg, x, y, w, h, st, t)
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+
+    local found = 0
+    for _, c in ipairs(st.clues) do
+        if c.found then found = found + 1 end
+    end
+
+    nvgFontSize(nvg, 13)
+    nvgFillColor(nvg, nvgRGBA(255, 220, 130, 255))
+    nvgText(nvg, x + w * 0.5, y + h * 0.06, "搜密码线索", nil)
+    nvgFontSize(nvg, 10.5)
+    nvgFillColor(nvg, nvgRGBA(170, 190, 215, 230))
+    nvgText(nvg, x + w * 0.5, y + h * 0.06 + 17, string.format("找到闪光的数字（%d/3）", found), nil)
+
+    for i, c in ipairs(st.clues) do
+        local cxp, cyp = x + c.x * w, y + c.y * h
+        if not c.found then
+            local pulse = 0.5 + 0.5 * sin(t * 5 + i * 1.7)
+            local rad = 15 + pulse * 2
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, cxp, cyp, rad + 7 + pulse * 3)
+            nvgFillPaint(nvg, nvgRadialGradient(nvg, cxp, cyp, 2, rad + 10,
+                nvgRGBA(255, 214, 92, 150), nvgRGBA(255, 214, 92, 0)))
+            nvgFill(nvg)
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, cxp - rad, cyp - rad, rad * 2, rad * 2, 5)
+            nvgFillColor(nvg, nvgRGBA(26, 34, 52, 245))
+            nvgFill(nvg)
+            nvgStrokeWidth(nvg, 1.6)
+            nvgStrokeColor(nvg, nvgRGBA(255, 214, 92, floor(150 + pulse * 100)))
+            nvgStroke(nvg)
+            nvgFontSize(nvg, 19)
+            nvgFillColor(nvg, nvgRGBA(255, 236, 160, 255))
+            nvgText(nvg, cxp, cyp, tostring(c.digit), nil)
+        else
+            nvgFontSize(nvg, 12)
+            nvgFillColor(nvg, nvgRGBA(130, 240, 160, 130))
+            nvgText(nvg, cxp, cyp, tostring(c.digit), nil)
+        end
+    end
+
+    -- 中央锁体：集齐线索后才会开
+    nvgFontSize(nvg, 11)
+    nvgFillColor(nvg, nvgRGBA(170, 186, 205, 210))
+    nvgText(nvg, x + w * 0.5, y + h * 0.9,
+        found < 3 and "密码锁着，先找线索" or "线索集齐！", nil)
 end
 
 --- 转圈探索：指针扫过 8 格

@@ -1118,31 +1118,47 @@ function HandleUpdate(eventType, eventData)
     if not ltx then ltx, lty = cx, cy end
     local pcExclusive = IsPcDesktopExclusive()
     local surpriseBlocked = IsSurpriseModalBlocked()
-    -- 亲自上手期间：后台窗口的掉落卡片不弹，避免盖住小游戏；卡片保留到退出手玩后再处理
+    -- 亲自上手期间：所有掉落卡片（后台窗口的 + 手操自己出的）一律不弹，退出手玩后再按队列处理
     local playingMini = PcMiniPlayStage.IsOpen()
+    local function deferLootCard(lc)
+        if not lc then return end
+        if playingMini then
+            State.runtime.deferredLootCards = State.runtime.deferredLootCards or {}
+            local dq = State.runtime.deferredLootCards
+            if #dq >= 8 then table.remove(dq, 1) end
+            dq[#dq + 1] = lc
+            return
+        end
+        LootDropOverlay.Enqueue(lc)
+    end
     if State.runtime.pendingLootCard then
         local lc = State.runtime.pendingLootCard
         State.runtime.pendingLootCard = nil
         local isBig = (lc.tier == "gold" or lc.tier == "red" or (lc.tierLevel or 0) >= 2)
-        if (isBig or (sNow and sNow.phase == 1 and pcExclusive)) and not playingMini then
-            LootDropOverlay.Enqueue(lc)
+        if isBig or (sNow and sNow.phase == 1 and pcExclusive) then
+            deferLootCard(lc)
         end
     end
     local surQ = State.runtime.pendingSurpriseCards
     if surQ and #surQ > 0 then
         for _, sc in ipairs(surQ) do
-            LootDropOverlay.Enqueue(sc)
+            deferLootCard(sc)
         end
         State.runtime.pendingSurpriseCards = {}
     end
-    local hasBigOverlay = LootDropOverlay.IsActive() and not surpriseBlocked
-    LootDropOverlay.SetSuppressed((surpriseBlocked and not pcExclusive) or playingMini)
     if playingMini then
         LootDropOverlay.SetSuppressed(true)
-    elseif not hasBigOverlay and not pcExclusive and surpriseBlocked then
-        LootDropOverlay.SetSuppressed(true)
-    elseif not surpriseBlocked then
-        LootDropOverlay.SetSuppressed(false)
+    else
+        local dq = State.runtime.deferredLootCards
+        if dq and #dq > 0 and not surpriseBlocked then
+            -- 退出手玩后补弹攒下的卡片，一次只放一张，避免连刷盖屏
+            LootDropOverlay.Enqueue(table.remove(dq, 1))
+        end
+        if surpriseBlocked and not pcExclusive then
+            LootDropOverlay.SetSuppressed(true)
+        elseif LootDropOverlay.IsSuppressed() and not LootDropOverlay.IsActive() then
+            LootDropOverlay.SetSuppressed(false)
+        end
     end
     LootDropOverlay.Update(dt, ltx, lty)
     if State.runtime.clearRpDropPopup or (sNow and sNow.phase == 1 and not RedPacketGroup.HasOpenPacket(sNow)) then

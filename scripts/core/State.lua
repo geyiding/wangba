@@ -1528,6 +1528,7 @@ State.runtime = {
     pendingLowHungerAlert = false,
     pendingLootCard = nil,
     pendingSurpriseCards = {},
+    deferredLootCards = {},
     pendingLiveEvent = nil,
     pendingDeskAlert = nil,
     pendingGroupNotice = nil,
@@ -1558,6 +1559,7 @@ function State.ClearRuntime()
     State.runtime.pendingLowHungerAlert = false
     State.runtime.pendingLootCard = nil
     State.runtime.pendingSurpriseCards = {}
+    State.runtime.deferredLootCards = {}
     State.runtime.pendingLiveEvent = nil
     State.runtime.pendingDeskAlert = nil
     State.runtime.pendingGroupNotice = nil

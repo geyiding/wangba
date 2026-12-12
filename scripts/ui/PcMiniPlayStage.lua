@@ -79,6 +79,8 @@ local displayYield_ = 0
 -- 交互模式：raid = 亲自搜刮（三角洲三段仪式）；nil = 原无脑模式
 local interactiveMode_ = nil
 local pointerDown_ = false
+local pointerDragged_ = false
+local downX_, downY_ = 0, 0
 local lastPointerY_ = 0
 local wheelAccum_ = 0
 
@@ -496,7 +498,10 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         onPointerDown = function(event, w)
             if not interactiveMode_ then return end
             pointerDown_ = true
-            lastPointerY_ = event and event.y or 0
+            pointerDragged_ = false
+            downX_ = event and event.x or 0
+            downY_ = event and event.y or 0
+            lastPointerY_ = downY_
             wheelAccum_ = 0
             if interactiveMode_ == "raid" then
                 local st = RaidScavenge.GetState().spot
@@ -513,6 +518,13 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
             if interactiveMode_ == "raid" then
                 local st = RaidScavenge.GetState().spot
                 if st and st.phase == "crack" then
+                    -- 拖动超过一格才算滚动，否则松手时的 click 会被吞掉导致点一下没反应
+                    if not pointerDragged_ then
+                        local dx = event.x - downX_
+                        local ddy = event.y - downY_
+                        if dx * dx + ddy * ddy > 36 then pointerDragged_ = true end
+                    end
+                    if not pointerDragged_ then return end
                     wheelAccum_ = wheelAccum_ + dy
                     while wheelAccum_ >= 22 do
                         wheelAccum_ = wheelAccum_ - 22
@@ -531,12 +543,17 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         onClick = function(w, ev)
             if not sess_ then return end
             if interactiveMode_ == "raid" then
+                -- 拖动滚轮后的松手不再当作点击，避免多跳一格
+                if pointerDragged_ then
+                    pointerDragged_ = false
+                    return
+                end
                 local l = w and w:GetAbsoluteLayout()
                 local cw = (l and l.w > 8) and l.w or 320
                 local ch = (l and l.h > 8) and l.h or 264
-                -- 破译阶段：点滚轮上下半格调数字
-                if ev and ev.x and ev.y and RaidScavenge.TapWheel(ev.x, ev.y, 0, 0, cw, ch) then
-                    return
+                if ev and ev.x and ev.y then
+                    if RaidScavenge.TapWheel(ev.x, ev.y, 0, 0, cw, ch) then return end
+                    if RaidScavenge.TapClue(ev.x, ev.y, 0, 0, cw, ch) then return end
                 end
                 RaidScavenge.TapScene()
                 return
@@ -573,7 +590,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
                 if st.phase == "idle" then
                     RaidScavenge.TapScene()
                 elseif st.phase == "crack" then
-                    RaidScavenge.NextWheel()
+                    RaidScavenge.TryUnlock()
                 elseif st.phase == "spin" then
                     if st.spinSpeed > 0 then RaidScavenge.StopSpin() end
                 elseif st.phase == "reveal" then
@@ -663,7 +680,7 @@ function PcMiniPlayStage.Open(gameKey)
         end, function()
             PcMiniPlayStage.Refresh()
             if onActionCb then onActionCb() end
-        end)
+        end, GameEngine.rng)
     end
     if root_ then root_:SetVisible(true) end
     PcMiniPlayStage.Refresh()
@@ -748,12 +765,10 @@ function PcMiniPlayStage.Refresh()
         local lbl, variant = "搜刮", "gold"
         if phase == "idle" then
             lbl, variant = "搜刮这里", "gold"
+        elseif phase == "clue" then
+            lbl, variant = "找线索…", "cyan"
         elseif phase == "crack" then
-            local allOk = true
-            for i = 1, 3 do
-                if st.wheel[i] ~= st.code[i] then allOk = false; break end
-            end
-            lbl, variant = allOk and "开锁 ✓" or "开锁", allOk and "green" or "cyan"
+            lbl, variant = "开锁", "cyan"
         elseif phase == "spin" then
             lbl, variant = (st.spinSpeed > 0) and "定格!" or "探索中…", "cyan"
         elseif phase == "reveal" then
