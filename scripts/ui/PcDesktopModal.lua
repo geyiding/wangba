@@ -2084,17 +2084,12 @@ function PcDesktopModal.OpenMiniPlay(gameKey)
     local s = stateRef and stateRef()
     if not s or not s.p1 then return false end
     local key = gameKey or selectedKey_ or "gold"
-    -- 只有带专属手操玩法的游戏才能「亲自上手」，其余保持原来的自动演出
-    if not ManualPlay.HasMode(key) then
-        State.Toast("这款游戏暂不支持亲自上手")
-        return false
-    end
     local ok, reason = MiniPlayEngine.CanPlay(s, key)
     if not ok then
         State.Toast(reason or "当前暂无法上手")
         return false
     end
-    if (s.p1.st and (s.p1.st.en or 0)) < ManualPlay.MANUAL_EN_COST then
+    if (s.p1.st and (s.p1.st.en or 0)) < (ManualPlay.HasMode(key) and ManualPlay.MANUAL_EN_COST or 12) then
         State.Toast("精力不足，先休息再上手")
         return false
     end
@@ -2570,11 +2565,10 @@ function PcDesktopModal.Refresh()
             end
         end
         if refs.liveMiniBtn then
-            -- 只有带专属手操玩法的游戏才显示「亲自上手」；切了自动后点它可重新回到手操
-            setVis(refs.liveMiniBtn, ManualPlay.HasMode(actG and actG.key or ""))
+            setVis(refs.liveMiniBtn, true)
             if refs.liveMiniLbl then
                 local canMiniEn = (p1.st and (p1.st.en or 0) >= ManualPlay.MANUAL_EN_COST)
-                refs.liveMiniLbl:SetText("亲自上手")
+                refs.liveMiniLbl:SetText(ManualPlay.HasMode(actG and actG.key or "") and "亲自上手" or "点屏加速")
                 refs.liveMiniLbl:SetFontColor(canMiniEn and UITheme.C.gold or UITheme.C.textDim)
             end
         end

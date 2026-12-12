@@ -47,6 +47,8 @@ local SkillModal = W.SkillModal or require("ui/SkillModal")
 local TaskModal = W.TaskModal or require("ui/TaskModal")
 local BrowserModal = W.BrowserModal or require("ui/BrowserModal")
 local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
+local PcMiniPlayStage = W.PcMiniPlayStage or require("ui/PcMiniPlayStage")
+local ManualPlay = W.ManualPlay or require("phase1/ManualPlay")
 local TutorialGuide = W.TutorialGuide or require("ui/TutorialGuide")
 local ConsumeModal = W.ConsumeModal or require("ui/ConsumeModal")
 local DialogChatModal = W.DialogChatModal or require("ui/DialogChatModal")
@@ -3003,8 +3005,20 @@ do
     sMp.p1.st.en = 90
     V.assert(PcDesktopModal.OpenMiniPlay("gold") == true and PcDesktopModal.HasMiniPlayOpen() == true,
         "B8: 精力充足时应允许从电脑打开亲自上手小游戏")
+    V.assert(PcMiniPlayStage.IsManualEmbedded() == false, "B8: 无专属手操玩法的游戏仍走原弹窗，不嵌入显示器")
     PcDesktopModal.CloseMiniPlay()
     V.assert(PcDesktopModal.HasMiniPlayOpen() == false, "B8: CloseMiniPlay 应正常关闭手操舞台")
+
+    -- 八宝粥有专属手操：开窗后默认进手操，且画在显示器里（不是弹窗）
+    sMp.p1.cardBalance = 500; sMp.p1.pcOnline = true
+    V.assert(Work.OpenWindow(sMp, "raid") == true, "B8: 八宝粥窗口应能打开")
+    V.assert(PcDesktopModal.OpenMiniPlay("raid") == true, "B8: 八宝粥应能进入亲自上手")
+    V.assert(PcMiniPlayStage.IsManualEmbedded() == true, "B8: 八宝粥手操应嵌入电脑显示器")
+    V.assert(ManualPlay.IsActive() == true and ManualPlay.GetKey() == "raid", "B8: 手操协调器应记为 raid")
+    PcMiniPlayStage.SwitchToAuto()
+    V.assert(PcDesktopModal.HasMiniPlayOpen() == false and ManualPlay.IsActive() == false, "B8: 切自动后手操应结束")
+    V.assert(#sMp.p1.windows == 1, "B8: 切自动只退手操，窗口继续挂机")
+    Work.CloseWindow(sMp, 1)
 
     -- 验证毒奶粉自动循环演出：fight -> burst -> loot -> vacuum -> 第2波
     local s61 = GameEngine.StartNewGame("street")
