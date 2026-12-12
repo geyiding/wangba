@@ -27,6 +27,7 @@ local PcAutoLootShow = require("ui/PcAutoLootShow")
 local PcLiveEventPopup = require("ui/PcLiveEventPopup")
 local PcMiniPlayStage = require("ui/PcMiniPlayStage")
 local MultiOpenModal = require("ui/MultiOpenModal")
+local ManualPlay = require("phase1/ManualPlay")
 local SystemModals = require("ui/SystemModals")
 
 local PcDesktopModal = {}
@@ -1049,6 +1050,10 @@ local consoleOnlineWrap_ = nil
 local consoleDesktopPanel_ = nil
 local consoleLivePanel_ = nil
 local liveCanvas_ = nil
+local monitorBody_ = nil
+local deskConsole_ = nil
+local manualScreenHost_ = nil
+local manualBarHost_ = nil
 
 local refs = {
     topSeatLbl = nil,
@@ -1408,16 +1413,24 @@ function PcDesktopModal.Build(getStateFn, actions)
     liveCanvas_ = PcGameCanvas {
         width = "100%", height = 164, getState = stateRef, pointerEvents = "none",
     }
+    -- 亲自上手：手操画面直接画在显示器里，盖在自动战斗画面之上（手操激活时才显示）
+    manualScreenHost_ = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        borderWidth = 0, backgroundColor = { 8, 12, 22, 255 }, zIndex = 5,
+        pointerEvents = "auto", onClick = function() end,
+    }
+    manualScreenHost_:SetVisible(false)
     screenLiveView_ = UI.Column {
         width = "100%", height = "100%",
         children = {
             winTitleBar,
             liveCanvas_,
             WindowsTaskbarWidget { width = "100%", height = 22, flexShrink = 0, getState = stateRef, getViewMode = function() return viewMode_ end },
+            manualScreenHost_,
         },
     }
 
-    local monitorBody = UI.Panel {
+    monitorBody_ = UI.Panel {
         id = "pc_monitor_body", width = "94%", height = 230, flexShrink = 0,
         paddingLeft = 8, paddingRight = 8, paddingTop = 6, paddingBottom = 17,
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
@@ -1438,6 +1451,14 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local monitorStand = PhysicalMonitorStand { width = "94%", height = 34, flexShrink = 0, getState = stateRef }
+
+    -- 亲自上手的控制条：显示器下方一行（阶段按钮 + 切自动 + 无操作倒计时），手操激活时替换桌面控制台
+    manualBarHost_ = UI.Panel {
+        width = "94%", height = 54, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        paddingHorizontal = 6, onClick = function() end,
+        children = { NeutralGlassBar { radius = 11 } },
+    }
+    manualBarHost_:SetVisible(false)
 
     -- =======================================================================
     -- C. 屏外温润烟灰磨砂桌面控制台（总高 218px，疏朗大字号 + 露出完整机械键盘）
@@ -1711,6 +1732,10 @@ function PcDesktopModal.Build(getStateFn, actions)
                             end
                             if opened > 0 then
                                 viewMode_ = "live"
+                                -- 多开：默认手操，被手操的是最后开的那个窗口
+                                if ManualPlay.HasMode(selectedKey_) and not PcMiniPlayStage.IsOpen() then
+                                    PcDesktopModal.OpenMiniPlay(selectedKey_)
+                                end
                                 PcDesktopModal.Refresh()
                                 if actionsRef.onAction then actionsRef.onAction() end
                             end
@@ -1719,7 +1744,14 @@ function PcDesktopModal.Build(getStateFn, actions)
                     end
                 end
                 local ok = fn(selectedKey_)
-                if ok then viewMode_ = "live"; PcDesktopModal.Refresh() end
+                if ok then
+                    viewMode_ = "live"
+                    -- 默认亲自上手：该游戏有专属手操玩法时，开窗后直接进手操（画在屏幕里）
+                    if ManualPlay.HasMode(selectedKey_) and not PcMiniPlayStage.IsOpen() then
+                        PcDesktopModal.OpenMiniPlay(selectedKey_)
+                    end
+                    PcDesktopModal.Refresh()
+                end
             end
         end,
     }
@@ -1866,7 +1898,6 @@ function PcDesktopModal.Build(getStateFn, actions)
             PcDesktopModal.OpenMiniPlay(actKey)
         end,
     }
-
     local liveLogCard = UI.Panel {
         width = "100%", height = 52, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6, gap = 6,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
@@ -1945,7 +1976,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = { topStrip, consoleDesktopPanel_, consoleLivePanel_, bottomRow },
     }
 
-    local deskConsole = UI.Panel {
+    deskConsole_ = UI.Panel {
         id = "pc_desk_console", width = "94%", height = 218, flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         onClick = function() end,
@@ -1962,10 +1993,11 @@ function PcDesktopModal.Build(getStateFn, actions)
             PcDeskBackdrop { getState = stateRef },
             topStatusBar,
             UI.Panel { width = "100%", height = 4, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none" },
-            monitorBody,
+            monitorBody_,
             monitorStand,
             UI.Panel { width = "100%", height = 6, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none" },
-            deskConsole,
+            manualBarHost_,
+            deskConsole_,
             PcLiveEventPopup.Build(stateRef, function()
                 PcDesktopModal.Refresh()
                 if actionsRef and actionsRef.onAction then actionsRef.onAction() end
@@ -1980,7 +2012,37 @@ function PcDesktopModal.Build(getStateFn, actions)
     setVis(consoleLivePanel_, false)
     setVis(refs.qqWin, false)
     setVis(refs.fixLagBtn, false)
+
+    -- 亲自上手的挂载点：手操画面进显示器屏幕，控制条进屏幕下方
+    PcMiniPlayStage.embedHosts = {
+        screenHost = manualScreenHost_,
+        barHost = manualBarHost_,
+        onModeChange = function(active) PcDesktopModal.ApplyManualLayout(active) end,
+    }
     return overlay_
+end
+
+--- 手操开/关时切换版面：手操时显示器撑大盖住桌面控制台，退出后恢复
+function PcDesktopModal.ApplyManualLayout(active)
+    if not overlay_ then return end
+    local s = stateRef and stateRef()
+    if active then
+        viewMode_ = "live"
+        if monitorBody_ then monitorBody_:SetStyle({ height = 300 }) end
+        if deskConsole_ then deskConsole_:SetVisible(false) end
+        if manualBarHost_ then manualBarHost_:SetVisible(true) end
+        if manualScreenHost_ then manualScreenHost_:SetVisible(true) end
+    else
+        if monitorBody_ then monitorBody_:SetStyle({ height = 230 }) end
+        if manualBarHost_ then manualBarHost_:SetVisible(false) end
+        if manualScreenHost_ then manualScreenHost_:SetVisible(false) end
+        -- 没有运行中的窗口时回到桌面选游戏，否则留在实况画面
+        if not (s and s.p1 and (#(s.p1.windows or {}) > 0 or s.p1.activity ~= nil)) then
+            viewMode_ = "desktop"
+        end
+        if deskConsole_ then deskConsole_:SetVisible(true) end
+    end
+    PcDesktopModal.Refresh()
 end
 
 function PcDesktopModal.Open(forceView)
@@ -2036,7 +2098,7 @@ function PcDesktopModal.OpenMiniPlay(gameKey)
         State.Toast(reason or "当前暂无法上手")
         return false
     end
-    if (s.p1.st and (s.p1.st.en or 0)) < 12 then
+    if (s.p1.st and (s.p1.st.en or 0)) < ManualPlay.MANUAL_EN_COST then
         State.Toast("精力不足，先休息再上手")
         return false
     end
@@ -2512,9 +2574,11 @@ function PcDesktopModal.Refresh()
             end
         end
         if refs.liveMiniBtn then
-            setVis(refs.liveMiniBtn, true)
+            -- 只有带专属手操玩法的游戏才显示「亲自上手」；切了自动后点它可重新回到手操
+            setVis(refs.liveMiniBtn, ManualPlay.HasMode(actG and actG.key or ""))
             if refs.liveMiniLbl then
-                local canMiniEn = (p1.st and (p1.st.en or 0) >= 12)
+                local canMiniEn = (p1.st and (p1.st.en or 0) >= ManualPlay.MANUAL_EN_COST)
+                refs.liveMiniLbl:SetText("亲自上手")
                 refs.liveMiniLbl:SetFontColor(canMiniEn and UITheme.C.gold or UITheme.C.textDim)
             end
         end

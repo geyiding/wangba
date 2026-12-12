@@ -17,6 +17,9 @@ local MiniPlayEngine = {}
 
 MiniPlayEngine.COOLDOWN_SEC = 5.0
 
+-- 亲自上手的收益系数（手操每处扣 4 点精力，是挂机节奏下原 3 点的更贵替代）
+MiniPlayEngine.MANUAL_YIELD_MUL = 1.0
+
 MiniPlayEngine.TIER_ORDER = { gray = 1, blue = 2, purple = 3, gold = 4, red = 5 }
 
 MiniPlayEngine.TIER_META = {
@@ -341,6 +344,30 @@ function MiniPlayEngine.GetConfig(gameKey)
     return MiniPlayEngine.CONFIG[gameKey] or MiniPlayEngine.CONFIG.gold
 end
 
+--- 把掉落提升 steps 档（gray<blue<purple<gold<red），金额按新旧档位的倍率区间中点之比同步放大
+function MiniPlayEngine.BoostDropTier(drop, steps)
+    if not drop or (steps or 0) <= 0 then return drop end
+    local order = MiniPlayEngine.TIER_ORDER
+    local from = order[drop.tier] or 1
+    local to = math.min(5, from + steps)
+    if to <= from then return drop end
+    local fromMeta = MiniPlayEngine.TIER_META[drop.tier]
+    local toKey = drop.tier
+    for tk, lv in pairs(order) do
+        if lv == to then toKey = tk; break end
+    end
+    local toMeta = MiniPlayEngine.TIER_META[toKey]
+    local scale = ((toMeta.mulMin + toMeta.mulMax) / 2) / ((fromMeta.mulMin + fromMeta.mulMax) / 2)
+    drop.tier = toKey
+    drop.tierLabel = toMeta.label
+    drop.color = toMeta.color
+    drop.amount = math.max(0.1, math.floor(drop.amount * scale * 10 + 0.5) / 10)
+    drop.text = (drop.unitLabel == "元")
+        and string.format("+¥%d", math.floor(drop.amount + 0.5))
+        or string.format("+%.1f万", drop.amount)
+    return drop
+end
+
 function MiniPlayEngine.GetEntryTag(gameKey)
     local cfg = MiniPlayEngine.GetConfig(gameKey)
     return cfg and cfg.entryTag or "点屏开干 ▶"
@@ -441,7 +468,8 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng)
     local mul = randFloat(rng, meta.mulMin, meta.mulMax)
     local sk = (s and s.p1 and s.p1.skill and s.p1.skill[gameKey]) or 5
     local skillMul = 1.0 + math.max(0, sk - 5) * 0.005
-    local rawAmt = (cfg.baseUnit or 1.0) * mul * skillMul
+    -- 手操收益系数：亲自上手比挂机费精力，单位收益相应更高
+    local rawAmt = (cfg.baseUnit or 1.0) * mul * skillMul * (MiniPlayEngine.MANUAL_YIELD_MUL or 1.0)
 
     local amount, fans, winBonus, valText
     if gameKey == "boost" then
@@ -497,7 +525,7 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng)
     }
 end
 
-function MiniPlayEngine.ApplyDrop(s, gameKey, drop)
+function MiniPlayEngine.ApplyDrop(s, gameKey, drop, enCost)
     if not s or not s.p1 or not drop then return end
     local p1 = s.p1
     local cfg = MiniPlayEngine.GetConfig(gameKey)
@@ -533,7 +561,7 @@ function MiniPlayEngine.ApplyDrop(s, gameKey, drop)
     end
 
     if p1.st then
-        p1.st.en = State.Clamp((p1.st.en or 0) - 3)
+        p1.st.en = State.Clamp((p1.st.en or 0) - (enCost or 3))
     end
     if p1.skill then
         p1.skill[gameKey] = math.min(100, (p1.skill[gameKey] or 5) + 0.4)

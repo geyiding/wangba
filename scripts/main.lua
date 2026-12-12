@@ -988,6 +988,7 @@ function Start()
         PcDesktopModal = PcDesktopModal,
         PcAutoLootShow = require("ui/PcAutoLootShow"),
         MiniPlayEngine = MiniPlayEngine,
+        ManualPlay = require("phase1/ManualPlay"),
         PcMiniPlayStage = PcMiniPlayStage,
         ReceptionModal = ReceptionModal,
         SocialModal = SocialModal,

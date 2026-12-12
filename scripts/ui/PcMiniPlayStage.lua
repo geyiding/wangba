@@ -11,8 +11,18 @@ local State = require("core/State")
 local Audio = require("core/AudioService")
 local GameEngine = require("core/GameEngine")
 local RaidScavenge = require("phase1/RaidScavenge")
+local ManualPlay = require("phase1/ManualPlay")
 
 local PcMiniPlayStage = {}
+
+-- 嵌入模式：手操画面直接画在电脑显示器里（而不是弹窗），由 PcDesktopModal 提供挂载点
+--   screenHost  = 显示器画面容器（画布挂这里）
+--   barHost     = 显示器下方控制条容器（阶段按钮 / 切自动 挂这里）
+--   onModeChange(manualActive) = 手操开/关时回调，让桌面切换版面
+PcMiniPlayStage.embedHosts = nil
+local popupCard_ = nil
+local popupCanvasSlot_ = nil
+local popupBarSlot_ = nil
 
 local abs = math.abs
 local sin = math.sin
@@ -78,6 +88,7 @@ local displayYield_ = 0
 
 -- 交互模式：raid = 亲自搜刮（三角洲三段仪式）；nil = 原无脑模式
 local interactiveMode_ = nil
+local manualEmbedded_ = false
 local pointerDown_ = false
 local pointerDragged_ = false
 local downX_, downY_ = 0, 0
@@ -497,6 +508,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         width = "100%", height = 264, flexShrink = 0,
         onPointerDown = function(event, w)
             if not interactiveMode_ then return end
+            ManualPlay.NotifyAction()
             pointerDown_ = true
             pointerDragged_ = false
             downX_ = event and event.x or 0
@@ -543,6 +555,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         onClick = function(w, ev)
             if not sess_ then return end
             if interactiveMode_ == "raid" then
+                ManualPlay.NotifyAction()
                 -- 拖动滚轮后的松手不再当作点击，避免多跳一格
                 if pointerDragged_ then
                     pointerDragged_ = false
@@ -584,6 +597,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
     refs.actionBtn = UITheme.Button {
         text = "搜刮物资", variant = "gold", flexGrow = 1, flexBasis = 0, height = 42, fontSize = 14,
         onClick = function()
+            ManualPlay.NotifyAction()
             if interactiveMode_ == "raid" then
                 local st = RaidScavenge.GetState().spot
                 if not st then return end
@@ -601,6 +615,30 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
             PcMiniPlayStage.TapPrimary(nil)
         end,
     }
+    refs.autoBtn = UITheme.Button {
+        text = "切自动", variant = "slate", width = 64, height = 42, fontSize = 12, flexShrink = 0,
+        onClick = function()
+            Audio.Play("wb_click")
+            PcMiniPlayStage.SwitchToAuto()
+        end,
+    }
+    refs.idleLbl = UI.Label {
+        text = "", fontSize = 10, fontWeight = "normal", color = UITheme.C.textDim,
+        width = "100%", height = 12, textAlign = "center", whiteSpace = "nowrap",
+    }
+
+    -- 画布 / 控制条各占一个「槽」，手操时整槽被挪进显示器，退出时挪回弹窗卡片
+    popupCanvasSlot_ = UI.Panel {
+        width = "100%", height = 264, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = { canvas_ },
+    }
+    popupBarSlot_ = UI.Panel {
+        width = "100%", height = 46, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        flexDirection = "column", children = {
+            UI.Row { width = "100%", height = 42, gap = 8, alignItems = "center", children = { refs.statusLbl, refs.actionBtn, refs.autoBtn } },
+            refs.idleLbl,
+        },
+    }
 
     local card = UI.Panel {
         width = "94%", padding = 10, gap = 8, flexDirection = "column", alignItems = "center",
@@ -612,13 +650,11 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
                 width = "100%", height = 30, gap = 6, alignItems = "center",
                 children = { refs.gameIcon, refs.titleLbl, refs.tallyLbl, closeBtn },
             },
-            canvas_,
-            UI.Row {
-                width = "100%", height = 46, gap = 8, alignItems = "center",
-                children = { refs.statusLbl, refs.actionBtn },
-            },
+            popupCanvasSlot_,
+            popupBarSlot_,
         },
     }
+    popupCard_ = card
 
     root_ = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
@@ -631,12 +667,14 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
     return root_
 end
 
-function PcMiniPlayStage.Open(gameKey)
+function PcMiniPlayStage.Open(gameKey, opts)
     local key = gameKey or "gold"
     sess_ = MiniPlayEngine.CreateSession(key, GameEngine.rng)
     local s = stateRef and stateRef()
     -- 八宝粥走亲自搜刮（三角洲三段仪式）；其余游戏保持原演出
     interactiveMode_ = (key == "raid") and "raid" or nil
+    manualEmbedded_ = (interactiveMode_ ~= nil) and (PcMiniPlayStage.embedHosts ~= nil)
+        and not (opts and opts.forcePopup)
     if key == "boost" and s then
         local bw = MiniPlayEngine.FindActiveBoostWindow(s)
         if bw then
@@ -654,23 +692,15 @@ function PcMiniPlayStage.Open(gameKey)
     displayYield_ = 0
     pointerDown_ = false
     if interactiveMode_ == "raid" then
+        ManualPlay.Begin(key)
         RaidScavenge.Reset()
         RaidScavenge.SetCallbacks(function(spotDef)
+            -- 每处搜刮扣一次手操精力；精力不够则不给结算
+            if not ManualPlay.ChargeEnergy(s) then return nil end
             -- 由搜刮点类型决定收益档位加成后，走标准掉落
             local drop = MiniPlayEngine.RollLoot(s, "raid", GameEngine.rng)
-            -- 高价值搜刮点：提升一档
-            if spotDef.tierBonus > 0 then
-                local order = MiniPlayEngine.TIER_ORDER
-                local cur = order[drop.tier] or 1
-                local boosted = min(5, cur + spotDef.tierBonus)
-                for tk, lv in pairs(order) do
-                    if lv == boosted then drop.tier = tk; break end
-                end
-                local meta = MiniPlayEngine.TIER_META[drop.tier]
-                drop.color = meta.color
-                drop.tierLabel = meta.label
-            end
-            MiniPlayEngine.ApplyDrop(s, "raid", drop)
+            MiniPlayEngine.BoostDropTier(drop, spotDef.tierBonus or 0)
+            MiniPlayEngine.ApplyDrop(s, "raid", drop, 0)
             sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
             sess_.roundsDone = (sess_.roundsDone or 0) + 1
             if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
@@ -682,16 +712,59 @@ function PcMiniPlayStage.Open(gameKey)
             if onActionCb then onActionCb() end
         end, GameEngine.rng)
     end
-    if root_ then root_:SetVisible(true) end
+    PcMiniPlayStage._mount()
+    if root_ then root_:SetVisible(not manualEmbedded_) end
     PcMiniPlayStage.Refresh()
 end
 
+--- 把画布/控制条挂到当前宿主：嵌入模式进显示器，否则回弹窗卡片
+function PcMiniPlayStage._mount()
+    local hosts = PcMiniPlayStage.embedHosts
+    if manualEmbedded_ and hosts then
+        hosts.screenHost:AddChild(popupCanvasSlot_)
+        hosts.barHost:AddChild(popupBarSlot_)
+        popupCanvasSlot_:SetStyle({ height = "100%" })
+        popupBarSlot_:SetStyle({ height = 54 })
+        canvas_:SetStyle({ height = "100%" })
+    else
+        popupCard_:AddChild(popupCanvasSlot_)
+        popupCard_:AddChild(popupBarSlot_)
+        popupCanvasSlot_:SetStyle({ height = 264 })
+        popupBarSlot_:SetStyle({ height = 46 })
+        canvas_:SetStyle({ height = 264 })
+    end
+    if hosts and hosts.onModeChange then hosts.onModeChange(manualEmbedded_ == true) end
+end
+
+--- 切回自动挂机：手操结束，窗口恢复原来的自动战斗画面
+function PcMiniPlayStage.SwitchToAuto()
+    if not isOpen_ then return end
+    PcMiniPlayStage.Close()
+end
+
 function PcMiniPlayStage.Close()
+    local wasEmbedded = manualEmbedded_
     isOpen_ = false
     interactiveMode_ = nil
+    manualEmbedded_ = false
     PcMiniPlayStage._lastRaidPhase = nil
+    ManualPlay.End()
     if root_ then root_:SetVisible(false) end
+    -- 先通知桌面恢复版面（会把宿主容器隐藏），再把槽位挪回弹窗卡片
+    local hosts = PcMiniPlayStage.embedHosts
+    if hosts and hosts.onModeChange then hosts.onModeChange(false) end
+    if wasEmbedded and popupCard_ then
+        if popupCanvasSlot_ and popupCanvasSlot_.parent ~= popupCard_ then popupCard_:AddChild(popupCanvasSlot_) end
+        if popupBarSlot_ and popupBarSlot_.parent ~= popupCard_ then popupCard_:AddChild(popupBarSlot_) end
+        popupCanvasSlot_:SetStyle({ height = 264 })
+        popupBarSlot_:SetStyle({ height = 46 })
+        canvas_:SetStyle({ height = 264 })
+    end
     if onActionCb then onActionCb() end
+end
+
+function PcMiniPlayStage.IsManualEmbedded()
+    return isOpen_ and manualEmbedded_ == true
 end
 
 function PcMiniPlayStage.IsOpen()
@@ -705,6 +778,21 @@ function PcMiniPlayStage.Tick(dt)
     if shakeT_ > 0 then shakeT_ = max(0, shakeT_ - step) end
     if revealT_ > 0 then revealT_ = max(0, revealT_ - step) end
     if hitFlashT_ > 0 then hitFlashT_ = max(0, hitFlashT_ - step) end
+
+    -- 现实挂机保护：60 秒无操作自动切回挂机
+    if manualEmbedded_ then
+        if ManualPlay.Tick(step) then
+            PcMiniPlayStage.Close()
+            return
+        end
+        local left = ManualPlay.GetIdleLeft()
+        if left <= 15 then
+            refs.idleLbl:SetText(string.format("%d 秒无操作将切回自动", math.ceil(left)))
+            refs.idleLbl:SetFontColor(UITheme.C.amber)
+        elseif refs.idleLbl:GetText() ~= "" then
+            refs.idleLbl:SetText("")
+        end
+    end
 
     for i = #particles_, 1, -1 do
         local pt = particles_[i]
@@ -761,7 +849,10 @@ function PcMiniPlayStage.Refresh()
         local phase = st and st.phase or "idle"
         refs.tallyLbl:SetText(string.format("本场 +%.1f万", displayYield_))
         refs.tallyLbl:SetFontColor(#particles_ > 0 and UITheme.C.gold or UITheme.C.cyan)
-        refs.statusLbl:SetText(string.format("第%d处 · %s", RaidScavenge.GetState().spotIdx, st and st.def.name or ""))
+        -- 嵌入模式下弹窗标题栏不在屏上，把本场收益并进状态行
+        refs.statusLbl:SetText(string.format("第%d处·%s  +%0.1f万", RaidScavenge.GetState().spotIdx,
+            st and st.def.name or "", displayYield_))
+        refs.statusLbl:SetWidth(150)
         local lbl, variant = "搜刮", "gold"
         if phase == "idle" then
             lbl, variant = "搜刮这里", "gold"
@@ -776,8 +867,10 @@ function PcMiniPlayStage.Refresh()
         end
         refs.actionBtn:SetLabel(lbl)
         refs.actionBtn:SetVariant(variant)
+        refs.autoBtn:SetVisible(true)
         return
     end
+    refs.autoBtn:SetVisible(false)
 
     local valShow = displayYield_
     if (sess_.totalYield or 0) > 0 and valShow < (sess_.totalYield or 0) * 0.2 then
