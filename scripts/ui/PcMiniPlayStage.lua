@@ -703,10 +703,10 @@ function PcMiniPlayStage.Open(gameKey, opts)
         ManualPlay.Begin(key)
         RaidScavenge.Reset()
         RaidScavenge.SetCallbacks(function(spotDef)
-            -- 每处搜刮扣一次手操精力；精力不够则不给结算
+            -- 每处搜刮扣一次手操精力；精力不够则返回 nil，由 Resolve 中止这一处
             if not ManualPlay.ChargeEnergy(s) then return nil end
             -- 由搜刮点类型决定收益档位加成后，走标准掉落
-            local drop = MiniPlayEngine.RollLoot(s, "raid", GameEngine.rng)
+            local drop = MiniPlayEngine.RollLoot(s, "raid", GameEngine.rng, true)
             MiniPlayEngine.BoostDropTier(drop, spotDef.tierBonus or 0)
             MiniPlayEngine.ApplyDrop(s, "raid", drop, 0)
             sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
@@ -718,7 +718,10 @@ function PcMiniPlayStage.Open(gameKey, opts)
         end, function()
             PcMiniPlayStage.Refresh()
             if onActionCb then onActionCb() end
-        end, GameEngine.rng)
+        end, GameEngine.rng, function()
+            local sNow = stateRef and stateRef()
+            return ManualPlay.CanAfford(sNow)
+        end)
     end
     PcMiniPlayStage._mount()
     if root_ then root_:SetVisible(not manualEmbedded_) end

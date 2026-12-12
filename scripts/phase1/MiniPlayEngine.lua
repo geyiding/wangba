@@ -441,7 +441,8 @@ function MiniPlayEngine.CreateSession(gameKey, rng)
     return sess
 end
 
-function MiniPlayEngine.RollLoot(s, gameKey, rng)
+---@param manual? boolean 亲自上手结算：乘手操收益系数（旧的无脑点屏模式不传）
+function MiniPlayEngine.RollLoot(s, gameKey, rng, manual)
     local cfg = MiniPlayEngine.GetConfig(gameKey)
 
     local tiers = { "gray", "blue", "purple", "gold", "red" }
@@ -468,8 +469,10 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng)
     local mul = randFloat(rng, meta.mulMin, meta.mulMax)
     local sk = (s and s.p1 and s.p1.skill and s.p1.skill[gameKey]) or 5
     local skillMul = 1.0 + math.max(0, sk - 5) * 0.005
-    -- 手操收益系数：亲自上手比挂机费精力，单位收益相应更高
-    local rawAmt = (cfg.baseUnit or 1.0) * mul * skillMul * (MiniPlayEngine.MANUAL_YIELD_MUL or 1.0)
+    local rawAmt = (cfg.baseUnit or 1.0) * mul * skillMul
+    if manual then
+        rawAmt = rawAmt * MiniPlayEngine.MANUAL_YIELD_MUL
+    end
 
     local amount, fans, winBonus, valText
     if gameKey == "boost" then

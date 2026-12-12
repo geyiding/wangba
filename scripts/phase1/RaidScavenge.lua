@@ -122,10 +122,11 @@ function RaidScavenge.GetState()
     return S
 end
 
-function RaidScavenge.SetCallbacks(onSettle, onRefresh, rng)
+function RaidScavenge.SetCallbacks(onSettle, onRefresh, rng, canAfford)
     S.onSettle = onSettle
     S.onRefresh = onRefresh
     S.rng = rng
+    S.canAfford = canAfford
 end
 
 local function nextInt(lo, hi)
@@ -162,6 +163,12 @@ function RaidScavenge.TapScene()
     local st = S.spot
     if not st then return false end
     if st.phase == "idle" then
+        -- 精力不够一处的消耗就别开搜，免得玩家白走完破译流程才被拒
+        if S.canAfford and not S.canAfford() then
+            Audio.Play("wb_alert")
+            RaidScavenge._refresh()
+            return false
+        end
         if st.def.crack then
             -- 找线索：密码的 3 位数字散落在画面里，点齐才能开锁（对应原作「先破译再开箱」）
             st.phase = "clue"
@@ -367,7 +374,14 @@ end
 function RaidScavenge.Resolve()
     local st = S.spot
     if not st or st.phase ~= "spin" then return end
-    local tier = S.onSettle and S.onSettle(st.def) or "gray"
+    local tier = S.onSettle and S.onSettle(st.def) or nil
+    if not tier then
+        -- 结算被拒（精力不足）：不翻牌、不进账，退回待搜刮状态
+        st.phase = "idle"
+        st.spinSpeed = 0
+        RaidScavenge._refresh()
+        return
+    end
     st.dropTier = tier
     local pool = RaidScavenge.LOOT[tier] or RaidScavenge.LOOT.gray
     st.dropItem = pool[((S.spotIdx * 3 + tier:len()) % #pool) + 1]
