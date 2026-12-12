@@ -42,6 +42,7 @@ local NarrativeModals = require("ui/NarrativeModals")
 local SystemModals = require("ui/SystemModals")
 local PcDesktopModal = require("ui/PcDesktopModal")
 local PcMiniPlayStage = require("ui/PcMiniPlayStage")
+local ManualPlay = require("phase1/ManualPlay")
 local ReceptionModal = require("ui/ReceptionModal")
 local SocialModal = require("ui/SocialModal")
 local PhoneModal = require("ui/PhoneModal")
@@ -483,6 +484,11 @@ local function BuildRootUI()
         end,
         onOpenWindow = function(key)
             local ok = GameEngine.OpenWorkWindow(key)
+            -- 默认亲自上手：有专属手操玩法的游戏，开窗后直接进手操（画在屏幕里）
+            if ok and ManualPlay.HasMode(key) and not PcMiniPlayStage.IsOpen()
+                and PcDesktopModal.IsOpen() and not MultiOpenModal.IsOpen() then
+                PcDesktopModal.OpenMiniPlay(key)
+            end
             RefreshAllHud()
             return ok
         end,

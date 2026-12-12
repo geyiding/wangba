@@ -1732,10 +1732,6 @@ function PcDesktopModal.Build(getStateFn, actions)
                             end
                             if opened > 0 then
                                 viewMode_ = "live"
-                                -- 多开：默认手操，被手操的是最后开的那个窗口
-                                if ManualPlay.HasMode(selectedKey_) and not PcMiniPlayStage.IsOpen() then
-                                    PcDesktopModal.OpenMiniPlay(selectedKey_)
-                                end
                                 PcDesktopModal.Refresh()
                                 if actionsRef.onAction then actionsRef.onAction() end
                             end
@@ -1744,14 +1740,7 @@ function PcDesktopModal.Build(getStateFn, actions)
                     end
                 end
                 local ok = fn(selectedKey_)
-                if ok then
-                    viewMode_ = "live"
-                    -- 默认亲自上手：该游戏有专属手操玩法时，开窗后直接进手操（画在屏幕里）
-                    if ManualPlay.HasMode(selectedKey_) and not PcMiniPlayStage.IsOpen() then
-                        PcDesktopModal.OpenMiniPlay(selectedKey_)
-                    end
-                    PcDesktopModal.Refresh()
-                end
+                if ok then viewMode_ = "live"; PcDesktopModal.Refresh() end
             end
         end,
     }
@@ -2093,6 +2082,11 @@ function PcDesktopModal.OpenMiniPlay(gameKey)
     local s = stateRef and stateRef()
     if not s or not s.p1 then return false end
     local key = gameKey or selectedKey_ or "gold"
+    -- 只有带专属手操玩法的游戏才能「亲自上手」，其余保持原来的自动演出
+    if not ManualPlay.HasMode(key) then
+        State.Toast("这款游戏暂不支持亲自上手")
+        return false
+    end
     local ok, reason = MiniPlayEngine.CanPlay(s, key)
     if not ok then
         State.Toast(reason or "当前暂无法上手")

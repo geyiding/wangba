@@ -17,8 +17,8 @@ local MiniPlayEngine = {}
 
 MiniPlayEngine.COOLDOWN_SEC = 5.0
 
--- 亲自上手的收益系数（手操每处扣 4 点精力，是挂机节奏下原 3 点的更贵替代）
-MiniPlayEngine.MANUAL_YIELD_MUL = 1.0
+-- 亲自上手的收益系数：实测校准为挂机时薪的约 3 倍（精力消耗约 5 倍），手操是「拿精力换时薪」
+MiniPlayEngine.MANUAL_YIELD_MUL = 2.0
 
 MiniPlayEngine.TIER_ORDER = { gray = 1, blue = 2, purple = 3, gold = 4, red = 5 }
 
