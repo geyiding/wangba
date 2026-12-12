@@ -1452,11 +1452,12 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     local monitorStand = PhysicalMonitorStand { width = "94%", height = 34, flexShrink = 0, getState = stateRef }
 
-    -- 亲自上手的控制条：显示器下方一行（阶段按钮 + 切自动 + 无操作倒计时），手操激活时替换桌面控制台
+    -- 亲自上手的控制区：显示器下方（本场收益 + 阶段按钮 + 切自动 + 无操作倒计时），手操激活时替换桌面控制台
     manualBarHost_ = UI.Panel {
-        width = "94%", height = 54, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        paddingHorizontal = 6, onClick = function() end,
-        children = { NeutralGlassBar { radius = 11 } },
+        width = "94%", height = 154, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        paddingHorizontal = 10, paddingVertical = 8, flexDirection = "column", justifyContent = "flex-end",
+        onClick = function() end,
+        children = { NeutralGlassBar { radius = 12 } },
     }
     manualBarHost_:SetVisible(false)
 
@@ -2011,15 +2012,16 @@ function PcDesktopModal.Build(getStateFn, actions)
     return overlay_
 end
 
---- 手操开/关时切换版面：手操时显示器撑大盖住桌面控制台，退出后恢复
+--- 手操开/关时切换版面：手操时显示器撑大占住桌面控制台的位置，退出后恢复
 function PcDesktopModal.ApplyManualLayout(active)
     if not overlay_ then return end
     local s = stateRef and stateRef()
     if active then
         viewMode_ = "live"
+        -- 控制台原高 218 + 间距 6 = 224，全让给显示器，屏幕才放得下破译滚轮
         if monitorBody_ then monitorBody_:SetStyle({ height = 300 }) end
         if deskConsole_ then deskConsole_:SetVisible(false) end
-        if manualBarHost_ then manualBarHost_:SetVisible(true) end
+        if manualBarHost_ then manualBarHost_:SetStyle({ height = 154 }); manualBarHost_:SetVisible(true) end
         if manualScreenHost_ then manualScreenHost_:SetVisible(true) end
     else
         if monitorBody_ then monitorBody_:SetStyle({ height = 230 }) end

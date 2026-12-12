@@ -206,19 +206,36 @@ function RaidScavenge.TapClue(wx, wy, x, y, w, h)
             -- 触屏热区按画布尺寸放大，避免手机上点不中
             local hitR = max(c.r, min(w, h) * 0.11)
             if dx * dx + dy * dy <= hitR * hitR then
-                c.found = true
-                Audio.Play("wb_cash")
-                local all = true
-                for _, cc in ipairs(st.clues) do
-                    if not cc.found then all = false; break end
-                end
-                if all then
-                    RaidScavenge.BeginCrack(st)
-                else
-                    RaidScavenge._refresh()
-                end
-                return true
+                return RaidScavenge.CollectClue(st, c)
             end
+        end
+    end
+    return false
+end
+
+--- 收集一条线索；集齐 3 条自动进入破译
+function RaidScavenge.CollectClue(st, c)
+    c.found = true
+    Audio.Play("wb_cash")
+    local all = true
+    for _, cc in ipairs(st.clues) do
+        if not cc.found then all = false; break end
+    end
+    if all then
+        RaidScavenge.BeginCrack(st)
+    else
+        RaidScavenge._refresh()
+    end
+    return true
+end
+
+--- 主按钮在找线索阶段的动作：自动点掉第一条未找到的线索（给不想找的玩家一个保底）
+function RaidScavenge.AutoCollectClue()
+    local st = S.spot
+    if not st or st.phase ~= "clue" then return false end
+    for _, c in ipairs(st.clues) do
+        if not c.found then
+            return RaidScavenge.CollectClue(st, c)
         end
     end
     return false

@@ -603,6 +603,8 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
                 if not st then return end
                 if st.phase == "idle" then
                     RaidScavenge.TapScene()
+                elseif st.phase == "clue" then
+                    RaidScavenge.AutoCollectClue()
                 elseif st.phase == "crack" then
                     RaidScavenge.TryUnlock()
                 elseif st.phase == "spin" then
@@ -626,6 +628,11 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         text = "", fontSize = 10, fontWeight = "normal", color = UITheme.C.textDim,
         width = "100%", height = 12, textAlign = "center", whiteSpace = "nowrap",
     }
+    -- 嵌入模式下弹窗标题栏不在屏上：用这一行显示本场收益
+    refs.embedTallyLbl = UI.Label {
+        text = "本场 +0.0万", fontSize = 22, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", height = 30, textAlign = "center", whiteSpace = "nowrap",
+    }
 
     -- 画布 / 控制条各占一个「槽」，手操时整槽被挪进显示器，退出时挪回弹窗卡片
     popupCanvasSlot_ = UI.Panel {
@@ -635,6 +642,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
     popupBarSlot_ = UI.Panel {
         width = "100%", height = 46, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         flexDirection = "column", children = {
+            refs.embedTallyLbl,
             UI.Row { width = "100%", height = 42, gap = 8, alignItems = "center", children = { refs.statusLbl, refs.actionBtn, refs.autoBtn } },
             refs.idleLbl,
         },
@@ -724,14 +732,18 @@ function PcMiniPlayStage._mount()
         hosts.screenHost:AddChild(popupCanvasSlot_)
         hosts.barHost:AddChild(popupBarSlot_)
         popupCanvasSlot_:SetStyle({ height = "100%" })
-        popupBarSlot_:SetStyle({ height = 54 })
+        popupBarSlot_:SetStyle({ height = 100 })
         canvas_:SetStyle({ height = "100%" })
+        refs.embedTallyLbl:SetVisible(true)
+        refs.idleLbl:SetHeight(14)
     else
         popupCard_:AddChild(popupCanvasSlot_)
         popupCard_:AddChild(popupBarSlot_)
         popupCanvasSlot_:SetStyle({ height = 264 })
         popupBarSlot_:SetStyle({ height = 46 })
         canvas_:SetStyle({ height = 264 })
+        refs.embedTallyLbl:SetVisible(false)
+        refs.idleLbl:SetHeight(12)
     end
     if hosts and hosts.onModeChange then hosts.onModeChange(manualEmbedded_ == true) end
 end
@@ -849,15 +861,19 @@ function PcMiniPlayStage.Refresh()
         local phase = st and st.phase or "idle"
         refs.tallyLbl:SetText(string.format("本场 +%.1f万", displayYield_))
         refs.tallyLbl:SetFontColor(#particles_ > 0 and UITheme.C.gold or UITheme.C.cyan)
-        -- 嵌入模式下弹窗标题栏不在屏上，把本场收益并进状态行
-        refs.statusLbl:SetText(string.format("第%d处·%s  +%0.1f万", RaidScavenge.GetState().spotIdx,
-            st and st.def.name or "", displayYield_))
-        refs.statusLbl:SetWidth(150)
+        refs.embedTallyLbl:SetText(string.format("本场 +%.1f万", displayYield_))
+        -- 嵌入模式下弹窗标题栏不在屏上，状态行带上搜刮点信息
+        refs.statusLbl:SetText(string.format("第%d处·%s", RaidScavenge.GetState().spotIdx, st and st.def.name or ""))
+        refs.statusLbl:SetWidth(118)
         local lbl, variant = "搜刮", "gold"
         if phase == "idle" then
             lbl, variant = "搜刮这里", "gold"
         elseif phase == "clue" then
-            lbl, variant = "找线索…", "cyan"
+            local found = 0
+            for _, c in ipairs(st.clues) do
+                if c.found then found = found + 1 end
+            end
+            lbl, variant = string.format("找线索 %d/3", found), "cyan"
         elseif phase == "crack" then
             lbl, variant = "开锁", "cyan"
         elseif phase == "spin" then
