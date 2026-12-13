@@ -499,6 +499,33 @@ end
 local hdImages = {}
 local hdFailed = {}
 local hdRetries = {}
+local hdRequested = {}
+
+local function isAssetReady(path)
+    if not cache then return true end
+    local hasExists = (cache.Exists ~= nil)
+    local hasState = (cache.GetDownloadState ~= nil and DOWNLOAD_COMPLETED ~= nil)
+    if not hasExists and not hasState then return true end
+    if hasExists then
+        local okExists, exists = pcall(function() return cache:Exists(path) end)
+        if okExists and exists then return true end
+    end
+    if hasState then
+        local okState, st = pcall(function() return cache:GetDownloadState(path) end)
+        if okState and st == DOWNLOAD_COMPLETED then return true end
+    end
+    if not hdRequested[path] then
+        hdRequested[path] = true
+        pcall(function()
+            if cache.DownloadResource then
+                cache:DownloadResource(path)
+            elseif cache.GetResource then
+                cache:GetResource("Texture2D", path)
+            end
+        end)
+    end
+    return false
+end
 
 function UITheme.ResolvePath(path)
     if type(path) ~= "string" or path == "" then return "" end
@@ -528,6 +555,7 @@ function UITheme.LoadHDImage(nvg, path)
         return rec
     end
     if hdFailed[path] then return nil end
+    if not isAssetReady(path) then return nil end
     local handle = nvgCreateImage(nvg, path, 0)
     if not handle or handle <= 0 then
         local prev = hdRetries[path] or 0
@@ -539,10 +567,14 @@ function UITheme.LoadHDImage(nvg, path)
         if tries >= 240 then hdFailed[path] = true end
         return nil
     end
-    local iw, ih = 16, 16
+    local iw, ih = 0, 0
     if nvgImageSize then
         local w, h = nvgImageSize(nvg, handle)
         if w and w > 0 and h and h > 0 then iw, ih = w, h end
+    end
+    if iw <= 0 or ih <= 0 then
+        if nvgDeleteImage then pcall(nvgDeleteImage, nvg, handle) end
+        return nil
     end
     rec = { handle = handle, w = iw, h = ih }
     hdImages[path] = rec

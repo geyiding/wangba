@@ -18,6 +18,7 @@ local Market = require("phase1/Market")
 local Browser = require("phase1/Browser")
 local Crew = require("phase1/Crew")
 local UITheme = require("ui/UITheme")
+local ManualUiChrome = require("ui/ManualUiChrome")
 local Audio = require("core/AudioService")
 local State = require("core/State")
 local AdService = require("core/AdService")
@@ -1161,19 +1162,19 @@ function PcDesktopModal.Build(getStateFn, actions)
     -- =======================================================================
     refs.topSeatLbl = UI.Label {
         text = "大厅·38号 00:00", fontSize = 12, fontWeight = "normal", color = UITheme.C.white,
-        height = 17, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+        height = 18, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.topCardLbl = UI.Label {
         text = "卡¥0", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold,
-        height = 17, whiteSpace = "nowrap", flexShrink = 0,
+        height = 18, whiteSpace = "nowrap", flexShrink = 0,
     }
     refs.topCashLbl = UI.Label {
         text = "¥68", fontSize = 12.5, fontWeight = "normal", color = UITheme.C.white,
-        height = 17, whiteSpace = "nowrap", flexShrink = 0,
+        height = 19, whiteSpace = "nowrap", flexShrink = 0,
     }
     refs.topEnLbl = UI.Label {
         text = "精68", fontSize = 12, fontWeight = "normal", color = UITheme.C.green,
-        height = 17, whiteSpace = "nowrap", flexShrink = 0,
+        height = 18, whiteSpace = "nowrap", flexShrink = 0,
     }
 
     local collectionBtn = UI.Panel {
@@ -1314,7 +1315,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         refs.qqRows[#refs.qqRows + 1] = { id = msg.id, panel = rowP, name = nameL, dot = uDot }
         qqLeftNodes[#qqLeftNodes + 1] = rowP
     end
-    refs.qqHeaderLbl = UI.Label { text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", height = 14, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.qqHeaderLbl = UI.Label { text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", height = 15, whiteSpace = "nowrap", overflow = "hidden" }
     refs.qqBodyLbl = UI.Label { text = "", fontSize = 9, color = UITheme.C.text, width = "100%", whiteSpace = "normal", lineHeight = 1.25 }
     for rIdx = 1, 2 do
         refs.qqReplyBtns[rIdx] = UITheme.Button {
@@ -1369,15 +1370,15 @@ function PcDesktopModal.Build(getStateFn, actions)
     refs.liveClientIcon = UITheme.HDImage { src = "Textures/ui_hd/icons/cover_gold.png", width = 14, height = 14 }
     refs.liveClientTitle = UI.Label {
         text = "《毒奶粉·搬砖记》", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.white,
-        height = 15, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+        height = 16, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.liveClockLbl = UI.Label {
         text = "LIVE 18:31 · 60 FPS", fontSize = 9, fontWeight = "bold", color = UITheme.C.textSub,
-        height = 13, whiteSpace = "nowrap",
+        height = 14, whiteSpace = "nowrap",
     }
     refs.liveSeatCashLbl = UI.Label {
         text = "窗1/1", fontSize = 9, fontWeight = "bold", color = UITheme.C.green,
-        height = 13, whiteSpace = "nowrap",
+        height = 14, whiteSpace = "nowrap",
     }
     local winMinBtn = UI.Panel {
         width = 18, height = 16, justifyContent = "center", alignItems = "center", borderRadius = 3,
@@ -1454,10 +1455,10 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     -- 亲自上手的控制区：显示器下方（本场收益 + 阶段按钮 + 切自动 + 无操作倒计时），手操激活时替换桌面控制台
     manualBarHost_ = UI.Panel {
-        width = "94%", height = 154, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        paddingHorizontal = 10, paddingVertical = 8, flexDirection = "column", justifyContent = "flex-end",
+        width = "94%", height = 148, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        paddingHorizontal = 24, paddingVertical = 18, flexDirection = "column", justifyContent = "center",
         onClick = function() end,
-        children = { NeutralGlassBar { radius = 12 } },
+        children = { ManualUiChrome.CyberDeckBg {} },
     }
     manualBarHost_:SetVisible(false)
 
@@ -1541,7 +1542,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         local thumbBg = ThumbTabBg {}
         local tLbl = UI.Label {
             text = "窗" .. wIdx, fontSize = 9.5, fontWeight = "normal", color = UITheme.C.white,
-            width = "100%", height = 12, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+            width = "100%", height = 15, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
         }
         local closeTiny = UI.Panel {
             position = "absolute", right = 2, top = 2, width = 12, height = 12,
@@ -1594,11 +1595,11 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     -- C3. 中部业务区 · 桌面选游戏简洁卡 (consoleDesktopPanel_, height = 120)
-    refs.deckGameTitle = UI.Label { text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, height = 18, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    refs.deckRateTag = UI.Label { text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.white, height = 16, flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.deckGameTitle = UI.Label { text = "", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, height = 20, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.deckRateTag = UI.Label { text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.white, height = 17, flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.deckMultiTag = UI.Label { text = "", fontSize = 10.5, fontWeight = "normal", color = UITheme.C.amber, height = 16, whiteSpace = "nowrap", flexShrink = 0 }
-    refs.deckSkillLbl = UI.Label { text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.green, height = 16, whiteSpace = "nowrap", flexShrink = 0 }
-    refs.featDesc = UI.Label { text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.textSub, width = "100%", height = 16, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.deckSkillLbl = UI.Label { text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.green, height = 17, whiteSpace = "nowrap", flexShrink = 0 }
+    refs.featDesc = UI.Label { text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.textSub, width = "100%", height = 17, whiteSpace = "nowrap", overflow = "hidden" }
 
     refs.raidTierBtns = {}
     local raidTierKids = {}
@@ -1747,11 +1748,11 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     consoleDesktopPanel_ = UI.Panel {
-        width = "100%", height = 120, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 7,
+        width = "100%", height = 120, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6,
         flexDirection = "column", justifyContent = "space-between", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             NeutralGlassBar { radius = 12 },
-            UI.Row { id = "pc_deck_title_row", width = "100%", height = 18, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.deckGameTitle, refs.deckRateTag, refs.deckMultiTag, refs.deckSkillLbl } },
+            UI.Row { id = "pc_deck_title_row", width = "100%", height = 20, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.deckGameTitle, refs.deckRateTag, refs.deckMultiTag, refs.deckSkillLbl } },
             refs.featDesc,
             refs.raidTierRow,
             UI.Row { id = "pc_deck_skill_row", width = "100%", height = 22, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.skillBar, refs.skillScalingLbl, refs.raidAdBtn, refs.practiceBtn } },
@@ -1762,8 +1763,8 @@ function PcDesktopModal.Build(getStateFn, actions)
     -- C4. 中部业务区 · 「产出 + 进度条」合二为一主卡 (62px) + 去标题疏朗战绩条 (52px) = 120px
     refs.liveHeroImg = PropArtWidget { src = COIN_TEX, width = 42, height = 42, flexShrink = 0 }
     refs.liveYieldLbl = UI.Label {
-        text = "+6.4万", fontSize = 20, fontWeight = "bold", color = UITheme.C.gold,
-        height = 24, flexShrink = 0, whiteSpace = "nowrap",
+        text = "+6.4万", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold,
+        height = 27, flexShrink = 0, whiteSpace = "nowrap",
     }
     refs.liveEstValLbl = UI.Label {
         text = "无色金币 · 估值¥9.2", fontSize = 12, fontWeight = "normal", color = UITheme.C.white,
@@ -1772,7 +1773,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     refs.liveCycleBar = CycleBar { flexGrow = 1, flexBasis = 0, minWidth = 0, height = 6.5 }
     refs.liveCyclePctLbl = UI.Label {
         text = "55%", fontSize = 11.5, fontWeight = "normal", color = UITheme.C.white,
-        height = 16, flexShrink = 0, whiteSpace = "nowrap",
+        height = 18, flexShrink = 0, whiteSpace = "nowrap",
     }
     refs.cashOutBg = GoldGlowBtnBg {}
     refs.cashOutLbl = UI.Label {
@@ -1807,8 +1808,8 @@ function PcDesktopModal.Build(getStateFn, actions)
             UI.Column {
                 flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 46, justifyContent = "space-between",
                 children = {
-                    UI.Row { width = "100%", height = 24, gap = 6, alignItems = "center", children = { refs.liveYieldLbl, refs.liveEstValLbl } },
-                    UI.Row { width = "100%", height = 16, gap = 7, alignItems = "center", children = { refs.liveCycleBar, refs.liveCyclePctLbl } },
+                    UI.Row { width = "100%", height = 27, gap = 6, alignItems = "center", children = { refs.liveYieldLbl, refs.liveEstValLbl } },
+                    UI.Row { width = "100%", height = 18, gap = 7, alignItems = "center", children = { refs.liveCycleBar, refs.liveCyclePctLbl } },
                 },
             },
             refs.cashOutBtn,
@@ -1841,11 +1842,11 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     refs.liveLogLbls[1] = UI.Label {
-        text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.white, height = 16,
+        text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.white, height = 17,
         width = "100%", flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.ambientChatterLbl = UI.Label {
-        text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.textSub, height = 16,
+        text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.textSub, height = 17,
         width = "100%", flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
 
@@ -2024,10 +2025,10 @@ function PcDesktopModal.ApplyManualLayout(active)
     local s = stateRef and stateRef()
     if active then
         viewMode_ = "live"
-        -- 控制台原高 218 + 间距 6 = 224，全让给显示器，屏幕才放得下破译滚轮
-        if monitorBody_ then monitorBody_:SetStyle({ height = 300 }) end
+        -- 控制台原高 218 + 间距 6 = 224，撑高显示器以容纳横版/等距长玩法
+        if monitorBody_ then monitorBody_:SetStyle({ height = 316 }) end
         if deskConsole_ then deskConsole_:SetVisible(false) end
-        if manualBarHost_ then manualBarHost_:SetStyle({ height = 154 }); manualBarHost_:SetVisible(true) end
+        if manualBarHost_ then manualBarHost_:SetStyle({ height = 148 }); manualBarHost_:SetVisible(true) end
         if manualScreenHost_ then manualScreenHost_:SetVisible(true) end
     else
         if monitorBody_ then monitorBody_:SetStyle({ height = 230 }) end
@@ -2188,8 +2189,11 @@ function PcDesktopModal.Refresh()
     refs.topEnLbl:SetText(string.format("精%d", enVal))
     refs.topEnLbl:SetFontColor(enVal < 25 and UITheme.C.red or UITheme.C.green)
 
+    local manualOn = PcMiniPlayStage and PcMiniPlayStage.IsManualEmbedded and PcMiniPlayStage.IsManualEmbedded()
     if not p1.pcOnline then
         viewMode_ = "boot"
+    elseif manualOn then
+        viewMode_ = "live"
     elseif viewMode_ == "boot" then
         viewMode_ = hasAnyWork and "live" or "desktop"
     elseif viewMode_ == "live" and not hasAnyWork then
@@ -2199,8 +2203,8 @@ function PcDesktopModal.Refresh()
     local isBoot = (viewMode_ == "boot")
     local isLive = (viewMode_ == "live")
     setVis(screenBootView_, isBoot)
-    setVis(screenDesktopView_, (not isBoot) and (not isLive))
-    setVis(screenLiveView_, (not isBoot) and isLive)
+    setVis(screenDesktopView_, (not isBoot) and (not isLive) and (not manualOn))
+    setVis(screenLiveView_, (not isBoot) and (isLive or manualOn))
     setVis(consoleBootView_, isBoot)
     setVis(consoleOnlineWrap_, not isBoot)
     setVis(consoleDesktopPanel_, (not isBoot) and (not isLive))

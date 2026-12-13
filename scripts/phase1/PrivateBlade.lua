@@ -1,555 +1,824 @@
 -- ============================================================================
--- PrivateBlade: 《一刀999·贪玩》亲自砍 Boss（传奇式技能连招）
---   同一块画布内完成：挑技能 → 蓄力读条 → 斩击结算 → 收下
---   * 底部是 4 格技能盘（烈火剑法 / 逐日剑法 / 开天斩 / 施毒术），各有品质与蓄力时长
---   * 选中的技能先走一段蓄力读条（剑气聚拢），读完才结算伤害与掉落
---   * 伤害数字、品质色、刀光弧线全部按搜刮那套标准绘制
+-- PrivateBlade: 《一刀999·贪玩》热血传奇 · 5层打宝砍教主 + 满屏冲天光柱
+--   * 5 层递进沙城Boss塔：猪洞七层 -> 祖玛阁 -> 赤月魔穴 -> 魔龙血域 -> 沙巴克皇宫
+--   * 45° 等距殿堂底图 + 真序列帧屠龙战士/魔龙教主/祖玛卫士 + 红蓝双晶球 + 4 圆形绝学
+--   * 施毒禁疗回血 + 躲红圈反击 + 开天斩 -999999 + 满屏 9~12 道冲天光柱点划扫捡
 -- ============================================================================
 local UITheme = require("ui/UITheme")
+local SpriteSheet = require("ui/SpriteSheet")
+local NumberFont = require("ui/NumberFont")
+local ManualUiChrome = require("ui/ManualUiChrome")
 local Audio = require("core/AudioService")
 
 local PrivateBlade = {}
 
 local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.sin, math.cos, math.abs, math.pi
-local TAU = pi * 2
 
-local TIER_COL = {
-    gray   = { 176, 188, 206 },
-    blue   = {  96, 190, 255 },
-    purple = { 210, 130, 255 },
-    gold   = { 255, 206,  84 },
-    red    = { 255,  86,  96 },
+local BG_SABAK  = "Textures/ui_hd/pc/scene_private.png"
+local BG_MOLONG = "Textures/ui_hd/pc/scene_private_molong.png"
+local HERO_SPR  = "Textures/ui_hd/pc/manual/priv_hero_sheet.png"
+local BOSS_SPR  = "Textures/ui_hd/pc/manual/priv_boss_sheet.png"
+local LOOT_SPR  = "Textures/ui_hd/pc/manual/priv_loot_sheet.png"
+local SKILLS_SPR = "Textures/ui_hd/pc/manual/priv_skills_sheet.png"
+local VFX_SLASH = "Textures/ui_hd/pc/vfx/vfx_slash.png"
+local VFX_FIRE  = "Textures/ui_hd/pc/vfx/vfx_fire.png"
+local VFX_BURST = "Textures/ui_hd/pc/vfx/vfx_burst.png"
+local VFX_POIS  = "Textures/ui_hd/pc/vfx/vfx_poison.png"
+
+local FLOOR_EN_COST = 2
+local MAX_FLOORS = 5
+
+local FLOORS = {
+    { idx = 1, name = "猪洞七层·白野猪", bg = BG_SABAK,  bars = 3, bossHp = 2300, tierBonus = 0, yieldMul = 0.82 },
+    { idx = 2, name = "祖玛阁·祖玛教主", bg = BG_SABAK,  bars = 3, bossHp = 3200, tierBonus = 1, yieldMul = 1.05 },
+    { idx = 3, name = "赤月魔穴·血魔",   bg = BG_SABAK,  bars = 4, bossHp = 4300, tierBonus = 1, yieldMul = 1.32 },
+    { idx = 4, name = "魔龙血域·魔龙神", bg = BG_MOLONG, bars = 4, bossHp = 5600, tierBonus = 2, yieldMul = 1.68 },
+    { idx = 5, name = "沙巴克·终极教主", bg = BG_MOLONG, bars = 5, bossHp = 7200, tierBonus = 3, yieldMul = 2.28 },
 }
-PrivateBlade.TIER_COL = TIER_COL
 
--- 技能盘：品质越高蓄力越久、加成越高
----@class BladeSkill
----@field key string
----@field name string
----@field tier string
----@field charge number   蓄力秒数
----@field bonus integer   掉落档位加成
----@field art string      程序化图形名
----@type BladeSkill[]
 local SKILLS = {
-    { key = "fire",  name = "烈火剑法", tier = "blue",   charge = 1.5, bonus = 0, art = "fire" },
-    { key = "sun",   name = "逐日剑法", tier = "purple", charge = 2.0, bonus = 1, art = "sun" },
-    { key = "sky",   name = "开天斩",   tier = "gold",   charge = 2.6, bonus = 2, art = "sky" },
-    { key = "poison", name = "施毒术",  tier = "gray",   charge = 1.2, bonus = 0, art = "poison" },
+    { key = "fire",   name = "烈火", cd = 1.8, mpCost = 0,  dmg = 340, aoe = false, frame = 2, vfx = VFX_SLASH, col = { 255, 146, 54 } },
+    { key = "half",   name = "半月", cd = 2.9, mpCost = 10, dmg = 420, aoe = true,  frame = 2, vfx = VFX_FIRE,  col = { 255, 212, 76 } },
+    { key = "sky",    name = "开天", cd = 5.2, mpCost = 20, dmg = 920, aoe = true,  frame = 3, vfx = VFX_BURST, col = { 255, 76, 86 } },
+    { key = "poison", name = "施毒", cd = 4.6, mpCost = 12, dmg = 210, aoe = false, frame = 1, vfx = VFX_POIS,  col = { 82, 232, 146 } },
 }
 PrivateBlade.SKILLS = SKILLS
 
----@class BladeState
----@field phase string          idle | charge | reveal
----@field skillIdx integer
----@field chargeT number
----@field chargeDur number
----@field hp number             0~1
----@field hitT number
----@field dmg number
----@field dmgTier string
----@field sparks table[]
----@field onSettle (fun(skill: BladeSkill): string|nil)|nil
----@field onRefresh (fun())|nil
-local S = {
-    phase = "idle",
-    skillIdx = 1,
-    chargeT = 0,
-    chargeDur = 2.0,
-    hp = 1.0,
-    hitT = 0,
-    dmg = 0,
-    dmgTier = "gray",
-    sparks = {},
-    onSettle = nil,
-    onRefresh = nil,
+local LOOT_CATALOG = {
+    { iconIdx = 5, name = "金元宝",   tier = "gray",   col = { 232, 236, 245 }, w = 26 },
+    { iconIdx = 4, name = "裁决之杖", tier = "blue",   col = { 86, 198, 255 },  w = 24 },
+    { iconIdx = 3, name = "圣战宝甲", tier = "purple", col = { 214, 126, 255 }, w = 22 },
+    { iconIdx = 6, name = "龙纹宝箱", tier = "purple", col = { 130, 238, 178 }, w = 14 },
+    { iconIdx = 2, name = "麻痹特戒", tier = "gold",   col = { 255, 206, 72 },  w = 10 },
+    { iconIdx = 1, name = "屠龙至尊", tier = "red",    col = { 255, 78, 92 },   w = 4  },
 }
 
+local TIER_RANK = { gray = 1, blue = 2, purple = 3, gold = 4, red = 5 }
+local BAR_COLORS = {
+    { 235, 62, 74 },
+    { 255, 152, 56 },
+    { 246, 214, 72 },
+    { 92, 214, 128 },
+    { 182, 118, 255 },
+}
+
+local S = {
+    phase = "fight",     -- fight | loot | floor_choice | done
+    floorIdx = 1,
+    runIdx = 1,
+    skillIdx = 1,
+    hp = 100,
+    maxHp = 100,
+    mp = 100,
+    maxMp = 100,
+    cds = { 0, 0, 0, 0 },
+    heroX = 0.25,
+    heroFrame = 0,
+    heroActT = 0,
+    bossHp = 1800,
+    bossMaxHp = 1800,
+    bossFrame = 0,
+    bossHitT = 0,
+    bossAtkT = 0,
+    poisonT = 0,
+    poisonTickT = 0,
+    guardHp = 480,
+    guardMaxHp = 480,
+    guardHitT = 0,
+    warnT = 0,
+    warnCd = 5.5,
+    vfx = {},
+    beams = {},          -- { rx, ry, startX, startY, t, popDur, picked, iconIdx, name, tier, col }
+    pickedCount = 0,
+    settledFloor = false,
+    shakeT = 0,
+    flashT = 0,
+    flashCol = { 255, 212, 72 },
+    floatPool = NumberFont.CreateFloatPool(44),
+    view = { x = 0, y = 0, w = 320, h = 296 },
+    onSettle = nil,
+    onRefresh = nil,
+    rng = nil,
+    canAfford = nil,
+}
+
+local function nextInt(lo, hi)
+    local rng = S.rng
+    if rng and rng.Int then return rng:Int(lo, hi) end
+    return math.random(lo, hi)
+end
+
+local function nextFloat(lo, hi)
+    local rng = S.rng
+    if rng and rng.Next then return lo + rng:Next() * (hi - lo) end
+    return lo + math.random() * (hi - lo)
+end
+
+local function setFont(nvg, size, col, a)
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgFontSize(nvg, size)
+    nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a == nil and 255 or a))
+end
+
+local function setupFloor(idx)
+    local fdef = FLOORS[idx] or FLOORS[1]
+    S.floorIdx = idx
+    S.phase = "fight"
+    S.heroX = 0.25
+    S.heroFrame = 0
+    S.heroActT = 0
+    S.bossMaxHp = fdef.bossHp
+    S.bossHp = fdef.bossHp
+    S.bossFrame = 0
+    S.bossHitT = 0
+    S.bossAtkT = 0
+    S.poisonT = 0
+    S.poisonTickT = 0
+    S.guardMaxHp = 580 + idx * 180
+    S.guardHp = S.guardMaxHp
+    S.guardHitT = 0
+    S.warnT = 0
+    S.warnCd = 5.0
+    S.beams = {}
+    S.pickedCount = 0
+    S.settledFloor = false
+end
+
+local function rollLootEntry(floorBoost)
+    local total = 0
+    for _, item in ipairs(LOOT_CATALOG) do total = total + item.w end
+    local r = nextFloat(0, total)
+    local chosen = LOOT_CATALOG[1]
+    for _, item in ipairs(LOOT_CATALOG) do
+        r = r - item.w
+        if r <= 0 then chosen = item; break end
+    end
+    -- 高层必有至少1-2道极品红/金光柱
+    if floorBoost and chosen.tier == "gray" and nextInt(1, 100) <= 55 then
+        chosen = LOOT_CATALOG[nextInt(5, 6)]
+    end
+    return chosen
+end
+
+local function spawnGroundPillars(tierFromSettle)
+    local list = {}
+    local cnt = min(12, 8 + S.floorIdx)
+    for i = 1, cnt do
+        local isHigh = (i == 1) or (i == 2 and S.floorIdx >= 3)
+        local item = rollLootEntry(isHigh)
+        if i == 1 and (tierFromSettle == "red" or tierFromSettle == "gold") then
+            item = LOOT_CATALOG[tierFromSettle == "red" and 6 or 5]
+        end
+        local colN = ((i - 1) % 4)
+        local rowN = floor((i - 1) / 4)
+        local rx = min(0.88, max(0.16, 0.24 + colN * 0.19 + nextFloat(-0.04, 0.04)))
+        local ry = min(0.76, max(0.42, 0.44 + rowN * 0.14 + nextFloat(-0.02, 0.02)))
+        list[#list + 1] = {
+            rx = rx,
+            ry = ry,
+            startX = 0.68,
+            startY = 0.46,
+            t = 0,
+            popDur = 0.28 + (i % 3) * 0.06,
+            picked = false,
+            iconIdx = item.iconIdx,
+            name = item.name,
+            tier = item.tier,
+            col = item.col,
+        }
+    end
+    S.beams = list
+    S.pickedCount = 0
+end
+
+function PrivateBlade._refresh()
+    if S.onRefresh then S.onRefresh() end
+end
+
 function PrivateBlade.Reset()
-    S.phase = "idle"
+    S.runIdx = 1
     S.skillIdx = 1
-    S.chargeT = 0
-    S.hp = 1.0
-    S.hitT = 0
-    S.dmg = 0
-    S.sparks = {}
+    S.hp = 100
+    S.mp = 100
+    S.cds = { 0, 0, 0, 0 }
+    S.vfx = {}
+    S.shakeT = 0
+    S.flashT = 0
+    S.floatPool = NumberFont.CreateFloatPool(44)
+    setupFloor(1)
 end
 
 function PrivateBlade.GetState()
     return S
 end
 
-function PrivateBlade.SetCallbacks(onSettle, onRefresh)
+function PrivateBlade.SetCallbacks(onSettle, onRefresh, rng, canAfford)
     S.onSettle = onSettle
     S.onRefresh = onRefresh
+    S.rng = rng
+    S.canAfford = canAfford
 end
 
-local function refresh()
-    if S.onRefresh then S.onRefresh() end
+function PrivateBlade.OnExit()
+    if S.phase == "loot" and not S.settledFloor then
+        PrivateBlade.SweepAllLoot()
+    end
 end
 
---- 点第 idx 格技能：进入蓄力
-function PrivateBlade.PickSkill(idx)
-    if S.phase ~= "idle" then return false end
+function PrivateBlade.GetHudStatus()
+    local fdef = FLOORS[S.floorIdx] or FLOORS[1]
+    local stTxt = string.format("%d/%d层·%s", S.floorIdx, MAX_FLOORS, fdef.name)
+    if S.phase == "fight" then
+        if S.warnT > 0 then
+            return "教主怒击·点左侧闪避", "侧闪反击", "cyan"
+        end
+        local cta = (S.cds[3] <= 0 and S.mp >= 20) and "开天一击"
+            or (S.poisonT <= 0.5 and S.cds[4] <= 0 and "施毒禁疗" or "烈火连砍")
+        return stTxt, cta, "gold"
+    elseif S.phase == "loot" then
+        return string.format("光柱爆装 %d/%d", S.pickedCount, #S.beams), "一键扫光", "green"
+    elseif S.phase == "floor_choice" then
+        local canUp = (S.floorIdx < MAX_FLOORS) and (not S.canAfford or S.canAfford(FLOOR_EN_COST))
+        return stTxt, canUp and "传送下层" or "回城落袋", canUp and "gold" or "green"
+    elseif S.phase == "done" then
+        return "沙巴克通关·大爆!", "再砍一轮", "gold"
+    end
+    return stTxt, "烈火连砍", "gold"
+end
+
+-- ---------------------------------------------------------------------------
+-- 几何布局（底部 46px 传奇经典双晶球 + 4 圆形技能）
+-- ---------------------------------------------------------------------------
+function PrivateBlade.SkillCircleCenter(idx, x, y, w, h)
+    local cy = y + h - 25
+    local span = min(w - 94, 196)
+    local startX = x + (w - span) * 0.5
+    local step = span / 3
+    return startX + (idx - 1) * step, cy, 18
+end
+
+function PrivateBlade.ChoiceRects(x, y, w, h)
+    local bw, bh = min(114, (w - 46) * 0.5), 34
+    local gap = 12
+    local sx = x + (w - bw * 2 - gap) * 0.5
+    local sy = y + h * 0.62
+    return {
+        nextBtn = { x = sx, y = sy, w = bw, h = bh },
+        bankBtn = { x = sx + bw + gap, y = sy, w = bw, h = bh },
+    }
+end
+
+-- ---------------------------------------------------------------------------
+-- 动作触发
+-- ---------------------------------------------------------------------------
+local function killBoss()
+    local fdef = FLOORS[S.floorIdx] or FLOORS[1]
+    S.bossHp = 0
+    S.guardHp = 0
+    S.warnT = 0
+    S.flashT = 0.65
+    S.flashCol = { 255, 206, 72 }
+    S.shakeT = 0.34
+    local settleTier = "gold"
+    if S.onSettle and not S.settledFloor then
+        local canCharge = (not S.canAfford) or S.canAfford(FLOOR_EN_COST)
+        local tOut = S.onSettle({
+            chargeEn = canCharge and FLOOR_EN_COST or 0,
+            tierBonus = fdef.tierBonus or 0,
+            yieldMul = canCharge and (fdef.yieldMul or 1.0) or 0.55,
+        })
+        if tOut then settleTier = tOut end
+        S.settledFloor = true
+    end
+    S.phase = "loot"
+    spawnGroundPillars(settleTier)
+    Audio.Play("wb_mythic")
+    PrivateBlade._refresh()
+end
+
+function PrivateBlade.CastSkill(idx)
+    if S.phase ~= "fight" then return false end
     local sk = SKILLS[idx]
     if not sk then return false end
-    S.skillIdx = idx
-    S.phase = "charge"
-    S.chargeT = 0
-    S.chargeDur = sk.charge
-    Audio.Play("wb_click")
-    refresh()
-    return true
-end
-
---- 蓄力读完：结算伤害与掉落
-function PrivateBlade.Resolve()
-    if S.phase ~= "charge" then return false end
-    local sk = SKILLS[S.skillIdx]
-    local tier = S.onSettle and S.onSettle(sk) or nil
-    if not tier then
-        S.phase = "idle"
-        S.chargeT = 0
-        refresh()
-        return false
-    end
-    -- 伤害量随品质放大，数字上也要有「一刀999」的爽感
-    local base = { gray = 999, blue = 9999, purple = 99999, gold = 999999, red = 9999999 }
-    S.dmg = base[tier] or 999
-    S.dmgTier = tier
-    S.hp = max(0, S.hp - (sk.bonus >= 2 and 1.0 or 0.45))
-    S.hitT = 0.45
-    S.phase = "reveal"
-    S.sparks = {}
-    Audio.Play((tier == "red" or tier == "gold") and "wb_bigdrop" or "wb_cash")
-    refresh()
-    return true
-end
-
---- 收下：回技能盘（Boss 没死就继续，死了重置）
-function PrivateBlade.Collect()
-    if S.phase ~= "reveal" then return false end
-    S.phase = "idle"
-    S.chargeT = 0
-    if S.hp <= 0 then
-        S.hp = 1.0
-    end
-    Audio.Play("wb_click")
-    refresh()
-    return true
-end
-
---- 画布点击：技能盘区域选技能，其余按当前阶段推进
-function PrivateBlade.TapCanvas(wx, wy, x, y, w, h)
-    if S.phase == "idle" then
-        local rx, ry, rw, rh = PrivateBlade.SkillRect(x, y, w, h)
-        if wx >= rx and wx <= rx + rw and wy >= ry and wy <= ry + rh then
-            local i = floor((wx - rx) / rw * #SKILLS) + 1
-            return PrivateBlade.PickSkill(min(#SKILLS, max(1, i)))
+    if (S.cds[idx] or 0) > 0 or S.mp < sk.mpCost then
+        if idx ~= 1 and (S.cds[1] or 0) <= 0 then
+            idx = 1
+            sk = SKILLS[1]
+        else
+            return false
         end
-        return false
     end
-    if S.phase == "reveal" then
-        return PrivateBlade.Collect()
+
+    S.skillIdx = idx
+    S.cds[idx] = sk.cd
+    S.mp = min(S.maxMp, max(0, S.mp - sk.mpCost + (idx == 1 and 8 or 0)))
+    S.heroX = 0.36
+    S.heroFrame = sk.frame
+    S.heroActT = 0.36
+
+    local view = S.view
+    local bx = view.x + view.w * 0.72
+    local by = view.y + view.h * 0.52
+    local isMega = (idx == 3)
+    local dmg = floor(sk.dmg * (1 + (S.floorIdx - 1) * 0.14) + nextInt(-30, 50))
+    S.bossHp = max(0, S.bossHp - dmg)
+    S.bossHitT = 0.30
+    S.bossFrame = 2
+
+    if idx == 4 then
+        S.poisonT = 6.0
+        S.poisonTickT = 0.8
+    elseif idx == 2 then
+        local healAmt = 14
+        S.hp = min(S.maxHp, S.hp + healAmt)
+        if S.floatPool then
+            S.floatPool:Spawn("heal", healAmt, view.x + view.w * S.heroX, view.y + view.h * 0.42)
+        end
+    end
+
+    if (sk.aoe or S.guardHp > 0) and S.guardHp > 0 then
+        local gDmg = floor(dmg * (sk.aoe and 0.9 or 0.4))
+        S.guardHp = max(0, S.guardHp - gDmg)
+        S.guardHitT = 0.28
+    end
+
+    -- 视觉超爽传奇跳字：将真实千级扣血视觉映射为 99999 / 999999 爽感大字，X 约束在画布内防右侧裁切
+    local showDmg = (idx == 3) and 999999 or (idx == 1 and 99999 or dmg * 100)
+    if S.floatPool then
+        local popX = min(view.x + view.w - 86, max(view.x + 82, bx + nextInt(-26, -6)))
+        S.floatPool:Spawn(idx == 4 and "poison" or "crit", -showDmg, popX, by - (idx == 4 and 18 or 42))
+    end
+    S.vfx[#S.vfx + 1] = { sheet = sk.vfx, x = bx, y = by - 8, t = 0, dur = 0.46, scale = isMega and 1.25 or 0.95 }
+    S.shakeT = isMega and 0.30 or 0.14
+    Audio.Play(isMega and "wb_bigdrop" or "wb_click")
+
+    if S.bossHp <= 0 then
+        killBoss()
+    else
+        PrivateBlade._refresh()
+    end
+    return true
+end
+
+function PrivateBlade.DodgeLeft()
+    if S.phase ~= "fight" then return false end
+    S.heroX = 0.16
+    S.heroFrame = 1
+    S.heroActT = 0.30
+    S.warnT = 0
+    S.cds[1] = 0 -- 闪避刷新烈火剑法
+    Audio.Play("wb_click")
+    PrivateBlade._refresh()
+    return true
+end
+
+local function pickBeam(beam)
+    if not beam or beam.picked then return false end
+    beam.picked = true
+    S.pickedCount = S.pickedCount + 1
+    Audio.Play((beam.tier == "red" or beam.tier == "gold") and "wb_bigdrop" or "wb_cash")
+    if S.pickedCount >= #S.beams then
+        -- 全部捡完，若层内还有未结算的捡宝溢价，小幅回馈红/金拾取感
+        if S.floorIdx >= MAX_FLOORS then
+            S.phase = "done"
+        else
+            S.phase = "floor_choice"
+        end
+    end
+    PrivateBlade._refresh()
+    return true
+end
+
+function PrivateBlade.PickLootAt(wx, wy, x, y, w, h, radius)
+    if S.phase ~= "loot" then return false end
+    local rHit = radius or 24
+    local hitAny = false
+    for _, bm in ipairs(S.beams) do
+        if not bm.picked then
+            local bx, by = x + w * bm.rx, y + h * bm.ry
+            local dx, dy = wx - bx, wy - by
+            if dx * dx + dy * dy <= rHit * rHit then
+                if pickBeam(bm) then hitAny = true end
+            end
+        end
+    end
+    return hitAny
+end
+
+function PrivateBlade.SweepAllLoot()
+    if S.phase ~= "loot" then return false end
+    for _, bm in ipairs(S.beams) do
+        if not bm.picked then
+            bm.picked = true
+        end
+    end
+    S.pickedCount = #S.beams
+    Audio.Play("wb_cash")
+    if S.floorIdx >= MAX_FLOORS then
+        S.phase = "done"
+    else
+        S.phase = "floor_choice"
+    end
+    PrivateBlade._refresh()
+    return true
+end
+
+function PrivateBlade.NextFloor()
+    if S.phase ~= "floor_choice" then return false end
+    if S.floorIdx >= MAX_FLOORS then
+        S.phase = "done"
+        PrivateBlade._refresh()
+        return true
+    end
+    if S.canAfford and not S.canAfford(FLOOR_EN_COST) then
+        return PrivateBlade.BankAndFinish()
+    end
+    setupFloor(S.floorIdx + 1)
+    S.hp = min(S.maxHp, S.hp + 20)
+    S.mp = min(S.maxMp, S.mp + 30)
+    Audio.Play("wb_click")
+    PrivateBlade._refresh()
+    return true
+end
+
+function PrivateBlade.BankAndFinish()
+    if S.phase ~= "floor_choice" and S.phase ~= "done" then return false end
+    if S.onSettle then
+        S.onSettle({ chargeEn = 0, tierBonus = min(2, S.floorIdx - 1), yieldMul = 0.25 * S.floorIdx })
+    end
+    local nextRun = (S.runIdx or 1) + 1
+    setupFloor(1)
+    S.runIdx = nextRun
+    Audio.Play("wb_cash")
+    PrivateBlade._refresh()
+    return true
+end
+
+function PrivateBlade.TapCanvas(wx, wy, x, y, w, h)
+    if S.phase == "fight" then
+        for i = 1, 4 do
+            local cx, cy, cr = PrivateBlade.SkillCircleCenter(i, x, y, w, h)
+            local dx, dy = wx - cx, wy - cy
+            if dx * dx + dy * dy <= (cr + 8) * (cr + 8) then
+                return PrivateBlade.CastSkill(i)
+            end
+        end
+        if S.warnT > 0 and wx < x + w * 0.30 then
+            return PrivateBlade.DodgeLeft()
+        end
+        return PrivateBlade.CastSkill(1)
+    elseif S.phase == "loot" then
+        if PrivateBlade.PickLootAt(wx, wy, x, y, w, h, 26) then
+            return true
+        end
+        return PrivateBlade.SweepAllLoot()
+    elseif S.phase == "floor_choice" then
+        local rects = PrivateBlade.ChoiceRects(x, y, w, h)
+        local b1, b2 = rects.nextBtn, rects.bankBtn
+        if wx >= b1.x and wx <= b1.x + b1.w and wy >= b1.y and wy <= b1.y + b1.h then
+            return PrivateBlade.NextFloor()
+        elseif wx >= b2.x and wx <= b2.x + b2.w and wy >= b2.y and wy <= b2.y + b2.h then
+            return PrivateBlade.BankAndFinish()
+        end
+        return PrivateBlade.NextFloor()
+    elseif S.phase == "done" then
+        return PrivateBlade.BankAndFinish()
+    end
+    return false
+end
+
+function PrivateBlade.OnPointerMove(wx, wy, x, y, w, h)
+    if S.phase == "loot" then
+        return PrivateBlade.PickLootAt(wx, wy, x, y, w, h, 28)
     end
     return false
 end
 
 function PrivateBlade.PrimaryAction()
-    if S.phase == "idle" then
-        return PrivateBlade.PickSkill(S.skillIdx)
-    elseif S.phase == "reveal" then
-        return PrivateBlade.Collect()
+    if S.phase == "fight" then
+        if S.cds[3] <= 0 and S.mp >= 20 then return PrivateBlade.CastSkill(3)
+        elseif S.poisonT <= 0.5 and S.cds[4] <= 0 and S.mp >= 12 then return PrivateBlade.CastSkill(4)
+        elseif S.cds[2] <= 0 and S.mp >= 10 then return PrivateBlade.CastSkill(2)
+        else return PrivateBlade.CastSkill(1) end
+    elseif S.phase == "loot" then
+        return PrivateBlade.SweepAllLoot()
+    elseif S.phase == "floor_choice" then
+        return PrivateBlade.NextFloor()
+    elseif S.phase == "done" then
+        return PrivateBlade.BankAndFinish()
     end
     return false
 end
 
---- 技能盘区域（画布底部）
-function PrivateBlade.SkillRect(x, y, w, h)
-    local rh = min(h * 0.26, 52)
-    return x + w * 0.06, y + h - rh - 8, w * 0.88, rh
-end
-
--- ---------------------------------------------------------------------------
--- 更新
--- ---------------------------------------------------------------------------
-local function spawnSparks(cx, cy, tier, cnt)
-    local col = TIER_COL[tier] or TIER_COL.gray
-    for i = 1, cnt do
-        local a = (i / cnt) * TAU + (i % 3) * 0.4
-        local sp = 60 + (i % 5) * 28
-        S.sparks[#S.sparks + 1] = {
-            x = cx, y = cy,
-            vx = cos(a) * sp, vy = sin(a) * sp - 30,
-            t = 0, life = 0.4 + (i % 4) * 0.08,
-            col = col, r = 1.4 + (i % 3) * 0.6,
-        }
-    end
-end
-
 function PrivateBlade.Tick(dt)
     local step = min(0.05, max(0, dt or 0))
-    if S.hitT > 0 then S.hitT = max(0, S.hitT - step) end
-    for i = #S.sparks, 1, -1 do
-        local sp = S.sparks[i]
-        sp.t = sp.t + step
-        if sp.t >= sp.life then
-            table.remove(S.sparks, i)
-        else
-            sp.x = sp.x + sp.vx * step
-            sp.y = sp.y + sp.vy * step
-            sp.vy = sp.vy + 180 * step
+    if S.shakeT > 0 then S.shakeT = max(0, S.shakeT - step) end
+    if S.flashT > 0 then S.flashT = max(0, S.flashT - step) end
+    if S.floatPool then S.floatPool:Update(step) end
+
+    for i = 1, 4 do
+        if S.cds[i] > 0 then S.cds[i] = max(0, S.cds[i] - step) end
+    end
+    if S.heroActT > 0 then
+        S.heroActT = max(0, S.heroActT - step)
+        if S.heroActT == 0 then
+            S.heroFrame = 0
+            S.heroX = 0.25
         end
     end
-    if S.phase == "charge" then
-        S.chargeT = S.chargeT + step
-        if S.chargeT >= S.chargeDur then
-            local view = S.view
-            if view then spawnSparks(view.x + view.w * 0.62, view.y + view.h * 0.46, S.dmgTier, 18) end
-            PrivateBlade.Resolve()
+    S.mp = min(S.maxMp, S.mp + step * 4.0)
+
+    for i = #S.vfx, 1, -1 do
+        local vf = S.vfx[i]
+        vf.t = vf.t + step
+        if vf.t >= vf.dur then table.remove(S.vfx, i) end
+    end
+
+    if S.phase == "loot" then
+        for _, bm in ipairs(S.beams) do
+            if bm.t < bm.popDur then bm.t = min(bm.popDur, bm.t + step) end
+        end
+        return
+    end
+
+    if S.phase ~= "fight" then return end
+
+    if S.bossHitT > 0 then
+        S.bossHitT = max(0, S.bossHitT - step)
+        if S.bossHitT == 0 then S.bossFrame = 0 end
+    end
+    if S.bossAtkT > 0 then
+        S.bossAtkT = max(0, S.bossAtkT - step)
+        if S.bossAtkT == 0 then S.bossFrame = 0 end
+    end
+    if S.guardHitT > 0 then S.guardHitT = max(0, S.guardHitT - step) end
+
+    -- 施毒禁疗与持续跳毒
+    if S.poisonT > 0 then
+        S.poisonT = max(0, S.poisonT - step)
+        S.poisonTickT = S.poisonTickT - step
+        if S.poisonTickT <= 0 and S.bossHp > 0 then
+            S.poisonTickT = 0.85
+            local pDmg = 85 + S.floorIdx * 25
+            S.bossHp = max(1, S.bossHp - pDmg)
+            if S.floatPool then
+                S.floatPool:Spawn("poison", -(pDmg * 80), S.view.x + S.view.w * 0.72, S.view.y + S.view.h * 0.36)
+            end
+        end
+    elseif S.bossHp > 0 and S.bossHp < S.bossMaxHp then
+        -- 没上毒时教主微幅回血，鼓励玩家挂毒
+        S.bossHp = min(S.bossMaxHp, S.bossHp + S.bossMaxHp * 0.018 * step)
+    end
+
+    -- 教主重击红圈预警
+    S.warnCd = S.warnCd - step
+    if S.warnCd <= 0 and S.warnT <= 0 then
+        S.warnT = 1.85
+        S.warnCd = 6.2
+        S.bossFrame = 1
+        S.bossAtkT = 0.55
+    end
+    if S.warnT > 0 then
+        S.warnT = S.warnT - step
+        if S.warnT <= 0 and S.heroX > 0.20 then
+            S.hp = max(15, S.hp - 16)
+            S.shakeT = 0.24
+            if S.floatPool then
+                S.floatPool:Spawn("normal", -16, S.view.x + S.view.w * S.heroX, S.view.y + S.view.h * 0.48)
+            end
         end
     end
 end
 
 -- ---------------------------------------------------------------------------
--- 程序化绘制
+-- 渲染（沙城 / 魔龙大殿 + 多管教主血条 + 双晶球4圆技 + 满屏冲天光柱）
 -- ---------------------------------------------------------------------------
-local function setFont(nvg, size, col, a)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgFontSize(nvg, size)
+local function drawBossHpBar(nvg, x, y, w, fdef)
+    local bw = min(w - 36, 218)
+    local bx, by = x + (w - bw) * 0.5, y + 6
+    local bars = fdef.bars or 3
+    local ratio = max(0, min(1, S.bossHp / max(1, S.bossMaxHp)))
+    local totalUnits = ratio * bars
+    local activeIdx = min(bars, max(1, floor(totalUnits) + ((totalUnits % 1 > 0 or totalUnits == 0) and 1 or 0)))
+    if totalUnits == bars then activeIdx = bars end
+    local curFill = totalUnits - (activeIdx - 1)
+    if curFill > 1 then curFill = 1 end
+    if ratio <= 0 then curFill = 0 end
+
+    setFont(nvg, 10.5, { 255, 222, 132 }, 255)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-    nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a == nil and 255 or a))
-end
+    nvgText(nvg, x + w * 0.5, by + 4, string.format("%s  ×%d管", fdef.name, activeIdx), nil)
 
---- 技能图标：全部矢量绘制，按 art 区分
-local function drawSkillArt(nvg, art, cx, cy, s, col, a)
-    local lite = { min(255, col[1] * 1.35), min(255, col[2] * 1.35), min(255, col[3] * 1.35) }
-    nvgLineCap(nvg, NVG_ROUND)
-    nvgLineJoin(nvg, NVG_ROUND)
-    if art == "fire" then
-        -- 烈火：剑身 + 环绕火焰
+    local barY = by + 14
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, bx, barY, bw, 11, 4)
+    nvgFillColor(nvg, nvgRGBA(12, 12, 18, 232))
+    nvgFill(nvg)
+    if activeIdx > 1 then
+        local backC = BAR_COLORS[((activeIdx - 2) % #BAR_COLORS) + 1]
         nvgBeginPath(nvg)
-        nvgMoveTo(nvg, cx - s * 0.16, cy + s * 0.52)
-        nvgLineTo(nvg, cx - s * 0.10, cy - s * 0.40)
-        nvgLineTo(nvg, cx, cy - s * 0.60)
-        nvgLineTo(nvg, cx + s * 0.10, cy - s * 0.40)
-        nvgLineTo(nvg, cx + s * 0.16, cy + s * 0.52)
-        nvgClosePath(nvg)
-        nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a))
+        nvgRoundedRect(nvg, bx + 2, barY + 2, bw - 4, 7, 3)
+        nvgFillColor(nvg, nvgRGBA(backC[1], backC[2], backC[3], 155))
         nvgFill(nvg)
+    end
+    local fgC = BAR_COLORS[((activeIdx - 1) % #BAR_COLORS) + 1]
+    if curFill > 0 then
         nvgBeginPath(nvg)
-        nvgMoveTo(nvg, cx - s * 0.46, cy + s * 0.56)
-        nvgLineTo(nvg, cx + s * 0.46, cy + s * 0.56)
-        nvgStrokeWidth(nvg, s * 0.14)
-        nvgStrokeColor(nvg, nvgRGBA(lite[1], lite[2], lite[3], a))
-        nvgStroke(nvg)
-        for k = -1, 1 do
-            nvgBeginPath(nvg)
-            nvgMoveTo(nvg, cx + k * s * 0.26, cy - s * 0.20)
-            nvgQuadTo(nvg, cx + k * s * 0.42, cy - s * 0.46, cx + k * s * 0.18, cy - s * 0.62)
-            nvgStrokeWidth(nvg, s * 0.09)
-            nvgStrokeColor(nvg, nvgRGBA(255, 150, 60, floor(a * 0.9)))
-            nvgStroke(nvg)
-        end
-    elseif art == "sun" then
-        -- 逐日：太阳 + 放射
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, s * 0.34)
-        nvgFillPaint(nvg, nvgRadialGradient(nvg, cx, cy, s * 0.05, s * 0.34,
-            nvgRGBA(255, 250, 220, a), nvgRGBA(col[1], col[2], col[3], a)))
+        nvgRoundedRect(nvg, bx + 2, barY + 2, max(4, (bw - 4) * curFill), 7, 3)
+        nvgFillColor(nvg, nvgRGBA(fgC[1], fgC[2], fgC[3], 248))
         nvgFill(nvg)
-        for i = 0, 7 do
-            local ang = i / 8 * TAU
-            nvgBeginPath(nvg)
-            nvgMoveTo(nvg, cx + cos(ang) * s * 0.44, cy + sin(ang) * s * 0.44)
-            nvgLineTo(nvg, cx + cos(ang) * s * 0.66, cy + sin(ang) * s * 0.66)
-            nvgStrokeWidth(nvg, s * 0.10)
-            nvgStrokeColor(nvg, nvgRGBA(lite[1], lite[2], lite[3], a))
-            nvgStroke(nvg)
-        end
-    elseif art == "sky" then
-        -- 开天斩：竖劈剑气
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, cx, cy - s * 0.68)
-        nvgLineTo(nvg, cx + s * 0.20, cy + s * 0.10)
-        nvgLineTo(nvg, cx, cy + s * 0.68)
-        nvgLineTo(nvg, cx - s * 0.20, cy + s * 0.10)
-        nvgClosePath(nvg)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - s * 0.68, cx, cy + s * 0.68,
-            nvgRGBA(255, 250, 210, a), nvgRGBA(col[1], col[2], col[3], floor(a * 0.6))))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, cx - s * 0.52, cy)
-        nvgLineTo(nvg, cx + s * 0.52, cy)
-        nvgStrokeWidth(nvg, s * 0.12)
-        nvgStrokeColor(nvg, nvgRGBA(lite[1], lite[2], lite[3], a))
-        nvgStroke(nvg)
-    else
-        -- 施毒：毒瓶
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - s * 0.30, cy - s * 0.16, s * 0.60, s * 0.62, s * 0.12)
-        nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(a * 0.9)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - s * 0.12, cy - s * 0.46, s * 0.24, s * 0.32, s * 0.05)
-        nvgFillColor(nvg, nvgRGBA(lite[1], lite[2], lite[3], a))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx - s * 0.10, cy + s * 0.14, s * 0.09)
-        nvgCircle(nvg, cx + s * 0.14, cy + s * 0.28, s * 0.06)
-        nvgFillColor(nvg, nvgRGBA(220, 255, 160, a))
-        nvgFill(nvg)
+    end
+    -- 传奇雕花双龙压金血条外壳
+    ManualUiChrome.DrawStretch(nvg, "leg_boss_bar", bx - 16, barY - 11, bw + 32, 33, 0.98)
+
+    if S.poisonT > 0 then
+        setFont(nvg, 9.5, { 96, 240, 152 }, 250)
+        nvgText(nvg, x + w * 0.5, barY + 23, string.format("施毒禁疗 %.1fs", S.poisonT), nil)
     end
 end
 
---- 技能盘
-local function drawSkillBar(nvg, x, y, w, h, t)
-    local rx, ry, rw, rh = PrivateBlade.SkillRect(x, y, w, h)
-    local gap = 5
-    local cw = (rw - gap * (#SKILLS - 1)) / #SKILLS
+local function drawLegendHud(nvg, x, y, w, h)
+    local orbY = y + h - 25
+    -- 龙爪雕花红血球 / 蓝魔球
+    ManualUiChrome.DrawOrb(nvg, "leg_orb_hp", x + 26, orbY, 40, S.hp / max(1, S.maxHp),
+        { 255, 88, 92 }, { 145, 16, 24 }, tostring(floor(S.hp)), 9.5)
+    ManualUiChrome.DrawOrb(nvg, "leg_orb_mp", x + w - 26, orbY, 40, S.mp / max(1, S.maxMp),
+        { 92, 194, 255 }, { 18, 72, 188 }, tostring(floor(S.mp)), 9.5)
 
+    -- 中央 4 枚雕花宝石圆环绝学键
     for i, sk in ipairs(SKILLS) do
-        local col = TIER_COL[sk.tier] or TIER_COL.gray
-        local sx = rx + (i - 1) * (cw + gap)
-        local sel = (i == S.skillIdx)
-        local pulse = 0.5 + 0.5 * sin(t * 4 + i)
-
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, sx, ry, cw, rh, 5)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, ry, sx, ry + rh,
-            nvgRGBA(col[1], col[2], col[3], sel and 70 or 34),
-            nvgRGBA(12, 14, 20, 240)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, sx, ry, cw, rh, 5)
-        nvgStrokeWidth(nvg, sel and 2 or 1.1)
-        nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], sel and (200 + pulse * 55) or 110))
-        nvgStroke(nvg)
-
-        drawSkillArt(nvg, sk.art, sx + cw * 0.5, ry + rh * 0.42, min(cw, rh) * 0.46, col, 255)
-        setFont(nvg, max(8, min(10.5, cw * 0.24)), sel and col or { 190, 200, 216 }, sel and 255 or 200)
-        nvgText(nvg, sx + cw * 0.5, ry + rh - 9, sk.name, nil)
+        local cx, cy, cr = PrivateBlade.SkillCircleCenter(i, x, y, w, h)
+        local ready = (S.cds[i] or 0) <= 0 and S.mp >= sk.mpCost
+        local d = cr * 2 + 4
+        ManualUiChrome.DrawSkillMedallion(nvg, {
+            frameType = "circle",
+            frameKey = "leg_skill_ring",
+            iconSheet = SKILLS_SPR,
+            iconIdx = i,
+            cols = 2,
+            rows = 2,
+            x = cx - d * 0.5,
+            y = cy - d * 0.5,
+            w = d,
+            h = d,
+            iconPad = d * 0.16,
+            ready = ready,
+            subText = ready and sk.name or string.format("%.1f", S.cds[i]),
+            subCol = ready and { 255, 242, 206 } or { 225, 232, 245 },
+            subFontSize = 9.5,
+        })
     end
 end
 
---- 蓄力：剑气向角色聚拢 + 环形读条
-local function drawCharging(nvg, x, y, w, h, t)
-    local sk = SKILLS[S.skillIdx]
-    local col = TIER_COL[sk.tier] or TIER_COL.gray
-    local prog = min(1, S.chargeT / S.chargeDur)
-    -- 蓄力环整体上移，给底部技能盘留出净空
-    local hx, hy = x + w * 0.30, y + h * 0.30
-    local ex, ey = x + w * 0.72, y + h * 0.34
+local function drawLootPillars(nvg, x, y, w, h, t)
+    local unpicked = 0
+    for _, bm in ipairs(S.beams) do
+        if not bm.picked then
+            unpicked = unpicked + 1
+            local ease = 1 - (1 - min(1, bm.t / bm.popDur)) ^ 2
+            local ix = x + w * (bm.startX + (bm.rx - bm.startX) * ease)
+            local iy = y + h * (bm.startY + (bm.ry - bm.startY) * ease) - sin(ease * pi) * 24
+            local col = bm.col
+            local isBig = (bm.tier == "red" or bm.tier == "gold")
+            local beamW = isBig and 22 or 12
 
-    -- 剑气从四周聚向主角
-    for i = 1, 12 do
-        local ang = i / 12 * TAU + t * 1.4
-        local dist = (1 - prog) * min(w, h) * 0.42 + 8
-        local px, py = hx + cos(ang) * dist, hy + sin(ang) * dist * 0.8
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, px, py, 1.6 + prog * 1.6)
-        nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(140 + prog * 110)))
-        nvgFill(nvg)
+            -- 满屏冲天光柱（直接拉通至画面顶端）
+            if ease > 0.72 then
+                if nvgGlobalCompositeOperation and NVG_LIGHTER then nvgGlobalCompositeOperation(nvg, NVG_LIGHTER) end
+                local pulse = 0.78 + 0.22 * sin(t * 7 + bm.rx * 12)
+                nvgBeginPath(nvg)
+                nvgRect(nvg, ix - beamW * 0.5, y, beamW, iy - y + 6)
+                nvgFillPaint(nvg, nvgLinearGradient(nvg, ix, y, ix, iy,
+                    nvgRGBA(col[1], col[2], col[3], 6),
+                    nvgRGBA(col[1], col[2], col[3], floor((isBig and 215 or 145) * pulse))))
+                nvgFill(nvg)
+                nvgBeginPath(nvg)
+                nvgRect(nvg, ix - 2, y, 4, iy - y)
+                nvgFillColor(nvg, nvgRGBA(255, 255, 240, floor((isBig and 165 or 95) * pulse)))
+                nvgFill(nvg)
+                nvgBeginPath(nvg)
+                nvgEllipse(nvg, ix, iy + 8, isBig and 18 or 12, 6)
+                nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(160 * pulse)))
+                nvgFill(nvg)
+                if nvgGlobalCompositeOperation then nvgGlobalCompositeOperation(nvg, NVG_SOURCE_OVER or 0) end
+            end
+
+            local iconSz = isBig and 34 or 26
+            SpriteSheet.DrawGridIcon(nvg, LOOT_SPR, bm.iconIdx, 3, 2,
+                ix - iconSz * 0.5, iy - iconSz * 0.5, iconSz, iconSz)
+
+            if isBig or bm.tier == "purple" then
+                setFont(nvg, 9, col, 245)
+                nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+                nvgText(nvg, ix, iy - 20, bm.name, nil)
+            end
+        end
     end
 
-    -- 环形蓄力条
-    local rr = min(w * 0.22, h * 0.30)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, hx, hy, rr)
-    nvgStrokeWidth(nvg, 5)
-    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 26))
-    nvgStroke(nvg)
-    nvgBeginPath(nvg)
-    nvgArc(nvg, hx, hy, rr, -pi * 0.5, -pi * 0.5 + TAU * prog, NVG_CW)
-    nvgStrokeWidth(nvg, 5)
-    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 245))
-    nvgStroke(nvg)
-
-    -- 蓄力光核
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, hx, hy, rr * 0.72)
-    nvgFillPaint(nvg, nvgRadialGradient(nvg, hx, hy, 2, rr * 0.72,
-        nvgRGBA(col[1], col[2], col[3], floor(60 + prog * 130)), nvgRGBA(col[1], col[2], col[3], 0)))
-    nvgFill(nvg)
-
-    drawSkillArt(nvg, sk.art, hx, hy, rr * 0.85, col, 255)
-
-    -- 文案放环右侧的空地：顶部被画布边框吃掉，环下方要留给技能盘
-    setFont(nvg, 11.5, col, 250)
-    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
-    nvgText(nvg, ex - 44, ey - 34,
-        sk.name .. " 蓄力中", nil)
-    setFont(nvg, 18, { 255, 236, 150 }, 255)
-    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
-    nvgText(nvg, ex - 44, ey - 12, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
-    -- 敌人
-    setFont(nvg, 10.5, { 220, 226, 238 }, 230)
-    nvgText(nvg, ex, ey + 46, "魔龙教主", nil)
+    ManualUiChrome.DrawNineSlice(nvg, "leg_panel", x + w * 0.14, y + 6, w * 0.72, 30, nil, nil, nil, nil, 0.94)
+    setFont(nvg, 11.5, { 255, 224, 96 }, 255)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, x + w * 0.5, y + 21, string.format("光柱满屏! 点划拾取 (%d件)", unpicked), nil)
 end
 
---- 结算：刀光弧线 + 伤害数字
-local function drawReveal(nvg, x, y, w, h, t)
-    local col = TIER_COL[S.dmgTier] or TIER_COL.gray
-    local p = 1 - (S.hitT / 0.45)
-    local hx, hy = x + w * 0.34, y + h * 0.44
-    local ex, ey = x + w * 0.66, y + h * 0.44
+local function drawFloorChoice(nvg, x, y, w, h)
+    local bw, bh = min(w * 0.84, 276), 144
+    local cx, cy = x + w * 0.5, y + h * 0.5
+    ManualUiChrome.DrawNineSlice(nvg, "leg_panel", cx - bw * 0.5, cy - bh * 0.5, bw, bh, nil, nil, nil, nil, 0.98)
 
-    -- 刀光弧线
-    nvgBeginPath(nvg)
-    nvgArc(nvg, hx + 20, hy, min(w, h) * (0.20 + p * 0.16), -1.2 + p * 0.6, 0.9 + p * 0.6, NVG_CW)
-    nvgStrokeWidth(nvg, max(1, 8 * (1 - p)))
-    nvgStrokeColor(nvg, nvgRGBA(255, 244, 190, floor(240 * (1 - p))))
-    nvgStroke(nvg)
+    setFont(nvg, 14, { 255, 218, 96 }, 255)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, cx, cy - 36, S.phase == "done" and "沙巴克通关 · 全场清扫!" or string.format("第 %d 层教主已爆光柱", S.floorIdx), nil)
+    setFont(nvg, 11, { 216, 226, 242 }, 235)
+    nvgText(nvg, cx, cy - 14, S.phase == "done" and "神装满包 · 点下方再砍一轮" or "下层爆率+25% · 消耗3精力", nil)
 
-    -- 伤害数字
-    local rise = p * 34
-    setFont(nvg, 26 + (1 - p) * 6, { 255, 236, 120 }, floor(255 * (1 - p * 0.3)))
-    nvgText(nvg, ex, ey - 30 - rise, "-" .. tostring(S.dmg), nil)
-    setFont(nvg, 10.5, col, floor(220 * (1 - p)))
-    nvgText(nvg, ex, ey - 6 - rise, SKILLS[S.skillIdx].name, nil)
-
-    -- Boss 血条
-    local bw, bh = w * 0.46, 9
-    local bx, by = x + (w - bw) * 0.5, y + h * 0.12
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, bx, by, bw, bh, 4.5)
-    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 24))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, bx, by, max(3, bw * S.hp), bh, 4.5)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, bx, by, bx + bw, by,
-        nvgRGBA(246, 114, 118, 245), nvgRGBA(255, 196, 84, 245)))
-    nvgFill(nvg)
-    setFont(nvg, 9.5, { 220, 226, 238 }, 220)
-    nvgText(nvg, x + w * 0.5, by - 10, string.format("魔龙教主 %.0f%%", S.hp * 100), nil)
-
-    if S.hitT <= 0 then
-        local pw = min(w * 0.58, 210)
-        local px, py = x + (w - pw) * 0.5, y + h - 34
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, px, py, pw, 26, 6)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, px, py, px, py + 26,
-            nvgRGBA(col[1], col[2], col[3], 60), nvgRGBA(10, 13, 20, 220)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, px, py, pw, 26, 6)
-        nvgStrokeWidth(nvg, 1.1)
-        nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 210))
-        nvgStroke(nvg)
-        setFont(nvg, 11.5, col, 250)
-        nvgText(nvg, x + w * 0.5, py + 13, "点击收下战利品", nil)
+    if S.phase == "floor_choice" then
+        local rects = PrivateBlade.ChoiceRects(x, y, w, h)
+        local function drawChoiceBtn(r, text, btnKey)
+            ManualUiChrome.DrawNineSlice(nvg, btnKey, r.x, r.y, r.w, r.h)
+            setFont(nvg, 11.5, { 255, 248, 232 }, 255)
+            nvgText(nvg, r.x + r.w * 0.5, r.y + r.h * 0.5, text, nil)
+        end
+        drawChoiceBtn(rects.nextBtn, "传送下层", "leg_btn")
+        drawChoiceBtn(rects.bankBtn, "回城落袋", "raid_btn_green")
     end
 end
 
 function PrivateBlade.Render(nvg, x, y, w, h, t)
-    S.view = { x = x, y = y, w = w, h = h }
+    S.view.x, S.view.y, S.view.w, S.view.h = x, y, w, h
+    local fdef = FLOORS[S.floorIdx] or FLOORS[1]
+
     nvgSave(nvg)
     nvgIntersectScissor(nvg, x, y, w, h)
 
-    -- 战场底色：熔岩地宫
+    local sx = (S.shakeT > 0) and sin(t * 76) * 5.5 * (S.shakeT / 0.34) or 0
+    local sy = (S.shakeT > 0) and cos(t * 62) * 3.5 * (S.shakeT / 0.34) or 0
+    nvgTranslate(nvg, sx, sy)
+
+    UITheme.DrawImageFit(nvg, fdef.bg or BG_SABAK, x, y, w, h, 1.0, "cover")
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y, w, h)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
-        nvgRGBA(44, 20, 16, 255), nvgRGBA(14, 8, 8, 255)))
-    nvgFill(nvg)
-    -- 地面砖缝
-    nvgBeginPath(nvg)
-    local gt = 30
-    for i = 0, floor(w / gt) + 1 do
-        nvgMoveTo(nvg, x + i * gt, y + h * 0.55)
-        nvgLineTo(nvg, x + i * gt + 18, y + h)
-    end
-    nvgStrokeWidth(nvg, 1)
-    nvgStrokeColor(nvg, nvgRGBA(255, 140, 70, 16))
-    nvgStroke(nvg)
-    -- 熔岩辉光
-    nvgBeginPath(nvg)
-    nvgRect(nvg, x, y + h * 0.6, w, h * 0.4)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h, x, y + h * 0.6,
-        nvgRGBA(255, 120, 40, 46), nvgRGBA(255, 120, 40, 0)))
+    nvgFillColor(nvg, nvgRGBA(12, 8, 8, 56))
     nvgFill(nvg)
 
-    if S.phase == "idle" then
-        -- 主角与 Boss 对峙
-        local hx, hy = x + w * 0.28, y + h * 0.42
-        local ex, ey = x + w * 0.70, y + h * 0.42
-        local bobA = abs(sin(t * 3.4)) * 3
-        local bobB = abs(cos(t * 2.8)) * 4
-        nvgBeginPath(nvg)
-        nvgEllipse(nvg, hx, hy + 34, 22, 7)
-        nvgFillColor(nvg, nvgRGBA(0, 0, 0, 110))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgEllipse(nvg, ex, ey + 38, 30, 9)
-        nvgFillColor(nvg, nvgRGBA(0, 0, 0, 130))
-        nvgFill(nvg)
-        -- 主角：战神剪影（金甲）
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, hx, hy - 20 - bobA, 11)
-        nvgFillColor(nvg, nvgRGBA(246, 206, 86, 255))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, hx - 15, hy - 8 - bobA, 30, 40, 8)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, hx, hy - 8 - bobA, hx, hy + 32 - bobA,
-            nvgRGBA(255, 226, 130, 255), nvgRGBA(150, 96, 24, 255)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, hx + 16, hy - 6 - bobA)
-        nvgLineTo(nvg, hx + 44, hy - 34 - bobA)
-        nvgStrokeWidth(nvg, 4)
-        nvgStrokeColor(nvg, nvgRGBA(255, 246, 210, 255))
-        nvgStroke(nvg)
-        -- Boss：魔龙（赤红）
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, ex, ey - 26 - bobB, 17)
-        nvgFillColor(nvg, nvgRGBA(220, 60, 50, 255))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, ex - 24, ey - 10 - bobB, 48, 52, 10)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, ex, ey - 10 - bobB, ex, ey + 42 - bobB,
-            nvgRGBA(160, 40, 34, 255), nvgRGBA(60, 14, 12, 255)))
-        nvgFill(nvg)
-        for k = -1, 1, 2 do
+    if S.phase == "fight" then
+        -- 教主重击地面红圈
+        if S.warnT > 0 then
+            local wx, wy = x + w * S.heroX, y + h * 0.66
             nvgBeginPath(nvg)
-            nvgMoveTo(nvg, ex + k * 14, ey - 40 - bobB)
-            nvgLineTo(nvg, ex + k * 26, ey - 62 - bobB)
-            nvgStrokeWidth(nvg, 5)
-            nvgStrokeColor(nvg, nvgRGBA(255, 180, 90, 255))
+            nvgEllipse(nvg, wx, wy, 44, 16)
+            nvgFillColor(nvg, nvgRGBA(225, 38, 48, 95))
+            nvgFill(nvg)
+            nvgStrokeWidth(nvg, 1.8)
+            nvgStrokeColor(nvg, nvgRGBA(255, 112, 92, 245))
             nvgStroke(nvg)
+            setFont(nvg, 10, { 255, 230, 198 }, 255)
+            nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+            nvgText(nvg, wx, wy + 22, "点左侧空地闪避!", nil)
         end
-        setFont(nvg, 10.5, { 255, 226, 160 }, 240)
-        nvgText(nvg, hx, hy + 52, "战神", nil)
-        setFont(nvg, 10.5, { 255, 150, 130 }, 240)
-        nvgText(nvg, ex, ey + 58, "魔龙教主", nil)
 
-        -- Boss 血条
-        local bw, bh = w * 0.46, 9
-        local bx, by = x + (w - bw) * 0.5, y + h * 0.1
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, bx, by, bw, bh, 4.5)
-        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 24))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, bx, by, max(3, bw * S.hp), bh, 4.5)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, bx, by, bx + bw, by,
-            nvgRGBA(246, 114, 118, 245), nvgRGBA(255, 196, 84, 245)))
-        nvgFill(nvg)
-        setFont(nvg, 9.5, { 230, 210, 200 }, 220)
-        nvgText(nvg, x + w * 0.5, by - 10, string.format("魔龙教主 %.0f%%", S.hp * 100), nil)
+        -- 祖玛卫士护卫（站 Boss 前下方）
+        if S.guardHp > 0 then
+            local gx = x + w * 0.56 + (S.guardHitT > 0 and 4 or 0)
+            local gy = y + h * 0.62
+            SpriteSheet.DrawFrame(nvg, BOSS_SPR, 3, 2, 2, gx - 48, gy - 50, 96, 96)
+        end
 
-        drawSkillBar(nvg, x, y, w, h, t)
-    elseif S.phase == "charge" then
-        drawCharging(nvg, x, y, w, h, t)
-        drawSkillBar(nvg, x, y, w, h, t)
+        -- 魔龙/沙巴克教主
+        if S.bossHp > 0 then
+            local bx = x + w * 0.74 + (S.bossHitT > 0 and sin(t * 65) * 5 or 0)
+            local by = y + h * 0.50
+            SpriteSheet.DrawFrame(nvg, BOSS_SPR, S.bossFrame, 2, 2, bx - 74, by - 76, 148, 148)
+        end
+
+        -- 屠龙战士序列帧
+        local hx = x + w * S.heroX
+        local hy = y + h * 0.54 - abs(sin(t * 3.5)) * 2
+        SpriteSheet.DrawFrame(nvg, HERO_SPR, S.heroFrame, 2, 2, hx - 66, hy - 68, 132, 132)
+
+        for _, vf in ipairs(S.vfx) do
+            local fi = floor((vf.t / vf.dur) * 15)
+            local vsz = 116 * (vf.scale or 1)
+            SpriteSheet.DrawAdditiveFrame(nvg, vf.sheet, fi, 4, 4, vf.x - vsz * 0.5, vf.y - vsz * 0.5, vsz, vsz)
+        end
+
+        if S.floatPool then S.floatPool:Render(nvg) end
+        drawBossHpBar(nvg, x, y, w, fdef)
+        drawLegendHud(nvg, x, y, w, h)
+    elseif S.phase == "loot" then
+        local hx = x + w * 0.22
+        local hy = y + h * 0.54
+        SpriteSheet.DrawFrame(nvg, HERO_SPR, 0, 2, 2, hx - 58, hy - 60, 116, 116)
+        drawLootPillars(nvg, x, y, w, h, t)
     else
-        drawReveal(nvg, x, y, w, h, t)
+        drawFloorChoice(nvg, x, y, w, h)
     end
 
-    for _, sp in ipairs(S.sparks) do
-        local a = 1 - sp.t / sp.life
+    if S.flashT > 0 then
+        local a = floor(105 * (S.flashT / 0.65))
         nvgBeginPath(nvg)
-        nvgCircle(nvg, sp.x, sp.y, sp.r * (0.5 + a * 0.5))
-        nvgFillColor(nvg, nvgRGBA(sp.col[1], sp.col[2], sp.col[3], floor(255 * a)))
+        nvgRect(nvg, x, y, w, h)
+        nvgFillColor(nvg, nvgRGBA(S.flashCol[1], S.flashCol[2], S.flashCol[3], a))
         nvgFill(nvg)
     end
 

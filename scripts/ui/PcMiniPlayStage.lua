@@ -13,6 +13,10 @@ local GameEngine = require("core/GameEngine")
 local RaidScavenge = require("phase1/RaidScavenge")
 local DungeonLoot = require("phase1/DungeonLoot")
 local PrivateBlade = require("phase1/PrivateBlade")
+local MobaLane = require("phase1/MobaLane")
+local FantasyTurn = require("phase1/FantasyTurn")
+local LivePkStage = require("phase1/LivePkStage")
+local ManualUiChrome = require("ui/ManualUiChrome")
 local ManualPlay = require("phase1/ManualPlay")
 
 local PcMiniPlayStage = {}
@@ -90,9 +94,15 @@ local lastCritOriginX_ = 0.65
 local particles_ = {}
 local displayYield_ = 0
 
--- 交互模式：raid = 亲自搜刮（三角洲式容器搜索）；gold = 翻格搬砖；private = 技能连招斩杀
--- 其余游戏为 nil，走原「点屏加速」演出
-local MANUAL_MODES = { raid = "raid", gold = "gold", private = "private" }
+-- 全 6 款搬砖玩法均已接入专属原作级手操长循环
+local MANUAL_MODES = {
+    raid      = "raid",
+    gold      = "gold",
+    private   = "private",
+    boost     = "boost",
+    account   = "account",
+    companion = "companion",
+}
 local interactiveMode_ = nil
 local manualEmbedded_ = false
 local pointerDown_ = false
@@ -104,7 +114,13 @@ local refs = {
     titleLbl = nil,
     tallyLbl = nil,
     statusLbl = nil,
+    embedInfoRow = nil,
+    embedStatusLbl = nil,
+    embedTallyLbl = nil,
     actionBtn = nil,
+    autoBtn = nil,
+    switchBtn = nil,
+    idleLbl = nil,
 }
 
 local function additiveBegin(nvg)
@@ -422,39 +438,71 @@ local function drawCooldownStrip(nvg, x, y, w, h, sess, cfg)
     end
 end
 
+--- 返回当前交互玩法模块
+local function manualModule()
+    if interactiveMode_ == "raid" then
+        return RaidScavenge
+    elseif interactiveMode_ == "gold" then
+        return DungeonLoot
+    elseif interactiveMode_ == "private" then
+        return PrivateBlade
+    elseif interactiveMode_ == "boost" then
+        return MobaLane
+    elseif interactiveMode_ == "account" then
+        return FantasyTurn
+    elseif interactiveMode_ == "companion" then
+        return LivePkStage
+    end
+    return nil
+end
+
 --- 把点击转给当前专属玩法
 local function manualTap(wx, wy, cw, ch)
-    if interactiveMode_ == "raid" then
-        return RaidScavenge.TapCanvas(wx, wy, 0, 0, cw, ch)
-    elseif interactiveMode_ == "gold" then
-        return DungeonLoot.TapCanvas(wx, wy, 0, 0, cw, ch)
-    elseif interactiveMode_ == "private" then
-        return PrivateBlade.TapCanvas(wx, wy, 0, 0, cw, ch)
+    local mod = manualModule()
+    if mod and mod.TapCanvas then
+        return mod.TapCanvas(wx, wy, 0, 0, cw, ch)
     end
     return false
 end
 
---- 当前专属玩法的阶段名（驱动按钮文案）
+--- 把划屏移动转给当前专属玩法（如传奇扫捡满屏光柱）
+local function manualMove(wx, wy, cw, ch)
+    local mod = manualModule()
+    if mod and mod.OnPointerMove then
+        return mod.OnPointerMove(wx, wy, 0, 0, cw, ch)
+    end
+    return false
+end
+
+--- 当前专属玩法的阶段名（驱动刷新触发）
 local function manualPhase()
     if interactiveMode_ == "raid" then
-        local st = RaidScavenge.GetState().spot
-        return st and st.phase or "idle"
+        local st = RaidScavenge.GetState()
+        return string.format("%s:%d", st.spot and st.spot.phase or st.phase or "idle", st.threat or 0)
     elseif interactiveMode_ == "gold" then
-        return DungeonLoot.GetState().phase
+        local st = DungeonLoot.GetState()
+        return string.format("%s:%d:%d", st.phase or "idle", st.roomIdx or 1, st.combo or 0)
     elseif interactiveMode_ == "private" then
-        return PrivateBlade.GetState().phase
+        local st = PrivateBlade.GetState()
+        return string.format("%s:%d", st.phase or "idle", st.floorIdx or 1)
+    elseif interactiveMode_ == "boost" then
+        local st = MobaLane.GetState()
+        return string.format("%s:%d:%d", st.phase or "fight", st.stageIdx or 1, st.blueKills or 0)
+    elseif interactiveMode_ == "account" then
+        local st = FantasyTurn.GetState()
+        return string.format("%s:%d", st.phase or "wave1", st.turnNum or 1)
+    elseif interactiveMode_ == "companion" then
+        local st = LivePkStage.GetState()
+        return string.format("%s:%d:%d", st.phase or "warm_pk", st.roundIdx or 1, st.mult or 1)
     end
     return "idle"
 end
 
 --- 当前专属玩法的主按钮动作
 local function manualPrimary()
-    if interactiveMode_ == "raid" then
-        return RaidScavenge.PrimaryAction()
-    elseif interactiveMode_ == "gold" then
-        return DungeonLoot.PrimaryAction()
-    elseif interactiveMode_ == "private" then
-        return PrivateBlade.PrimaryAction()
+    local mod = manualModule()
+    if mod and mod.PrimaryAction then
+        return mod.PrimaryAction()
     end
     return false
 end
@@ -467,12 +515,9 @@ function MiniPlayCanvas:Render(nvg)
     -- 交互模式：全屏交给专属玩法绘制
     if interactiveMode_ then
         nvgSave(nvg)
-        if interactiveMode_ == "raid" then
-            RaidScavenge.Render(nvg, l.x, l.y, l.w, l.h, animT_)
-        elseif interactiveMode_ == "gold" then
-            DungeonLoot.Render(nvg, l.x, l.y, l.w, l.h, animT_)
-        else
-            PrivateBlade.Render(nvg, l.x, l.y, l.w, l.h, animT_)
+        local mod = manualModule()
+        if mod and mod.Render then
+            mod.Render(nvg, l.x, l.y, l.w, l.h, animT_)
         end
         drawParticles(nvg, l.x, l.y)
         nvgRestore(nvg)
@@ -535,9 +580,106 @@ function PcMiniPlayStage.SetOnSwitchGame(cb)
     onSwitchGameCb = cb
 end
 
+local MANUAL_PREWARM_ASSETS = {
+    "Textures/ui_hd/pc/scene_raid.png",
+    "Textures/ui_hd/pc/scene_gold.png",
+    "Textures/ui_hd/pc/scene_gold_power.png",
+    "Textures/ui_hd/pc/scene_gold_abyss.png",
+    "Textures/ui_hd/pc/scene_private.png",
+    "Textures/ui_hd/pc/scene_private_molong.png",
+    "Textures/ui_hd/pc/scene_boost.png",
+    "Textures/ui_hd/pc/scene_account.png",
+    "Textures/ui_hd/pc/scene_account_forge.png",
+    "Textures/ui_hd/pc/scene_companion.png",
+    "Textures/ui_hd/pc/sprites/spr_raid_enemy.png",
+    "Textures/ui_hd/pc/manual/raid_loot_sheet1.png",
+    "Textures/ui_hd/pc/manual/raid_loot_sheet2.png",
+    "Textures/ui_hd/pc/manual/raid_containers_sheet.png",
+    "Textures/ui_hd/pc/manual/dnf_hero_sheet.png",
+    "Textures/ui_hd/pc/manual/dnf_mobs_sheet.png",
+    "Textures/ui_hd/pc/manual/dnf_drops_sheet.png",
+    "Textures/ui_hd/pc/manual/dnf_skills_sheet.png",
+    "Textures/ui_hd/pc/manual/priv_hero_sheet.png",
+    "Textures/ui_hd/pc/manual/priv_boss_sheet.png",
+    "Textures/ui_hd/pc/manual/priv_loot_sheet.png",
+    "Textures/ui_hd/pc/manual/priv_skills_sheet.png",
+    "Textures/ui_hd/pc/manual/moba_hero_sheet.png",
+    "Textures/ui_hd/pc/manual/moba_enemies_sheet.png",
+    "Textures/ui_hd/pc/manual/moba_skills_sheet.png",
+    "Textures/ui_hd/pc/manual/mhxy_party_sheet.png",
+    "Textures/ui_hd/pc/manual/mhxy_mobs_sheet.png",
+    "Textures/ui_hd/pc/manual/mhxy_loot_sheet.png",
+    "Textures/ui_hd/pc/manual/mhxy_skills_sheet.png",
+    "Textures/ui_hd/pc/manual/comp_hosts_sheet.png",
+    "Textures/ui_hd/pc/manual/comp_gifts_sheet.png",
+    "Textures/ui_hd/pc/vfx/vfx_slash.png",
+    "Textures/ui_hd/pc/vfx/vfx_fire.png",
+    "Textures/ui_hd/pc/vfx/vfx_burst.png",
+    "Textures/ui_hd/pc/vfx/vfx_poison.png",
+    "Textures/ui_hd/number_fonts/num_normal.png",
+    "Textures/ui_hd/number_fonts/num_crit.png",
+    "Textures/ui_hd/number_fonts/num_heal.png",
+    "Textures/ui_hd/number_fonts/num_shield.png",
+    "Textures/ui_hd/number_fonts/num_poison.png",
+    "Textures/ui_hd/pc/manual/chrome/deck_panel.png",
+    "Textures/ui_hd/pc/manual/chrome/deck_btn_gold.png",
+    "Textures/ui_hd/pc/manual/chrome/deck_btn_slate.png",
+    "Textures/ui_hd/pc/manual/chrome/deck_pill.png",
+    "Textures/ui_hd/pc/manual/chrome/dnf_orb_hp.png",
+    "Textures/ui_hd/pc/manual/chrome/dnf_orb_mp.png",
+    "Textures/ui_hd/pc/manual/chrome/dnf_slot.png",
+    "Textures/ui_hd/pc/manual/chrome/dnf_dock.png",
+    "Textures/ui_hd/pc/manual/chrome/dnf_card_gold.png",
+    "Textures/ui_hd/pc/manual/chrome/dnf_card_abyss.png",
+    "Textures/ui_hd/pc/manual/chrome/leg_orb_hp.png",
+    "Textures/ui_hd/pc/manual/chrome/leg_orb_mp.png",
+    "Textures/ui_hd/pc/manual/chrome/leg_skill_ring.png",
+    "Textures/ui_hd/pc/manual/chrome/leg_boss_bar.png",
+    "Textures/ui_hd/pc/manual/chrome/leg_panel.png",
+    "Textures/ui_hd/pc/manual/chrome/leg_btn.png",
+    "Textures/ui_hd/pc/manual/chrome/raid_panel.png",
+    "Textures/ui_hd/pc/manual/chrome/raid_slot.png",
+    "Textures/ui_hd/pc/manual/chrome/raid_slot_gold.png",
+    "Textures/ui_hd/pc/manual/chrome/raid_btn_blue.png",
+    "Textures/ui_hd/pc/manual/chrome/raid_btn_green.png",
+    "Textures/ui_hd/pc/manual/chrome/raid_reticle.png",
+    "Textures/ui_hd/pc/manual/chrome/moba_crest_top.png",
+    "Textures/ui_hd/pc/manual/chrome/moba_skill_ring.png",
+    "Textures/ui_hd/pc/manual/chrome/moba_ult_ring.png",
+    "Textures/ui_hd/pc/manual/chrome/moba_kill_banner.png",
+    "Textures/ui_hd/pc/manual/chrome/moba_bar_frame.png",
+    "Textures/ui_hd/pc/manual/chrome/moba_panel.png",
+    "Textures/ui_hd/pc/manual/chrome/mhxy_panel.png",
+    "Textures/ui_hd/pc/manual/chrome/mhxy_cmd_slot.png",
+    "Textures/ui_hd/pc/manual/chrome/mhxy_achieve_banner.png",
+    "Textures/ui_hd/pc/manual/chrome/mhxy_header_bar.png",
+    "Textures/ui_hd/pc/manual/chrome/mhxy_status_ring.png",
+    "Textures/ui_hd/pc/manual/chrome/mhxy_btn_gold.png",
+    "Textures/ui_hd/pc/manual/chrome/live_cam_pink.png",
+    "Textures/ui_hd/pc/manual/chrome/live_cam_cyan.png",
+    "Textures/ui_hd/pc/manual/chrome/live_vs_bar.png",
+    "Textures/ui_hd/pc/manual/chrome/live_card_btn.png",
+    "Textures/ui_hd/pc/manual/chrome/live_hype_banner.png",
+    "Textures/ui_hd/pc/manual/chrome/live_win_panel.png",
+}
+
+local function prewarmBatch1Assets()
+    if not cache then return end
+    pcall(function()
+        if cache.DownloadResources then
+            cache:DownloadResources(MANUAL_PREWARM_ASSETS)
+        elseif cache.DownloadResource then
+            for _, p in ipairs(MANUAL_PREWARM_ASSETS) do
+                cache:DownloadResource(p)
+            end
+        end
+    end)
+end
+
 function PcMiniPlayStage.Build(getStateFn, onActionFn)
     stateRef = getStateFn
     onActionCb = onActionFn
+    prewarmBatch1Assets()
 
     refs.gameIcon = UITheme.HDImage { src = ICON_TEX.raid, width = 20, height = 20, flexShrink = 0 }
     refs.titleLbl = UI.Label {
@@ -574,6 +716,10 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
                 local ddy = event.y - downY_
                 if dx * dx + ddy * ddy > 36 then pointerDragged_ = true end
             end
+            local l = w and w:GetAbsoluteLayout()
+            local cw = (l and l.w > 8) and l.w or 320
+            local ch = (l and l.h > 8) and l.h or 264
+            manualMove(event.x, event.y, cw, ch)
         end,
         onPointerUp = function(event, w)
             pointerDown_ = false
@@ -618,10 +764,10 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
 
     refs.statusLbl = UI.Label {
         text = "第1轮 · 就绪", fontSize = 12, fontWeight = "normal", color = UITheme.C.textSub,
-        width = 112, flexShrink = 0, whiteSpace = "nowrap", overflow = "hidden",
+        width = 112, height = 18, flexShrink = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
-    refs.actionBtn = UITheme.Button {
-        text = "搜刮物资", variant = "gold", flexGrow = 1, flexBasis = 0, height = 42, fontSize = 14,
+    refs.actionBtn = ManualUiChrome.CreateButton {
+        text = "搜刮物资", variant = "gold", flexGrow = 1, flexBasis = 0, height = 44, fontSize = 14,
         onClick = function()
             ManualPlay.NotifyAction()
             if interactiveMode_ then
@@ -631,16 +777,16 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
             PcMiniPlayStage.TapPrimary(nil)
         end,
     }
-    refs.autoBtn = UITheme.Button {
-        text = "切自动", variant = "slate", width = 64, height = 42, fontSize = 12, flexShrink = 0,
+    refs.autoBtn = ManualUiChrome.CreateButton {
+        text = "切自动", variant = "slate", width = 76, paddingHorizontal = 6, height = 44, fontSize = 12, flexShrink = 0,
         onClick = function()
             Audio.Play("wb_click")
             PcMiniPlayStage.SwitchToAuto()
         end,
     }
     -- 手操时右上角的 × 不显眼，这里给一个明确的「换游戏」入口：关掉手操回到游戏选单
-    refs.switchBtn = UITheme.Button {
-        text = "换游戏", variant = "slate", width = 64, height = 42, fontSize = 12, flexShrink = 0,
+    refs.switchBtn = ManualUiChrome.CreateButton {
+        text = "换游戏", variant = "slate", width = 76, paddingHorizontal = 6, height = 44, fontSize = 12, flexShrink = 0,
         onClick = function()
             Audio.Play("wb_click")
             PcMiniPlayStage.Close()
@@ -649,12 +795,20 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
     }
     refs.idleLbl = UI.Label {
         text = "", fontSize = 10, fontWeight = "normal", color = UITheme.C.textDim,
-        width = "100%", height = 12, textAlign = "center", whiteSpace = "nowrap",
+        width = "100%", height = 16, textAlign = "center", whiteSpace = "nowrap",
     }
-    -- 嵌入模式下弹窗标题栏不在屏上：用这一行显示本场收益
+    -- 嵌入模式下弹窗标题栏不在屏上：顶行左收益右状态，避免挤窄下方主按钮
     refs.embedTallyLbl = UI.Label {
-        text = "本场 +0.0万", fontSize = 22, fontWeight = "bold", color = UITheme.C.gold,
-        width = "100%", height = 30, textAlign = "center", whiteSpace = "nowrap",
+        text = "本场 +0.0万", fontSize = 19, fontWeight = "bold", color = UITheme.C.gold,
+        height = 28, flexShrink = 0, textAlign = "left", whiteSpace = "nowrap",
+    }
+    refs.embedStatusLbl = UI.Label {
+        text = "就绪", fontSize = 12, fontWeight = "normal", color = UITheme.C.textSub,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, height = 20, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.embedInfoRow = UI.Row {
+        width = "100%", height = 30, gap = 8, alignItems = "center", flexShrink = 0,
+        children = { refs.embedTallyLbl, refs.embedStatusLbl },
     }
 
     -- 画布 / 控制条各占一个「槽」，手操时整槽被挪进显示器，退出时挪回弹窗卡片
@@ -664,10 +818,10 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
     }
     popupBarSlot_ = UI.Panel {
         width = "100%", height = 46, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        flexDirection = "column", children = {
-            refs.embedTallyLbl,
+        flexDirection = "column", justifyContent = "center", gap = 6, children = {
+            refs.embedInfoRow,
             UI.Row {
-                width = "100%", height = 42, gap = 8, alignItems = "center",
+                width = "100%", height = 44, gap = 8, alignItems = "center",
                 children = { refs.statusLbl, refs.actionBtn, refs.autoBtn, refs.switchBtn },
             },
             refs.idleLbl,
@@ -731,51 +885,58 @@ function PcMiniPlayStage.Open(gameKey, opts)
             PcMiniPlayStage.Refresh()
             if onActionCb then onActionCb() end
         end
-        if interactiveMode_ == "raid" then
-            RaidScavenge.Reset()
-            RaidScavenge.SetCallbacks(function(spotDef)
-                -- 每处搜刮扣一次手操精力；精力不够则返回 nil，由 Resolve 中止这一处
-                if not ManualPlay.ChargeEnergy(s) then return nil end
-                local drop = MiniPlayEngine.RollLoot(s, "raid", GameEngine.rng, true)
-                MiniPlayEngine.BoostDropTier(drop, spotDef.tierBonus or 0)
-                MiniPlayEngine.ApplyDrop(s, "raid", drop, 0)
+        local function makeStepSettle(gameKey)
+            return function(stepOpts)
+                local optsTbl = (type(stepOpts) == "table") and stepOpts or {}
+                local chargeEn = optsTbl.chargeEn
+                if chargeEn == nil then chargeEn = ManualPlay.MANUAL_EN_COST end
+                local sNow = stateRef and stateRef() or s
+                if chargeEn > 0 and not ManualPlay.ChargeEnergyStep(sNow, chargeEn, optsTbl.silent) then
+                    return nil
+                end
+                local drop = MiniPlayEngine.RollLoot(sNow, gameKey, GameEngine.rng, true)
+                local tierBonus = optsTbl.tierBonus or (optsTbl.bonus) or 0
+                if tierBonus ~= 0 then
+                    MiniPlayEngine.BoostDropTier(drop, tierBonus)
+                end
+                if optsTbl.minTier and MiniPlayEngine.TIER_ORDER[drop.tier] and MiniPlayEngine.TIER_ORDER[optsTbl.minTier] then
+                    if MiniPlayEngine.TIER_ORDER[drop.tier] < MiniPlayEngine.TIER_ORDER[optsTbl.minTier] then
+                        local delta = MiniPlayEngine.TIER_ORDER[optsTbl.minTier] - MiniPlayEngine.TIER_ORDER[drop.tier]
+                        MiniPlayEngine.BoostDropTier(drop, delta)
+                    end
+                end
+                local yMul = optsTbl.yieldMul or 1.0
+                if yMul ~= 1.0 and drop.amount then
+                    drop.amount = math.floor(drop.amount * yMul * 10 + 0.5) / 10
+                    if drop.amount < 0.1 then drop.amount = 0.1 end
+                end
+                MiniPlayEngine.ApplyDrop(sNow, gameKey, drop, 0)
+                if optsTbl.advanceBoostOrder and gameKey == "boost" then
+                    local boostWin = MiniPlayEngine.FindActiveBoostWindow(sNow)
+                    if boostWin then
+                        local stepRes = Work.AdvanceBoostOrderOneStep(sNow, boostWin, drop.winBonus or 0.02, GameEngine.rng)
+                        sess_.orderFinished = stepRes.finished == true
+                        sess_.orderLeft = stepRes.leftSlices or 0
+                        sess_.orderWinPct = stepRes.winPct or 78
+                    end
+                end
                 sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
+                sess_.totalFans = (sess_.totalFans or 0) + (drop.fans or 0)
                 sess_.roundsDone = (sess_.roundsDone or 0) + 1
                 if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
                     sess_.bestTier = drop.tier
                 end
-                return drop.tier
-            end, onRefresh, GameEngine.rng, function()
-                local sNow = stateRef and stateRef()
-                return ManualPlay.CanAfford(sNow)
-            end)
-        elseif interactiveMode_ == "gold" then
-            DungeonLoot.Reset()
-            DungeonLoot.SetCallbacks(function()
-                if not ManualPlay.ChargeEnergy(s) then return nil end
-                local drop = MiniPlayEngine.RollLoot(s, "gold", GameEngine.rng, true)
-                MiniPlayEngine.ApplyDrop(s, "gold", drop, 0)
-                sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
-                sess_.roundsDone = (sess_.roundsDone or 0) + 1
-                if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
-                    sess_.bestTier = drop.tier
-                end
-                return drop.tier
-            end, onRefresh, GameEngine.rng)
-        elseif interactiveMode_ == "private" then
-            PrivateBlade.Reset()
-            PrivateBlade.SetCallbacks(function(skill)
-                if not ManualPlay.ChargeEnergy(s) then return nil end
-                local drop = MiniPlayEngine.RollLoot(s, "private", GameEngine.rng, true)
-                MiniPlayEngine.BoostDropTier(drop, skill.bonus or 0)
-                MiniPlayEngine.ApplyDrop(s, "private", drop, 0)
-                sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
-                sess_.roundsDone = (sess_.roundsDone or 0) + 1
-                if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
-                    sess_.bestTier = drop.tier
-                end
-                return drop.tier
-            end, onRefresh)
+                return drop.tier, drop
+            end
+        end
+        local function canAffordFn(cost)
+            local sNow = stateRef and stateRef()
+            return ManualPlay.CanAffordStep(sNow, cost)
+        end
+        local mod = manualModule()
+        if mod then
+            if mod.Reset then mod.Reset() end
+            if mod.SetCallbacks then mod.SetCallbacks(makeStepSettle(key), onRefresh, GameEngine.rng, canAffordFn) end
         end
     end
     PcMiniPlayStage._mount()
@@ -790,10 +951,11 @@ function PcMiniPlayStage._mount()
         hosts.screenHost:AddChild(popupCanvasSlot_)
         hosts.barHost:AddChild(popupBarSlot_)
         popupCanvasSlot_:SetStyle({ height = "100%" })
-        popupBarSlot_:SetStyle({ height = 100 })
+        popupBarSlot_:SetStyle({ height = 110 })
         canvas_:SetStyle({ height = "100%" })
-        refs.embedTallyLbl:SetVisible(true)
-        refs.idleLbl:SetHeight(14)
+        refs.embedInfoRow:SetVisible(true)
+        refs.statusLbl:SetVisible(false)
+        refs.idleLbl:SetHeight(16)
         -- 嵌入模式下弹窗标题栏（含 ×）不在屏上，靠这个按钮回游戏选单
         refs.switchBtn:SetVisible(true)
     else
@@ -802,8 +964,9 @@ function PcMiniPlayStage._mount()
         popupCanvasSlot_:SetStyle({ height = 264 })
         popupBarSlot_:SetStyle({ height = 46 })
         canvas_:SetStyle({ height = 264 })
-        refs.embedTallyLbl:SetVisible(false)
-        refs.idleLbl:SetHeight(12)
+        refs.embedInfoRow:SetVisible(false)
+        refs.statusLbl:SetVisible(true)
+        refs.idleLbl:SetHeight(16)
         refs.switchBtn:SetVisible(false)
     end
     if hosts and hosts.onModeChange then hosts.onModeChange(manualEmbedded_ == true) end
@@ -817,6 +980,8 @@ end
 
 function PcMiniPlayStage.Close()
     local wasEmbedded = manualEmbedded_
+    local mod = manualModule()
+    if mod and mod.OnExit then pcall(mod.OnExit) end
     isOpen_ = false
     interactiveMode_ = nil
     manualEmbedded_ = false
@@ -842,6 +1007,16 @@ end
 
 function PcMiniPlayStage.IsOpen()
     return isOpen_
+end
+
+local function syncInteractiveTally(cfg)
+    if not cfg or not refs.tallyLbl then return end
+    local tallyStr = (cfg.unitLabel == "元")
+        and string.format("本场 +¥%d", floor(displayYield_ + 0.5))
+        or string.format("本场 +%.1f万", displayYield_)
+    refs.tallyLbl:SetText(tallyStr)
+    refs.tallyLbl:SetFontColor(#particles_ > 0 and UITheme.C.gold or UITheme.C.cyan)
+    if refs.embedTallyLbl then refs.embedTallyLbl:SetText(tallyStr) end
 end
 
 function PcMiniPlayStage.Tick(dt)
@@ -875,22 +1050,21 @@ function PcMiniPlayStage.Tick(dt)
         end
     end
 
+    local prevDisp = displayYield_
     local targetY = sess_.totalYield or 0
     if displayYield_ < targetY then
         displayYield_ = min(targetY, displayYield_ + max(0.2, (targetY - displayYield_) * min(1, step * 9)))
     else
         displayYield_ = targetY
     end
+    if interactiveMode_ and sess_ and math.abs(displayYield_ - prevDisp) > 0.001 then
+        syncInteractiveTally(MiniPlayEngine.GetConfig(sess_.gameKey))
+    end
 
     -- 交互模式：交给专属玩法推进
     if interactiveMode_ then
-        if interactiveMode_ == "raid" then
-            RaidScavenge.Tick(step)
-        elseif interactiveMode_ == "gold" then
-            DungeonLoot.Tick(step)
-        else
-            PrivateBlade.Tick(step)
-        end
+        local mod = manualModule()
+        if mod and mod.Tick then mod.Tick(step) end
         local phaseNow = manualPhase()
         if phaseNow ~= PcMiniPlayStage._lastRaidPhase then
             PcMiniPlayStage._lastRaidPhase = phaseNow
@@ -921,62 +1095,25 @@ function PcMiniPlayStage.Refresh()
     refs.gameIcon:SetSource(ICON_TEX[sess_.gameKey] or ICON_TEX.gold, 1.0)
     refs.titleLbl:SetText(cfg.title or "实机开玩")
 
-    -- 交互模式：文案随阶段变化
+    -- 交互模式：文案随玩法 GetHudStatus 动态切换
     if interactiveMode_ then
-        refs.tallyLbl:SetText(string.format("本场 +%.1f万", displayYield_))
+        local tallyStr = (cfg.unitLabel == "元")
+            and string.format("本场 +¥%d", floor(displayYield_ + 0.5))
+            or string.format("本场 +%.1f万", displayYield_)
+        refs.tallyLbl:SetText(tallyStr)
         refs.tallyLbl:SetFontColor(#particles_ > 0 and UITheme.C.gold or UITheme.C.cyan)
-        refs.embedTallyLbl:SetText(string.format("本场 +%.1f万", displayYield_))
-        refs.statusLbl:SetWidth(118)
+        refs.embedTallyLbl:SetText(tallyStr)
+        refs.statusLbl:SetWidth(112)
 
-        local lbl, variant = "开始", "gold"
-        if interactiveMode_ == "raid" then
-            local st = RaidScavenge.GetState().spot
-            local phase = st and st.phase or "idle"
-            -- 嵌入模式下弹窗标题栏不在屏上，状态行带上搜刮点信息
-            refs.statusLbl:SetText(string.format("第%d处·%s", RaidScavenge.GetState().spotIdx, st and st.def.name or ""))
-            if phase == "idle" then
-                lbl, variant = "搜刮这里", "gold"
-            elseif phase == "crack" then
-                if st.crackState == "ok" then
-                    lbl, variant = "破解成功", "green"
-                elseif st.crackState == "fail" then
-                    lbl, variant = "重试中…", "danger"
-                else
-                    lbl, variant = "锁定该列", "cyan"
-                end
-            elseif phase == "seek" then
-                lbl, variant = "探索中…", "cyan"
-            elseif phase == "scan" then
-                lbl, variant = "翻找中…", "cyan"
-            elseif phase == "reveal" then
-                lbl, variant = "收下", "green"
-            end
-        elseif interactiveMode_ == "gold" then
-            local phase = DungeonLoot.GetState().phase
-            refs.statusLbl:SetText("深渊宝箱群")
-            if phase == "idle" then
-                lbl, variant = "翻格搬砖", "gold"
-            elseif phase == "seek" then
-                lbl, variant = "探索中…", "cyan"
-            elseif phase == "scan" then
-                lbl, variant = "翻找中…", "cyan"
-            elseif phase == "reveal" then
-                lbl, variant = "收下", "green"
-            end
-        else
-            local phase = PrivateBlade.GetState().phase
-            local sk = PrivateBlade.SKILLS[PrivateBlade.GetState().skillIdx] --[[@as BladeSkill?]]
-            refs.statusLbl:SetText(sk and sk.name or "技能盘")
-            if phase == "idle" then
-                lbl, variant = "释放技能", "gold"
-            elseif phase == "charge" then
-                lbl, variant = "蓄力中…", "cyan"
-            elseif phase == "reveal" then
-                lbl, variant = "收下", "green"
-            end
+        local mod = manualModule()
+        local stTxt, lbl, variant = "就绪", "开始", "gold"
+        if mod and mod.GetHudStatus then
+            stTxt, lbl, variant = mod.GetHudStatus()
         end
-        refs.actionBtn:SetLabel(lbl)
-        refs.actionBtn:SetVariant(variant)
+        refs.statusLbl:SetText(stTxt or "就绪")
+        if refs.embedStatusLbl then refs.embedStatusLbl:SetText(stTxt or "就绪") end
+        refs.actionBtn:SetLabel(lbl or "开始")
+        refs.actionBtn:SetVariant(variant or "gold")
         refs.autoBtn:SetVisible(true)
         return
     end

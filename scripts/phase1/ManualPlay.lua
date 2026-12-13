@@ -9,14 +9,17 @@ local Audio = require("core/AudioService")
 
 local ManualPlay = {}
 
-ManualPlay.MANUAL_EN_COST = 4
-ManualPlay.MANUAL_IDLE_SEC = 60
+ManualPlay.MANUAL_EN_COST = 3
+ManualPlay.MANUAL_IDLE_SEC = 90
 
--- 哪些游戏已有专属手操玩法
+-- 全部 6 款游戏均有专属原作级手操玩法
 ManualPlay.MODES = {
-    raid = "raid",        -- 三角洲式容器搜索
-    gold = "gold",        -- 地下城翻格搬砖
-    private = "private",  -- 传奇技能连招斩杀
+    raid = "raid",           -- 八宝粥行动（搜打撤）
+    gold = "gold",           -- 毒奶粉（深渊过图）
+    private = "private",     -- 一刀999（打宝砍教主）
+    boost = "boost",         -- 农药峡谷（推塔抢龙）
+    account = "account",     -- 梦幻东游（捉鬼鉴宝）
+    companion = "companion", -- 暖心连麦（双人PK）
 }
 
 local activeKey_ = nil       -- 被手操的游戏 key（同时只手操一个窗口）
@@ -67,22 +70,35 @@ function ManualPlay.Tick(dt)
     return false
 end
 
---- 每处搜刮结算时扣精力；精力不够返回 false（调用方应阻止结算）
-function ManualPlay.CanAfford(s)
+--- 每处/每段结算时扣精力；精力不够返回 false（调用方应提示或允许安全结算）
+function ManualPlay.CanAffordStep(s, cost)
+    local need = cost or ManualPlay.MANUAL_EN_COST
     local en = s and s.p1 and s.p1.st and s.p1.st.en or 0
-    return en >= ManualPlay.MANUAL_EN_COST
+    return en >= need
+end
+
+function ManualPlay.CanAfford(s)
+    return ManualPlay.CanAffordStep(s, ManualPlay.MANUAL_EN_COST)
+end
+
+function ManualPlay.ChargeEnergyStep(s, cost, silent)
+    local need = cost or ManualPlay.MANUAL_EN_COST
+    if need <= 0 then return true end
+    if not s or not s.p1 or not s.p1.st then return false end
+    local p1 = s.p1
+    if (p1.st.en or 0) < need then
+        if not silent then
+            Audio.Play("wb_alert")
+            State.Toast("精力不足，可先结算落袋")
+        end
+        return false
+    end
+    p1.st.en = State.Clamp(p1.st.en - need)
+    return true
 end
 
 function ManualPlay.ChargeEnergy(s)
-    if not s or not s.p1 or not s.p1.st then return false end
-    local p1 = s.p1
-    if (p1.st.en or 0) < ManualPlay.MANUAL_EN_COST then
-        Audio.Play("wb_alert")
-        State.Toast("精力不足，先休息再上手")
-        return false
-    end
-    p1.st.en = State.Clamp(p1.st.en - ManualPlay.MANUAL_EN_COST)
-    return true
+    return ManualPlay.ChargeEnergyStep(s, ManualPlay.MANUAL_EN_COST, false)
 end
 
 return ManualPlay

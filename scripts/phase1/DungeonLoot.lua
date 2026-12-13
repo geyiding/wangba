@@ -1,21 +1,50 @@
 -- ============================================================================
--- DungeonLoot: 《毒奶粉·搬砖记》亲自搬砖（地下城式翻格寻宝）
---   同一块画布内完成：翻格 → 探索读条 → 逐件扫出 → 收下
---   * 复用搜刮那套「带格位的容器 + 放大镜逐件扫描」美术标准
---   * 地下城特色：格子是「深渊宝箱」，翻开后有品质色底 + 耐久，主货在最后一格
---   * 每次搬砖翻 6 格（2 行 × 3 列），比搜刮的 4×3 更扁，适配怪物掉落的横排布局
+-- DungeonLoot: 《毒奶粉·搬砖记》2.5D 横版过图打深渊 + 4+4 通关翻牌
+--   * 4 间递进地下城房间：格蓝迪外围 -> 熔岩发电站 -> 深渊裂隙(深渊柱) -> 紫晶领主房
+--   * 真序列帧英雄与怪物（红眼狂战 4 动作 + 紫晶哥布林/深渊柱/领主）+ pixelfx 特效 + NumberFont 爆击大字
+--   * 4 技能冷切热键栏（X 连斩 / Z 上挑 / Q 崩山 / E 觉醒）+ SSS 连击评级 + 经典 4+4 翻牌
 -- ============================================================================
 local UITheme = require("ui/UITheme")
+local SpriteSheet = require("ui/SpriteSheet")
+local NumberFont = require("ui/NumberFont")
+local ManualUiChrome = require("ui/ManualUiChrome")
 local Audio = require("core/AudioService")
 
 local DungeonLoot = {}
 
 local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.sin, math.cos, math.abs, math.pi
-local TAU = pi * 2
 
-local COLS, ROWS = 3, 2
-local SEEK_DUR = 1.8
+local BG_POWER  = "Textures/ui_hd/pc/scene_gold_power.png"
+local BG_RIFT   = "Textures/ui_hd/pc/scene_gold.png"
+local BG_ABYSS  = "Textures/ui_hd/pc/scene_gold_abyss.png"
+local HERO_SPR  = "Textures/ui_hd/pc/manual/dnf_hero_sheet.png"
+local MOBS_SPR  = "Textures/ui_hd/pc/manual/dnf_mobs_sheet.png"
+local DROPS_SPR = "Textures/ui_hd/pc/manual/dnf_drops_sheet.png"
+local SKILLS_SPR = "Textures/ui_hd/pc/manual/dnf_skills_sheet.png"
+local VFX_SLASH = "Textures/ui_hd/pc/vfx/vfx_slash.png"
+local VFX_FIRE  = "Textures/ui_hd/pc/vfx/vfx_fire.png"
+local VFX_BURST = "Textures/ui_hd/pc/vfx/vfx_burst.png"
 
+local ROOM_EN_COST = 2
+local MAX_ROOMS = 5
+
+local ROOM_DEFS = {
+    { idx = 1, name = "格蓝迪外围", bg = BG_POWER, yieldMul = 0.72, tierBonus = 0, mobs = { "goblin", "goblin", "goblin" } },
+    { idx = 2, name = "熔岩能源站", bg = BG_POWER, yieldMul = 0.88, tierBonus = 0, mobs = { "goblin", "elite", "goblin" } },
+    { idx = 3, name = "电站核心室", bg = BG_POWER, yieldMul = 1.05, tierBonus = 1, mobs = { "elite", "goblin", "elite" } },
+    { idx = 4, name = "深渊裂隙",   bg = BG_RIFT,  yieldMul = 1.35, tierBonus = 2, mobs = { "goblin", "pillar", "goblin" } },
+    { idx = 5, name = "紫晶领主房", bg = BG_ABYSS, yieldMul = 1.65, tierBonus = 2, mobs = { "boss" } },
+}
+
+local SKILLS = {
+    { key = "X", name = "连斩", cd = 0.36, mpCost = 0,  mpGain = 10, dmg = 165,  aoe = false, stagger = 0.35, frame = 2, vfx = VFX_SLASH, col = { 235, 92, 86 } },
+    { key = "Z", name = "上挑", cd = 2.3,  mpCost = 10, mpGain = 0,  dmg = 290,  aoe = false, stagger = 0.90, frame = 2, vfx = VFX_SLASH, col = { 96, 206, 255 } },
+    { key = "Q", name = "崩山", cd = 4.8,  mpCost = 18, mpGain = 0,  dmg = 490,  aoe = true,  stagger = 1.35, frame = 3, vfx = VFX_FIRE,  col = { 255, 118, 64 } },
+    { key = "E", name = "觉醒", cd = 9.0,  mpCost = 28, mpGain = 0,  dmg = 980,  aoe = true,  stagger = 1.90, frame = 3, vfx = VFX_BURST, col = { 255, 204, 72 } },
+}
+DungeonLoot.SKILLS = SKILLS
+
+local DROP_NAMES = { "荒古遗愿", "骨戒粉卡", "无色+金币", "史诗双黄闪" }
 local TIER_COL = {
     gray   = { 176, 188, 206 },
     blue   = {  96, 190, 255 },
@@ -25,669 +54,791 @@ local TIER_COL = {
 }
 DungeonLoot.TIER_COL = TIER_COL
 
-local SCAN_DUR = { gray = 0.5, blue = 0.62, purple = 0.8, gold = 0.98, red = 1.2 }
-
-local SECONDARY_W = { { "gray", 54 }, { "blue", 30 }, { "purple", 12 }, { "gold", 3 }, { "red", 1 } }
-
--- 地下城物资：全部程序化矢量，按 art 区分
-local ART_NAME = {
-    sword = "无影剑", armor = "史诗板甲", ring = "骨戒", bead = "灵魂晶石",
-    potion = "顶级体力药剂", card = "粉卡", scroll = "传承卷轴", gem = "纯洁之魂",
-    cube = "矛盾的结晶", eye = "深渊窥视之瞳",
-}
-
----@class DungeonCell
----@field art string
----@field tier string
----@field name string
----@field dur integer
----@field revealed boolean
----@field revealT number
-
----@class DungeonState
----@field phase string       idle | seek | scan | reveal
----@field cells DungeonCell[]
----@field scanIdx integer
----@field scanT number
----@field scanDur number
----@field seekT number
----@field mainTier string
----@field magX number
----@field magY number
----@field magInit boolean
----@field magFade number
----@field magRot number
----@field sparks table[]
----@field onSettle (fun(): string|nil)|nil
----@field onRefresh (fun())|nil
 local S = {
-    phase = "idle",
-    cells = {},
-    scanIdx = 1,
-    scanT = 0,
-    scanDur = 0.5,
-    seekT = 0,
-    mainTier = "gray",
-    magX = 0,
-    magY = 0,
-    magInit = false,
-    magFade = 1,
-    magRot = 0,
-    sparks = {},
+    phase = "combat",   -- combat | clear_door | cards | done
+    roomIdx = 1,
+    runIdx = 1,
+    hp = 100,
+    maxHp = 100,
+    mp = 100,
+    maxMp = 100,
+    combo = 0,
+    comboTimer = 0,
+    heroX = 0.24,       -- 0.14 .. 0.72 normalized
+    heroFrame = 0,
+    heroActT = 0,
+    heroSkillIdx = 1,
+    cds = { 0, 0, 0, 0 },
+    mobs = {},
+    vfx = {},
+    beams = {},
+    drops = {},         -- ground cubes/gold icons inside cleared room
+    cards = {},         -- 8 cards for 4+4 flip (row1: 1..4 free, row2: 5..8 abyss)
+    topPicked = false,
+    botPicked = false,
+    settledRooms = 0,
+    shakeT = 0,
+    flashT = 0,
+    flashCol = { 255, 210, 86 },
+    bossWarnT = 0,
+    floatPool = NumberFont.CreateFloatPool(40),
+    view = { x = 0, y = 0, w = 320, h = 296 },
     onSettle = nil,
     onRefresh = nil,
+    rng = nil,
+    canAfford = nil,
 }
 
-local nextInt = function(lo, hi) return math.random(lo, hi) end
-
-function DungeonLoot.Reset()
-    S.phase = "idle"
-    S.cells = {}
-    S.scanIdx = 1
-    S.seekT = 0
-    S.sparks = {}
-    S.magInit = false
-    DungeonLoot._buildCells()
+local function nextInt(lo, hi)
+    local rng = S.rng
+    if rng and rng.Int then return rng:Int(lo, hi) end
+    return math.random(lo, hi)
 end
 
-function DungeonLoot._buildCells()
-    local arts = { "potion", "scroll", "card", "ring", "gem", "bead" }
-    ---@type DungeonCell[]
-    local cells = {}
-    for i = 1, COLS * ROWS do
-        local art = arts[i] or "bead"
-        cells[i] = {
-            art = art, tier = "gray", name = ART_NAME[art] or "物资",
-            dur = nextInt(38, 100), revealed = false, revealT = 0,
+local function setFont(nvg, size, col, a)
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgFontSize(nvg, size)
+    nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a == nil and 255 or a))
+end
+
+local function calcRank(combo)
+    if combo >= 32 then return "SSS", 2, { 255, 206, 72 }
+    elseif combo >= 22 then return "SS", 1, { 255, 168, 76 }
+    elseif combo >= 14 then return "S", 1, { 236, 126, 255 }
+    elseif combo >= 8 then return "A", 0, { 96, 205, 255 }
+    elseif combo >= 4 then return "B", 0, { 130, 232, 168 }
+    else return "C", 0, { 196, 208, 224 } end
+end
+
+local function spawnRoomMobs(roomIdx)
+    local def = ROOM_DEFS[roomIdx] or ROOM_DEFS[1]
+    local list = {}
+    local n = #def.mobs
+    for i, kind in ipairs(def.mobs) do
+        local rx = (n == 1) and 0.72 or (0.56 + (i - 1) * (0.26 / max(1, n - 1)))
+        local ry = (kind == "boss") and 0.56 or (kind == "pillar" and 0.50 or (0.50 + ((i % 2 == 0) and 0.08 or -0.04)))
+        local maxHp = (kind == "boss") and 3950 or (kind == "pillar" and 1950 or (kind == "elite" and 920 or 520))
+        list[#list + 1] = {
+            kind = kind,
+            rx = rx,
+            ry = ry,
+            hp = maxHp,
+            maxHp = maxHp,
+            hitT = 0,
+            atkT = 0,
+            airT = 0,
+            atkCd = (kind == "boss") and 4.0 or (2.6 + i * 0.5),
+            isBoss = (kind == "boss"),
+            isPillar = (kind == "pillar"),
+            isElite = (kind == "elite"),
         }
     end
-    S.cells = cells
+    S.mobs = list
+    S.heroX = 0.22
+    S.heroFrame = 0
+    S.heroActT = 0
+    S.drops = {}
+    S.bossWarnT = 0
+end
+
+local function buildFlipCards()
+    local cards = {}
+    for i = 1, 8 do
+        local isAbyss = (i > 4)
+        local iconIdx = isAbyss and nextInt(1, 2) or nextInt(2, 3)
+        cards[i] = {
+            idx = i,
+            row = isAbyss and 2 or 1,
+            flipped = false,
+            iconIdx = iconIdx,
+            tier = "gray",
+            label = DROP_NAMES[iconIdx] or "金币礼",
+            amountText = "",
+        }
+    end
+    S.cards = cards
+    S.topPicked = false
+    S.botPicked = false
+end
+
+function DungeonLoot._refresh()
+    if S.onRefresh then S.onRefresh() end
+end
+
+function DungeonLoot.Reset()
+    S.phase = "combat"
+    S.roomIdx = 1
+    S.runIdx = 1
+    S.hp = 100
+    S.mp = 100
+    S.combo = 0
+    S.comboTimer = 0
+    S.cds = { 0, 0, 0, 0 }
+    S.vfx = {}
+    S.beams = {}
+    S.cards = {}
+    S.topPicked = false
+    S.botPicked = false
+    S.settledRooms = 0
+    S.shakeT = 0
+    S.flashT = 0
+    S.floatPool = NumberFont.CreateFloatPool(40)
+    spawnRoomMobs(1)
 end
 
 function DungeonLoot.GetState()
     return S
 end
 
-function DungeonLoot.SetCallbacks(onSettle, onRefresh, rng)
+function DungeonLoot.SetCallbacks(onSettle, onRefresh, rng, canAfford)
     S.onSettle = onSettle
     S.onRefresh = onRefresh
-    if rng and rng.Int then
-        nextInt = function(lo, hi) return rng:Int(lo, hi) end
+    S.rng = rng
+    S.canAfford = canAfford
+end
+
+function DungeonLoot.OnExit()
+    -- 若刷到 Boss 房后尚未翻完卡离开，自动兑现一次基础牌奖金，不亏玩家体力
+    if S.phase == "cards" and not S.topPicked and S.onSettle then
+        S.onSettle({ chargeEn = 0, tierBonus = 1, yieldMul = 1.25 })
+        S.topPicked = true
     end
 end
 
-local function refresh()
-    if S.onRefresh then S.onRefresh() end
+function DungeonLoot.GetHudStatus()
+    local def = ROOM_DEFS[S.roomIdx] or ROOM_DEFS[1]
+    local rank = calcRank(S.combo)
+    local stTxt = string.format("%d/%d图·%s(%s)", S.roomIdx, MAX_ROOMS, def.name, rank)
+    if S.phase == "combat" then
+        if S.bossWarnT > 0 then
+            return "Boss蓄力·左闪或Z破", "上挑打断", "cyan"
+        end
+        return stTxt, (S.cds[4] <= 0 and S.mp >= 28) and "释放觉醒" or (S.cds[3] <= 0 and S.mp >= 18 and "崩山重击" or "连斩清怪"), "gold"
+    elseif S.phase == "clear_door" then
+        return string.format("第%d图通关·点蓝门", S.roomIdx), (S.roomIdx >= MAX_ROOMS) and "通关翻牌" or "进下一图", "green"
+    elseif S.phase == "cards" then
+        return "通关翻牌(上+下)", "自动翻牌", "gold"
+    elseif S.phase == "done" then
+        return string.format("本图评级 %s", rank), "再刷一图", "gold"
+    end
+    return stTxt, "连斩清怪", "gold"
 end
 
-local function pickSecondary()
-    local total = 0
-    for _, e in ipairs(SECONDARY_W) do total = total + e[2] end
-    local roll = math.random() * total
-    for _, e in ipairs(SECONDARY_W) do
-        roll = roll - e[2]
-        if roll <= 0 then return e[1] end
-    end
-    return "gray"
+-- ---------------------------------------------------------------------------
+-- 几何定位
+-- ---------------------------------------------------------------------------
+function DungeonLoot.SkillBarRect(x, y, w, h)
+    local bh = 40
+    local bw = min(w - 16, 258)
+    return x + (w - bw) * 0.5, y + h - bh - 5, bw, bh
 end
 
---- 开始搬砖：先结算，再进探索读条
-function DungeonLoot.Begin()
-    if S.phase ~= "idle" then return false end
-    local tier = S.onSettle and S.onSettle() or nil
-    if not tier then return false end
-    S.mainTier = tier
-    for i, c in ipairs(S.cells) do
-        c.tier = (i == #S.cells) and tier or pickSecondary()
-        c.revealed = false
-        c.revealT = 0
+function DungeonLoot.SkillBtnRect(idx, x, y, w, h)
+    local bx, by, bw, bh = DungeonLoot.SkillBarRect(x, y, w, h)
+    local gap = 6
+    local sw = (bw - gap * 3) / 4
+    return bx + (idx - 1) * (sw + gap), by, sw, bh
+end
+
+function DungeonLoot.PortalRect(x, y, w, h)
+    return x + w * 0.80, y + 66, w * 0.18, h - 118
+end
+
+function DungeonLoot.CardRect(idx, x, y, w, h)
+    local col = (idx - 1) % 4
+    local row = floor((idx - 1) / 4)
+    local padX = 18
+    local gapX, gapY = 8, 10
+    local cw = floor((w - padX * 2 - gapX * 3) / 4)
+    local ch = floor((h - 78 - gapY) / 2)
+    return x + padX + col * (cw + gapX), y + 48 + row * (ch + gapY), cw, ch
+end
+
+-- ---------------------------------------------------------------------------
+-- 核心战斗操作
+-- ---------------------------------------------------------------------------
+local function completeRoom()
+    S.phase = "clear_door"
+    S.bossWarnT = 0
+    -- 地上爆出金币/无色道具光点
+    for i = 1, 4 do
+        S.drops[#S.drops + 1] = {
+            rx = 0.50 + i * 0.08,
+            ry = 0.62 + ((i % 2) * 0.06),
+            t = 0,
+        }
     end
-    S.phase = "seek"
-    S.seekT = 0
-    S.scanIdx = 1
-    S.scanT = 0
-    S.scanDur = SCAN_DUR[S.cells[1].tier] or SCAN_DUR.gray
-    S.magInit = false
-    S.magFade = 1
+    Audio.Play("wb_bigdrop")
+    DungeonLoot._refresh()
+end
+
+function DungeonLoot.CastSkill(skillIdx)
+    if S.phase ~= "combat" then return false end
+    local sk = SKILLS[skillIdx]
+    if not sk then return false end
+    if (S.cds[skillIdx] or 0) > 0 then
+        -- 技能在冷却则自动降级用普攻 X
+        if skillIdx ~= 1 and (S.cds[1] or 0) <= 0 then
+            skillIdx = 1
+            sk = SKILLS[1]
+        else
+            return false
+        end
+    end
+    if S.mp < sk.mpCost then
+        skillIdx = 1
+        sk = SKILLS[1]
+    end
+
+    S.cds[skillIdx] = sk.cd
+    S.mp = min(S.maxMp, max(0, S.mp - sk.mpCost + (sk.mpGain or 0)))
+    S.heroSkillIdx = skillIdx
+    S.heroFrame = sk.frame
+    S.heroActT = 0.34
+    S.comboTimer = 4.0
+
+    -- 寻找目标并向前突进
+    local view = S.view
+    local firstAlive = nil
+    for _, m in ipairs(S.mobs) do
+        if m.hp > 0 then firstAlive = m; break end
+    end
+    if not firstAlive then
+        completeRoom()
+        return true
+    end
+    S.heroX = min(0.62, max(0.24, firstAlive.rx - 0.16))
+
+    local rank, rankBonus = calcRank(S.combo)
+    local killedPillar = false
+    local killedBoss = false
+    local anyHit = false
+
+    for _, m in ipairs(S.mobs) do
+        if m.hp > 0 and (sk.aoe or m == firstAlive or abs(m.rx - firstAlive.rx) <= 0.14) then
+            anyHit = true
+            local isCrit = (skillIdx >= 3) or (nextInt(1, 100) <= 36)
+            local dmg = floor(sk.dmg * (isCrit and 1.65 or 1.0) * (1 + rankBonus * 0.12) + nextInt(-18, 28))
+            m.hp = max(0, m.hp - dmg)
+            m.hitT = 0.28
+            if skillIdx == 2 and not m.isBoss and not m.isPillar then
+                m.airT = 0.45
+            end
+            -- Z/Q 打断领主紫雷蓄力
+            if m.isBoss and (skillIdx == 2 or skillIdx == 3) and S.bossWarnT > 0 then
+                S.bossWarnT = 0
+            end
+            S.combo = S.combo + (sk.aoe and 3 or 2)
+            local mx = view.x + view.w * m.rx
+            local my = view.y + view.h * m.ry
+            if S.floatPool then
+                S.floatPool:Spawn(isCrit and "crit" or "normal", -dmg, mx + nextInt(-14, 14), my - 34)
+            end
+            S.vfx[#S.vfx + 1] = {
+                sheet = sk.vfx, x = mx, y = my - 10, t = 0, dur = 0.44, scale = isCrit and 1.15 or 0.9,
+            }
+            if m.hp <= 0 then
+                if m.isPillar then killedPillar = true end
+                if m.isBoss then killedBoss = true end
+            end
+        end
+    end
+
+    if anyHit then
+        S.shakeT = (skillIdx >= 3) and 0.26 or 0.12
+        Audio.Play(skillIdx >= 3 and "wb_bigdrop" or "wb_click")
+    end
+
+    if killedPillar then
+        S.flashT = 0.65
+        S.flashCol = { 255, 206, 72 }
+        local vx, vw, vh = view.x, view.w, view.h
+        S.beams[#S.beams + 1] = { x = vx + vw * 0.68, col = { 255, 206, 72 }, t = 0, dur = 1.6 }
+        Audio.Play("wb_mythic")
+        if S.onSettle then
+            S.onSettle({ chargeEn = ROOM_EN_COST, tierBonus = 2, yieldMul = 1.55 })
+            S.settledRooms = S.settledRooms + 1
+        end
+    end
+
+    local aliveCount = 0
+    for _, m in ipairs(S.mobs) do
+        if m.hp > 0 then aliveCount = aliveCount + 1 end
+    end
+    if aliveCount == 0 then
+        if killedBoss then
+            S.flashT = 0.65
+            S.flashCol = { 255, 198, 72 }
+            local _, rBonus = calcRank(S.combo)
+            if S.onSettle then
+                S.onSettle({ chargeEn = ROOM_EN_COST, tierBonus = 2 + rBonus, yieldMul = 1.75 + rBonus * 0.22 })
+                S.settledRooms = S.settledRooms + 1
+            end
+            S.phase = "cards"
+            buildFlipCards()
+            Audio.Play("wb_mythic")
+        else
+            completeRoom()
+        end
+    end
+    DungeonLoot._refresh()
+    return anyHit
+end
+
+function DungeonLoot.EnterNextRoom()
+    if S.phase ~= "clear_door" then return false end
+    local def = ROOM_DEFS[S.roomIdx] or ROOM_DEFS[1]
+    -- 房间 4 的深渊柱在砸碎时已扣过一次，避免重复扣费
+    if S.roomIdx ~= 4 and S.onSettle then
+        local tier = S.onSettle({
+            chargeEn = ROOM_EN_COST,
+            tierBonus = def.tierBonus or 0,
+            yieldMul = def.yieldMul or 1.0,
+        })
+        if not tier then
+            -- 体力不足时安全直通结算翻牌，不卡死
+            S.phase = "cards"
+            buildFlipCards()
+            DungeonLoot._refresh()
+            return true
+        end
+        S.settledRooms = S.settledRooms + 1
+    end
+    if S.roomIdx >= MAX_ROOMS then
+        S.phase = "cards"
+        buildFlipCards()
+        DungeonLoot._refresh()
+        return true
+    end
+    S.roomIdx = S.roomIdx + 1
+    S.phase = "combat"
+    S.hp = min(S.maxHp, S.hp + 15)
+    S.mp = min(S.maxMp, S.mp + 25)
+    spawnRoomMobs(S.roomIdx)
     Audio.Play("wb_click")
-    refresh()
+    DungeonLoot._refresh()
     return true
 end
 
-function DungeonLoot.Collect()
-    if S.phase ~= "reveal" then return false end
-    Audio.Play("wb_click")
+function DungeonLoot.FlipCard(cardIdx)
+    if S.phase ~= "cards" then return false end
+    local card = S.cards[cardIdx]
+    if not card or card.flipped then return false end
+    if card.row == 1 and S.topPicked then return false end
+    if card.row == 2 and S.botPicked then return false end
+
+    card.flipped = true
+    if card.row == 1 then S.topPicked = true else S.botPicked = true end
+    local _, rBonus = calcRank(S.combo)
+    local charge = (card.row == 2) and 1 or 0
+    local tier, drop = "purple", nil
+    if S.onSettle then
+        local tOut, dOut = S.onSettle({
+            chargeEn = charge,
+            tierBonus = (card.row == 2 and 2 or 1) + rBonus,
+            yieldMul = card.row == 2 and 1.35 or 0.90,
+            silent = true,
+        })
+        if tOut then tier, drop = tOut, dOut end
+    end
+    card.tier = tier or "purple"
+    card.label = (drop and drop.name) or card.label
+    card.amountText = (drop and drop.amount) and string.format("+%.1f万", drop.amount) or "+好货"
+    Audio.Play(card.row == 2 and "wb_mythic" or "wb_cash")
+
+    if S.topPicked and S.botPicked then
+        S.phase = "done"
+    end
+    DungeonLoot._refresh()
+    return true
+end
+
+function DungeonLoot.FlipNextCard()
+    if S.phase ~= "cards" then return false end
+    if not S.topPicked then return DungeonLoot.FlipCard(nextInt(1, 4)) end
+    if not S.botPicked then return DungeonLoot.FlipCard(nextInt(5, 8)) end
+    return false
+end
+
+function DungeonLoot.StartNewRun()
+    local nextRun = (S.runIdx or 1) + 1
     DungeonLoot.Reset()
-    refresh()
+    S.runIdx = nextRun
+    DungeonLoot._refresh()
+    return true
+end
+
+function DungeonLoot.DodgeLeft()
+    if S.phase ~= "combat" then return false end
+    S.heroX = 0.16
+    S.heroFrame = 1
+    S.heroActT = 0.28
+    S.bossWarnT = 0
+    Audio.Play("wb_click")
     return true
 end
 
 function DungeonLoot.TapCanvas(wx, wy, x, y, w, h)
-    if S.phase == "idle" then
-        return DungeonLoot.Begin()
-    end
-    if S.phase == "reveal" then
-        return DungeonLoot.Collect()
+    if S.phase == "combat" then
+        local bx, by, bw, bh = DungeonLoot.SkillBarRect(x, y, w, h)
+        if wy >= by - 4 and wy <= by + bh + 6 and wx >= bx - 4 and wx <= bx + bw + 4 then
+            for i = 1, 4 do
+                local sx, sy, sw, sh = DungeonLoot.SkillBtnRect(i, x, y, w, h)
+                if wx >= sx and wx <= sx + sw then
+                    return DungeonLoot.CastSkill(i)
+                end
+            end
+        end
+        if S.bossWarnT > 0 and wx < x + w * 0.28 then
+            return DungeonLoot.DodgeLeft()
+        end
+        return DungeonLoot.CastSkill(1)
+    elseif S.phase == "clear_door" then
+        return DungeonLoot.EnterNextRoom()
+    elseif S.phase == "cards" then
+        for i = 1, 8 do
+            local cx, cy, cw, ch = DungeonLoot.CardRect(i, x, y, w, h)
+            if wx >= cx and wx <= cx + cw and wy >= cy and wy <= cy + ch then
+                return DungeonLoot.FlipCard(i)
+            end
+        end
+        return DungeonLoot.FlipNextCard()
+    elseif S.phase == "done" then
+        return DungeonLoot.StartNewRun()
     end
     return false
 end
 
 function DungeonLoot.PrimaryAction()
-    if S.phase == "idle" then
-        return DungeonLoot.Begin()
-    elseif S.phase == "reveal" then
-        return DungeonLoot.Collect()
+    if S.phase == "combat" then
+        if S.cds[4] <= 0 and S.mp >= 28 then return DungeonLoot.CastSkill(4)
+        elseif S.cds[3] <= 0 and S.mp >= 18 then return DungeonLoot.CastSkill(3)
+        elseif S.cds[2] <= 0 and S.mp >= 10 then return DungeonLoot.CastSkill(2)
+        else return DungeonLoot.CastSkill(1) end
+    elseif S.phase == "clear_door" then
+        return DungeonLoot.EnterNextRoom()
+    elseif S.phase == "cards" then
+        return DungeonLoot.FlipNextCard()
+    elseif S.phase == "done" then
+        return DungeonLoot.StartNewRun()
     end
     return false
 end
 
---- 格位几何
-function DungeonLoot.GridGeom(x, y, w, h)
-    local gap = 6
-    local padX, padTop, padBot = 10, 34, 10
-    local availW = w - padX * 2 - gap * (COLS - 1)
-    local availH = h - padTop - padBot - gap * (ROWS - 1)
-    local cw = availW / COLS
-    local ch = availH / ROWS
-    local gx = x + (w - (cw * COLS + gap * (COLS - 1))) * 0.5
-    local gy = y + padTop
-    return cw, ch, gx, gy, gap
-end
-
-function DungeonLoot.CellRect(i, x, y, w, h)
-    local cw, ch, gx, gy, gap = DungeonLoot.GridGeom(x, y, w, h)
-    local c = (i - 1) % COLS
-    local r = floor((i - 1) / COLS)
-    return gx + c * (cw + gap), gy + r * (ch + gap), cw, ch
-end
-
--- ---------------------------------------------------------------------------
--- 更新
--- ---------------------------------------------------------------------------
-local function spawnSparks(cx, cy, tier, cnt)
-    local col = TIER_COL[tier] or TIER_COL.gray
-    for i = 1, cnt do
-        local a = (i / cnt) * TAU + (i % 3) * 0.4
-        local sp = 40 + (i % 5) * 26
-        S.sparks[#S.sparks + 1] = {
-            x = cx, y = cy,
-            vx = cos(a) * sp, vy = sin(a) * sp - 24,
-            t = 0, life = 0.35 + (i % 4) * 0.07,
-            col = col, r = 1.2 + (i % 3) * 0.5,
-        }
-    end
-end
-
 function DungeonLoot.Tick(dt)
     local step = min(0.05, max(0, dt or 0))
-    S.magRot = S.magRot + step * 4.6
-    for i = #S.sparks, 1, -1 do
-        local sp = S.sparks[i]
-        sp.t = sp.t + step
-        if sp.t >= sp.life then
-            table.remove(S.sparks, i)
-        else
-            sp.x = sp.x + sp.vx * step
-            sp.y = sp.y + sp.vy * step
-            sp.vy = sp.vy + 150 * step
-        end
-    end
-    if S.phase == "seek" then
-        S.seekT = S.seekT + step
-        if S.seekT >= SEEK_DUR then
-            S.phase = "scan"
-            S.scanT = 0
-            S.magInit = false
-            Audio.Play("wb_click")
-            refresh()
-        end
-        return
-    end
-    if S.phase ~= "scan" and S.phase ~= "reveal" then return end
+    if S.shakeT > 0 then S.shakeT = max(0, S.shakeT - step) end
+    if S.flashT > 0 then S.flashT = max(0, S.flashT - step) end
+    if S.floatPool then S.floatPool:Update(step) end
 
-    for _, c in ipairs(S.cells) do
-        if c.revealed and c.revealT < 1 then
-            c.revealT = min(1, c.revealT + step * 4.2)
-        end
+    for i = 1, 4 do
+        if S.cds[i] > 0 then S.cds[i] = max(0, S.cds[i] - step) end
+    end
+    if S.heroActT > 0 then
+        S.heroActT = max(0, S.heroActT - step)
+        if S.heroActT == 0 then S.heroFrame = 0 end
+    end
+    if S.combo > 0 then
+        S.comboTimer = S.comboTimer - step
+        if S.comboTimer <= 0 then S.combo = 0 end
+    end
+    S.mp = min(S.maxMp, S.mp + step * 3.5)
+
+    for i = #S.vfx, 1, -1 do
+        local vf = S.vfx[i]
+        vf.t = vf.t + step
+        if vf.t >= vf.dur then table.remove(S.vfx, i) end
+    end
+    for i = #S.beams, 1, -1 do
+        local bm = S.beams[i]
+        bm.t = bm.t + step
+        if bm.t >= bm.dur then table.remove(S.beams, i) end
     end
 
-    if S.phase == "scan" then
-        local c = S.cells[S.scanIdx]
-        if c then
-            local view = S.view
-            if view then
-                local sx, sy, sw, sh = DungeonLoot.CellRect(S.scanIdx, view.x, view.y, view.w, view.h)
-                local tx, ty = sx + sw * 0.5, sy + sh * 0.5
-                if not S.magInit then
-                    S.magX, S.magY, S.magInit = tx, ty, true
-                else
-                    S.magX = S.magX + (tx - S.magX) * min(1, step * 14)
-                    S.magY = S.magY + (ty - S.magY) * min(1, step * 14)
-                end
+    if S.phase ~= "combat" then return end
+
+    if S.bossWarnT > 0 then
+        S.bossWarnT = S.bossWarnT - step
+        if S.bossWarnT <= 0 and S.heroX > 0.24 then
+            S.hp = max(12, S.hp - 18)
+            S.shakeT = 0.22
+            if S.floatPool then
+                S.floatPool:Spawn("normal", -18, S.view.x + S.view.w * S.heroX, S.view.y + S.view.h * 0.45)
             end
-            S.scanT = S.scanT + step
-            if S.scanT >= S.scanDur then
-                c.revealed = true
-                c.revealT = 0
-                local view = S.view
-                if view then
-                    local sx, sy, sw, sh = DungeonLoot.CellRect(S.scanIdx, view.x, view.y, view.w, view.h)
-                    spawnSparks(sx + sw * 0.5, sy + sh * 0.5, c.tier,
-                        (c.tier == "red" or c.tier == "gold") and 16 or 8)
-                end
-                Audio.Play((c.tier == "red" or c.tier == "gold") and "wb_bigdrop" or "wb_click")
-                S.scanIdx = S.scanIdx + 1
-                local nxt = S.cells[S.scanIdx]
-                if not nxt then
-                    S.phase = "reveal"
-                    S.magFade = 1
-                    Audio.Play("wb_mythic")
-                    refresh()
-                else
-                    S.scanT = 0
-                    S.scanDur = SCAN_DUR[nxt.tier] or SCAN_DUR.gray
+        end
+    end
+
+    for _, m in ipairs(S.mobs) do
+        if m.hp > 0 then
+            if m.hitT > 0 then m.hitT = max(0, m.hitT - step) end
+            if m.atkT > 0 then m.atkT = max(0, m.atkT - step) end
+            if m.airT > 0 then m.airT = max(0, m.airT - step) end
+            if not m.isPillar then
+                m.atkCd = m.atkCd - step
+                if m.atkCd <= 0 then
+                    m.atkCd = m.isBoss and 5.2 or 3.6
+                    m.atkT = 0.40
+                    if m.isBoss then
+                        S.bossWarnT = 1.6
+                    else
+                        S.hp = max(18, S.hp - 4)
+                    end
                 end
             end
         end
-    else
-        S.magFade = max(0, S.magFade - step * 2.2)
     end
 end
 
 -- ---------------------------------------------------------------------------
--- 绘制
+-- 渲染（纯 2.5D DNF 视效 + 4+4 翻牌）
 -- ---------------------------------------------------------------------------
-local function setFont(nvg, size, col, a)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgFontSize(nvg, size)
-    nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-    nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a == nil and 255 or a))
-end
-
---- 物品图：全部矢量绘制
-local function drawArt(nvg, art, cx, cy, s, col, a)
-    local lite = { min(255, col[1] * 1.4), min(255, col[2] * 1.4), min(255, col[3] * 1.4) }
-    nvgLineCap(nvg, NVG_ROUND)
-    nvgLineJoin(nvg, NVG_ROUND)
-    if art == "potion" then
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - s * 0.10, cy - s * 0.62, s * 0.20, s * 0.26, s * 0.04)
-        nvgFillColor(nvg, nvgRGBA(lite[1], lite[2], lite[3], a))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy + s * 0.16, s * 0.40)
-        nvgFillPaint(nvg, nvgRadialGradient(nvg, cx - s * 0.12, cy, s * 0.05, s * 0.40,
-            nvgRGBA(255, 255, 255, floor(a * 0.8)), nvgRGBA(col[1], col[2], col[3], a)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgArc(nvg, cx, cy + s * 0.16, s * 0.24, pi * 1.1, pi * 1.5, NVG_CW)
-        nvgStrokeWidth(nvg, s * 0.07)
-        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, floor(a * 0.6)))
-        nvgStroke(nvg)
-    elseif art == "scroll" then
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - s * 0.30, cy - s * 0.52, s * 0.60, s * 1.04, s * 0.08)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - s * 0.52, cx, cy + s * 0.52,
-            nvgRGBA(240, 226, 180, a), nvgRGBA(160, 130, 70, a)))
-        nvgFill(nvg)
-        for k = 0, 2 do
+local function drawMinimap(nvg, ox, oy)
+    for r = 1, MAX_ROOMS do
+        local rx = ox + (r - 1) * 17
+        local ry = oy
+        local cur = (r == S.roomIdx)
+        local cleared = (r < S.roomIdx) or (cur and S.phase ~= "combat")
+        if r < MAX_ROOMS then
             nvgBeginPath(nvg)
-            nvgRect(nvg, cx - s * 0.18, cy - s * 0.24 + k * s * 0.20, s * 0.36, s * 0.06)
-            nvgFillColor(nvg, nvgRGBA(90, 60, 20, floor(a * 0.8)))
-            nvgFill(nvg)
+            nvgMoveTo(nvg, rx + 13, ry + 6.5)
+            nvgLineTo(nvg, rx + 18, ry + 6.5)
+            nvgStrokeWidth(nvg, 1.5)
+            nvgStrokeColor(nvg, nvgRGBA(130, 155, 195, 160))
+            nvgStroke(nvg)
         end
-    elseif art == "card" then
+        ManualUiChrome.DrawNineSlice(nvg, cur and "raid_slot_gold" or "dnf_slot", rx, ry, 14, 13, nil, nil, nil, nil, cur and 1.0 or 0.85)
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - s * 0.36, cy - s * 0.50, s * 0.72, s * 1.00, s * 0.07)
-        nvgFillColor(nvg, nvgRGBA(250, 220, 240, a))
+        nvgRoundedRect(nvg, rx + 3, ry + 3, 8, 7, 1.5)
+        nvgFillColor(nvg, cur and nvgRGBA(255, 206, 72, 235)
+            or (cleared and nvgRGBA(72, 210, 235, 215)
+            or (r == MAX_ROOMS and nvgRGBA(225, 72, 82, 205) or nvgRGBA(36, 46, 66, 175))))
         nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - s * 0.28, cy - s * 0.40, s * 0.56, s * 0.56, s * 0.05)
-        nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy - s * 0.12, s * 0.16)
-        nvgFillColor(nvg, nvgRGBA(255, 255, 255, floor(a * 0.8)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRect(nvg, cx - s * 0.28, cy + s * 0.24, s * 0.56, s * 0.12)
-        nvgFillColor(nvg, nvgRGBA(200, 60, 140, floor(a * 0.9)))
-        nvgFill(nvg)
-    elseif art == "ring" then
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy + s * 0.12, s * 0.34)
-        nvgStrokeWidth(nvg, s * 0.16)
-        nvgStrokeColor(nvg, nvgRGBA(255, 226, 130, a))
-        nvgStroke(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy - s * 0.28, s * 0.18)
-        nvgFillPaint(nvg, nvgRadialGradient(nvg, cx - s * 0.05, cy - s * 0.32, s * 0.02, s * 0.18,
-            nvgRGBA(255, 255, 255, a), nvgRGBA(col[1], col[2], col[3], a)))
-        nvgFill(nvg)
-    elseif art == "gem" then
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, cx, cy + s * 0.50)
-        nvgLineTo(nvg, cx - s * 0.42, cy + s * 0.06)
-        nvgLineTo(nvg, cx, cy - s * 0.50)
-        nvgLineTo(nvg, cx + s * 0.42, cy + s * 0.06)
-        nvgClosePath(nvg)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - s * 0.5, cx, cy + s * 0.5,
-            nvgRGBA(lite[1], lite[2], lite[3], a), nvgRGBA(col[1], col[2], col[3], a)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, cx - s * 0.42, cy + s * 0.06)
-        nvgLineTo(nvg, cx + s * 0.42, cy + s * 0.06)
-        nvgStrokeWidth(nvg, s * 0.05)
-        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, floor(a * 0.6)))
-        nvgStroke(nvg)
-    else
-        -- bead 灵魂晶石：多面体
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, s * 0.42)
-        nvgFillPaint(nvg, nvgRadialGradient(nvg, cx - s * 0.1, cy - s * 0.1, s * 0.04, s * 0.42,
-            nvgRGBA(255, 255, 255, a), nvgRGBA(col[1], col[2], col[3], a)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, s * 0.30)
-        nvgStrokeWidth(nvg, s * 0.05)
-        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, floor(a * 0.5)))
-        nvgStroke(nvg)
     end
 end
 
---- 斜纹空槽
-local function drawHatchSlot(nvg, sx, sy, sw, sh, baseA)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, sx, sy, sw, sh, 4)
-    nvgFillColor(nvg, nvgRGBA(24, 28, 38, baseA or 200))
-    nvgFill(nvg)
-    nvgSave(nvg)
-    nvgIntersectScissor(nvg, sx, sy, sw, sh)
-    nvgStrokeWidth(nvg, 1)
-    nvgStrokeColor(nvg, nvgRGBA(120, 130, 150, 32))
-    nvgBeginPath(nvg)
-    local d = sx - sh
-    while d < sx + sw do
-        nvgMoveTo(nvg, d, sy + sh)
-        nvgLineTo(nvg, d + sh, sy)
-        d = d + 8
+local function drawDnfHud(nvg, x, y, w, t)
+    -- 哥特雕花血蓝双晶球 + 4 格铁框小地图
+    ManualUiChrome.DrawOrb(nvg, "dnf_orb_hp", x + 20, y + 20, 34, S.hp / max(1, S.maxHp),
+        { 235, 58, 72 }, { 125, 16, 28 }, tostring(floor(S.hp)), 9.5)
+    ManualUiChrome.DrawOrb(nvg, "dnf_orb_mp", x + 52, y + 20, 30, S.mp / max(1, S.maxMp),
+        { 68, 168, 255 }, { 18, 66, 175 }, tostring(floor(S.mp)), 9)
+
+    drawMinimap(nvg, x + 72, y + 11)
+
+    -- 房间名徽条
+    local def = ROOM_DEFS[S.roomIdx] or ROOM_DEFS[1]
+    setFont(nvg, 10, { 224, 234, 250 }, 245)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, x + 72, y + 32, string.format("%d/%d %s", S.roomIdx, MAX_ROOMS, def.name), nil)
+
+    -- 右上评分徽章 + 连击数
+    local rank, _, rCol = calcRank(S.combo)
+    local bx, by = x + w - 42, y + 20
+    local pulse = (S.combo > 0) and (1 + 0.08 * sin(t * 9)) or 1
+    setFont(nvg, floor(22 * pulse), rCol, 255)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, bx, by, rank, nil)
+    if S.combo > 0 then
+        setFont(nvg, 10, { 255, 232, 148 }, 245)
+        nvgText(nvg, bx, by + 16, string.format("%d连击", S.combo), nil)
     end
-    nvgStroke(nvg)
-    nvgRestore(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, sx, sy, sw, sh, 4)
-    nvgStrokeWidth(nvg, 1)
-    nvgStrokeColor(nvg, nvgRGBA(150, 162, 184, 44))
-    nvgStroke(nvg)
 end
 
---- 放大镜（与搜刮同款）
-local function drawMagnifier(nvg, cx, cy, r, rot, alpha)
-    nvgSave(nvg)
-    nvgGlobalAlpha(nvg, alpha)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, r * 2.1)
-    nvgFillPaint(nvg, nvgRadialGradient(nvg, cx, cy, r * 0.4, r * 2.1,
-        nvgRGBA(255, 255, 255, 52), nvgRGBA(255, 255, 255, 0)))
-    nvgFill(nvg)
-    nvgTranslate(nvg, cx, cy)
-    nvgRotate(nvg, rot)
-    local sweep = sin(rot * 2.3) * r * 0.55
-    nvgSave(nvg)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, 0, 0, r * 0.86)
-    nvgScissor(nvg, -r, sweep - r * 0.06, r * 2, r * 0.12)
-    nvgIntersectScissor(nvg, -r, sweep - r * 0.06, r * 2, r * 0.12)
-    nvgBeginPath(nvg)
-    nvgRect(nvg, -r, sweep - r * 0.06, r * 2, r * 0.12)
-    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 150))
-    nvgFill(nvg)
-    nvgRestore(nvg)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, 0, 0, r * 0.86)
-    nvgFillColor(nvg, nvgRGBA(200, 226, 255, 34))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, 0, 0, r * 0.86)
-    nvgStrokeWidth(nvg, max(1.6, r * 0.13))
-    nvgStrokeColor(nvg, nvgRGBA(250, 252, 255, 245))
-    nvgStroke(nvg)
-    nvgBeginPath(nvg)
-    nvgArc(nvg, 0, 0, r * 0.58, pi * 1.05, pi * 1.45, NVG_CW)
-    nvgStrokeWidth(nvg, max(1.1, r * 0.07))
-    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 150))
-    nvgStroke(nvg)
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, r * 0.64, r * 0.64)
-    nvgLineTo(nvg, r * 1.16, r * 1.16)
-    nvgStrokeWidth(nvg, max(2.4, r * 0.18))
-    nvgLineCap(nvg, NVG_ROUND)
-    nvgStrokeColor(nvg, nvgRGBA(250, 252, 255, 245))
-    nvgStroke(nvg)
-    nvgRestore(nvg)
+local function drawSkillBar(nvg, x, y, w, h)
+    local bx, by, bw, bh = DungeonLoot.SkillBarRect(x, y, w, h)
+    ManualUiChrome.DrawNineSlice(nvg, "dnf_dock", bx - 14, by - 7, bw + 28, bh + 14)
+
+    for i, sk in ipairs(SKILLS) do
+        local sx, sy, sw, sh = DungeonLoot.SkillBtnRect(i, x, y, w, h)
+        local ready = (S.cds[i] or 0) <= 0 and S.mp >= sk.mpCost
+        ManualUiChrome.DrawSkillMedallion(nvg, {
+            frameType = "nine",
+            frameKey = "dnf_slot",
+            iconSheet = SKILLS_SPR,
+            iconIdx = i,
+            cols = 2,
+            rows = 2,
+            x = sx,
+            y = sy,
+            w = sw,
+            h = sh,
+            iconPad = 7,
+            ready = ready,
+            keyText = sk.key,
+            subText = ready and sk.name or string.format("%.1fs", S.cds[i]),
+            subCol = ready and { 255, 240, 200 } or { 220, 228, 244 },
+        })
+    end
 end
 
---- 扫描中的格位
-local function drawScanningCell(nvg, sx, sy, sw, sh, prog, col, t)
-    local pulse = 0.5 + 0.5 * sin((t or 0) * 9)
+local function drawCardsPhase(nvg, x, y, w, h)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, sx, sy, sw, sh, 4)
-    nvgFillPaint(nvg, nvgRadialGradient(nvg, sx + sw * 0.5, sy + sh * 0.5, 2, max(sw, sh) * 0.75,
-        nvgRGBA(col[1], col[2], col[3], floor(52 + pulse * 46)), nvgRGBA(col[1], col[2], col[3], 8)))
+    nvgRect(nvg, x, y, w, h)
+    nvgFillColor(nvg, nvgRGBA(8, 10, 18, 175))
     nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, sx, sy, sw, sh, 4)
-    nvgStrokeWidth(nvg, 1.4)
-    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 150))
-    nvgStroke(nvg)
-    local perim = 2 * (sw + sh)
-    local trav = perim * max(0, min(1, prog))
-    local px, py = sx, sy
-    if trav <= sw then
-        px, py = sx + trav, sy
-    elseif trav <= sw + sh then
-        px, py = sx + sw, sy + (trav - sw)
-    elseif trav <= sw * 2 + sh then
-        px, py = sx + sw - (trav - sw - sh), sy + sh
-    else
-        px, py = sx, sy + sh - (trav - sw * 2 - sh)
-    end
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, px, py, 3.2 + pulse * 1.4)
-    nvgFillPaint(nvg, nvgRadialGradient(nvg, px, py, 0.5, 9,
-        nvgRGBA(255, 255, 255, 240), nvgRGBA(col[1], col[2], col[3], 0)))
-    nvgFill(nvg)
-end
 
---- 已扫出的物品
-local function drawCell(nvg, c, sx, sy, sw, sh)
-    local col = TIER_COL[c.tier] or TIER_COL.gray
-    local a = c.revealT
-    local pop = 0.82 + 0.18 * min(1, a * 1.8)
-    local cx, cy = sx + sw * 0.5, sy + sh * 0.5
-    local s = min(sw, sh) * 0.46 * pop
+    setFont(nvg, 13, { 255, 218, 96 }, 255)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, x + w * 0.5, y + 22, S.phase == "done" and "通关翻牌完成 · 再刷一图" or "通关翻牌 · 上下排各选 1 张", nil)
 
-    if a < 1 then
-        local burstR = max(sw, sh) * (0.35 + 0.75 * a)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, burstR)
-        nvgStrokeWidth(nvg, max(1, 5 * (1 - a)))
-        nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(220 * (1 - a))))
-        nvgStroke(nvg)
-    end
+    for i, card in ipairs(S.cards) do
+        local cx, cy, cw, ch = DungeonLoot.CardRect(i, x, y, w, h)
+        local rowLocked = (card.row == 1 and S.topPicked) or (card.row == 2 and S.botPicked)
+        local col = card.flipped and (TIER_COL[card.tier] or TIER_COL.purple)
+            or (card.row == 2 and { 236, 122, 255 } or { 255, 206, 84 })
+        local frameKey = (card.row == 2) and "dnf_card_abyss" or "dnf_card_gold"
+        local cardAlpha = (rowLocked and not card.flipped) and 0.40 or 1.0
 
-    nvgSave(nvg)
-    nvgIntersectScissor(nvg, sx, sy, sw, sh)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, sx, sy, sw, sh, 4)
-    nvgFillColor(nvg, nvgRGBA(14, 17, 24, 255))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, sx, sy, sw, sh, 4)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + sh,
-        nvgRGBA(col[1], col[2], col[3], floor(105 * a)), nvgRGBA(col[1], col[2], col[3], floor(40 * a))))
-    nvgFill(nvg)
-    drawArt(nvg, c.art, cx, cy, s, col, floor(255 * a))
-    nvgRestore(nvg)
+        ManualUiChrome.DrawStretch(nvg, frameKey, cx, cy, cw, ch, cardAlpha)
 
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, sx, sy, sw, sh, 4)
-    nvgStrokeWidth(nvg, 1.2)
-    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(150 * a)))
-    nvgStroke(nvg)
-    nvgBeginPath(nvg)
-    nvgRect(nvg, sx + 1, sy + sh - 3, sw - 2, 2)
-    nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(230 * a)))
-    nvgFill(nvg)
-    if sw > 34 and a > 0.6 then
-        setFont(nvg, max(8, min(10, sw * 0.18)), { 226, 232, 242 }, floor(210 * a))
-        nvgTextAlign(nvg, NVG_ALIGN_RIGHT + NVG_ALIGN_MIDDLE)
-        nvgText(nvg, sx + sw - 3, sy + sh - 9, tostring(c.dur), nil)
+        if card.flipped then
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, cx + cw * 0.5, cy + ch * 0.42, min(cw, ch) * 0.28)
+            nvgFillPaint(nvg, nvgRadialGradient(nvg, cx + cw * 0.5, cy + ch * 0.42, 2, min(cw, ch) * 0.28,
+                nvgRGBA(col[1], col[2], col[3], 130), nvgRGBA(col[1], col[2], col[3], 0)))
+            nvgFill(nvg)
+
+            local iconSz = min(cw * 0.52, ch * 0.38)
+            SpriteSheet.DrawGridIcon(nvg, DROPS_SPR, card.iconIdx, 2, 2,
+                cx + (cw - iconSz) * 0.5, cy + ch * 0.15, iconSz, iconSz)
+            setFont(nvg, 8.5, col, 255)
+            nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+            nvgText(nvg, cx + cw * 0.5, cy + ch - 28, card.label, nil)
+            setFont(nvg, 9.5, { 255, 238, 130 }, 255)
+            nvgText(nvg, cx + cw * 0.5, cy + ch - 17, card.amountText, nil)
+        else
+            setFont(nvg, 11, col, rowLocked and 110 or 250)
+            nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+            nvgText(nvg, cx + cw * 0.5, cy + ch * 0.50, card.row == 2 and "深渊牌" or "金卡", nil)
+        end
     end
 end
 
 function DungeonLoot.Render(nvg, x, y, w, h, t)
-    S.view = { x = x, y = y, w = w, h = h }
+    S.view.x, S.view.y, S.view.w, S.view.h = x, y, w, h
+    local def = ROOM_DEFS[S.roomIdx] or ROOM_DEFS[1]
+
     nvgSave(nvg)
     nvgIntersectScissor(nvg, x, y, w, h)
 
-    -- 地下城底色：幽蓝洞穴
+    local sx = (S.shakeT > 0) and sin(t * 72) * 5 * (S.shakeT / 0.26) or 0
+    local sy = (S.shakeT > 0) and cos(t * 58) * 3 * (S.shakeT / 0.26) or 0
+    nvgTranslate(nvg, sx, sy)
+
+    UITheme.DrawImageFit(nvg, def.bg or BG_POWER, x, y, w, h, 1.0, "cover")
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y, w, h)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
-        nvgRGBA(16, 22, 38, 255), nvgRGBA(6, 9, 18, 255)))
-    nvgFill(nvg)
-    -- 洞顶钟乳石剪影
-    nvgBeginPath(nvg)
-    for i = 0, 7 do
-        local bx = x + w * (i / 7) + 10
-        local bw2 = 16 + (i % 3) * 8
-        nvgMoveTo(nvg, bx, y)
-        nvgLineTo(nvg, bx + bw2 * 0.5, y + 18 + (i % 4) * 8)
-        nvgLineTo(nvg, bx + bw2, y)
-        nvgClosePath(nvg)
-    end
-    nvgFillColor(nvg, nvgRGBA(10, 14, 26, 255))
+    nvgFillColor(nvg, nvgRGBA(8, 10, 18, 46))
     nvgFill(nvg)
 
-    local cw, ch, gx, gy, gap = DungeonLoot.GridGeom(x, y, w, h)
-
-    -- 容器外壳
-    local pad = 6
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, gx - pad, gy - pad, cw * COLS + gap * (COLS - 1) + pad * 2,
-        ch * ROWS + gap * (ROWS - 1) + pad * 2, 6)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, gx, gy, gx, gy + ch * ROWS,
-        nvgRGBA(26, 32, 48, 252), nvgRGBA(12, 16, 26, 252)))
-    nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, gx - pad, gy - pad, cw * COLS + gap * (COLS - 1) + pad * 2,
-        ch * ROWS + gap * (ROWS - 1) + pad * 2, 6)
-    nvgStrokeWidth(nvg, 1.4)
-    nvgStrokeColor(nvg, nvgRGBA(96, 140, 210, 150))
-    nvgStroke(nvg)
-
-    if S.phase == "idle" then
-        -- 待开：全部空槽 + 中央提示
-        for i = 1, COLS * ROWS do
-            local sx, sy, sw, sh = DungeonLoot.CellRect(i, x, y, w, h)
-            drawHatchSlot(nvg, sx, sy, sw, sh, 190)
-        end
-        local pulse = 0.5 + 0.5 * sin(t * 2.6)
-        setFont(nvg, 12, { 226, 234, 246 }, 200)
-        nvgText(nvg, x + w * 0.5, y + h * 0.5 - 8, "深渊宝箱群", nil)
-        setFont(nvg, 10.5, { 150, 180, 220 }, 170 + pulse * 60)
-        nvgText(nvg, x + w * 0.5, y + h * 0.5 + 12, "点击翻格搬砖", nil)
-    else
-        for i, c in ipairs(S.cells) do
-            local sx, sy, sw, sh = DungeonLoot.CellRect(i, x, y, w, h)
-            if c.revealed then
-                drawCell(nvg, c, sx, sy, sw, sh)
-            elseif i == S.scanIdx and S.phase == "scan" then
-                drawScanningCell(nvg, sx, sy, sw, sh, min(1, S.scanT / S.scanDur),
-                    TIER_COL[c.tier] or TIER_COL.gray, t)
-            else
-                drawHatchSlot(nvg, sx, sy, sw, sh, 210)
-            end
-        end
-
-        -- 放大镜
-        local alpha = (S.phase == "scan") and 1 or S.magFade
-        if S.phase ~= "idle" and alpha > 0.01 then
-            if S.phase == "seek" then
-                -- 探索读条阶段：绕容器巡游
-                local cx0 = gx + (cw * COLS + gap * (COLS - 1)) * 0.5
-                local cy0 = gy + (ch * ROWS + gap * (ROWS - 1)) * 0.5
-                -- 巡游椭圆压在容器内框里，放大镜不会跑出画布
-                local orbitX = (cw * COLS + gap * (COLS - 1)) * 0.34
-                local orbitY = (ch * ROWS + gap * (ROWS - 1)) * 0.30
-                local ang = S.seekT * 2.6 - pi * 0.5
-                drawMagnifier(nvg, cx0 + cos(ang) * orbitX, cy0 + sin(ang) * orbitY,
-                    min(cw, ch) * 0.22, S.magRot, 1)
-            else
-                drawMagnifier(nvg, S.magX, S.magY, min(cw, ch) * 0.24, S.magRot, alpha)
-            end
-        end
-
-        -- 探索读条卡
-        if S.phase == "seek" then
-            local prog = min(1, S.seekT / SEEK_DUR)
-            local bw = min(w * 0.56, 200)
-            local bh = 42
-            local bx, by = x + (w - bw) * 0.5, y + h * 0.5 - bh * 0.5
-            nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, bx, by, bw, bh, 7)
-            nvgFillColor(nvg, nvgRGBA(8, 11, 20, 216))
-            nvgFill(nvg)
-            nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, bx, by, bw, bh, 7)
-            nvgStrokeWidth(nvg, 1.2)
-            nvgStrokeColor(nvg, nvgRGBA(96, 140, 210, 150))
-            nvgStroke(nvg)
-            setFont(nvg, 11, { 226, 234, 246 }, 245)
-            nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
-            nvgText(nvg, bx + 12, by + 12, "探索深渊…", nil)
-            setFont(nvg, 10, { 200, 214, 232 }, 235)
-            nvgTextAlign(nvg, NVG_ALIGN_RIGHT + NVG_ALIGN_MIDDLE)
-            nvgText(nvg, bx + bw - 12, by + 12, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
-            local px, py = bx + 12, by + 26
-            local pw, ph = bw - 24, 7
-            nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, px, py, pw, ph, 3.5)
-            nvgFillColor(nvg, nvgRGBA(255, 255, 255, 26))
-            nvgFill(nvg)
-            nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, px, py, max(3, pw * prog), ph, 3.5)
-            nvgFillPaint(nvg, nvgLinearGradient(nvg, px, py, px + pw, py,
-                nvgRGBA(96, 190, 255, 235), nvgRGBA(190, 230, 255, 255)))
-            nvgFill(nvg)
-        end
-
-        -- 扫完提示
-        if S.phase == "reveal" then
-            local col = TIER_COL[S.mainTier] or TIER_COL.gray
-            local pw = min(w * 0.62, 220)
-            local px, py = x + (w - pw) * 0.5, y + h - 32
-            nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, px, py, pw, 25, 6)
-            nvgFillPaint(nvg, nvgLinearGradient(nvg, px, py, px, py + 25,
-                nvgRGBA(col[1], col[2], col[3], 60), nvgRGBA(10, 13, 20, 220)))
-            nvgFill(nvg)
-            nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, px, py, pw, 25, 6)
-            nvgStrokeWidth(nvg, 1.1)
-            nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 210))
-            nvgStroke(nvg)
-            setFont(nvg, 11.5, col, 250)
-            nvgText(nvg, x + w * 0.5, py + 12, "搬空了 · 点击收下", nil)
-        end
-    end
-
-    for _, sp in ipairs(S.sparks) do
-        local a = 1 - sp.t / sp.life
+    -- 史诗爆闪光柱
+    for _, bm in ipairs(S.beams) do
+        local u = 1 - (bm.t / bm.dur)
+        if nvgGlobalCompositeOperation and NVG_LIGHTER then nvgGlobalCompositeOperation(nvg, NVG_LIGHTER) end
         nvgBeginPath(nvg)
-        nvgCircle(nvg, sp.x, sp.y, sp.r * (0.5 + a * 0.5))
-        nvgFillColor(nvg, nvgRGBA(sp.col[1], sp.col[2], sp.col[3], floor(255 * a)))
+        nvgRect(nvg, bm.x - 36, y, 72, h)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, bm.x, y, bm.x, y + h,
+            nvgRGBA(bm.col[1], bm.col[2], bm.col[3], 10),
+            nvgRGBA(bm.col[1], bm.col[2], bm.col[3], floor(200 * u))))
+        nvgFill(nvg)
+        if nvgGlobalCompositeOperation then nvgGlobalCompositeOperation(nvg, NVG_SOURCE_OVER or 0) end
+    end
+
+    if S.phase == "cards" or S.phase == "done" then
+        drawCardsPhase(nvg, x, y, w, h)
+        nvgRestore(nvg)
+        return
+    end
+
+    -- 过图提示光圈与蓝色传送门标识
+    if S.phase == "clear_door" then
+        local px, py, pw, ph = DungeonLoot.PortalRect(x, y, w, h)
+        local pulse = 0.75 + 0.25 * sin(t * 6)
+        ManualUiChrome.DrawNineSlice(nvg, "raid_btn_blue", px, py + ph * 0.22, pw, 30, nil, nil, nil, nil, pulse)
+        setFont(nvg, 11, { 226, 248, 255 }, 255)
+        nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+        nvgText(nvg, px + pw * 0.5, py + ph * 0.22 + 15, (S.roomIdx >= MAX_ROOMS) and "翻牌 ›" or "进下房 ›", nil)
+
+        for i, d in ipairs(S.drops) do
+            local dx, dy = x + w * d.rx, y + h * d.ry
+            SpriteSheet.DrawGridIcon(nvg, DROPS_SPR, (i % 2 == 0) and 3 or 2, 2, 2, dx - 15, dy - 15, 30, 30)
+        end
+    end
+
+    -- Boss 预警地面红圈
+    if S.bossWarnT > 0 then
+        local wx = x + w * S.heroX
+        local wy = y + h * 0.68
+        nvgBeginPath(nvg)
+        nvgEllipse(nvg, wx, wy, 44, 16)
+        nvgFillColor(nvg, nvgRGBA(210, 48, 86, 85))
+        nvgFill(nvg)
+        nvgStrokeWidth(nvg, 1.8)
+        nvgStrokeColor(nvg, nvgRGBA(255, 92, 128, 240))
+        nvgStroke(nvg)
+        setFont(nvg, 10, { 255, 224, 232 }, 255)
+        nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+        nvgText(nvg, wx, wy + 22, "点左侧闪避 / Z上挑破招!", nil)
+    end
+
+    -- 怪物 / 深渊柱 / 领主序列帧
+    for _, m in ipairs(S.mobs) do
+        if m.hp > 0 then
+            local mx = x + w * m.rx + (m.hitT > 0 and sin(t * 60) * 5 or 0)
+            local my = y + h * m.ry - (m.airT > 0 and sin((m.airT / 0.45) * pi) * 26 or 0)
+            local sz = m.isBoss and 152 or (m.isPillar and 144 or (m.isElite and 112 or 96))
+            local frameIdx0 = 0
+            if m.isPillar then
+                frameIdx0 = 2
+            elseif m.isBoss then
+                frameIdx0 = (m.hitT > 0 and 5) or (m.atkT > 0 and 4 or 3)
+            else
+                frameIdx0 = (m.hitT > 0) and 1 or 0
+            end
+            SpriteSheet.DrawFrame(nvg, MOBS_SPR, frameIdx0, 3, 2, mx - sz * 0.5, my - sz * 0.52, sz, sz)
+
+            -- 头顶血条
+            local bw = m.isBoss and 92 or (m.isPillar and 78 or 52)
+            local bx, by = mx - bw * 0.5, my - sz * 0.46
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, bx, by, bw, 6, 3)
+            nvgFillColor(nvg, nvgRGBA(10, 12, 20, 220))
+            nvgFill(nvg)
+            local ratio = max(0, min(1, m.hp / max(1, m.maxHp)))
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, bx + 1, by + 1, max(2, (bw - 2) * ratio), 4, 2)
+            nvgFillColor(nvg, m.isPillar and nvgRGBA(218, 122, 255, 245) or nvgRGBA(248, 72, 82, 245))
+            nvgFill(nvg)
+            if m.isPillar or m.isBoss then
+                setFont(nvg, 9.5, { 255, 232, 160 }, 245)
+                nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+                nvgText(nvg, mx, by - 7, m.isPillar and "深渊柱" or "紫晶领主", nil)
+            end
+        end
+    end
+
+    -- 红眼英雄序列帧
+    local hx = x + w * S.heroX
+    local hy = y + h * 0.56 - abs(sin(t * 3.8)) * 2
+    local hSz = 132
+    SpriteSheet.DrawFrame(nvg, HERO_SPR, S.heroFrame, 2, 2, hx - hSz * 0.5, hy - hSz * 0.52, hSz, hSz)
+
+    -- 像素战斗刀光/爆闪特效
+    for _, vf in ipairs(S.vfx) do
+        local fi = floor((vf.t / vf.dur) * 15)
+        local vsz = 112 * (vf.scale or 1)
+        SpriteSheet.DrawAdditiveFrame(nvg, vf.sheet, fi, 4, 4, vf.x - vsz * 0.5, vf.y - vsz * 0.5, vsz, vsz)
+    end
+
+    if S.floatPool then S.floatPool:Render(nvg) end
+    drawDnfHud(nvg, x, y, w, t)
+    if S.phase == "combat" then drawSkillBar(nvg, x, y, w, h) end
+
+    if S.flashT > 0 then
+        local a = floor(105 * (S.flashT / 0.65))
+        nvgBeginPath(nvg)
+        nvgRect(nvg, x, y, w, h)
+        nvgFillColor(nvg, nvgRGBA(S.flashCol[1], S.flashCol[2], S.flashCol[3], a))
         nvgFill(nvg)
     end
 
