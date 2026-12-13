@@ -15,13 +15,21 @@ local overlay_ = nil
 local isOpen_ = false
 local onConfirmCb_ = nil
 
+---@class MultiOpenRow
+---@field panel table
+---@field lbl table
+---@field bg table
+---@field count integer
+
+---@type { title: table?, sub: table?, rows: MultiOpenRow[]? }
 local refs = {
     title = nil,
     sub = nil,
     rows = nil,
 }
 
-local MAX_CHOICES = 6
+-- 各游戏 maxSame 最大为 3，行数按真实上限建，避免弹窗里出现空行
+local MAX_CHOICES = 3
 
 --- 计算当前可开的数量范围：返回 minOpen, maxOpen, g, blockReason
 local function computeRange(s, key, extraOpts)
@@ -132,18 +140,20 @@ function MultiOpenModal.TryOpen(s, key, extraOpts, onConfirm)
     onConfirmCb_ = onConfirm
     refs.title:SetText(string.format("《%s》开几个？", g.short or g.name or "游戏"))
 
+    -- 只显示本次真正能开的档位，其余整行隐藏（不占布局空间）
     local rows = refs.rows
     local shown = math.min(maxOpen, MAX_CHOICES)
     for i = 1, MAX_CHOICES do
         local r = rows[i]
         if i <= shown then
-            r.panel:SetStyle({ display = "flex" })
-            local tag = (i == 1 and "单开 · 最稳") or (i == shown and string.format("%d开 · 效率拉满", i))
+            r.panel:SetVisible(true)
+            local tag = (i == 1 and "单开 · 最稳")
+                or (i == shown and string.format("%d开 · 效率拉满", i))
                 or string.format("%d开", i)
             r.lbl:SetText(tag)
             r.lbl:SetFontColor(i == shown and UITheme.C.gold or UITheme.C.text)
         else
-            r.panel:SetStyle({ display = "none" })
+            r.panel:SetVisible(false)
         end
     end
 

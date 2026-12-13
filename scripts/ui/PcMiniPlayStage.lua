@@ -11,6 +11,8 @@ local State = require("core/State")
 local Audio = require("core/AudioService")
 local GameEngine = require("core/GameEngine")
 local RaidScavenge = require("phase1/RaidScavenge")
+local DungeonLoot = require("phase1/DungeonLoot")
+local PrivateBlade = require("phase1/PrivateBlade")
 local ManualPlay = require("phase1/ManualPlay")
 
 local PcMiniPlayStage = {}
@@ -73,6 +75,7 @@ local SPR_TEX = {
 
 local stateRef = nil
 local onActionCb = nil
+local onSwitchGameCb = nil
 local root_ = nil
 local isOpen_ = false
 local sess_ = nil
@@ -87,7 +90,9 @@ local lastCritOriginX_ = 0.65
 local particles_ = {}
 local displayYield_ = 0
 
--- 交互模式：raid = 亲自搜刮（三角洲三段仪式）；nil = 原无脑模式
+-- 交互模式：raid = 亲自搜刮（三角洲式容器搜索）；gold = 翻格搬砖；private = 技能连招斩杀
+-- 其余游戏为 nil，走原「点屏加速」演出
+local MANUAL_MODES = { raid = "raid", gold = "gold", private = "private" }
 local interactiveMode_ = nil
 local manualEmbedded_ = false
 local pointerDown_ = false
@@ -417,15 +422,58 @@ local function drawCooldownStrip(nvg, x, y, w, h, sess, cfg)
     end
 end
 
+--- 把点击转给当前专属玩法
+local function manualTap(wx, wy, cw, ch)
+    if interactiveMode_ == "raid" then
+        return RaidScavenge.TapCanvas(wx, wy, 0, 0, cw, ch)
+    elseif interactiveMode_ == "gold" then
+        return DungeonLoot.TapCanvas(wx, wy, 0, 0, cw, ch)
+    elseif interactiveMode_ == "private" then
+        return PrivateBlade.TapCanvas(wx, wy, 0, 0, cw, ch)
+    end
+    return false
+end
+
+--- 当前专属玩法的阶段名（驱动按钮文案）
+local function manualPhase()
+    if interactiveMode_ == "raid" then
+        local st = RaidScavenge.GetState().spot
+        return st and st.phase or "idle"
+    elseif interactiveMode_ == "gold" then
+        return DungeonLoot.GetState().phase
+    elseif interactiveMode_ == "private" then
+        return PrivateBlade.GetState().phase
+    end
+    return "idle"
+end
+
+--- 当前专属玩法的主按钮动作
+local function manualPrimary()
+    if interactiveMode_ == "raid" then
+        return RaidScavenge.PrimaryAction()
+    elseif interactiveMode_ == "gold" then
+        return DungeonLoot.PrimaryAction()
+    elseif interactiveMode_ == "private" then
+        return PrivateBlade.PrimaryAction()
+    end
+    return false
+end
+
 function MiniPlayCanvas:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 8 or l.h <= 8 or not sess_ then return end
     local cfg = MiniPlayEngine.GetConfig(sess_.gameKey)
 
     -- 交互模式：全屏交给专属玩法绘制
-    if interactiveMode_ == "raid" then
+    if interactiveMode_ then
         nvgSave(nvg)
-        RaidScavenge.Render(nvg, l.x, l.y, l.w, l.h, animT_)
+        if interactiveMode_ == "raid" then
+            RaidScavenge.Render(nvg, l.x, l.y, l.w, l.h, animT_)
+        elseif interactiveMode_ == "gold" then
+            DungeonLoot.Render(nvg, l.x, l.y, l.w, l.h, animT_)
+        else
+            PrivateBlade.Render(nvg, l.x, l.y, l.w, l.h, animT_)
+        end
         drawParticles(nvg, l.x, l.y)
         nvgRestore(nvg)
         return
@@ -482,6 +530,11 @@ function PcMiniPlayStage.GetSession()
     return sess_
 end
 
+--- 注册「换游戏」回调：手操控制条上点「换游戏」时触发，由宿主决定回到哪个选单
+function PcMiniPlayStage.SetOnSwitchGame(cb)
+    onSwitchGameCb = cb
+end
+
 function PcMiniPlayStage.Build(getStateFn, onActionFn)
     stateRef = getStateFn
     onActionCb = onActionFn
@@ -527,7 +580,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         end,
         onClick = function(w, ev)
             if not sess_ then return end
-            if interactiveMode_ == "raid" then
+            if interactiveMode_ then
                 ManualPlay.NotifyAction()
                 -- 拖动后的松手不再当作点击
                 if pointerDragged_ then
@@ -538,9 +591,9 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
                 local cw = (l and l.w > 8) and l.w or 320
                 local ch = (l and l.h > 8) and l.h or 264
                 if ev and ev.x and ev.y then
-                    RaidScavenge.TapCanvas(ev.x, ev.y, 0, 0, cw, ch)
+                    manualTap(ev.x, ev.y, cw, ch)
                 else
-                    RaidScavenge.PrimaryAction()
+                    manualPrimary()
                 end
                 return
             end
@@ -571,8 +624,8 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         text = "搜刮物资", variant = "gold", flexGrow = 1, flexBasis = 0, height = 42, fontSize = 14,
         onClick = function()
             ManualPlay.NotifyAction()
-            if interactiveMode_ == "raid" then
-                RaidScavenge.PrimaryAction()
+            if interactiveMode_ then
+                manualPrimary()
                 return
             end
             PcMiniPlayStage.TapPrimary(nil)
@@ -583,6 +636,15 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         onClick = function()
             Audio.Play("wb_click")
             PcMiniPlayStage.SwitchToAuto()
+        end,
+    }
+    -- 手操时右上角的 × 不显眼，这里给一个明确的「换游戏」入口：关掉手操回到游戏选单
+    refs.switchBtn = UITheme.Button {
+        text = "换游戏", variant = "slate", width = 64, height = 42, fontSize = 12, flexShrink = 0,
+        onClick = function()
+            Audio.Play("wb_click")
+            PcMiniPlayStage.Close()
+            if onSwitchGameCb then onSwitchGameCb() end
         end,
     }
     refs.idleLbl = UI.Label {
@@ -604,7 +666,10 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         width = "100%", height = 46, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         flexDirection = "column", children = {
             refs.embedTallyLbl,
-            UI.Row { width = "100%", height = 42, gap = 8, alignItems = "center", children = { refs.statusLbl, refs.actionBtn, refs.autoBtn } },
+            UI.Row {
+                width = "100%", height = 42, gap = 8, alignItems = "center",
+                children = { refs.statusLbl, refs.actionBtn, refs.autoBtn, refs.switchBtn },
+            },
             refs.idleLbl,
         },
     }
@@ -640,8 +705,8 @@ function PcMiniPlayStage.Open(gameKey, opts)
     local key = gameKey or "gold"
     sess_ = MiniPlayEngine.CreateSession(key, GameEngine.rng)
     local s = stateRef and stateRef()
-    -- 八宝粥走亲自搜刮（三角洲三段仪式）；其余游戏保持原演出
-    interactiveMode_ = (key == "raid") and "raid" or nil
+    -- 三款游戏各有专属手操玩法；其余游戏保持原「点屏加速」演出
+    interactiveMode_ = MANUAL_MODES[key] or nil
     manualEmbedded_ = (interactiveMode_ ~= nil) and (PcMiniPlayStage.embedHosts ~= nil)
         and not (opts and opts.forcePopup)
     if key == "boost" and s then
@@ -660,29 +725,58 @@ function PcMiniPlayStage.Open(gameKey, opts)
     particles_ = {}
     displayYield_ = 0
     pointerDown_ = false
-    if interactiveMode_ == "raid" then
+    if interactiveMode_ then
         ManualPlay.Begin(key)
-        RaidScavenge.Reset()
-        RaidScavenge.SetCallbacks(function(spotDef)
-            -- 每处搜刮扣一次手操精力；精力不够则返回 nil，由 Resolve 中止这一处
-            if not ManualPlay.ChargeEnergy(s) then return nil end
-            -- 由搜刮点类型决定收益档位加成后，走标准掉落
-            local drop = MiniPlayEngine.RollLoot(s, "raid", GameEngine.rng, true)
-            MiniPlayEngine.BoostDropTier(drop, spotDef.tierBonus or 0)
-            MiniPlayEngine.ApplyDrop(s, "raid", drop, 0)
-            sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
-            sess_.roundsDone = (sess_.roundsDone or 0) + 1
-            if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
-                sess_.bestTier = drop.tier
-            end
-            return drop.tier
-        end, function()
+        local onRefresh = function()
             PcMiniPlayStage.Refresh()
             if onActionCb then onActionCb() end
-        end, GameEngine.rng, function()
-            local sNow = stateRef and stateRef()
-            return ManualPlay.CanAfford(sNow)
-        end)
+        end
+        if interactiveMode_ == "raid" then
+            RaidScavenge.Reset()
+            RaidScavenge.SetCallbacks(function(spotDef)
+                -- 每处搜刮扣一次手操精力；精力不够则返回 nil，由 Resolve 中止这一处
+                if not ManualPlay.ChargeEnergy(s) then return nil end
+                local drop = MiniPlayEngine.RollLoot(s, "raid", GameEngine.rng, true)
+                MiniPlayEngine.BoostDropTier(drop, spotDef.tierBonus or 0)
+                MiniPlayEngine.ApplyDrop(s, "raid", drop, 0)
+                sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
+                sess_.roundsDone = (sess_.roundsDone or 0) + 1
+                if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
+                    sess_.bestTier = drop.tier
+                end
+                return drop.tier
+            end, onRefresh, GameEngine.rng, function()
+                local sNow = stateRef and stateRef()
+                return ManualPlay.CanAfford(sNow)
+            end)
+        elseif interactiveMode_ == "gold" then
+            DungeonLoot.Reset()
+            DungeonLoot.SetCallbacks(function()
+                if not ManualPlay.ChargeEnergy(s) then return nil end
+                local drop = MiniPlayEngine.RollLoot(s, "gold", GameEngine.rng, true)
+                MiniPlayEngine.ApplyDrop(s, "gold", drop, 0)
+                sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
+                sess_.roundsDone = (sess_.roundsDone or 0) + 1
+                if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
+                    sess_.bestTier = drop.tier
+                end
+                return drop.tier
+            end, onRefresh, GameEngine.rng)
+        elseif interactiveMode_ == "private" then
+            PrivateBlade.Reset()
+            PrivateBlade.SetCallbacks(function(skill)
+                if not ManualPlay.ChargeEnergy(s) then return nil end
+                local drop = MiniPlayEngine.RollLoot(s, "private", GameEngine.rng, true)
+                MiniPlayEngine.BoostDropTier(drop, skill.bonus or 0)
+                MiniPlayEngine.ApplyDrop(s, "private", drop, 0)
+                sess_.totalYield = (sess_.totalYield or 0) + (drop.amount or 0)
+                sess_.roundsDone = (sess_.roundsDone or 0) + 1
+                if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
+                    sess_.bestTier = drop.tier
+                end
+                return drop.tier
+            end, onRefresh)
+        end
     end
     PcMiniPlayStage._mount()
     if root_ then root_:SetVisible(not manualEmbedded_) end
@@ -700,6 +794,8 @@ function PcMiniPlayStage._mount()
         canvas_:SetStyle({ height = "100%" })
         refs.embedTallyLbl:SetVisible(true)
         refs.idleLbl:SetHeight(14)
+        -- 嵌入模式下弹窗标题栏（含 ×）不在屏上，靠这个按钮回游戏选单
+        refs.switchBtn:SetVisible(true)
     else
         popupCard_:AddChild(popupCanvasSlot_)
         popupCard_:AddChild(popupBarSlot_)
@@ -708,6 +804,7 @@ function PcMiniPlayStage._mount()
         canvas_:SetStyle({ height = 264 })
         refs.embedTallyLbl:SetVisible(false)
         refs.idleLbl:SetHeight(12)
+        refs.switchBtn:SetVisible(false)
     end
     if hosts and hosts.onModeChange then hosts.onModeChange(manualEmbedded_ == true) end
 end
@@ -786,10 +883,15 @@ function PcMiniPlayStage.Tick(dt)
     end
 
     -- 交互模式：交给专属玩法推进
-    if interactiveMode_ == "raid" then
-        RaidScavenge.Tick(step)
-        local st = RaidScavenge.GetState().spot
-        local phaseNow = st and st.phase or "idle"
+    if interactiveMode_ then
+        if interactiveMode_ == "raid" then
+            RaidScavenge.Tick(step)
+        elseif interactiveMode_ == "gold" then
+            DungeonLoot.Tick(step)
+        else
+            PrivateBlade.Tick(step)
+        end
+        local phaseNow = manualPhase()
         if phaseNow ~= PcMiniPlayStage._lastRaidPhase then
             PcMiniPlayStage._lastRaidPhase = phaseNow
             PcMiniPlayStage.Refresh()
@@ -819,31 +921,59 @@ function PcMiniPlayStage.Refresh()
     refs.gameIcon:SetSource(ICON_TEX[sess_.gameKey] or ICON_TEX.gold, 1.0)
     refs.titleLbl:SetText(cfg.title or "实机开玩")
 
-    -- 交互模式：文案随仪式阶段变化
-    if interactiveMode_ == "raid" then
-        local st = RaidScavenge.GetState().spot
-        local phase = st and st.phase or "idle"
+    -- 交互模式：文案随阶段变化
+    if interactiveMode_ then
         refs.tallyLbl:SetText(string.format("本场 +%.1f万", displayYield_))
         refs.tallyLbl:SetFontColor(#particles_ > 0 and UITheme.C.gold or UITheme.C.cyan)
         refs.embedTallyLbl:SetText(string.format("本场 +%.1f万", displayYield_))
-        -- 嵌入模式下弹窗标题栏不在屏上，状态行带上搜刮点信息
-        refs.statusLbl:SetText(string.format("第%d处·%s", RaidScavenge.GetState().spotIdx, st and st.def.name or ""))
         refs.statusLbl:SetWidth(118)
-        local lbl, variant = "搜刮", "gold"
-        if phase == "idle" then
-            lbl, variant = "搜刮这里", "gold"
-        elseif phase == "crack" then
-            if st.crackState == "ok" then
-                lbl, variant = "破解成功", "green"
-            elseif st.crackState == "fail" then
-                lbl, variant = "重试中…", "danger"
-            else
-                lbl, variant = "锁定该列", "cyan"
+
+        local lbl, variant = "开始", "gold"
+        if interactiveMode_ == "raid" then
+            local st = RaidScavenge.GetState().spot
+            local phase = st and st.phase or "idle"
+            -- 嵌入模式下弹窗标题栏不在屏上，状态行带上搜刮点信息
+            refs.statusLbl:SetText(string.format("第%d处·%s", RaidScavenge.GetState().spotIdx, st and st.def.name or ""))
+            if phase == "idle" then
+                lbl, variant = "搜刮这里", "gold"
+            elseif phase == "crack" then
+                if st.crackState == "ok" then
+                    lbl, variant = "破解成功", "green"
+                elseif st.crackState == "fail" then
+                    lbl, variant = "重试中…", "danger"
+                else
+                    lbl, variant = "锁定该列", "cyan"
+                end
+            elseif phase == "seek" then
+                lbl, variant = "探索中…", "cyan"
+            elseif phase == "scan" then
+                lbl, variant = "翻找中…", "cyan"
+            elseif phase == "reveal" then
+                lbl, variant = "收下", "green"
             end
-        elseif phase == "scan" then
-            lbl, variant = "扫描中…", "cyan"
-        elseif phase == "reveal" then
-            lbl, variant = "收下", "green"
+        elseif interactiveMode_ == "gold" then
+            local phase = DungeonLoot.GetState().phase
+            refs.statusLbl:SetText("深渊宝箱群")
+            if phase == "idle" then
+                lbl, variant = "翻格搬砖", "gold"
+            elseif phase == "seek" then
+                lbl, variant = "探索中…", "cyan"
+            elseif phase == "scan" then
+                lbl, variant = "翻找中…", "cyan"
+            elseif phase == "reveal" then
+                lbl, variant = "收下", "green"
+            end
+        else
+            local phase = PrivateBlade.GetState().phase
+            local sk = PrivateBlade.SKILLS[PrivateBlade.GetState().skillIdx] --[[@as BladeSkill?]]
+            refs.statusLbl:SetText(sk and sk.name or "技能盘")
+            if phase == "idle" then
+                lbl, variant = "释放技能", "gold"
+            elseif phase == "charge" then
+                lbl, variant = "蓄力中…", "cyan"
+            elseif phase == "reveal" then
+                lbl, variant = "收下", "green"
+            end
         end
         refs.actionBtn:SetLabel(lbl)
         refs.actionBtn:SetVariant(variant)

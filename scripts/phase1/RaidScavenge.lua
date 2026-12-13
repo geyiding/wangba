@@ -17,13 +17,11 @@ local TAU = pi * 2
 
 -- 容器格位：4 列 × 3 行基础格，物品按 1x1 / 2x1 / 2x2 占位，空位保留斜纹空槽
 local GRID_COLS, GRID_ROWS = 4, 3
--- 密码盘：5 列滚轮，每列可见 5 行
-local REEL_COUNT, REEL_ROWS = 5, 5
--- 滚轮字符集：数字 + 字母 + 符号，仿原作密码盘
-local CHARSET = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-    "A", "B", "D", "F", "H", "K", "L", "M", "P", "Q", "R", "T", "X",
-    "+", "^", "&", "(", "~", "*", "#" }
-local REEL_SEQ_LEN = 9
+-- 密码盘：4 列滚轮，每列可见 3 行
+local REEL_COUNT, REEL_ROWS = 4, 3
+-- 滚轮字符集：只留数字，滚太快时字母符号反而看不清
+local CHARSET = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" }
+local REEL_SEQ_LEN = 6
 
 local TIER_COL = {
     gray   = { 176, 188, 206 },
@@ -37,7 +35,9 @@ RaidScavenge.TIER_COL = TIER_COL
 local TIER_NAME = { gray = "普通", blue = "精良", purple = "稀有", gold = "传说", red = "神话" }
 
 -- 品质越高扫得越久（原作「转圈越慢越可能是好货」的预期管理）
-local SCAN_DUR = { gray = 0.46, blue = 0.58, purple = 0.72, gold = 0.9, red = 1.1 }
+local SCAN_DUR = { gray = 0.62, blue = 0.76, purple = 0.95, gold = 1.15, red = 1.4 }
+-- 「探索中」总读条时长：点击后先读完这一段，才开始逐件扫出
+local SEEK_DUR = 2.2
 
 -- 非主角件的品质权重：一箱子里多数是碎件，偶尔夹一件好货
 local SECONDARY_W = { { "gray", 52 }, { "blue", 30 }, { "purple", 14 }, { "gold", 3 }, { "red", 1 } }
@@ -71,7 +71,7 @@ local ART_NAME = {
 ---@type RaidSpotDef[]
 RaidScavenge.SPOTS = {
     {
-        key = "safe", name = "保险箱", sub = "高价值 · 需破译", tierBonus = 2, crack = true,
+        key = "safe", name = "保险箱", sub = "高价值 · 需破译", tierBonus = 3, crack = true,
         color = { 255, 196, 84 },
         items = {
             { art = "doc",     gw = 2, gh = 1, col = 1, row = 1 },
@@ -127,7 +127,7 @@ RaidScavenge.SPOTS = {
         },
     },
     {
-        key = "cargo", name = "航空箱", sub = "军需大件", tierBonus = 1, crack = true,
+        key = "cargo", name = "航空箱", sub = "军需大件", tierBonus = 2, crack = true,
         color = { 150, 170, 230 },
         items = {
             { art = "laptop", gw = 2, gh = 2, col = 1, row = 1 },
@@ -195,6 +195,8 @@ RaidScavenge.SPOTS = {
 ---@field scanIdx integer
 ---@field scanT number
 ---@field scanDur number
+---@field seekT number
+---@field seekDur number
 ---@field mainTier string
 ---@field reels RaidReel[]
 ---@field judgeT number
@@ -309,6 +311,8 @@ local function newSpotState(idx)
         scanIdx = 1,
         scanT = 0,
         scanDur = SCAN_DUR.gray,
+        seekT = 0,
+        seekDur = SEEK_DUR,
         mainTier = "gray",
         reels = {},
         judgeT = 0,
@@ -355,7 +359,7 @@ function RaidScavenge._refresh()
     if S.onRefresh then S.onRefresh() end
 end
 
---- 开始扫描：先结算（扣精力 + 定主货品质），再逐件点亮
+--- 开始搜刮：先结算（扣精力 + 定主货品质），再进入「探索中」读条
 function RaidScavenge.BeginScan(st)
     local tier = S.onSettle and S.onSettle(st.def) or nil
     if not tier then
@@ -370,7 +374,9 @@ function RaidScavenge.BeginScan(st)
         it.revealed = false
         it.revealT = 0
     end
-    st.phase = "scan"
+    st.phase = "seek"
+    st.seekT = 0
+    st.seekDur = SEEK_DUR
     st.scanIdx = 1
     st.scanT = 0
     st.scanDur = SCAN_DUR[st.items[1].tier] or SCAN_DUR.gray
@@ -568,6 +574,20 @@ function RaidScavenge.Tick(dt)
                 st.judgeT = 0
                 RaidScavenge._refresh()
             end
+        end
+        return
+    end
+
+    if st.phase == "seek" then
+        -- 探索读条：放大镜绕着容器外圈巡游，读完才开始逐件扫出
+        st.seekT = st.seekT + step
+        st.magRot = st.magRot + step * 4.6
+        if st.seekT >= st.seekDur then
+            st.phase = "scan"
+            st.scanT = 0
+            st.magInit = false
+            Audio.Play("wb_click")
+            RaidScavenge._refresh()
         end
         return
     end
@@ -1367,8 +1387,82 @@ local function drawOpenContainer(nvg, x, y, w, h, st, t)
     end
 end
 
+--- 探索中：容器已打开但全是空槽，放大镜绕外圈巡游 + 中央进度条
+local function drawSeeking(nvg, x, y, w, h, st, t)
+    local def = st.def
+    local cell, gx, gy, gw, gh = RaidScavenge.GridGeom(x, y, w, h)
+    local prog = min(1, (st.seekT or 0) / (st.seekDur or 1))
+
+    -- 容器外壳
+    local pad = 7
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, gx - pad, gy - pad, gw + pad * 2, gh + pad * 2, 6)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, gx, gy, gx, gy + gh,
+        nvgRGBA(30, 34, 44, 252), nvgRGBA(16, 19, 26, 252)))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, gx - pad, gy - pad, gw + pad * 2, gh + pad * 2, 6)
+    nvgStrokeWidth(nvg, 1.4)
+    nvgStrokeColor(nvg, nvgRGBA(def.color[1], def.color[2], def.color[3], 150))
+    nvgStroke(nvg)
+
+    -- 全部格位都是斜纹空槽
+    for r = 1, GRID_ROWS do
+        for c = 1, GRID_COLS do
+            drawHatchSlot(nvg, gx + (c - 1) * (cell + GRID_GAP), gy + (r - 1) * (cell + GRID_GAP), cell, cell, 190)
+        end
+    end
+
+    -- 放大镜沿容器内框绕圈巡游，模拟「翻找中」
+    local cx, cy = gx + gw * 0.5, gy + gh * 0.5
+    local orbit = min(gw, gh) * 0.36
+    local ang = (st.seekT or 0) * 2.6 - pi * 0.5
+    drawMagnifier(nvg, cx + cos(ang) * orbit * 1.25, cy + sin(ang) * orbit * 0.9,
+        min(cell * 0.34, 15), st.magRot, 1, true)
+
+    -- 中央半透明读条卡
+    local bw = min(w * 0.56, 210)
+    local bh = 44
+    local bx, by = x + (w - bw) * 0.5, y + h * 0.5 - bh * 0.5
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, bx, by, bw, bh, 7)
+    nvgFillColor(nvg, nvgRGBA(10, 13, 20, 214))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, bx, by, bw, bh, 7)
+    nvgStrokeWidth(nvg, 1.2)
+    nvgStrokeColor(nvg, nvgRGBA(def.color[1], def.color[2], def.color[3], 150))
+    nvgStroke(nvg)
+
+    setFont(nvg, 11, { 226, 234, 246 }, 245)
+    nvgText(nvg, x + w * 0.5, by + 14, "正在探索…", nil)
+
+    -- 进度条
+    local px, py = bx + 12, by + 26
+    local pw, ph = bw - 24, 7
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, px, py, pw, ph, 3.5)
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 26))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, px, py, max(3, pw * prog), ph, 3.5)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, px, py, px + pw, py,
+        nvgRGBA(def.color[1], def.color[2], def.color[3], 235),
+        nvgRGBA(255, 236, 160, 255)))
+    nvgFill(nvg)
+    -- 进度条前端亮点
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, px + pw * prog, py + ph * 0.5, 4)
+    nvgFillPaint(nvg, nvgRadialGradient(nvg, px + pw * prog, py + ph * 0.5, 0.5, 7,
+        nvgRGBA(255, 255, 255, 230), nvgRGBA(def.color[1], def.color[2], def.color[3], 0)))
+    nvgFill(nvg)
+
+    setFont(nvg, 9.5, { 160, 176, 198 }, 210)
+    nvgText(nvg, x + w * 0.5, by + bh - 8, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
+end
+
 -- ---------------------------------------------------------------------------
--- 密码盘（5 列滚轮，目标字符发绿）
+-- 密码盘（滚轮，目标字符发绿）
 -- ---------------------------------------------------------------------------
 local function drawCrackPanel(nvg, x, y, w, h, st, t)
     local rx, ry, rw, rh = RaidScavenge.ReelRect(x, y, w, h)
@@ -1567,8 +1661,28 @@ function RaidScavenge.Render(nvg, x, y, w, h, t)
         drawClosedContainer(nvg, x, y, w, h, st, t)
     elseif st.phase == "crack" then
         drawCrackPanel(nvg, x, y, w, h, st, t)
+    elseif st.phase == "seek" then
+        drawSeeking(nvg, x, y, w, h, st, t)
     else
         drawOpenContainer(nvg, x, y, w, h, st, t)
+        if st.phase == "reveal" then
+            -- 扫完停在「发现战利品」，等玩家主动收下
+            local col = TIER_COL[st.mainTier] or TIER_COL.gray
+            local bw = min(w * 0.62, 230)
+            local bx, by = x + (w - bw) * 0.5, y + h - 34
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, bx, by, bw, 26, 6)
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, bx, by, bx, by + 26,
+                nvgRGBA(col[1], col[2], col[3], 60), nvgRGBA(10, 13, 20, 220)))
+            nvgFill(nvg)
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, bx, by, bw, 26, 6)
+            nvgStrokeWidth(nvg, 1.1)
+            nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 210))
+            nvgStroke(nvg)
+            setFont(nvg, 11.5, col, 250)
+            nvgText(nvg, x + w * 0.5, by + 13, "发现战利品 · 点击收下", nil)
+        end
     end
 
     -- 火花

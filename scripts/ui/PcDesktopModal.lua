@@ -2009,6 +2009,12 @@ function PcDesktopModal.Build(getStateFn, actions)
         barHost = manualBarHost_,
         onModeChange = function(active) PcDesktopModal.ApplyManualLayout(active) end,
     }
+    -- 手操控制条上的「换游戏」：关掉手操并回到桌面游戏选单
+    PcMiniPlayStage.SetOnSwitchGame(function()
+        viewMode_ = "desktop"
+        subView_ = "explorer"
+        PcDesktopModal.Refresh()
+    end)
     return overlay_
 end
 
@@ -2568,7 +2574,13 @@ function PcDesktopModal.Refresh()
             setVis(refs.liveMiniBtn, true)
             if refs.liveMiniLbl then
                 local canMiniEn = (p1.st and (p1.st.en or 0) >= ManualPlay.MANUAL_EN_COST)
-                refs.liveMiniLbl:SetText(ManualPlay.HasMode(actG and actG.key or "") and "亲自上手" or "点屏加速")
+                local miniKey = actG and actG.key or ""
+                -- 有专属手操玩法的游戏按 config.miniTag 显示，其余沿用「点屏加速」
+                local miniLbl = "点屏加速"
+                if ManualPlay.HasMode(miniKey) then
+                    miniLbl = actG.miniTag or "亲自上手"
+                end
+                refs.liveMiniLbl:SetText(miniLbl)
                 refs.liveMiniLbl:SetFontColor(canMiniEn and UITheme.C.gold or UITheme.C.textDim)
             end
         end

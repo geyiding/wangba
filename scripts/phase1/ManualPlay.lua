@@ -14,7 +14,9 @@ ManualPlay.MANUAL_IDLE_SEC = 60
 
 -- 哪些游戏已有专属手操玩法
 ManualPlay.MODES = {
-    raid = "raid",
+    raid = "raid",        -- 三角洲式容器搜索
+    gold = "gold",        -- 地下城翻格搬砖
+    private = "private",  -- 传奇技能连招斩杀
 }
 
 local activeKey_ = nil       -- 被手操的游戏 key（同时只手操一个窗口）

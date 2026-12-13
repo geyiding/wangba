@@ -11,6 +11,9 @@ Items.BAR = {
     { id = "bar_redbull",    name = "红牛",       price = 7,  icon = "icons/item_redbull.png",    fx = { en = 25, he = -2 }, consumeSec = 4.0, consumeText = "冰红牛提神饮用中…", desc = "提神抗疲劳，每日限2瓶（4秒）" },
     { id = "bar_cola",       name = "冰可乐",     price = 4,  icon = "icons/item_cola.png",       fx = { mo = 4, fu = 5 },   consumeSec = 3.5, consumeText = "冰可乐畅饮中…", desc = "冰镇快乐水（3.5秒）" },
     { id = "bar_water",      name = "矿泉水",     price = 2,  icon = "icons/item_water.png",      fx = { he = 1, fu = 2 },   consumeSec = 3.0, consumeText = "矿泉水润喉中…", desc = "补水润喉（3秒）" },
+    -- 全回满套餐：饱腹/卫生/心情一次性拉满。单价 ¥88 高于单项分开买（猪脚饭22+可乐4+水2≈28），
+    -- 卖的是「不用等三次进食进度」的便利；增量给 100 是因为 ApplyFx 走 clamp，超出部分自动截断
+    { id = "bar_feast",      name = "网管至尊套餐", price = 88, icon = "icons/item_pork_rice.png", fx = { fu = 100, mo = 100, hy = 100 }, eat = true, consumeSec = 12.0, consumeText = "至尊套餐大快朵颐…", desc = "饱腹·卫生·心情全回满（12秒）" },
 }
 
 Items.STORE = {}
