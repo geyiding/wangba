@@ -537,8 +537,7 @@ function Needs.StepSlice(s, rng)
             st.mo = clamp(st.mo + seat.moodPerHour * 0.5)
         end
 
-        -- 专属营养师（买断）：清醒时饱腹/心情/卫生任一低于阈值就自动送餐，直接生效、不走进食读条；
-        -- 精力仍只能靠休息恢复，红牛不在此服务内
+        -- 专属营养师（买断）：清醒时三项任一低于阈值即自动送餐、不走读条；精力与红牛不在此服务内
         if p1.gear.nutritionist
             and (st.fu < Needs.NUTRITIONIST_THRESHOLD or st.mo < Needs.NUTRITIONIST_THRESHOLD or st.hy < Needs.NUTRITIONIST_THRESHOLD) then
             local fu0, mo0, hy0 = st.fu, st.mo, st.hy

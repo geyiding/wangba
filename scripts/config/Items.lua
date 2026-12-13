@@ -23,8 +23,7 @@ Items.GEAR = {
     { id = "headset",  name = "二手降噪耳机", price = 110, icon = "gear/gear_headset.png", minCh = 0, desc = "大厅免噪减心情，连麦红包+15%。" },
     { id = "chairPad", name = "记忆棉护腰垫", price = 65,  icon = "icons/nav_seat.png",    minCh = 0, desc = "久坐劳损-40%，挂机更稳。" },
     { id = "dualBox",  name = "分屏多开盒子", price = 240, icon = "icons/studio.png",      minCh = 0, desc = "毒奶粉产出+12%，封号风险-15%。" },
-    -- 后期省事买断：专属营养师常驻，清醒时饱腹/心情/卫生任一低于阈值自动送餐并跳过进食读条。
-    -- 定价对齐「后期有钱、只嫌麻烦」：比自配主力机便宜，但远贵于任何单项餐食。
+    -- 后期省事买断：清醒时饱腹/心情/卫生任一低于阈值自动送餐回满，跳过进食读条；卖的是省事而非回报，故定价远高于餐费本身。
     { id = "nutritionist", name = "专属营养师", price = 3200, icon = "gear/gear_nutritionist.png", minCh = 0,
       tag = "状态不足自动送餐", desc = "饱腹/心情/卫生任一低于55自动送餐回满，无需读条等待。精力仍需休息恢复。" },
 }
