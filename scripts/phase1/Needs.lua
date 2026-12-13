@@ -208,6 +208,8 @@ end
 
 Needs.REDBULL_DAILY_CAP = 2
 
+Needs.NUTRITIONIST_THRESHOLD = 55
+
 function Needs.GetRedbullRemaining(s)
     local cap = Needs.REDBULL_DAILY_CAP
     if not s or not s.p1 then return cap, cap end
@@ -533,6 +535,19 @@ function Needs.StepSlice(s, rng)
             end
         elseif seat.moodPerHour > 0 then
             st.mo = clamp(st.mo + seat.moodPerHour * 0.5)
+        end
+
+        -- 专属营养师（买断）：清醒时饱腹/心情/卫生任一低于阈值就自动送餐，直接生效、不走进食读条；
+        -- 精力仍只能靠休息恢复，红牛不在此服务内
+        if p1.gear.nutritionist
+            and (st.fu < Needs.NUTRITIONIST_THRESHOLD or st.mo < Needs.NUTRITIONIST_THRESHOLD or st.hy < Needs.NUTRITIONIST_THRESHOLD) then
+            local fu0, mo0, hy0 = st.fu, st.mo, st.hy
+            Needs.ApplyFx(s, { fu = 100, mo = 100, hy = 100 })
+            p1.ateAt = s.day * 1440 + s.minute
+            Audio.Play("wb_eat")
+            State.Float(string.format("营养师送餐 饱腹+%d 心情+%d 卫生+%d",
+                math.floor(st.fu - fu0 + 0.5), math.floor(st.mo - mo0 + 0.5), math.floor(st.hy - hy0 + 0.5)), "green")
+            State.Toast("专属营养师送来热乎营养餐，状态已回满")
         end
 
         if (p1.cardBalance or 0) < 6 and p1.pcOnline and (p1.lowBalWarnedDay or 0) < s.day then

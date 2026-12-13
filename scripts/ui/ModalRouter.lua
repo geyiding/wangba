@@ -97,7 +97,7 @@ function ModalRouter.OpenGear()
                 out[#out + 1] = {
                     kind = "gear", cfg = g, icon = g.icon, name = g.name,
                     num = owned and "已拥有" or (hasDisc and ("85折¥" .. price) or ("¥" .. price)),
-                    fx = diffTxt,
+                    fx = (not owned and g.tag) or diffTxt,
                     desc = g.desc, action = owned and "已装备" or ("买 ¥" .. price),
                     disabled = owned or s.cash < price,
                 }
