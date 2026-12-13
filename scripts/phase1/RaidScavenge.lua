@@ -1102,6 +1102,21 @@ local function drawItem(nvg, it, sx, sy, sw, sh)
     local cx, cy = sx + sw * 0.5, sy + sh * 0.5
     local s = min(sw, sh) * 0.52 * pop
 
+    -- 刚扫出的瞬间：由中心炸开的一圈品质色光环
+    if a < 1 then
+        local burstR = max(sw, sh) * (0.35 + 0.75 * a)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, burstR)
+        nvgStrokeWidth(nvg, max(1, 5 * (1 - a)))
+        nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(220 * (1 - a))))
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, burstR * 0.8)
+        nvgFillPaint(nvg, nvgRadialGradient(nvg, cx, cy, burstR * 0.2, burstR * 0.8,
+            nvgRGBA(255, 255, 255, floor(120 * (1 - a))), nvgRGBA(255, 255, 255, 0)))
+        nvgFill(nvg)
+    end
+
     nvgSave(nvg)
     nvgIntersectScissor(nvg, sx, sy, sw, sh)
     -- 不透明深底先盖掉下层斜纹，品质色才不会被压暗
@@ -1136,60 +1151,156 @@ local function drawItem(nvg, it, sx, sy, sw, sh)
     end
 end
 
---- 容器待开：闭合的箱子 + 呼吸提示
+--- 容器待开：有厚度的军规箱 + 呼吸提示
 local function drawClosedContainer(nvg, x, y, w, h, st, t)
     local def = st.def
-    local cx, cy = x + w * 0.5, y + h * 0.46
-    local bw = min(w * 0.44, h * 0.66)
-    local bh = bw * 0.66
+    local cx, cy = x + w * 0.5, y + h * 0.44
+    local bw = min(w * 0.5, h * 0.78)
+    local bh = bw * 0.62
     local pulse = 0.5 + 0.5 * sin(t * 2.6)
     local k = bw / 120
+    local col = def.color
+    local L = cx - bw * 0.5
+    local T = cy - bh * 0.5
+    local bevel = 7 * k   -- 立体斜面深度
 
+    -- 外发光
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, cx - bw * 0.5 - 10, cy - bh * 0.5 - 14, bw + 20, bh + 28, 8)
-    nvgFillPaint(nvg, nvgBoxGradient(nvg, cx - bw * 0.5 - 10, cy - bh * 0.5 - 14, bw + 20, bh + 28, 12, 18,
-        nvgRGBA(def.color[1], def.color[2], def.color[3], 40 + pulse * 26), nvgRGBA(0, 0, 0, 0)))
+    nvgRoundedRect(nvg, L - 14, T - 18, bw + 28, bh + 36, 10)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, L - 14, T - 18, bw + 28, bh + 36, 14, 22,
+        nvgRGBA(col[1], col[2], col[3], 44 + pulse * 30), nvgRGBA(0, 0, 0, 0)))
     nvgFill(nvg)
 
-    -- 箱体
+    -- 箱体投影（垫在右下方，制造离地厚度）
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, cx - bw * 0.5, cy - bh * 0.5 + 8 * k, bw, bh - 8 * k, 5)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - bh * 0.5, cx, cy + bh * 0.5,
-        nvgRGBA(66, 72, 86, 255), nvgRGBA(38, 42, 54, 255)))
+    nvgRoundedRect(nvg, L + 5 * k, T + 8 * k, bw, bh, 6 * k)
+    nvgFillColor(nvg, nvgRGBA(0, 0, 0, 130))
     nvgFill(nvg)
-    -- 箱盖
+
+    -- 箱身（侧面）
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, cx - bw * 0.5, cy - bh * 0.5 - 2 * k, bw, bh * 0.34, 5)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - bh * 0.5, cx, cy - bh * 0.5 + bh * 0.34,
-        nvgRGBA(96, 104, 120, 255), nvgRGBA(58, 64, 78, 255)))
+    nvgRoundedRectVarying(nvg, L, T + bevel, bw, bh, 6 * k, 6 * k, 3 * k, 3 * k)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, L, T, L, T + bh,
+        nvgRGBA(52, 57, 70, 255), nvgRGBA(26, 29, 38, 255)))
     nvgFill(nvg)
-    -- 搭扣 + 锁
+
+    -- 箱盖（顶面略窄，前缘压出高光）
     nvgBeginPath(nvg)
-    nvgRect(nvg, cx - bw * 0.06, cy - bh * 0.5 + bh * 0.26, bw * 0.12, bh * 0.2)
-    nvgFillColor(nvg, nvgRGBA(def.color[1], def.color[2], def.color[3], 230))
+    nvgRoundedRectVarying(nvg, L, T, bw, bh * 0.42, 6 * k, 6 * k, 2 * k, 2 * k)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, L, T, L, T + bh * 0.42,
+        nvgRGBA(104, 112, 128, 255), nvgRGBA(62, 68, 82, 255)))
     nvgFill(nvg)
+    -- 顶面高光线
     nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy + bh * 0.08, 7 * k)
-    nvgFillColor(nvg, nvgRGBA(230, 236, 246, 255))
-    nvgFill(nvg)
-    -- 品质色轮廓
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, cx - bw * 0.5, cy - bh * 0.5 - 2 * k, bw, bh + 2 * k, 5)
-    nvgStrokeWidth(nvg, 1.8)
-    nvgStrokeColor(nvg, nvgRGBA(def.color[1], def.color[2], def.color[3], 120 + pulse * 90))
+    nvgMoveTo(nvg, L + 6 * k, T + 2 * k)
+    nvgLineTo(nvg, L + bw - 6 * k, T + 2 * k)
+    nvgStrokeWidth(nvg, 1.4)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 60))
     nvgStroke(nvg)
-    -- 铆钉
-    for _, rx in ipairs({ -0.38, 0.38 }) do
+
+    -- 四角包边钢条
+    local cornerLen = 16 * k
+    for _, cxk in ipairs({ L, L + bw }) do
+        local dir = (cxk == L) and 1 or -1
+        for _, cyk in ipairs({ T, T + bh }) do
+            local dirY = (cyk == T) and 1 or -1
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, cxk + dir * 2 * k, cyk + dirY * cornerLen)
+            nvgLineTo(nvg, cxk + dir * 2 * k, cyk + dirY * 2 * k)
+            nvgLineTo(nvg, cxk + dir * cornerLen, cyk + dirY * 2 * k)
+            nvgStrokeWidth(nvg, 3.2 * k)
+            nvgStrokeColor(nvg, nvgRGBA(150, 158, 174, 210))
+            nvgLineCap(nvg, NVG_ROUND)
+            nvgStroke(nvg)
+        end
+    end
+
+    -- 横向加强筋
+    for i = 0, 1 do
+        local ry = T + bh * (0.58 + i * 0.22)
         nvgBeginPath(nvg)
-        nvgCircle(nvg, cx + bw * rx, cy + bh * 0.24, 2.4 * k)
-        nvgFillColor(nvg, nvgRGBA(180, 190, 206, 230))
+        nvgRect(nvg, L + 8 * k, ry, bw - 16 * k, 3.5 * k)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, L, ry, L, ry + 3.5 * k,
+            nvgRGBA(120, 128, 144, 120), nvgRGBA(40, 44, 54, 160)))
         nvgFill(nvg)
     end
 
+    -- 提手
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - 15 * k, T - 9 * k, 30 * k, 11 * k, 4 * k)
+    nvgFillColor(nvg, nvgRGBA(78, 84, 98, 255))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - 11 * k, T - 6 * k, 22 * k, 6 * k, 3 * k)
+    nvgFillColor(nvg, nvgRGBA(24, 27, 34, 255))
+    nvgFill(nvg)
+
+    -- 中央锁具：需破译的画密码旋钮，其余画搭扣
+    if def.crack then
+        local dialR = 13 * k
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, T + bh * 0.46, dialR + 4 * k)
+        nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], 52))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, T + bh * 0.46, dialR)
+        nvgFillPaint(nvg, nvgRadialGradient(nvg, cx, T + bh * 0.46, 1, dialR,
+            nvgRGBA(228, 232, 240, 255), nvgRGBA(120, 128, 144, 255)))
+        nvgFill(nvg)
+        -- 旋钮刻度
+        for i = 0, 7 do
+            local a = i / 8 * TAU
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, cx + cos(a) * dialR * 0.62, T + bh * 0.46 + sin(a) * dialR * 0.62)
+            nvgLineTo(nvg, cx + cos(a) * dialR * 0.88, T + bh * 0.46 + sin(a) * dialR * 0.88)
+            nvgStrokeWidth(nvg, 1.3 * k)
+            nvgStrokeColor(nvg, nvgRGBA(40, 44, 54, 220))
+            nvgStroke(nvg)
+        end
+        -- 呼吸指针
+        local pa = t * 0.9
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx, T + bh * 0.46)
+        nvgLineTo(nvg, cx + cos(pa) * dialR * 0.82, T + bh * 0.46 + sin(pa) * dialR * 0.82)
+        nvgStrokeWidth(nvg, 2.2 * k)
+        nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 200 + pulse * 55))
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, T + bh * 0.46, 3 * k)
+        nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], 255))
+        nvgFill(nvg)
+    else
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - 9 * k, T + bh * 0.34, 18 * k, 16 * k, 3 * k)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, T + bh * 0.34, cx, T + bh * 0.34 + 16 * k,
+            nvgRGBA(232, 236, 244, 255), nvgRGBA(130, 138, 154, 255)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, T + bh * 0.46, 3.4 * k)
+        nvgFillColor(nvg, nvgRGBA(28, 31, 38, 255))
+        nvgFill(nvg)
+    end
+
+    -- 品质色轮廓
+    nvgBeginPath(nvg)
+    nvgRoundedRectVarying(nvg, L, T, bw, bh + bevel, 6 * k, 6 * k, 3 * k, 3 * k)
+    nvgStrokeWidth(nvg, 1.8)
+    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 130 + pulse * 95))
+    nvgStroke(nvg)
+
+    -- 铭牌
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, L + 10 * k, T + bh * 0.68, 34 * k, 11 * k, 2 * k)
+    nvgFillColor(nvg, nvgRGBA(18, 21, 28, 220))
+    nvgFill(nvg)
+    setFont(nvg, 6.5 * k, col, 235)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, L + 27 * k, T + bh * 0.68 + 5.5 * k, def.crack and "SAFE-01" or "SUPPLY", nil)
+
     setFont(nvg, 13, { 240, 246, 255 }, 250)
-    nvgText(nvg, cx, cy + bh * 0.5 + 22, def.name, nil)
-    setFont(nvg, 10.5, def.color, 235)
-    nvgText(nvg, cx, cy + bh * 0.5 + 38, def.sub, nil)
+    nvgText(nvg, cx, T + bh + bevel + 24, def.name, nil)
+    setFont(nvg, 10.5, col, 235)
+    nvgText(nvg, cx, T + bh + bevel + 40, def.sub, nil)
     setFont(nvg, 10.5, { 160, 176, 198 }, 170 + pulse * 60)
     nvgText(nvg, cx, y + h - 16, def.crack and "点击破译密码盘" or "点击打开容器", nil)
 end
