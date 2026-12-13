@@ -997,25 +997,39 @@ local function drawHatchSlot(nvg, sx, sy, sw, sh, baseA)
     nvgStroke(nvg)
 end
 
---- 扫描中的格位：边缘亮线随进度绕一圈
-local function drawScanningCell(nvg, sx, sy, sw, sh, prog, col)
-    local lx = sx + sw * prog
+--- 扫描中的格位：品质色呼吸底 + 随进度绕行的高亮边
+local function drawScanningCell(nvg, sx, sy, sw, sh, prog, col, t)
+    local pulse = 0.5 + 0.5 * sin((t or 0) * 9)
+    -- 呼吸底色
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
-    nvgStrokeWidth(nvg, 1.6)
-    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 190))
-    nvgStroke(nvg)
-    nvgBeginPath(nvg)
-    nvgRect(nvg, sx, sy, max(1, lx - sx), sh)
-    nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, lx, sy,
-        nvgRGBA(col[1], col[2], col[3], 46), nvgRGBA(col[1], col[2], col[3], 0)))
+    nvgFillPaint(nvg, nvgRadialGradient(nvg, sx + sw * 0.5, sy + sh * 0.5, 2, max(sw, sh) * 0.75,
+        nvgRGBA(col[1], col[2], col[3], floor(52 + pulse * 46)), nvgRGBA(col[1], col[2], col[3], 8)))
     nvgFill(nvg)
+    -- 常驻边框
     nvgBeginPath(nvg)
-    nvgMoveTo(nvg, lx, sy + 2)
-    nvgLineTo(nvg, lx, sy + sh - 2)
-    nvgStrokeWidth(nvg, 2)
-    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 235))
+    nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
+    nvgStrokeWidth(nvg, 1.4)
+    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 150))
     nvgStroke(nvg)
+    -- 进度：沿边框绕行的高亮段
+    local perim = 2 * (sw + sh)
+    local trav = perim * max(0, min(1, prog))
+    local px, py = sx, sy
+    if trav <= sw then
+        px, py = sx + trav, sy
+    elseif trav <= sw + sh then
+        px, py = sx + sw, sy + (trav - sw)
+    elseif trav <= sw * 2 + sh then
+        px, py = sx + sw - (trav - sw - sh), sy + sh
+    else
+        px, py = sx, sy + sh - (trav - sw * 2 - sh)
+    end
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, px, py, 3.2 + pulse * 1.4)
+    nvgFillPaint(nvg, nvgRadialGradient(nvg, px, py, 0.5, 9,
+        nvgRGBA(255, 255, 255, 240), nvgRGBA(col[1], col[2], col[3], 0)))
+    nvgFill(nvg)
 end
 
 --- 放大镜：镜片 + 镜柄，绕自身中心旋转扫描
@@ -1045,29 +1059,29 @@ local function drawMagnifier(nvg, cx, cy, r, rot, alpha, glow)
     nvgFill(nvg)
     nvgRestore(nvg)
 
-    -- 镜片
+    -- 镜片（高透，不遮挡下面的物品）
     nvgBeginPath(nvg)
     nvgCircle(nvg, 0, 0, r * 0.86)
-    nvgFillColor(nvg, nvgRGBA(18, 26, 40, 120))
+    nvgFillColor(nvg, nvgRGBA(200, 226, 255, 34))
     nvgFill(nvg)
     nvgBeginPath(nvg)
     nvgCircle(nvg, 0, 0, r * 0.86)
-    nvgStrokeWidth(nvg, max(2.2, r * 0.17))
-    nvgStrokeColor(nvg, nvgRGBA(250, 252, 255, 250))
+    nvgStrokeWidth(nvg, max(1.6, r * 0.13))
+    nvgStrokeColor(nvg, nvgRGBA(250, 252, 255, 245))
     nvgStroke(nvg)
     -- 高光
     nvgBeginPath(nvg)
     nvgArc(nvg, 0, 0, r * 0.58, pi * 1.05, pi * 1.45, NVG_CW)
-    nvgStrokeWidth(nvg, max(1.4, r * 0.09))
-    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 130))
+    nvgStrokeWidth(nvg, max(1.1, r * 0.07))
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 150))
     nvgStroke(nvg)
     -- 镜柄
     nvgBeginPath(nvg)
-    nvgMoveTo(nvg, r * 0.66, r * 0.66)
-    nvgLineTo(nvg, r * 1.5, r * 1.5)
-    nvgStrokeWidth(nvg, max(3, r * 0.24))
+    nvgMoveTo(nvg, r * 0.64, r * 0.64)
+    nvgLineTo(nvg, r * 1.16, r * 1.16)
+    nvgStrokeWidth(nvg, max(2.4, r * 0.18))
     nvgLineCap(nvg, NVG_ROUND)
-    nvgStrokeColor(nvg, nvgRGBA(250, 252, 255, 250))
+    nvgStrokeColor(nvg, nvgRGBA(250, 252, 255, 245))
     nvgStroke(nvg)
 
     if glow then
@@ -1090,9 +1104,16 @@ local function drawItem(nvg, it, sx, sy, sw, sh)
 
     nvgSave(nvg)
     nvgIntersectScissor(nvg, sx, sy, sw, sh)
+    -- 不透明深底先盖掉下层斜纹，品质色才不会被压暗
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
-    nvgFillColor(nvg, nvgRGBA(12, 14, 20, 235))
+    nvgFillColor(nvg, nvgRGBA(14, 17, 24, 255))
+    nvgFill(nvg)
+    -- 品质色底：参考原作「物品格按稀有度铺底色」
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + sh,
+        nvgRGBA(col[1], col[2], col[3], floor(105 * a)), nvgRGBA(col[1], col[2], col[3], floor(40 * a))))
     nvgFill(nvg)
     drawArt(nvg, it.art, cx, cy, s, col, floor(255 * a))
     nvgRestore(nvg)
@@ -1220,7 +1241,7 @@ local function drawOpenContainer(nvg, x, y, w, h, st, t)
             drawItem(nvg, it, sx, sy, sw, sh)
         elseif i == st.scanIdx and st.phase == "scan" then
             local col = TIER_COL[it.tier] or TIER_COL.gray
-            drawScanningCell(nvg, sx, sy, sw, sh, min(1, st.scanT / st.scanDur), col)
+            drawScanningCell(nvg, sx, sy, sw, sh, min(1, st.scanT / st.scanDur), col, t)
         else
             drawHatchSlot(nvg, sx, sy, sw, sh, 210)
         end
@@ -1230,7 +1251,7 @@ local function drawOpenContainer(nvg, x, y, w, h, st, t)
     if st.phase == "scan" or st.magFade > 0 then
         local alpha = (st.phase == "scan") and 1 or st.magFade
         if alpha > 0.01 then
-            drawMagnifier(nvg, st.magX, st.magY, min(cell * 0.46, 20), st.magRot, alpha, true)
+            drawMagnifier(nvg, st.magX, st.magY, min(cell * 0.34, 15), st.magRot, alpha, true)
         end
     end
 end
