@@ -337,8 +337,9 @@ local function drawCharging(nvg, x, y, w, h, t)
     local sk = SKILLS[S.skillIdx]
     local col = TIER_COL[sk.tier] or TIER_COL.gray
     local prog = min(1, S.chargeT / S.chargeDur)
-    local hx, hy = x + w * 0.28, y + h * 0.46
-    local ex, ey = x + w * 0.70, y + h * 0.46
+    -- 蓄力环整体上移，给底部技能盘留出净空
+    local hx, hy = x + w * 0.30, y + h * 0.30
+    local ex, ey = x + w * 0.72, y + h * 0.34
 
     -- 剑气从四周聚向主角
     for i = 1, 12 do
@@ -352,7 +353,7 @@ local function drawCharging(nvg, x, y, w, h, t)
     end
 
     -- 环形蓄力条
-    local rr = min(w, h) * 0.26
+    local rr = min(w * 0.22, h * 0.30)
     nvgBeginPath(nvg)
     nvgCircle(nvg, hx, hy, rr)
     nvgStrokeWidth(nvg, 5)
@@ -371,15 +372,13 @@ local function drawCharging(nvg, x, y, w, h, t)
         nvgRGBA(col[1], col[2], col[3], floor(60 + prog * 130)), nvgRGBA(col[1], col[2], col[3], 0)))
     nvgFill(nvg)
 
-    drawSkillArt(nvg, sk.art, hx, hy, rr * 0.9, col, 255)
+    drawSkillArt(nvg, sk.art, hx, hy, rr * 0.85, col, 255)
 
     setFont(nvg, 11, col, 250)
-    nvgText(nvg, hx, hy + rr + 18, sk.name .. " 蓄力中…", nil)
-    setFont(nvg, 10, { 176, 190, 210 }, 220)
-    nvgText(nvg, hx, hy + rr + 33, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
+    nvgText(nvg, hx, hy - rr - 16, sk.name .. " 蓄力中 " .. string.format("%d%%", floor(prog * 100 + 0.5)), nil)
     -- 敌人
     setFont(nvg, 10.5, { 220, 226, 238 }, 230)
-    nvgText(nvg, ex, ey + 54, "魔龙教主", nil)
+    nvgText(nvg, ex, ey + 46, "魔龙教主", nil)
 end
 
 --- 结算：刀光弧线 + 伤害数字

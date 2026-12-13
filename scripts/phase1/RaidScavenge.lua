@@ -1418,7 +1418,7 @@ local function drawSeeking(nvg, x, y, w, h, st, t)
     local orbit = min(gw, gh) * 0.36
     local ang = (st.seekT or 0) * 2.6 - pi * 0.5
     drawMagnifier(nvg, cx + cos(ang) * orbit * 1.25, cy + sin(ang) * orbit * 0.9,
-        min(cell * 0.34, 15), st.magRot, 1, true)
+        min(cell * 0.26, 12), st.magRot, 1, true)
 
     -- 中央半透明读条卡
     local bw = min(w * 0.56, 210)
@@ -1435,10 +1435,14 @@ local function drawSeeking(nvg, x, y, w, h, st, t)
     nvgStroke(nvg)
 
     setFont(nvg, 11, { 226, 234, 246 }, 245)
-    nvgText(nvg, x + w * 0.5, by + 14, "正在探索…", nil)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, bx + 12, by + 13, "正在探索…", nil)
+    setFont(nvg, 10, { 200, 214, 232 }, 235)
+    nvgTextAlign(nvg, NVG_ALIGN_RIGHT + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, bx + bw - 12, by + 13, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
 
     -- 进度条
-    local px, py = bx + 12, by + 26
+    local px, py = bx + 12, by + 27
     local pw, ph = bw - 24, 7
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, px, py, pw, ph, 3.5)
@@ -1456,9 +1460,6 @@ local function drawSeeking(nvg, x, y, w, h, st, t)
     nvgFillPaint(nvg, nvgRadialGradient(nvg, px + pw * prog, py + ph * 0.5, 0.5, 7,
         nvgRGBA(255, 255, 255, 230), nvgRGBA(def.color[1], def.color[2], def.color[3], 0)))
     nvgFill(nvg)
-
-    setFont(nvg, 9.5, { 160, 176, 198 }, 210)
-    nvgText(nvg, x + w * 0.5, by + bh - 8, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
 end
 
 -- ---------------------------------------------------------------------------

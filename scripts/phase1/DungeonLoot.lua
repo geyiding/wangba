@@ -621,9 +621,9 @@ function DungeonLoot.Render(nvg, x, y, w, h, t)
                 local orbit = min(cw * COLS, ch * ROWS) * 0.34
                 local ang = S.seekT * 2.6 - pi * 0.5
                 drawMagnifier(nvg, cx0 + cos(ang) * orbit * 1.3, cy0 + sin(ang) * orbit * 0.8,
-                    min(cw, ch) * 0.30, S.magRot, 1)
+                    min(cw, ch) * 0.22, S.magRot, 1)
             else
-                drawMagnifier(nvg, S.magX, S.magY, min(cw, ch) * 0.30, S.magRot, alpha)
+                drawMagnifier(nvg, S.magX, S.magY, min(cw, ch) * 0.24, S.magRot, alpha)
             end
         end
 
@@ -643,8 +643,12 @@ function DungeonLoot.Render(nvg, x, y, w, h, t)
             nvgStrokeColor(nvg, nvgRGBA(96, 140, 210, 150))
             nvgStroke(nvg)
             setFont(nvg, 11, { 226, 234, 246 }, 245)
-            nvgText(nvg, x + w * 0.5, by + 13, "探索深渊…", nil)
-            local px, py = bx + 12, by + 25
+            nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
+            nvgText(nvg, bx + 12, by + 12, "探索深渊…", nil)
+            setFont(nvg, 10, { 200, 214, 232 }, 235)
+            nvgTextAlign(nvg, NVG_ALIGN_RIGHT + NVG_ALIGN_MIDDLE)
+            nvgText(nvg, bx + bw - 12, by + 12, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
+            local px, py = bx + 12, by + 26
             local pw, ph = bw - 24, 7
             nvgBeginPath(nvg)
             nvgRoundedRect(nvg, px, py, pw, ph, 3.5)
@@ -655,8 +659,6 @@ function DungeonLoot.Render(nvg, x, y, w, h, t)
             nvgFillPaint(nvg, nvgLinearGradient(nvg, px, py, px + pw, py,
                 nvgRGBA(96, 190, 255, 235), nvgRGBA(190, 230, 255, 255)))
             nvgFill(nvg)
-            setFont(nvg, 9.5, { 150, 176, 208 }, 210)
-            nvgText(nvg, x + w * 0.5, by + bh - 7, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
         end
 
         -- 扫完提示
