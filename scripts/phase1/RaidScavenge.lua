@@ -1,9 +1,11 @@
 -- ============================================================================
--- RaidScavenge: 《八宝粥行动》亲自搜刮小游戏（三角洲式三段仪式）
---   场景里轮换出现可搜刮点（保险箱 / 弹药箱 / 倒地对手 / 医疗箱 / 航空箱）
---   点搜刮点 → ① 密码破译（3 位滚轮对齐）→ ② 转圈探索（指针扫格逐格点亮）
---   → ③ 开出物品 → 点「收下」直接结算 → 切下一个搜刮点
---   全部程序化绘制（NanoVG），不依赖外部美术。
+-- RaidScavenge: 《八宝粥行动》亲自搜刮（三角洲式容器搜索）
+--   全程在同一块画布内完成，不切界面：
+--   点容器 →（保险箱先滚轮破译）→ 放大镜逐件扫描 → 收下
+--   * 容器是带格位的面板，物品按 1x1 / 2x1 / 1x2 / 2x2 占位，未扫到的格子是斜纹空槽
+--   * 放大镜停在「正在扫描的那件物品」正中心自转，扫完滑到下一件继续转
+--   * 密码盘是 5 列纵向滚轮：目标字符全程发绿，滚到中央亮带时点该列锁定；
+--     五列全锁自动判定，对=绿、错=红并整盘重滚
 -- ============================================================================
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
@@ -11,10 +13,52 @@ local Audio = require("core/AudioService")
 local RaidScavenge = {}
 
 local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.sin, math.cos, math.abs, math.pi
+local TAU = pi * 2
+
+-- 容器格位：4 列 × 3 行基础格，物品按 1x1 / 2x1 / 2x2 占位，空位保留斜纹空槽
+local GRID_COLS, GRID_ROWS = 4, 3
+-- 密码盘：5 列滚轮，每列可见 5 行
+local REEL_COUNT, REEL_ROWS = 5, 5
+-- 滚轮字符集：数字 + 字母 + 符号，仿原作密码盘
+local CHARSET = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+    "A", "B", "D", "F", "H", "K", "L", "M", "P", "Q", "R", "T", "X",
+    "+", "^", "&", "(", "~", "*", "#" }
+local REEL_SEQ_LEN = 9
+
+local TIER_COL = {
+    gray   = { 176, 188, 206 },
+    blue   = {  96, 190, 255 },
+    purple = { 210, 130, 255 },
+    gold   = { 255, 206,  84 },
+    red    = { 255,  86,  96 },
+}
+RaidScavenge.TIER_COL = TIER_COL
+
+local TIER_NAME = { gray = "普通", blue = "精良", purple = "稀有", gold = "传说", red = "神话" }
+
+-- 品质越高扫得越久（原作「转圈越慢越可能是好货」的预期管理）
+local SCAN_DUR = { gray = 0.46, blue = 0.58, purple = 0.72, gold = 0.9, red = 1.1 }
+
+-- 非主角件的品质权重：一箱子里多数是碎件，偶尔夹一件好货
+local SECONDARY_W = { { "gray", 52 }, { "blue", 30 }, { "purple", 14 }, { "gold", 3 }, { "red", 1 } }
+
+local ART_NAME = {
+    rifle = "突击步枪", helmet = "战术头盔", vest = "防弹背心", medkit = "急救包",
+    ammo = "弹药箱", gold = "金条", keycard = "门禁卡", doc = "机密文件",
+    cash = "现金捆", diamond = "裸钻", watch = "军用表", radio = "对讲机",
+    laptop = "笔记本", gpu = "显卡", ssd = "加密盘", stim = "肾上腺素",
+}
 
 -- ---------------------------------------------------------------------------
--- 搜刮点类型：轮换出现，各有收益等级与情绪
+-- 搜刮点 / 容器蓝图（items 按扫描顺序排列，最后一件是本箱主货）
 -- ---------------------------------------------------------------------------
+---@class RaidItemTpl
+---@field art string
+---@field gw integer
+---@field gh integer
+---@field col integer
+---@field row integer
+
 ---@class RaidSpotDef
 ---@field key string
 ---@field name string
@@ -22,54 +66,237 @@ local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.
 ---@field tierBonus integer
 ---@field crack boolean
 ---@field color number[]
+---@field items RaidItemTpl[]
 
 ---@type RaidSpotDef[]
 RaidScavenge.SPOTS = {
-    { key = "safe",     name = "保险箱",   sub = "高价值 · 需破译",   tierBonus = 2, crack = true,  color = { 255, 196,  84 } },
-    { key = "ammo",     name = "弹药箱",   sub = "常规物资",          tierBonus = 0, crack = false, color = { 150, 190, 130 } },
-    { key = "downed",   name = "倒地对手", sub = "摸他一身好货",      tierBonus = 1, crack = false, color = { 232, 110, 110 } },
-    { key = "medic",    name = "医疗箱",   sub = "搜急救物资",        tierBonus = 0, crack = false, color = { 120, 226, 210 } },
-    { key = "cargo",    name = "航空箱",   sub = "军需大件",          tierBonus = 1, crack = true,  color = { 150, 170, 230 } },
-    { key = "laptop",   name = "笔记本",   sub = "数据值钱",          tierBonus = 1, crack = false, color = { 190, 200, 220 } },
-}
-
--- 各游戏标志物掉落池（tier: gray/blue/purple/gold/red），价值倍率沿用 TIER_META
-RaidScavenge.LOOT = {
-    red = {
-        { name = "非洲之星", sub = "传世彩钻" },
-        { name = "海洋之泪", sub = "深蓝宝石" },
+    {
+        key = "safe", name = "保险箱", sub = "高价值 · 需破译", tierBonus = 2, crack = true,
+        color = { 255, 196, 84 },
+        items = {
+            { art = "doc",     gw = 2, gh = 1, col = 1, row = 1 },
+            { art = "keycard", gw = 1, gh = 1, col = 3, row = 1 },
+            { art = "watch",   gw = 1, gh = 1, col = 4, row = 1 },
+            { art = "gold",    gw = 1, gh = 1, col = 1, row = 2 },
+            { art = "cash",    gw = 1, gh = 1, col = 2, row = 2 },
+            { art = "diamond", gw = 1, gh = 1, col = 3, row = 2 },
+            { art = "medkit",  gw = 1, gh = 1, col = 4, row = 2 },
+            { art = "diamond", gw = 1, gh = 1, col = 1, row = 3 },
+        },
     },
-    gold = {
-        { name = "满改纯金条", sub = "沉甸甸" },
-        { name = "绝密军用表", sub = "军官遗物" },
-        { name = "曼德尔砖",   sub = "超稀有" },
+    {
+        key = "ammo", name = "弹药箱", sub = "常规物资", tierBonus = 0, crack = false,
+        color = { 150, 190, 130 },
+        items = {
+            { art = "rifle",  gw = 2, gh = 1, col = 1, row = 1 },
+            { art = "ammo",   gw = 2, gh = 1, col = 3, row = 1 },
+            { art = "helmet", gw = 1, gh = 1, col = 1, row = 2 },
+            { art = "vest",   gw = 1, gh = 1, col = 2, row = 2 },
+            { art = "medkit", gw = 1, gh = 1, col = 3, row = 2 },
+            { art = "stim",   gw = 1, gh = 1, col = 4, row = 2 },
+            { art = "radio",  gw = 1, gh = 1, col = 1, row = 3 },
+            { art = "gpu",    gw = 2, gh = 1, col = 2, row = 3 },
+        },
     },
-    purple = {
-        { name = "航天密钥卡", sub = "机密" },
-        { name = "高配热成像", sub = "夜战利器" },
-        { name = "黄金骷髅头", sub = "收藏级" },
+    {
+        key = "downed", name = "倒地对手", sub = "摸他一身好货", tierBonus = 1, crack = false,
+        color = { 232, 110, 110 },
+        items = {
+            { art = "rifle",  gw = 2, gh = 1, col = 1, row = 1 },
+            { art = "helmet", gw = 1, gh = 1, col = 3, row = 1 },
+            { art = "vest",   gw = 1, gh = 1, col = 4, row = 1 },
+            { art = "radio",  gw = 1, gh = 1, col = 1, row = 2 },
+            { art = "medkit", gw = 1, gh = 1, col = 2, row = 2 },
+            { art = "cash",   gw = 1, gh = 1, col = 3, row = 2 },
+            { art = "watch",  gw = 1, gh = 1, col = 4, row = 2 },
+            { art = "gold",   gw = 2, gh = 1, col = 3, row = 3 },
+        },
     },
-    blue = {
-        { name = "军用对讲机", sub = "完好" },
-        { name = "完好全息镜", sub = "配件" },
-        { name = "防弹插板",   sub = "军规" },
+    {
+        key = "medic", name = "医疗箱", sub = "搜急救物资", tierBonus = 0, crack = false,
+        color = { 120, 226, 210 },
+        items = {
+            { art = "medkit", gw = 1, gh = 1, col = 1, row = 1 },
+            { art = "medkit", gw = 1, gh = 1, col = 2, row = 1 },
+            { art = "stim",   gw = 1, gh = 1, col = 3, row = 1 },
+            { art = "stim",   gw = 1, gh = 1, col = 4, row = 1 },
+            { art = "doc",    gw = 2, gh = 1, col = 1, row = 2 },
+            { art = "radio",  gw = 1, gh = 1, col = 3, row = 2 },
+            { art = "cash",   gw = 1, gh = 1, col = 4, row = 2 },
+            { art = "gold",   gw = 1, gh = 1, col = 1, row = 3 },
+        },
     },
-    gray = {
-        { name = "生锈螺丝刀", sub = "杂物的味道" },
-        { name = "空弹匣散件", sub = "不值钱" },
-        { name = "皱巴巴绷带", sub = "勉强能用" },
+    {
+        key = "cargo", name = "航空箱", sub = "军需大件", tierBonus = 1, crack = true,
+        color = { 150, 170, 230 },
+        items = {
+            { art = "laptop", gw = 2, gh = 2, col = 1, row = 1 },
+            { art = "gpu",    gw = 2, gh = 1, col = 3, row = 1 },
+            { art = "ssd",    gw = 1, gh = 1, col = 3, row = 2 },
+            { art = "radio",  gw = 1, gh = 1, col = 4, row = 2 },
+            { art = "ammo",   gw = 2, gh = 1, col = 1, row = 3 },
+            { art = "diamond", gw = 1, gh = 1, col = 3, row = 3 },
+            { art = "gold",   gw = 1, gh = 1, col = 4, row = 3 },
+        },
+    },
+    {
+        key = "laptop", name = "笔记本", sub = "数据值钱", tierBonus = 1, crack = false,
+        color = { 190, 200, 220 },
+        items = {
+            { art = "laptop", gw = 2, gh = 2, col = 1, row = 1 },
+            { art = "ssd",    gw = 1, gh = 1, col = 3, row = 1 },
+            { art = "gpu",    gw = 2, gh = 1, col = 3, row = 2 },
+            { art = "doc",    gw = 2, gh = 1, col = 1, row = 3 },
+            { art = "cash",   gw = 1, gh = 1, col = 3, row = 3 },
+            { art = "diamond", gw = 1, gh = 1, col = 4, row = 3 },
+        },
     },
 }
 
 -- ---------------------------------------------------------------------------
 -- 状态
 -- ---------------------------------------------------------------------------
----@class RaidClue
----@field digit integer
----@field x number   -- 0~1，相对画布
+---@class RaidItem
+---@field art string
+---@field gw integer
+---@field gh integer
+---@field col integer
+---@field row integer
+---@field tier string
+---@field name string
+---@field dur integer
+---@field revealed boolean
+---@field revealT number
+
+---@class RaidReel
+---@field seq string[]
+---@field pos number
+---@field speed number
+---@field targetIdx integer
+---@field locked boolean
+---@field lockOk boolean
+---@field flash number
+
+---@class RaidSpark
+---@field x number
 ---@field y number
----@field found boolean
----@field r number   -- 点击热区半径(px)
+---@field vx number
+---@field vy number
+---@field t number
+---@field life number
+---@field col number[]
+---@field r number
+
+---@class RaidSpotState
+---@field idx integer
+---@field def RaidSpotDef
+---@field phase string
+---@field items RaidItem[]
+---@field scanIdx integer
+---@field scanT number
+---@field scanDur number
+---@field mainTier string
+---@field reels RaidReel[]
+---@field judgeT number
+---@field crackState string
+---@field magX number
+---@field magY number
+---@field magInit boolean
+---@field magFade number
+---@field magRot number
+---@field openT number
+---@field shakeT number
+---@field flashT number
+---@field flashCol number[]
+
+---@class RaidState
+---@field spot RaidSpotState|nil
+---@field spotIdx integer
+---@field sparks RaidSpark[]
+---@field view { x: number, y: number, w: number, h: number }
+---@field onSettle fun(def: RaidSpotDef): string|nil
+---@field onRefresh (fun())|nil
+---@field rng table|nil
+---@field canAfford (fun(): boolean)|nil
+local S = {
+    spot = nil,
+    spotIdx = 0,
+    sparks = {},
+    view = { x = 0, y = 0, w = 320, h = 264 },
+    onSettle = nil,
+    onRefresh = nil,
+    rng = nil,
+    canAfford = nil,
+}
+
+local function nextInt(lo, hi)
+    local rng = S.rng
+    if rng and rng.Int then return rng:Int(lo, hi) end
+    return math.random(lo, hi)
+end
+
+local function nextFloat(lo, hi)
+    local rng = S.rng
+    if rng and rng.Next then return lo + rng:Next() * (hi - lo) end
+    return lo + math.random() * (hi - lo)
+end
+
+local function pickSecondaryTier()
+    local total = 0
+    for _, e in ipairs(SECONDARY_W) do total = total + e[2] end
+    local roll = nextFloat(0, total)
+    for _, e in ipairs(SECONDARY_W) do
+        roll = roll - e[2]
+        if roll <= 0 then return e[1] end
+    end
+    return "gray"
+end
+
+local function buildItems(def)
+    ---@type RaidItem[]
+    local list = {}
+    for i, tpl in ipairs(def.items) do
+        list[i] = {
+            art = tpl.art, gw = tpl.gw, gh = tpl.gh, col = tpl.col, row = tpl.row,
+            tier = "gray", name = ART_NAME[tpl.art] or "物资",
+            dur = nextInt(41, 99), revealed = false, revealT = 0,
+        }
+    end
+    return list
+end
+
+local function buildReels()
+    ---@type RaidReel[]
+    local reels = {}
+    for i = 1, REEL_COUNT do
+        local target = CHARSET[nextInt(1, #CHARSET)]
+        local pool = {}
+        for _, c in ipairs(CHARSET) do
+            if c ~= target then pool[#pool + 1] = c end
+        end
+        local targetIdx = nextInt(2, REEL_SEQ_LEN - 1)
+        ---@type string[]
+        local seq = {}
+        for k = 1, REEL_SEQ_LEN do
+            if k == targetIdx then
+                seq[k] = target
+            else
+                local pi = nextInt(1, #pool)
+                seq[k] = table.remove(pool, pi)
+            end
+        end
+        reels[i] = {
+            seq = seq,
+            pos = nextFloat(0, REEL_SEQ_LEN),
+            speed = 2.05 + (i % 3) * 0.34,
+            targetIdx = targetIdx,
+            locked = false,
+            lockOk = false,
+            flash = 0,
+        }
+    end
+    return reels
+end
 
 local function newSpotState(idx)
     ---@type RaidSpotDef
@@ -77,39 +304,31 @@ local function newSpotState(idx)
     return {
         idx = idx,
         def = def,
-        phase = "idle",          -- idle | clue | crack | spin | reveal
-        -- 密码破译
-        code = { 0, 0, 0 },
-        wheel = { 0, 0, 0 },     -- 玩家当前滚轮值 0~9
-        activeWheel = 1,
-        ---@type RaidClue[]
-        clues = {},
-        -- 转圈探索
-        spinAngle = 0,
-        spinSpeed = 0,
-        spinLit = {},
-        spinT = 0,
-        -- 结果
-        dropTier = nil,
-        dropItem = nil,
-        revealT = 0,
-        litPulse = 0,
+        phase = "idle",
+        items = buildItems(def),
+        scanIdx = 1,
+        scanT = 0,
+        scanDur = SCAN_DUR.gray,
+        mainTier = "gray",
+        reels = {},
+        judgeT = 0,
+        crackState = "roll",
+        magX = 0,
+        magY = 0,
+        magInit = false,
+        magFade = 1,
+        magRot = 0,
+        openT = 0,
+        shakeT = 0,
+        flashT = 0,
+        flashCol = { 255, 255, 255 },
     }
 end
 
-local S = {
-    spot = nil,
-    spotIdx = 0,
-    lootTally = 0,
-    session = nil,
-    onSettle = nil,   -- function(tier, item, spotDef)
-    onRefresh = nil,
-}
-
 function RaidScavenge.Reset()
     S.spotIdx = 0
-    S.lootTally = 0
     S.spot = nil
+    S.sparks = {}
     RaidScavenge.NextSpot()
 end
 
@@ -129,273 +348,138 @@ function RaidScavenge.SetCallbacks(onSettle, onRefresh, rng, canAfford)
     S.canAfford = canAfford
 end
 
-local function nextInt(lo, hi)
-    local rng = S.rng
-    if rng and rng.Int then return rng:Int(lo, hi) end
-    return math.random(lo, hi)
-end
-
-local function nextFloat(lo, hi)
-    local rng = S.rng
-    if rng and rng.Next then return lo + rng:Next() * (hi - lo) end
-    return lo + math.random() * (hi - lo)
-end
-
 -- ---------------------------------------------------------------------------
--- 交互
+-- 流程
 -- ---------------------------------------------------------------------------
-local CLUE_SPOTS = {
-    { x = 0.16, y = 0.20 }, { x = 0.50, y = 0.13 }, { x = 0.84, y = 0.21 },
-    { x = 0.13, y = 0.52 }, { x = 0.87, y = 0.50 }, { x = 0.20, y = 0.82 },
-    { x = 0.50, y = 0.88 }, { x = 0.80, y = 0.83 },
-}
-
-function RaidScavenge.BeginCrack(st)
-    st.phase = "crack"
-    st.wheel = { 0, 0, 0 }
-    st.activeWheel = 1
-    Audio.Play("wb_bigdrop")
-    RaidScavenge._refresh()
+function RaidScavenge._refresh()
+    if S.onRefresh then S.onRefresh() end
 end
 
---- 点击场景：idle 时进入找线索 / 直接转圈
-function RaidScavenge.TapScene()
-    local st = S.spot
-    if not st then return false end
-    if st.phase == "idle" then
-        -- 精力不够一处的消耗就别开搜，免得玩家白走完破译流程才被拒
-        if S.canAfford and not S.canAfford() then
-            Audio.Play("wb_alert")
-            RaidScavenge._refresh()
-            return false
-        end
-        if st.def.crack then
-            -- 找线索：密码的 3 位数字散落在画面里，点齐才能开锁（对应原作「先破译再开箱」）
-            st.phase = "clue"
-            local pool = {}
-            for i = 1, #CLUE_SPOTS do pool[i] = CLUE_SPOTS[i] end
-            st.clues = {}
-            for i = 1, 3 do
-                local pickIdx = nextInt(1, #pool)
-                local pos = pool[pickIdx]
-                table.remove(pool, pickIdx)
-                st.clues[i] = {
-                    digit = nextInt(0, 9),
-                    x = pos.x + nextFloat(-0.025, 0.025),
-                    y = pos.y + nextFloat(-0.02, 0.02),
-                    found = false,
-                    r = 30,
-                }
-            end
-            st.code = { st.clues[1].digit, st.clues[2].digit, st.clues[3].digit }
-        else
-            st.phase = "spin"
-            st.spinAngle = 0
-            st.spinSpeed = 5.2
-            st.spinLit = {}
-            st.spinT = 0
-        end
-        Audio.Play("wb_click")
+--- 开始扫描：先结算（扣精力 + 定主货品质），再逐件点亮
+function RaidScavenge.BeginScan(st)
+    local tier = S.onSettle and S.onSettle(st.def) or nil
+    if not tier then
+        st.phase = "idle"
+        st.openT = 0
         RaidScavenge._refresh()
-        return true
+        return false
     end
-    return false
-end
-
---- 找线索阶段点击：命中未找到的线索即收集，集齐 3 条自动进入破译
-function RaidScavenge.TapClue(wx, wy, x, y, w, h)
-    local st = S.spot
-    if not st or st.phase ~= "clue" then return false end
-    for _, c in ipairs(st.clues) do
-        if not c.found then
-            local cxp, cyp = x + c.x * w, y + c.y * h
-            local dx, dy = wx - cxp, wy - cyp
-            -- 触屏热区按画布尺寸放大，避免手机上点不中
-            local hitR = max(c.r, min(w, h) * 0.11)
-            if dx * dx + dy * dy <= hitR * hitR then
-                return RaidScavenge.CollectClue(st, c)
-            end
-        end
+    st.mainTier = tier
+    for i, it in ipairs(st.items) do
+        it.tier = (i == #st.items) and tier or pickSecondaryTier()
+        it.revealed = false
+        it.revealT = 0
     end
-    return false
-end
-
---- 收集一条线索；集齐 3 条自动进入破译
-function RaidScavenge.CollectClue(st, c)
-    c.found = true
-    Audio.Play("wb_cash")
-    local all = true
-    for _, cc in ipairs(st.clues) do
-        if not cc.found then all = false; break end
-    end
-    if all then
-        RaidScavenge.BeginCrack(st)
-    else
-        RaidScavenge._refresh()
-    end
-    return true
-end
-
---- 主按钮在找线索阶段的动作：自动点掉第一条未找到的线索（给不想找的玩家一个保底）
-function RaidScavenge.AutoCollectClue()
-    local st = S.spot
-    if not st or st.phase ~= "clue" then return false end
-    for _, c in ipairs(st.clues) do
-        if not c.found then
-            return RaidScavenge.CollectClue(st, c)
-        end
-    end
-    return false
-end
-
--- 滚轮几何：点击判定与绘制共用，避免两处各算一遍导致错位
-local function wheelRects(x, y, w, h)
-    local wheelW, wheelH = w * 0.2, h * 0.34
-    local gap = w * 0.05
-    local totalW = wheelW * 3 + gap * 2
-    local startX = x + (w - totalW) * 0.5
-    local cy = y + h * 0.52
-    local rects = {}
-    for i = 1, 3 do
-        rects[i] = {
-            x = startX + (i - 1) * (wheelW + gap),
-            y = cy - wheelH * 0.5,
-            w = wheelW,
-            h = wheelH,
-            cy = cy,
-        }
-    end
-    return rects
-end
-
---- 点击滚轮区域：点上半 = +1，点下半 = -1；返回是否命中
-function RaidScavenge.TapWheel(wx, wy, x, y, w, h)
-    local st = S.spot
-    if not st or st.phase ~= "crack" then return false end
-    local rects = wheelRects(x, y, w, h)
-    for i = 1, 3 do
-        local r = rects[i]
-        if wx >= r.x and wx <= r.x + r.w and wy >= r.y and wy <= r.y + r.h then
-            st.activeWheel = i
-            RaidScavenge.ScrollWheel((wy < r.cy) and 1 or -1)
-            return true
-        end
-    end
-    return false
-end
-
---- 滚轮上下滑动调整当前位
-function RaidScavenge.ScrollWheel(delta)
-    local st = S.spot
-    if not st or st.phase ~= "crack" then return false end
-    local w = st.activeWheel
-    st.wheel[w] = ((st.wheel[w] + delta) % 10 + 10) % 10
+    st.phase = "scan"
+    st.scanIdx = 1
+    st.scanT = 0
+    st.scanDur = SCAN_DUR[st.items[1].tier] or SCAN_DUR.gray
+    st.magInit = false
+    st.magFade = 1
+    st.openT = 0.001
     Audio.Play("wb_click")
     RaidScavenge._refresh()
     return true
 end
 
-function RaidScavenge.TryUnlock()
+--- 点容器：保险箱先破译，其余直接开扫
+function RaidScavenge.TapScene()
     local st = S.spot
-    if not st or st.phase ~= "crack" then return false end
-    local wrong = {}
-    for i = 1, 3 do
-        if st.wheel[i] ~= st.code[i] then wrong[#wrong + 1] = i end
-    end
-    if #wrong > 0 then
-        -- 密码错：抖动并跳到第一个错的位，不泄露具体数字
+    if not st or st.phase ~= "idle" then return false end
+    if S.canAfford and not S.canAfford() then
         Audio.Play("wb_alert")
-        st.shakeT = 0.3
-        st.activeWheel = wrong[1]
         RaidScavenge._refresh()
         return false
     end
-    Audio.Play("wb_bigdrop")
-    st.phase = "spin"
-    st.spinAngle = 0
-    st.spinSpeed = 5.2
-    st.spinLit = {}
-    st.spinT = 0
-    RaidScavenge._refresh()
-    return true
-end
-
---- 转圈探索中点击 = 停下指针定格当前格
-function RaidScavenge.StopSpin()
-    local st = S.spot
-    if not st or st.phase ~= "spin" then return false end
-    if st.spinSpeed > 0 then
-        st.spinSpeed = 0
-        st.stopT = 0
+    if st.def.crack then
+        st.phase = "crack"
+        st.crackState = "roll"
+        st.reels = buildReels()
+        st.judgeT = 0
         Audio.Play("wb_click")
-        RaidScavenge._refresh()
+    else
+        RaidScavenge.BeginScan(st)
     end
+    RaidScavenge._refresh()
     return true
 end
 
-function RaidScavenge._refresh()
-    if S.onRefresh then S.onRefresh() end
-end
-
--- ---------------------------------------------------------------------------
--- 更新
--- ---------------------------------------------------------------------------
-function RaidScavenge.Tick(dt)
+--- 锁定指定列；返回是否命中
+function RaidScavenge.LockReel(idx)
     local st = S.spot
-    if not st then return end
-    local step = min(0.05, max(0, dt or 0))
-    st.litPulse = st.litPulse + step
-    if st.shakeT and st.shakeT > 0 then st.shakeT = max(0, st.shakeT - step) end
-    if st.revealT > 0 then st.revealT = max(0, st.revealT - step) end
+    if not st or st.phase ~= "crack" or st.crackState ~= "roll" then return false end
+    local reel = st.reels[idx]
+    if not reel or reel.locked then return false end
+    local base = floor(reel.pos)
+    local frac = reel.pos - base
+    local nearest = (base + (frac >= 0.5 and 1 or 0)) % REEL_SEQ_LEN + 1
+    reel.locked = true
+    reel.lockOk = (nearest == reel.targetIdx)
+    reel.flash = 1
+    reel.pos = nearest - 1   -- 对齐到整行，字符停在亮带正中
+    Audio.Play(reel.lockOk and "wb_cash" or "wb_alert")
 
-    if st.phase == "spin" then
-        if st.spinSpeed > 0 then
-            st.spinT = st.spinT + step
-            st.spinAngle = (st.spinAngle + st.spinSpeed * step) % (2 * pi)
-            -- 指针扫过的格子点亮（营造「逐格探索」感）
-            local segs = 8
-            local seg = floor((st.spinAngle / (2 * pi)) * segs) + 1
-            st.spinLit[seg] = true
-            -- 自动探索完两圈后自动停下，避免玩家干等
-            if st.spinT > 3.0 then
-                st.spinSpeed = 0
-                st.stopT = 0
-            end
-        else
-            -- 已停下：定格 0.8s 后翻牌
-            st.stopT = (st.stopT or 0) + step
-            if st.stopT > 0.8 then
-                RaidScavenge.Resolve()
-            end
-        end
+    local all = true
+    for _, r in ipairs(st.reels) do
+        if not r.locked then all = false; break end
     end
-end
-
-function RaidScavenge.Resolve()
-    local st = S.spot
-    if not st or st.phase ~= "spin" then return end
-    local tier = S.onSettle and S.onSettle(st.def) or nil
-    if not tier then
-        -- 结算被拒（精力不足）：不翻牌、不进账，退回待搜刮状态
-        st.phase = "idle"
-        st.spinSpeed = 0
-        RaidScavenge._refresh()
-        return
+    if all then
+        st.crackState = "judge"
+        st.judgeT = 0
     end
-    st.dropTier = tier
-    local pool = RaidScavenge.LOOT[tier] or RaidScavenge.LOOT.gray
-    st.dropItem = pool[((S.spotIdx * 3 + tier:len()) % #pool) + 1]
-    st.phase = "reveal"
-    st.revealT = 1.2
-    Audio.Play(tier == "red" and "wb_mythic" or (tier == "gold" and "wb_bigdrop" or "wb_cash"))
     RaidScavenge._refresh()
+    return reel.lockOk
 end
 
---- 点「收下」：结算并切下一个搜刮点
+--- 锁定最左边还没锁的列（底部按钮 / 空格的等价操作）
+function RaidScavenge.LockNextReel()
+    local st = S.spot
+    if not st or st.phase ~= "crack" then return false end
+    for i, r in ipairs(st.reels) do
+        if not r.locked then return RaidScavenge.LockReel(i) end
+    end
+    return false
+end
+
+--- 画布点击分发
+function RaidScavenge.TapCanvas(wx, wy, x, y, w, h)
+    local st = S.spot
+    if not st then return false end
+    if st.phase == "crack" then
+        local rx, ry, rw, rh = RaidScavenge.ReelRect(x, y, w, h)
+        if wx >= rx and wx <= rx + rw and wy >= ry and wy <= ry + rh then
+            local i = floor((wx - rx) / rw * REEL_COUNT) + 1
+            return RaidScavenge.LockReel(min(REEL_COUNT, max(1, i)))
+        end
+        return false
+    end
+    if st.phase == "idle" then
+        return RaidScavenge.TapScene()
+    end
+    if st.phase == "reveal" then
+        return RaidScavenge.Collect()
+    end
+    return false
+end
+
+--- 底部主按钮
+function RaidScavenge.PrimaryAction()
+    local st = S.spot
+    if not st then return false end
+    if st.phase == "idle" then
+        return RaidScavenge.TapScene()
+    elseif st.phase == "crack" then
+        return RaidScavenge.LockNextReel()
+    elseif st.phase == "reveal" then
+        return RaidScavenge.Collect()
+    end
+    return false
+end
+
+--- 收下并切下一个搜刮点
 function RaidScavenge.Collect()
     local st = S.spot
     if not st or st.phase ~= "reveal" then return false end
-    st.phase = "done"
     Audio.Play("wb_click")
     RaidScavenge.NextSpot()
     RaidScavenge._refresh()
@@ -403,325 +487,977 @@ function RaidScavenge.Collect()
 end
 
 -- ---------------------------------------------------------------------------
--- 程序化绘制
+-- 更新
 -- ---------------------------------------------------------------------------
-local function rgba(c, a)
-    return nvgRGBA(c[1], c[2], c[3], a or 255)
-end
-
---- 画一个保险箱 / 箱子 / 倒地对手
-local function drawSpot(nvg, cx, cy, size, def, t, isHighlight)
-    local pulse = 0.5 + 0.5 * sin(t * 2.4)
-    local col = def.color
-    local k = size / 64.0
-    if def.key == "downed" then
-        -- 倒地对手：躯干 + 四肢 + 头
-        nvgBeginPath(nvg)
-        nvgEllipse(nvg, cx, cy + 6 * k, 26 * k, 11 * k)
-        nvgFillColor(nvg, rgba({ 70, 78, 92 }))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx - 20 * k, cy - 4 * k, 8 * k)
-        nvgFillColor(nvg, rgba({ 196, 150, 118 }))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - 10 * k, cy - 2 * k, 12 * k, 5 * k, 2 * k)
-        nvgRoundedRect(nvg, cx + 2 * k, cy - 2 * k, 12 * k, 5 * k, 2 * k)
-        nvgFillColor(nvg, rgba({ 96, 104, 118 }))
-        nvgFill(nvg)
-        -- 身上掉落的背包高亮
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx + 10 * k, cy - 12 * k, 14 * k, 12 * k, 3 * k)
-        nvgFillColor(nvg, rgba({ 120, 92, 60 }))
-        nvgFill(nvg)
-    else
-        -- 箱子类：主体 + 盖 + 锁扣
-        local bw, bh = 44 * k, 30 * k
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - bw / 2, cy - bh / 2, bw, bh, 4 * k)
-        nvgFillColor(nvg, rgba({ 44, 50, 64 }))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - bw / 2, cy - bh / 2 - 8 * k, bw, 12 * k, 4 * k)
-        nvgFillColor(nvg, rgba({ col[1] * 0.45, col[2] * 0.45, col[3] * 0.45 }))
-        nvgFill(nvg)
-        -- 锁扣
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy - bh / 2 + 2 * k, 4.5 * k)
-        nvgFillColor(nvg, rgba(isHighlight and { 255, 230, 120 } or { 180, 190, 205 }))
-        nvgFill(nvg)
-        -- 高亮描边
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - bw / 2, cy - bh / 2, bw, bh, 4 * k)
-        nvgStrokeWidth(nvg, 1.6)
-        nvgStrokeColor(nvg, rgba(col, isHighlight and (170 + pulse * 70) or 110))
-        nvgStroke(nvg)
+local function spawnSparks(cx, cy, tier)
+    local col = TIER_COL[tier] or TIER_COL.gray
+    local cnt = (tier == "red" and 16) or (tier == "gold" and 12) or (tier == "purple" and 9) or 6
+    for i = 1, cnt do
+        local a = (i / cnt) * TAU + nextFloat(-0.3, 0.3)
+        local sp = nextFloat(38, 120)
+        S.sparks[#S.sparks + 1] = {
+            x = cx, y = cy,
+            vx = cos(a) * sp, vy = sin(a) * sp - 26,
+            t = 0, life = nextFloat(0.35, 0.7),
+            col = col, r = nextFloat(1.2, 2.6),
+        }
     end
 end
 
---- 场景主绘制
+function RaidScavenge.Tick(dt)
+    local st = S.spot
+    if not st then return end
+    local step = min(0.05, max(0, dt or 0))
+    st.magRot = (st.magRot or 0) + step * 4.6
+    if st.shakeT > 0 then st.shakeT = max(0, st.shakeT - step) end
+    if st.flashT > 0 then st.flashT = max(0, st.flashT - step) end
+    if st.openT > 0 then st.openT = min(1, st.openT + step * 3.4) end
+
+    -- 火花
+    for i = #S.sparks, 1, -1 do
+        local sp = S.sparks[i]
+        sp.t = sp.t + step
+        if sp.t >= sp.life then
+            table.remove(S.sparks, i)
+        else
+            sp.x = sp.x + sp.vx * step
+            sp.y = sp.y + sp.vy * step
+            sp.vy = sp.vy + 150 * step
+        end
+    end
+
+    if st.phase == "crack" then
+        for _, reel in ipairs(st.reels) do
+            if reel.flash > 0 then reel.flash = max(0, reel.flash - step * 2.4) end
+            if st.crackState == "roll" and not reel.locked then
+                reel.pos = (reel.pos + reel.speed * step) % REEL_SEQ_LEN
+            end
+        end
+        if st.crackState == "judge" then
+            st.judgeT = st.judgeT + step
+            if st.judgeT >= 0.55 then
+                local ok = true
+                for _, r in ipairs(st.reels) do
+                    if not r.lockOk then ok = false; break end
+                end
+                if ok then
+                    st.crackState = "ok"
+                    st.judgeT = 0
+                    st.flashT = 0.5
+                    st.flashCol = { 110, 240, 170 }
+                    Audio.Play("wb_bigdrop")
+                else
+                    st.crackState = "fail"
+                    st.judgeT = 0
+                    st.flashT = 0.5
+                    st.flashCol = { 246, 114, 118 }
+                    st.shakeT = 0.32
+                    Audio.Play("wb_alert")
+                end
+            end
+        elseif st.crackState == "ok" then
+            st.judgeT = st.judgeT + step
+            if st.judgeT >= 0.5 then
+                RaidScavenge.BeginScan(st)
+            end
+        elseif st.crackState == "fail" then
+            st.judgeT = st.judgeT + step
+            if st.judgeT >= 0.85 then
+                st.reels = buildReels()
+                st.crackState = "roll"
+                st.judgeT = 0
+                RaidScavenge._refresh()
+            end
+        end
+        return
+    end
+
+    if st.phase ~= "scan" and st.phase ~= "reveal" then return end
+
+    for _, it in ipairs(st.items) do
+        if it.revealed and it.revealT < 1 then
+            it.revealT = min(1, it.revealT + step * 4.2)
+        end
+    end
+
+    if st.phase == "scan" then
+        local it = st.items[st.scanIdx]
+        if it then
+            -- 放大镜滑向当前物品中心
+            local view = S.view
+            local tx, ty = RaidScavenge.ItemCenter(st, it, view.x, view.y, view.w, view.h)
+            if not st.magInit then
+                st.magX, st.magY, st.magInit = tx, ty, true
+            else
+                st.magX = st.magX + (tx - st.magX) * min(1, step * 14)
+                st.magY = st.magY + (ty - st.magY) * min(1, step * 14)
+            end
+            st.scanT = st.scanT + step
+            if st.scanT >= st.scanDur then
+                it.revealed = true
+                it.revealT = 0
+                local view = S.view
+                local ix, iy, iw, ih = RaidScavenge.ItemRect(st, it, view.x, view.y, view.w, view.h)
+                spawnSparks(ix + iw * 0.5, iy + ih * 0.5, it.tier)
+                Audio.Play((it.tier == "red" or it.tier == "gold") and "wb_bigdrop"
+                    or (it.tier == "purple" and "wb_cash" or "wb_click"))
+                st.scanIdx = st.scanIdx + 1
+                local nextIt = st.items[st.scanIdx]
+                if not nextIt then
+                    st.phase = "reveal"
+                    st.magFade = 1
+                    Audio.Play("wb_mythic")
+                    RaidScavenge._refresh()
+                else
+                    st.scanT = 0
+                    st.scanDur = SCAN_DUR[nextIt.tier] or SCAN_DUR.gray
+                end
+            end
+        end
+        if st.phase == "reveal" then st.magFade = 1 end
+    else
+        st.magFade = max(0, st.magFade - step * 2.2)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- 布局
+-- ---------------------------------------------------------------------------
+local PANEL_PAD = 9
+local GRID_GAP = 4
+
+--- 容器格位几何：格子保持正方形，整体在画布内居中
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@return number cell, number gx, number gy, number gw, number gh
+function RaidScavenge.GridGeom(x, y, w, h)
+    local availW = w - PANEL_PAD * 2 - GRID_GAP * (GRID_COLS - 1)
+    local availH = h - PANEL_PAD * 2 - GRID_GAP * (GRID_ROWS - 1)
+    local cell = min(availW / GRID_COLS, availH / GRID_ROWS)
+    local gw = cell * GRID_COLS + GRID_GAP * (GRID_COLS - 1)
+    local gh = cell * GRID_ROWS + GRID_GAP * (GRID_ROWS - 1)
+    return cell, x + (w - gw) * 0.5, y + (h - gh) * 0.5, gw, gh
+end
+
+--- 单件物品在画布上的矩形
+---@param st RaidSpotState
+---@param it RaidItem
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@return number sx, number sy, number sw, number sh
+function RaidScavenge.ItemRect(st, it, x, y, w, h)
+    local cell, gx, gy = RaidScavenge.GridGeom(x, y, w, h)
+    return gx + (it.col - 1) * (cell + GRID_GAP), gy + (it.row - 1) * (cell + GRID_GAP),
+        it.gw * cell + GRID_GAP * (it.gw - 1), it.gh * cell + GRID_GAP * (it.gh - 1)
+end
+
+--- 单件物品中心（放大镜停留点）
+---@param st RaidSpotState
+---@param it RaidItem
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@return number cx, number cy
+function RaidScavenge.ItemCenter(st, it, x, y, w, h)
+    local sx, sy, sw, sh = RaidScavenge.ItemRect(st, it, x, y, w, h)
+    return sx + sw * 0.5, sy + sh * 0.5
+end
+
+--- 密码盘滚轮区域
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@return number rx, number ry, number rw, number rh
+function RaidScavenge.ReelRect(x, y, w, h)
+    local rw = min(w * 0.6, 340)
+    local rh = min(h * 0.62, 168)
+    return x + w * 0.045, y + (h - rh) * 0.5 + h * 0.04, rw, rh
+end
+
+-- ---------------------------------------------------------------------------
+-- 程序化物品图（占位美术，全部矢量绘制）
+-- ---------------------------------------------------------------------------
+local function fillC(nvg, c, a)
+    nvgFillColor(nvg, nvgRGBA(c[1], c[2], c[3], a == nil and 255 or a))
+end
+
+local function strokeC(nvg, c, a, wdt)
+    nvgStrokeWidth(nvg, wdt or 1)
+    nvgStrokeColor(nvg, nvgRGBA(c[1], c[2], c[3], a == nil and 255 or a))
+end
+
+local function shade(c, k)
+    return { min(255, c[1] * k), min(255, c[2] * k), min(255, c[3] * k) }
+end
+
+local function drawArt(nvg, art, cx, cy, s, col, a)
+    local dark = shade(col, 0.42)
+    local lite = shade(col, 1.35)
+    nvgLineJoin(nvg, NVG_ROUND)
+    nvgLineCap(nvg, NVG_ROUND)
+    if art == "rifle" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.98, cy - s * 0.10, s * 1.42, s * 0.22, s * 0.05)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx + s * 0.44, cy - s * 0.09)
+        nvgLineTo(nvg, cx + s * 0.98, cy - s * 0.20)
+        nvgLineTo(nvg, cx + s * 0.98, cy + s * 0.16)
+        nvgLineTo(nvg, cx + s * 0.44, cy + s * 0.11)
+        nvgClosePath(nvg)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.12, cy + s * 0.09, s * 0.26, s * 0.46, s * 0.04)
+        nvgLineTo(nvg, cx + s * 0.02, cy + s * 0.5)
+        fillC(nvg, shade(col, 0.7), a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.58, cy - s * 0.30, s * 0.44, s * 0.16, s * 0.04)
+        fillC(nvg, lite, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.98, cy)
+        nvgLineTo(nvg, cx - s * 1.22, cy)
+        strokeC(nvg, lite, a, s * 0.10)
+        nvgStroke(nvg)
+    elseif art == "helmet" then
+        nvgBeginPath(nvg)
+        nvgArc(nvg, cx, cy + s * 0.06, s * 0.62, pi, TAU, NVG_CW)
+        nvgClosePath(nvg)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.72, cy + s * 0.02, s * 1.44, s * 0.16, s * 0.07)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgArc(nvg, cx, cy + s * 0.06, s * 0.44, pi * 1.12, pi * 1.62, NVG_CW)
+        strokeC(nvg, lite, (a or 255) * 0.75, s * 0.10)
+        nvgStroke(nvg)
+    elseif art == "vest" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.52, cy - s * 0.58)
+        nvgLineTo(nvg, cx + s * 0.52, cy - s * 0.58)
+        nvgLineTo(nvg, cx + s * 0.62, cy + s * 0.56)
+        nvgLineTo(nvg, cx - s * 0.62, cy + s * 0.56)
+        nvgClosePath(nvg)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.14, cy - s * 0.62, s * 0.28, s * 1.22, s * 0.05)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+        for k = -1, 1, 2 do
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, cx + k * s * 0.30 - s * 0.09, cy - s * 0.44, s * 0.18, s * 0.34, s * 0.04)
+            fillC(nvg, lite, a)
+            nvgFill(nvg)
+        end
+    elseif art == "medkit" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.60, cy - s * 0.46, s * 1.20, s * 0.94, s * 0.10)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.28, cy - s * 0.10, s * 0.56, s * 0.20, s * 0.03)
+        nvgRoundedRect(nvg, cx - s * 0.10, cy - s * 0.28, s * 0.20, s * 0.56, s * 0.03)
+        fillC(nvg, { 250, 250, 250 }, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.22, cy - s * 0.58, s * 0.44, s * 0.14, s * 0.05)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+    elseif art == "ammo" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.62, cy - s * 0.10, s * 1.24, s * 0.62, s * 0.07)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+        for k = -1, 1 do
+            local bx = cx + k * s * 0.36
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, bx - s * 0.10, cy - s * 0.52, s * 0.20, s * 0.48, s * 0.06)
+            fillC(nvg, col, a)
+            nvgFill(nvg)
+            nvgBeginPath(nvg)
+            nvgArc(nvg, bx, cy - s * 0.52, s * 0.10, pi, TAU, NVG_CW)
+            fillC(nvg, lite, a)
+            nvgFill(nvg)
+        end
+    elseif art == "gold" then
+        for k = 0, 2 do
+            local by = cy + s * 0.30 - k * s * 0.30
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, cx - s * 0.60 + k * s * 0.06, by)
+            nvgLineTo(nvg, cx - s * 0.44 + k * s * 0.06, by - s * 0.24)
+            nvgLineTo(nvg, cx + s * 0.44 + k * s * 0.06, by - s * 0.24)
+            nvgLineTo(nvg, cx + s * 0.60 + k * s * 0.06, by)
+            nvgClosePath(nvg)
+            fillC(nvg, k == 2 and col or shade(col, 0.62 + k * 0.18), a)
+            nvgFill(nvg)
+        end
+    elseif art == "keycard" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.56, cy - s * 0.36, s * 1.12, s * 0.72, s * 0.07)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.42, cy - s * 0.20, s * 0.28, s * 0.22, s * 0.03)
+        fillC(nvg, lite, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRect(nvg, cx - s * 0.56, cy + s * 0.14, s * 1.12, s * 0.10)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+    elseif art == "doc" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.58, cy - s * 0.44)
+        nvgLineTo(nvg, cx + s * 0.32, cy - s * 0.44)
+        nvgLineTo(nvg, cx + s * 0.58, cy - s * 0.18)
+        nvgLineTo(nvg, cx + s * 0.58, cy + s * 0.44)
+        nvgLineTo(nvg, cx - s * 0.58, cy + s * 0.44)
+        nvgClosePath(nvg)
+        fillC(nvg, { 236, 240, 246 }, a)
+        nvgFill(nvg)
+        for k = 0, 2 do
+            nvgBeginPath(nvg)
+            nvgRect(nvg, cx - s * 0.44, cy - s * 0.20 + k * s * 0.20, s * 0.78, s * 0.07)
+            fillC(nvg, shade(col, 0.55), a)
+            nvgFill(nvg)
+        end
+    elseif art == "cash" then
+        for k = 2, 0, -1 do
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, cx - s * 0.52, cy - s * 0.12 - k * s * 0.14, s * 1.04, s * 0.30, s * 0.05)
+            fillC(nvg, k == 0 and col or shade(col, 0.58), a)
+            nvgFill(nvg)
+        end
+        nvgBeginPath(nvg)
+        nvgRect(nvg, cx - s * 0.10, cy - s * 0.12, s * 0.20, s * 0.30)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+    elseif art == "diamond" then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx, cy + s * 0.52)
+        nvgLineTo(nvg, cx - s * 0.60, cy - s * 0.06)
+        nvgLineTo(nvg, cx - s * 0.30, cy - s * 0.44)
+        nvgLineTo(nvg, cx + s * 0.30, cy - s * 0.44)
+        nvgLineTo(nvg, cx + s * 0.60, cy - s * 0.06)
+        nvgClosePath(nvg)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.60, cy - s * 0.06)
+        nvgLineTo(nvg, cx + s * 0.60, cy - s * 0.06)
+        strokeC(nvg, lite, (a or 255) * 0.7, s * 0.06)
+        nvgStroke(nvg)
+    elseif art == "watch" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.14, cy - s * 0.62, s * 0.28, s * 1.24, s * 0.06)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, s * 0.44)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, s * 0.32)
+        fillC(nvg, { 24, 30, 44 }, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx, cy)
+        nvgLineTo(nvg, cx, cy - s * 0.22)
+        nvgMoveTo(nvg, cx, cy)
+        nvgLineTo(nvg, cx + s * 0.16, cy + s * 0.06)
+        strokeC(nvg, lite, a, s * 0.06)
+        nvgStroke(nvg)
+    elseif art == "radio" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.44, cy - s * 0.30, s * 0.88, s * 0.86, s * 0.08)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx + s * 0.28, cy - s * 0.30)
+        nvgLineTo(nvg, cx + s * 0.46, cy - s * 0.86)
+        strokeC(nvg, dark, a, s * 0.08)
+        nvgStroke(nvg)
+        for k = 0, 2 do
+            nvgBeginPath(nvg)
+            nvgRect(nvg, cx - s * 0.32, cy - s * 0.16 + k * s * 0.22, s * 0.30, s * 0.09)
+            fillC(nvg, dark, a)
+            nvgFill(nvg)
+        end
+    elseif art == "laptop" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.72, cy - s * 0.58, s * 1.44, s * 0.86, s * 0.06)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.62, cy - s * 0.48, s * 1.24, s * 0.66, s * 0.04)
+        fillC(nvg, shade(col, 0.55), a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - s * 0.90, cy + s * 0.30)
+        nvgLineTo(nvg, cx + s * 0.90, cy + s * 0.30)
+        nvgLineTo(nvg, cx + s * 0.80, cy + s * 0.60)
+        nvgLineTo(nvg, cx - s * 0.80, cy + s * 0.60)
+        nvgClosePath(nvg)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+    elseif art == "gpu" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.96, cy - s * 0.40, s * 1.92, s * 0.80, s * 0.06)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+        for k = -1, 1, 2 do
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, cx + k * s * 0.46, cy, s * 0.28)
+            fillC(nvg, shade(col, 0.62), a)
+            nvgFill(nvg)
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, cx + k * s * 0.46, cy, s * 0.10)
+            fillC(nvg, col, a)
+            nvgFill(nvg)
+        end
+    elseif art == "ssd" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.56, cy - s * 0.34, s * 1.12, s * 0.68, s * 0.05)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        for k = 0, 3 do
+            nvgBeginPath(nvg)
+            nvgRect(nvg, cx + s * 0.16, cy - s * 0.26 + k * s * 0.15, s * 0.34, s * 0.07)
+            fillC(nvg, dark, a)
+            nvgFill(nvg)
+        end
+    elseif art == "stim" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.46, cy - s * 0.14, s * 0.80, s * 0.28, s * 0.05)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx + s * 0.34, cy)
+        nvgLineTo(nvg, cx + s * 0.72, cy)
+        strokeC(nvg, lite, a, s * 0.07)
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.62, cy - s * 0.20, s * 0.12, s * 0.40, s * 0.03)
+        fillC(nvg, dark, a)
+        nvgFill(nvg)
+    else
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - s * 0.5, cy - s * 0.5, s, s, s * 0.1)
+        fillC(nvg, col, a)
+        nvgFill(nvg)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- 容器 / 格位绘制
+-- ---------------------------------------------------------------------------
+local function setFont(nvg, size, col, a)
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgFontSize(nvg, size)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+    nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a == nil and 255 or a))
+end
+
+--- 斜纹空槽：未扫描到的格位
+local function drawHatchSlot(nvg, sx, sy, sw, sh, baseA)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
+    nvgFillColor(nvg, nvgRGBA(26, 30, 40, baseA or 200))
+    nvgFill(nvg)
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, sx, sy, sw, sh)
+    nvgStrokeWidth(nvg, 1)
+    nvgStrokeColor(nvg, nvgRGBA(120, 130, 150, 34))
+    nvgBeginPath(nvg)
+    local step = 7
+    local start = sx - sh
+    local d = start
+    while d < sx + sw do
+        nvgMoveTo(nvg, d, sy + sh)
+        nvgLineTo(nvg, d + sh, sy)
+        d = d + step
+    end
+    nvgStroke(nvg)
+    nvgRestore(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
+    nvgStrokeWidth(nvg, 1)
+    nvgStrokeColor(nvg, nvgRGBA(150, 162, 184, 44))
+    nvgStroke(nvg)
+end
+
+--- 扫描中的格位：边缘亮线随进度绕一圈
+local function drawScanningCell(nvg, sx, sy, sw, sh, prog, col)
+    local lx = sx + sw * prog
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
+    nvgStrokeWidth(nvg, 1.6)
+    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 190))
+    nvgStroke(nvg)
+    nvgBeginPath(nvg)
+    nvgRect(nvg, sx, sy, max(1, lx - sx), sh)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, lx, sy,
+        nvgRGBA(col[1], col[2], col[3], 46), nvgRGBA(col[1], col[2], col[3], 0)))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, lx, sy + 2)
+    nvgLineTo(nvg, lx, sy + sh - 2)
+    nvgStrokeWidth(nvg, 2)
+    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], 235))
+    nvgStroke(nvg)
+end
+
+--- 放大镜：镜片 + 镜柄，绕自身中心旋转扫描
+local function drawMagnifier(nvg, cx, cy, r, rot, alpha, glow)
+    nvgSave(nvg)
+    nvgGlobalAlpha(nvg, alpha)
+    -- 镜片外发光
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx, cy, r * 2.1)
+    nvgFillPaint(nvg, nvgRadialGradient(nvg, cx, cy, r * 0.4, r * 2.1,
+        nvgRGBA(255, 255, 255, 52), nvgRGBA(255, 255, 255, 0)))
+    nvgFill(nvg)
+
+    nvgTranslate(nvg, cx, cy)
+    nvgRotate(nvg, rot)
+
+    -- 扫描线：镜片内一条来回摆动的亮带，模拟正在检索
+    local sweep = sin(rot * 2.3) * r * 0.55
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, 0, 0, r * 0.86)
+    nvgScissor(nvg, -r, sweep - r * 0.06, r * 2, r * 0.12)
+    nvgIntersectScissor(nvg, -r, sweep - r * 0.06, r * 2, r * 0.12)
+    nvgBeginPath(nvg)
+    nvgRect(nvg, -r, sweep - r * 0.06, r * 2, r * 0.12)
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 150))
+    nvgFill(nvg)
+    nvgRestore(nvg)
+
+    -- 镜片
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, 0, 0, r * 0.86)
+    nvgFillColor(nvg, nvgRGBA(18, 26, 40, 120))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, 0, 0, r * 0.86)
+    nvgStrokeWidth(nvg, max(2.2, r * 0.17))
+    nvgStrokeColor(nvg, nvgRGBA(250, 252, 255, 250))
+    nvgStroke(nvg)
+    -- 高光
+    nvgBeginPath(nvg)
+    nvgArc(nvg, 0, 0, r * 0.58, pi * 1.05, pi * 1.45, NVG_CW)
+    nvgStrokeWidth(nvg, max(1.4, r * 0.09))
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 130))
+    nvgStroke(nvg)
+    -- 镜柄
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, r * 0.66, r * 0.66)
+    nvgLineTo(nvg, r * 1.5, r * 1.5)
+    nvgStrokeWidth(nvg, max(3, r * 0.24))
+    nvgLineCap(nvg, NVG_ROUND)
+    nvgStrokeColor(nvg, nvgRGBA(250, 252, 255, 250))
+    nvgStroke(nvg)
+
+    if glow then
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, 0, 0, r * 0.95)
+        nvgStrokeWidth(nvg, 2)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 90))
+        nvgStroke(nvg)
+    end
+    nvgRestore(nvg)
+end
+
+--- 单件已扫出的物品
+local function drawItem(nvg, it, sx, sy, sw, sh)
+    local col = TIER_COL[it.tier] or TIER_COL.gray
+    local a = it.revealT
+    local pop = 0.82 + 0.18 * min(1, a * 1.8)
+    local cx, cy = sx + sw * 0.5, sy + sh * 0.5
+    local s = min(sw, sh) * 0.52 * pop
+
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, sx, sy, sw, sh)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
+    nvgFillColor(nvg, nvgRGBA(12, 14, 20, 235))
+    nvgFill(nvg)
+    drawArt(nvg, it.art, cx, cy, s, col, floor(255 * a))
+    nvgRestore(nvg)
+
+    -- 品质描边 + 底部条
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, sx, sy, sw, sh, 3)
+    nvgStrokeWidth(nvg, 1.2)
+    nvgStrokeColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(150 * a)))
+    nvgStroke(nvg)
+    nvgBeginPath(nvg)
+    nvgRect(nvg, sx + 1, sy + sh - 3, sw - 2, 2)
+    nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], floor(230 * a)))
+    nvgFill(nvg)
+    -- 耐久
+    if sw > 30 and a > 0.6 then
+        setFont(nvg, max(8, min(10, sw * 0.2)), { 226, 232, 242 }, floor(210 * a))
+        nvgTextAlign(nvg, NVG_ALIGN_RIGHT + NVG_ALIGN_MIDDLE)
+        nvgText(nvg, sx + sw - 3, sy + sh - 9, tostring(it.dur) .. "/" .. tostring(it.dur), nil)
+    end
+end
+
+--- 容器待开：闭合的箱子 + 呼吸提示
+local function drawClosedContainer(nvg, x, y, w, h, st, t)
+    local def = st.def
+    local cx, cy = x + w * 0.5, y + h * 0.46
+    local bw = min(w * 0.44, h * 0.66)
+    local bh = bw * 0.66
+    local pulse = 0.5 + 0.5 * sin(t * 2.6)
+    local k = bw / 120
+
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - bw * 0.5 - 10, cy - bh * 0.5 - 14, bw + 20, bh + 28, 8)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, cx - bw * 0.5 - 10, cy - bh * 0.5 - 14, bw + 20, bh + 28, 12, 18,
+        nvgRGBA(def.color[1], def.color[2], def.color[3], 40 + pulse * 26), nvgRGBA(0, 0, 0, 0)))
+    nvgFill(nvg)
+
+    -- 箱体
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - bw * 0.5, cy - bh * 0.5 + 8 * k, bw, bh - 8 * k, 5)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - bh * 0.5, cx, cy + bh * 0.5,
+        nvgRGBA(66, 72, 86, 255), nvgRGBA(38, 42, 54, 255)))
+    nvgFill(nvg)
+    -- 箱盖
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - bw * 0.5, cy - bh * 0.5 - 2 * k, bw, bh * 0.34, 5)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - bh * 0.5, cx, cy - bh * 0.5 + bh * 0.34,
+        nvgRGBA(96, 104, 120, 255), nvgRGBA(58, 64, 78, 255)))
+    nvgFill(nvg)
+    -- 搭扣 + 锁
+    nvgBeginPath(nvg)
+    nvgRect(nvg, cx - bw * 0.06, cy - bh * 0.5 + bh * 0.26, bw * 0.12, bh * 0.2)
+    nvgFillColor(nvg, nvgRGBA(def.color[1], def.color[2], def.color[3], 230))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx, cy + bh * 0.08, 7 * k)
+    nvgFillColor(nvg, nvgRGBA(230, 236, 246, 255))
+    nvgFill(nvg)
+    -- 品质色轮廓
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - bw * 0.5, cy - bh * 0.5 - 2 * k, bw, bh + 2 * k, 5)
+    nvgStrokeWidth(nvg, 1.8)
+    nvgStrokeColor(nvg, nvgRGBA(def.color[1], def.color[2], def.color[3], 120 + pulse * 90))
+    nvgStroke(nvg)
+    -- 铆钉
+    for _, rx in ipairs({ -0.38, 0.38 }) do
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx + bw * rx, cy + bh * 0.24, 2.4 * k)
+        nvgFillColor(nvg, nvgRGBA(180, 190, 206, 230))
+        nvgFill(nvg)
+    end
+
+    setFont(nvg, 13, { 240, 246, 255 }, 250)
+    nvgText(nvg, cx, cy + bh * 0.5 + 22, def.name, nil)
+    setFont(nvg, 10.5, def.color, 235)
+    nvgText(nvg, cx, cy + bh * 0.5 + 38, def.sub, nil)
+    setFont(nvg, 10.5, { 160, 176, 198 }, 170 + pulse * 60)
+    nvgText(nvg, cx, y + h - 16, def.crack and "点击破译密码盘" or "点击打开容器", nil)
+end
+
+--- 打开后的容器：格位 + 已扫出的物品 + 放大镜
+local function drawOpenContainer(nvg, x, y, w, h, st, t)
+    local cell, gx, gy, gw, gh = RaidScavenge.GridGeom(x, y, w, h)
+    local def = st.def
+    st.openT = st.openT or 0
+    local openE = min(1, st.openT)
+    local ease = 1 - (1 - openE) * (1 - openE)
+
+    -- 容器外壳（开盖时从中心展开）
+    local pad = 7
+    local vx = gx - pad + (gw + pad * 2) * (1 - ease) * 0.5
+    local vy = gy - pad + (gh + pad * 2) * (1 - ease) * 0.5
+    local vw = (gw + pad * 2) * ease
+    local vh = (gh + pad * 2) * ease
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, vx, vy, vw, vh, 6)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, vx, vy, vx, vy + vh,
+        nvgRGBA(30, 34, 44, 252), nvgRGBA(16, 19, 26, 252)))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, vx, vy, vw, vh, 6)
+    nvgStrokeWidth(nvg, 1.4)
+    nvgStrokeColor(nvg, nvgRGBA(def.color[1], def.color[2], def.color[3], 150))
+    nvgStroke(nvg)
+
+    if ease < 0.98 then
+        setFont(nvg, 11, def.color, floor(255 * (1 - ease)))
+        nvgText(nvg, x + w * 0.5, y + h * 0.5, def.name, nil)
+        return
+    end
+
+    -- 全部格位先铺斜纹空槽
+    for r = 1, GRID_ROWS do
+        for c = 1, GRID_COLS do
+            local sx = gx + (c - 1) * (cell + GRID_GAP)
+            local sy = gy + (r - 1) * (cell + GRID_GAP)
+            drawHatchSlot(nvg, sx, sy, cell, cell, 150)
+        end
+    end
+
+    -- 物品：按占位覆盖在格位上
+    for i, it in ipairs(st.items) do
+        local sx, sy, sw, sh = RaidScavenge.ItemRect(st, it, x, y, w, h)
+        if it.revealed then
+            drawItem(nvg, it, sx, sy, sw, sh)
+        elseif i == st.scanIdx and st.phase == "scan" then
+            local col = TIER_COL[it.tier] or TIER_COL.gray
+            drawScanningCell(nvg, sx, sy, sw, sh, min(1, st.scanT / st.scanDur), col)
+        else
+            drawHatchSlot(nvg, sx, sy, sw, sh, 210)
+        end
+    end
+
+    -- 放大镜：停在当前扫描物品的正中心（位置插值在 Tick 里推进）
+    if st.phase == "scan" or st.magFade > 0 then
+        local alpha = (st.phase == "scan") and 1 or st.magFade
+        if alpha > 0.01 then
+            drawMagnifier(nvg, st.magX, st.magY, min(cell * 0.46, 20), st.magRot, alpha, true)
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- 密码盘（5 列滚轮，目标字符发绿）
+-- ---------------------------------------------------------------------------
+local function drawCrackPanel(nvg, x, y, w, h, st, t)
+    local rx, ry, rw, rh = RaidScavenge.ReelRect(x, y, w, h)
+    local judgeBad = (st.crackState == "fail")
+    local judgeOk = (st.crackState == "ok")
+
+    setFont(nvg, 10.5, { 176, 192, 212 }, 235)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, x + 10, y + 13, "破解方法：当绿色的字符滚到中央时，点击该列锁定", nil)
+
+    -- 面板
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, rx - 6, ry - 6, rw + 12, rh + 12, 4)
+    nvgFillColor(nvg, nvgRGBA(22, 28, 38, 245))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, rx - 6, ry - 6, rw + 12, rh + 12, 4)
+    nvgStrokeWidth(nvg, 1.2)
+    nvgStrokeColor(nvg, nvgRGBA(120, 150, 175, 110))
+    nvgStroke(nvg)
+
+    local rowH = rh / REEL_ROWS
+    local midY = ry + rowH * ((REEL_ROWS - 1) / 2)
+    local colW = rw / REEL_COUNT
+
+    -- 中央亮带
+    nvgBeginPath(nvg)
+    nvgRect(nvg, rx, midY - rowH * 0.5, rw, rowH)
+    nvgFillColor(nvg, nvgRGBA(140, 170, 200, 30))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, rx, midY - rowH * 0.5)
+    nvgLineTo(nvg, rx + rw, midY - rowH * 0.5)
+    nvgMoveTo(nvg, rx, midY + rowH * 0.5)
+    nvgLineTo(nvg, rx + rw, midY + rowH * 0.5)
+    nvgStrokeWidth(nvg, 1)
+    nvgStrokeColor(nvg, nvgRGBA(150, 180, 210, 70))
+    nvgStroke(nvg)
+
+    -- 上下渐隐遮罩在字符之后画，这里先记下位置
+    for i = 1, REEL_COUNT do
+        local reel = st.reels[i]
+        if reel then
+            local cx = rx + colW * (i - 0.5)
+            nvgSave(nvg)
+            nvgIntersectScissor(nvg, rx + colW * (i - 1), ry, colW, rh)
+            local base = floor(reel.pos)
+            for k = -2, 2 do
+                local idx = ((base + k) % REEL_SEQ_LEN + REEL_SEQ_LEN) % REEL_SEQ_LEN + 1
+                local ch = reel.seq[idx]
+                local py = midY + (k - (reel.pos - base)) * rowH
+                local isTarget = (idx == reel.targetIdx)
+                local dist = abs(py - midY) / (rh * 0.5)
+                local a = floor(255 * max(0.15, 1 - dist * 0.95))
+                if isTarget then
+                    setFont(nvg, 17, { 70, 232, 140 }, a)
+                else
+                    setFont(nvg, 16, { 176, 192, 212 }, a)
+                end
+                nvgText(nvg, cx, py, ch, nil)
+            end
+            nvgRestore(nvg)
+
+            -- 已锁定列：底色 + 对错色
+            if reel.locked then
+                nvgBeginPath(nvg)
+                nvgRect(nvg, rx + colW * (i - 1), midY - rowH * 0.5, colW, rowH)
+                nvgFillColor(nvg, nvgRGBA(reel.lockOk and 70 or 240, reel.lockOk and 232 or 90,
+                    reel.lockOk and 140 or 90, 46))
+                nvgFill(nvg)
+                nvgBeginPath(nvg)
+                nvgRect(nvg, rx + colW * (i - 1), midY - rowH * 0.5, colW, 2)
+                nvgRect(nvg, rx + colW * (i - 1), midY + rowH * 0.5 - 2, colW, 2)
+                nvgFillColor(nvg, nvgRGBA(reel.lockOk and 70 or 240, reel.lockOk and 232 or 90,
+                    reel.lockOk and 140 or 90, 235))
+                nvgFill(nvg)
+                if reel.flash > 0 then
+                    nvgBeginPath(nvg)
+                    nvgRect(nvg, rx + colW * (i - 1), ry, colW, rh)
+                    nvgFillColor(nvg, nvgRGBA(reel.lockOk and 70 or 240, reel.lockOk and 232 or 90,
+                        reel.lockOk and 140 or 90, floor(70 * reel.flash)))
+                    nvgFill(nvg)
+                end
+            end
+
+            -- 列分隔线
+            if i < REEL_COUNT then
+                nvgBeginPath(nvg)
+                nvgMoveTo(nvg, rx + colW * i, ry + 2)
+                nvgLineTo(nvg, rx + colW * i, ry + rh - 2)
+                nvgStrokeWidth(nvg, 1)
+                nvgStrokeColor(nvg, nvgRGBA(150, 170, 195, 46))
+                nvgStroke(nvg)
+            end
+        end
+    end
+
+    -- 上下渐隐
+    nvgBeginPath(nvg)
+    nvgRect(nvg, rx, ry, rw, rowH * 1.15)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, rx, ry, rx, ry + rowH * 1.15,
+        nvgRGBA(22, 28, 38, 250), nvgRGBA(22, 28, 38, 0)))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRect(nvg, rx, ry + rh - rowH * 1.15, rw, rowH * 1.15)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, rx, ry + rh, rx, ry + rh - rowH * 1.15,
+        nvgRGBA(22, 28, 38, 250), nvgRGBA(22, 28, 38, 0)))
+    nvgFill(nvg)
+
+    -- 右侧状态圆盘
+    local sideX = rx + rw + 10
+    local sideW = x + w - 10 - sideX
+    if sideW > 60 then
+        local scx, scy = sideX + sideW * 0.5, ry + rh * 0.5
+        local srr = min(sideW, rh) * 0.34
+        local locked = 0
+        for _, r in ipairs(st.reels) do
+            if r.locked then locked = locked + 1 end
+        end
+        local ringCol = judgeOk and { 70, 232, 140 } or (judgeBad and { 246, 114, 118 } or { 110, 200, 170 })
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, scx, scy, srr)
+        nvgFillPaint(nvg, nvgRadialGradient(nvg, scx, scy, srr * 0.1, srr,
+            nvgRGBA(ringCol[1], ringCol[2], ringCol[3], 70), nvgRGBA(ringCol[1], ringCol[2], ringCol[3], 8)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, scx, scy, srr)
+        nvgStrokeWidth(nvg, 1.4)
+        nvgStrokeColor(nvg, nvgRGBA(ringCol[1], ringCol[2], ringCol[3], 180))
+        nvgStroke(nvg)
+        -- 转动的四段弧
+        for k = 0, 3 do
+            local a0 = t * 1.6 + k * pi * 0.5
+            nvgBeginPath(nvg)
+            nvgArc(nvg, scx, scy, srr * 0.86, a0, a0 + 0.6, NVG_CW)
+            nvgStrokeWidth(nvg, 2)
+            nvgStrokeColor(nvg, nvgRGBA(ringCol[1], ringCol[2], ringCol[3], 200))
+            nvgStroke(nvg)
+        end
+        setFont(nvg, 11, judgeOk and { 70, 232, 140 } or (judgeBad and { 246, 114, 118 } or { 210, 226, 240 }), 245)
+        nvgText(nvg, scx, scy - 2,
+            judgeOk and "破解成功" or (judgeBad and "密码错误" or string.format("已锁定 %d/%d", locked, REEL_COUNT)), nil)
+        setFont(nvg, 9.5, { 150, 168, 190 }, 210)
+        nvgText(nvg, scx, scy + 16, judgeOk and "正在开启…" or (judgeBad and "重新滚动中…" or "点列锁定"), nil)
+
+        -- 底部进度条（自动解码进度）
+        local pw, ph = sideW, 5
+        local px, py = sideX, ry + rh - 2
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, px, py, pw, ph, 2.5)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 24))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, px, py, max(2, pw * (locked / REEL_COUNT)), ph, 2.5)
+        nvgFillColor(nvg, nvgRGBA(ringCol[1], ringCol[2], ringCol[3], 230))
+        nvgFill(nvg)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- 主渲染
+-- ---------------------------------------------------------------------------
 function RaidScavenge.Render(nvg, x, y, w, h, t)
     local st = S.spot
     if not st then return end
+    S.view.x, S.view.y, S.view.w, S.view.h = x, y, w, h
+
     nvgSave(nvg)
     nvgIntersectScissor(nvg, x, y, w, h)
 
-    -- 地面
+    -- 背景：暗底 + 细网格
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y, w, h)
-    nvgFillColor(nvg, nvgRGBA(22, 28, 38, 255))
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+        nvgRGBA(16, 20, 28, 255), nvgRGBA(8, 10, 16, 255)))
     nvgFill(nvg)
-    -- 等距地砖
-    local tile = 28
-    for i = 0, floor(w / tile) + 1 do
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, x + i * tile, y)
-        nvgLineTo(nvg, x + i * tile + h * 0.55, y + h)
-        nvgStrokeWidth(nvg, 1)
-        nvgStrokeColor(nvg, nvgRGBA(38, 48, 62, 140))
-        nvgStroke(nvg)
-    end
-    for j = 0, floor(h / tile) + 1 do
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, x, y + j * tile)
-        nvgLineTo(nvg, x + w, y + j * tile)
-        nvgStrokeWidth(nvg, 1)
-        nvgStrokeColor(nvg, nvgRGBA(38, 48, 62, 110))
-        nvgStroke(nvg)
-    end
-
-    -- 暗角
     nvgBeginPath(nvg)
-    nvgRect(nvg, x, y, w, h)
-    nvgFillPaint(nvg, nvgRadialGradient(nvg, x + w * 0.5, y + h * 0.5, h * 0.2, max(w, h) * 0.75,
-        nvgRGBA(0, 0, 0, 0), nvgRGBA(4, 8, 16, 150)))
-    nvgFill(nvg)
+    local gt = 26
+    for i = 0, floor(w / gt) + 1 do
+        nvgMoveTo(nvg, x + i * gt, y)
+        nvgLineTo(nvg, x + i * gt, y + h)
+    end
+    for j = 0, floor(h / gt) + 1 do
+        nvgMoveTo(nvg, x, y + j * gt)
+        nvgLineTo(nvg, x + w, y + j * gt)
+    end
+    nvgStrokeWidth(nvg, 1)
+    nvgStrokeColor(nvg, nvgRGBA(120, 140, 170, 14))
+    nvgStroke(nvg)
 
-    local shakeX = (st.shakeT and st.shakeT > 0) and sin(t * 70) * 4 * (st.shakeT / 0.3) or 0
-    local cx, cy = x + w * 0.5 + shakeX, y + h * 0.46
-    local spotSize = min(w, h) * 0.42
+    local shakeX = (st.shakeT > 0) and sin(t * 76) * 5 * (st.shakeT / 0.32) or 0
+    local shakeY = (st.shakeT > 0) and cos(t * 61) * 3 * (st.shakeT / 0.32) or 0
+    nvgTranslate(nvg, shakeX, shakeY)
 
     if st.phase == "idle" then
-        drawSpot(nvg, cx, cy, spotSize, st.def, t, true)
-        -- 提示光圈
-        local r = spotSize * (0.62 + 0.06 * sin(t * 2.4))
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, r)
-        nvgStrokeWidth(nvg, 2)
-        nvgStrokeColor(nvg, rgba(st.def.color, 110 + 70 * sin(t * 2.4)))
-        nvgStroke(nvg)
-        -- 名称
-        nvgFontFace(nvg, UITheme.fontFace or "sans")
-        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-        nvgFontSize(nvg, 13)
-        nvgFillColor(nvg, nvgRGBA(240, 246, 255, 245))
-        nvgText(nvg, cx, cy + spotSize * 0.62 + 14, st.def.name, nil)
-        nvgFontSize(nvg, 10.5)
-        nvgFillColor(nvg, nvgRGBA(150, 168, 190, 220))
-        nvgText(nvg, cx, cy + spotSize * 0.62 + 30, st.def.sub, nil)
-    elseif st.phase == "clue" then
-        drawSpot(nvg, cx, cy + 4, spotSize * 0.5, st.def, t, false)
-        RaidScavenge.RenderClue(nvg, x, y, w, h, st, t)
+        drawClosedContainer(nvg, x, y, w, h, st, t)
     elseif st.phase == "crack" then
-        RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
-    elseif st.phase == "spin" or st.phase == "reveal" then
-        drawSpot(nvg, cx, cy - 4, spotSize * 0.55, st.def, t, false)
-        RaidScavenge.RenderSpin(nvg, x, y, w, h, st, t)
+        drawCrackPanel(nvg, x, y, w, h, st, t)
+    else
+        drawOpenContainer(nvg, x, y, w, h, st, t)
+    end
+
+    -- 火花
+    for _, sp in ipairs(S.sparks) do
+        local a = 1 - sp.t / sp.life
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, sp.x, sp.y, sp.r * (0.5 + a * 0.5))
+        nvgFillColor(nvg, nvgRGBA(sp.col[1], sp.col[2], sp.col[3], floor(255 * a)))
+        nvgFill(nvg)
+    end
+
+    -- 全屏闪色（成功 / 失败）
+    if st.flashT > 0 then
+        local a = floor(110 * (st.flashT / 0.5))
+        nvgBeginPath(nvg)
+        nvgRect(nvg, x, y, w, h)
+        nvgFillColor(nvg, nvgRGBA(st.flashCol[1], st.flashCol[2], st.flashCol[3], a))
+        nvgFill(nvg)
     end
 
     nvgRestore(nvg)
 end
-
---- 密码破译：3 个滚轮
-function RaidScavenge.RenderCrack(nvg, x, y, w, h, st, t)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-
-    local topY = y + h * 0.1
-    nvgFontSize(nvg, 13)
-    nvgFillColor(nvg, nvgRGBA(255, 220, 130, 255))
-    nvgText(nvg, x + w * 0.5, topY, "破译密码", nil)
-    nvgFontSize(nvg, 10.5)
-    nvgFillColor(nvg, nvgRGBA(160, 180, 205, 220))
-    nvgText(nvg, x + w * 0.5, topY + 17, "点 ▲▼ 调数字 · 也可上下滑动", nil)
-
-    local rects = wheelRects(x, y, w, h)
-
-    for i = 1, 3 do
-        local r = rects[i]
-        local wx, cy, wheelW, wheelH = r.x, r.cy, r.w, r.h
-        local active = (st.activeWheel == i)
-        local top = r.y
-        -- 面板
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, wx, top, wheelW, wheelH, 8)
-        nvgFillColor(nvg, nvgRGBA(12, 16, 26, 235))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, wx, top, wheelW, wheelH, 8)
-        nvgStrokeWidth(nvg, active and 2.4 or 1.2)
-        nvgStrokeColor(nvg, active and nvgRGBA(255, 210, 100, 230) or nvgRGBA(110, 130, 160, 120))
-        nvgStroke(nvg)
-        -- 上/下两个半格的点击区提示
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, wx + 3, top + 3, wheelW - 6, wheelH * 0.5 - 6, 5)
-        nvgRoundedRect(nvg, wx + 3, cy + 3, wheelW - 6, wheelH * 0.5 - 6, 5)
-        nvgFillColor(nvg, nvgRGBA(255, 255, 255, active and 14 or 6))
-        nvgFill(nvg)
-
-        -- 上下滚轮刻度（当前位上下各显示一个）
-        local v = st.wheel[i]
-        nvgFontSize(nvg, 10)
-        nvgFillColor(nvg, nvgRGBA(120, 140, 165, 140))
-        nvgText(nvg, wx + wheelW * 0.5, cy - wheelH * 0.3, tostring((v + 1) % 10), nil)
-        nvgText(nvg, wx + wheelW * 0.5, cy + wheelH * 0.3, tostring((v + 9) % 10), nil)
-
-        -- 上下可点区域箭头
-        local arrowA = active and 235 or 120
-        nvgFontSize(nvg, 9)
-        nvgFillColor(nvg, nvgRGBA(255, 226, 150, arrowA))
-        nvgText(nvg, wx + wheelW * 0.5, top + 7, "▲", nil)
-        nvgText(nvg, wx + wheelW * 0.5, top + wheelH - 7, "▼", nil)
-
-        -- 当前数字
-        nvgFontSize(nvg, 26)
-        nvgFillColor(nvg, nvgRGBA(240, 246, 255, 255))
-        nvgText(nvg, wx + wheelW * 0.5, cy, tostring(v), nil)
-
-        -- 中线
-        nvgBeginPath(nvg)
-        nvgMoveTo(nvg, wx + 3, cy)
-        nvgLineTo(nvg, wx + wheelW - 3, cy)
-        nvgStrokeWidth(nvg, 1)
-        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 40))
-        nvgStroke(nvg)
-    end
-
-    -- 已收集的密码线索常驻显示，输错后能对照着重输
-    nvgFontSize(nvg, 11)
-    nvgFillColor(nvg, nvgRGBA(255, 220, 130, 235))
-    nvgText(nvg, x + w * 0.5, y + h * 0.86,
-        string.format("线索  %d · %d · %d   按顺序对齐后点「开锁」", st.code[1], st.code[2], st.code[3]), nil)
-end
-
---- 找线索：密码 3 位数字散落在画面里，点齐才能开锁
-function RaidScavenge.RenderClue(nvg, x, y, w, h, st, t)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-
-    local found = 0
-    for _, c in ipairs(st.clues) do
-        if c.found then found = found + 1 end
-    end
-
-    nvgFontSize(nvg, 13)
-    nvgFillColor(nvg, nvgRGBA(255, 220, 130, 255))
-    nvgText(nvg, x + w * 0.5, y + h * 0.06, "搜密码线索", nil)
-    nvgFontSize(nvg, 10.5)
-    nvgFillColor(nvg, nvgRGBA(170, 190, 215, 230))
-    nvgText(nvg, x + w * 0.5, y + h * 0.06 + 17, string.format("找到闪光的数字（%d/3）", found), nil)
-
-    for i, c in ipairs(st.clues) do
-        local cxp, cyp = x + c.x * w, y + c.y * h
-        if not c.found then
-            local pulse = 0.5 + 0.5 * sin(t * 5 + i * 1.7)
-            local rad = 15 + pulse * 2
-            nvgBeginPath(nvg)
-            nvgCircle(nvg, cxp, cyp, rad + 7 + pulse * 3)
-            nvgFillPaint(nvg, nvgRadialGradient(nvg, cxp, cyp, 2, rad + 10,
-                nvgRGBA(255, 214, 92, 150), nvgRGBA(255, 214, 92, 0)))
-            nvgFill(nvg)
-            nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, cxp - rad, cyp - rad, rad * 2, rad * 2, 5)
-            nvgFillColor(nvg, nvgRGBA(26, 34, 52, 245))
-            nvgFill(nvg)
-            nvgStrokeWidth(nvg, 1.6)
-            nvgStrokeColor(nvg, nvgRGBA(255, 214, 92, floor(150 + pulse * 100)))
-            nvgStroke(nvg)
-            nvgFontSize(nvg, 19)
-            nvgFillColor(nvg, nvgRGBA(255, 236, 160, 255))
-            nvgText(nvg, cxp, cyp, tostring(c.digit), nil)
-        else
-            nvgFontSize(nvg, 12)
-            nvgFillColor(nvg, nvgRGBA(130, 240, 160, 130))
-            nvgText(nvg, cxp, cyp, tostring(c.digit), nil)
-        end
-    end
-
-    -- 中央锁体：集齐线索后才会开
-    nvgFontSize(nvg, 11)
-    nvgFillColor(nvg, nvgRGBA(170, 186, 205, 210))
-    nvgText(nvg, x + w * 0.5, y + h * 0.9,
-        found < 3 and "密码锁着，先找线索" or "线索集齐！", nil)
-end
-
---- 转圈探索：指针扫过 8 格
-function RaidScavenge.RenderSpin(nvg, x, y, w, h, st, t)
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-
-    local cx, cy = x + w * 0.5, y + h * 0.52
-    local R = min(w, h) * 0.3
-    local segs = 8
-
-    nvgFontSize(nvg, 12)
-    nvgFillColor(nvg, nvgRGBA(180, 200, 225, 230))
-    nvgText(nvg, cx, y + h * 0.1, st.spinSpeed > 0 and "转圈探索中 · 点击定格" or "探索完毕…", nil)
-
-    -- 外圈
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, R + 10)
-    nvgStrokeWidth(nvg, 2)
-    nvgStrokeColor(nvg, nvgRGBA(110, 160, 220, 160))
-    nvgStroke(nvg)
-
-    for i = 1, segs do
-        local a0 = (i - 1) / segs * 2 * pi - pi / 2
-        local a1 = i / segs * 2 * pi - pi / 2
-        local lit = st.spinLit[i]
-        nvgBeginPath(nvg)
-        nvgArc(nvg, cx, cy, R, a0 + 0.04, a1 - 0.04, NVG_CW or 2)
-        nvgLineTo(nvg, cx + cos(a1 - 0.04) * (R * 0.62), cy + sin(a1 - 0.04) * (R * 0.62))
-        nvgArc(nvg, cx, cy, R * 0.62, a1 - 0.04, a0 + 0.04, NVG_CCW or 1)
-        nvgClosePath(nvg)
-        nvgFillColor(nvg, lit and nvgRGBA(255, 206, 96, 95) or nvgRGBA(24, 34, 52, 220))
-        nvgFill(nvg)
-        nvgStrokeWidth(nvg, 1)
-        nvgStrokeColor(nvg, lit and nvgRGBA(255, 220, 130, 200) or nvgRGBA(90, 120, 160, 90))
-        nvgStroke(nvg)
-    end
-
-    -- 指针
-    local pa = st.spinAngle - pi / 2
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, cx + cos(pa) * (R * 0.2), cy + sin(pa) * (R * 0.2))
-    nvgLineTo(nvg, cx + cos(pa) * (R + 14), cy + sin(pa) * (R + 14))
-    nvgStrokeWidth(nvg, 3)
-    nvgStrokeColor(nvg, nvgRGBA(255, 236, 140, 240))
-    nvgStroke(nvg)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, 5)
-    nvgFillColor(nvg, nvgRGBA(255, 236, 140, 255))
-    nvgFill(nvg)
-
-    if st.phase == "reveal" and st.dropItem then
-        local a = min(1, st.revealT / 0.5)
-        local tierCol = RaidScavenge.TIER_COL[st.dropTier] or { 200, 210, 230 }
-        nvgFontSize(nvg, 18)
-        nvgFillColor(nvg, rgba(tierCol, floor(255 * a)))
-        nvgText(nvg, cx, y + h * 0.84, st.dropItem.name, nil)
-        nvgFontSize(nvg, 10.5)
-        nvgFillColor(nvg, nvgRGBA(200, 214, 232, floor(220 * a)))
-        nvgText(nvg, cx, y + h * 0.84 + 18, st.dropItem.sub or "", nil)
-    end
-end
-
-RaidScavenge.TIER_COL = {
-    gray   = { 170, 182, 200 },
-    blue   = { 96, 190, 255 },
-    purple = { 210, 130, 255 },
-    gold   = { 255, 206, 84 },
-    red    = { 255, 86, 96 },
-}
 
 return RaidScavenge

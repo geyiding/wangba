@@ -79,6 +79,7 @@ local sess_ = nil
 local canvas_ = nil
 
 local animT_ = 0
+---@type number
 local shakeT_ = 0
 local revealT_ = 0
 local hitFlashT_ = 0
@@ -92,8 +93,6 @@ local manualEmbedded_ = false
 local pointerDown_ = false
 local pointerDragged_ = false
 local downX_, downY_ = 0, 0
-local lastPointerY_ = 0
-local wheelAccum_ = 0
 
 local refs = {
     gameIcon = nil,
@@ -513,40 +512,14 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
             pointerDragged_ = false
             downX_ = event and event.x or 0
             downY_ = event and event.y or 0
-            lastPointerY_ = downY_
-            wheelAccum_ = 0
-            if interactiveMode_ == "raid" then
-                local st = RaidScavenge.GetState().spot
-                if st and st.phase == "spin" and st.spinSpeed > 0 then
-                    RaidScavenge.StopSpin()
-                end
-            end
         end,
         onPointerMove = function(event, w)
             if not interactiveMode_ or not pointerDown_ then return end
             if not event or not event.y then return end
-            local dy = lastPointerY_ - event.y
-            lastPointerY_ = event.y
-            if interactiveMode_ == "raid" then
-                local st = RaidScavenge.GetState().spot
-                if st and st.phase == "crack" then
-                    -- 拖动超过一格才算滚动，否则松手时的 click 会被吞掉导致点一下没反应
-                    if not pointerDragged_ then
-                        local dx = event.x - downX_
-                        local ddy = event.y - downY_
-                        if dx * dx + ddy * ddy > 36 then pointerDragged_ = true end
-                    end
-                    if not pointerDragged_ then return end
-                    wheelAccum_ = wheelAccum_ + dy
-                    while wheelAccum_ >= 22 do
-                        wheelAccum_ = wheelAccum_ - 22
-                        RaidScavenge.ScrollWheel(1)
-                    end
-                    while wheelAccum_ <= -22 do
-                        wheelAccum_ = wheelAccum_ + 22
-                        RaidScavenge.ScrollWheel(-1)
-                    end
-                end
+            if not pointerDragged_ then
+                local dx = event.x - downX_
+                local ddy = event.y - downY_
+                if dx * dx + ddy * ddy > 36 then pointerDragged_ = true end
             end
         end,
         onPointerUp = function(event, w)
@@ -556,7 +529,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
             if not sess_ then return end
             if interactiveMode_ == "raid" then
                 ManualPlay.NotifyAction()
-                -- 拖动滚轮后的松手不再当作点击，避免多跳一格
+                -- 拖动后的松手不再当作点击
                 if pointerDragged_ then
                     pointerDragged_ = false
                     return
@@ -565,10 +538,10 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
                 local cw = (l and l.w > 8) and l.w or 320
                 local ch = (l and l.h > 8) and l.h or 264
                 if ev and ev.x and ev.y then
-                    if RaidScavenge.TapWheel(ev.x, ev.y, 0, 0, cw, ch) then return end
-                    if RaidScavenge.TapClue(ev.x, ev.y, 0, 0, cw, ch) then return end
+                    RaidScavenge.TapCanvas(ev.x, ev.y, 0, 0, cw, ch)
+                else
+                    RaidScavenge.PrimaryAction()
                 end
-                RaidScavenge.TapScene()
                 return
             end
             local l = w and w:GetAbsoluteLayout()
@@ -599,19 +572,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         onClick = function()
             ManualPlay.NotifyAction()
             if interactiveMode_ == "raid" then
-                local st = RaidScavenge.GetState().spot
-                if not st then return end
-                if st.phase == "idle" then
-                    RaidScavenge.TapScene()
-                elseif st.phase == "clue" then
-                    RaidScavenge.AutoCollectClue()
-                elseif st.phase == "crack" then
-                    RaidScavenge.TryUnlock()
-                elseif st.phase == "spin" then
-                    if st.spinSpeed > 0 then RaidScavenge.StopSpin() end
-                elseif st.phase == "reveal" then
-                    RaidScavenge.Collect()
-                end
+                RaidScavenge.PrimaryAction()
                 return
             end
             PcMiniPlayStage.TapPrimary(nil)
@@ -871,16 +832,16 @@ function PcMiniPlayStage.Refresh()
         local lbl, variant = "搜刮", "gold"
         if phase == "idle" then
             lbl, variant = "搜刮这里", "gold"
-        elseif phase == "clue" then
-            local found = 0
-            for _, c in ipairs(st.clues) do
-                if c.found then found = found + 1 end
-            end
-            lbl, variant = string.format("找线索 %d/3", found), "cyan"
         elseif phase == "crack" then
-            lbl, variant = "开锁", "cyan"
-        elseif phase == "spin" then
-            lbl, variant = (st.spinSpeed > 0) and "定格!" or "探索中…", "cyan"
+            if st.crackState == "ok" then
+                lbl, variant = "破解成功", "green"
+            elseif st.crackState == "fail" then
+                lbl, variant = "重试中…", "danger"
+            else
+                lbl, variant = "锁定该列", "cyan"
+            end
+        elseif phase == "scan" then
+            lbl, variant = "扫描中…", "cyan"
         elseif phase == "reveal" then
             lbl, variant = "收下", "green"
         end
@@ -900,7 +861,8 @@ function PcMiniPlayStage.Refresh()
         local leftSlices = (bw and bw.boostLeft) or sess_.orderLeft or 0
         local winPct = sess_.orderWinPct or 78
         if bw then
-            local hasSquad = s.p1 and (s.p1.buddySlicesLeft or 0) > 0
+            local p1Now = s.p1 --[[@as table|nil]]
+            local hasSquad = p1Now and (p1Now.buddySlicesLeft or 0) > 0
             winPct = floor(Work.CalcBoostWinRate(s, bw, hasSquad) * 100 + 0.5)
         end
         refs.tallyLbl:SetText(sess_.orderFinished and "本单完结!"
