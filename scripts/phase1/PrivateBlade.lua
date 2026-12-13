@@ -374,8 +374,14 @@ local function drawCharging(nvg, x, y, w, h, t)
 
     drawSkillArt(nvg, sk.art, hx, hy, rr * 0.85, col, 255)
 
-    setFont(nvg, 11, col, 250)
-    nvgText(nvg, hx, hy - rr - 16, sk.name .. " 蓄力中 " .. string.format("%d%%", floor(prog * 100 + 0.5)), nil)
+    -- 文案放环右侧的空地：顶部被画布边框吃掉，环下方要留给技能盘
+    setFont(nvg, 11.5, col, 250)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, ex - 44, ey - 34,
+        sk.name .. " 蓄力中", nil)
+    setFont(nvg, 18, { 255, 236, 150 }, 255)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, ex - 44, ey - 12, string.format("%d%%", floor(prog * 100 + 0.5)), nil)
     -- 敌人
     setFont(nvg, 10.5, { 220, 226, 238 }, 230)
     nvgText(nvg, ex, ey + 46, "魔龙教主", nil)

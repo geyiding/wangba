@@ -1415,9 +1415,10 @@ local function drawSeeking(nvg, x, y, w, h, st, t)
 
     -- 放大镜沿容器内框绕圈巡游，模拟「翻找中」
     local cx, cy = gx + gw * 0.5, gy + gh * 0.5
-    local orbit = min(gw, gh) * 0.36
+    -- 巡游椭圆压在容器内框里，放大镜不会跑出画布
+    local orbitX, orbitY = gw * 0.36, gh * 0.34
     local ang = (st.seekT or 0) * 2.6 - pi * 0.5
-    drawMagnifier(nvg, cx + cos(ang) * orbit * 1.25, cy + sin(ang) * orbit * 0.9,
+    drawMagnifier(nvg, cx + cos(ang) * orbitX, cy + sin(ang) * orbitY,
         min(cell * 0.26, 12), st.magRot, 1, true)
 
     -- 中央半透明读条卡

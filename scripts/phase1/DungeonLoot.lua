@@ -618,9 +618,11 @@ function DungeonLoot.Render(nvg, x, y, w, h, t)
                 -- 探索读条阶段：绕容器巡游
                 local cx0 = gx + (cw * COLS + gap * (COLS - 1)) * 0.5
                 local cy0 = gy + (ch * ROWS + gap * (ROWS - 1)) * 0.5
-                local orbit = min(cw * COLS, ch * ROWS) * 0.34
+                -- 巡游椭圆压在容器内框里，放大镜不会跑出画布
+                local orbitX = (cw * COLS + gap * (COLS - 1)) * 0.34
+                local orbitY = (ch * ROWS + gap * (ROWS - 1)) * 0.30
                 local ang = S.seekT * 2.6 - pi * 0.5
-                drawMagnifier(nvg, cx0 + cos(ang) * orbit * 1.3, cy0 + sin(ang) * orbit * 0.8,
+                drawMagnifier(nvg, cx0 + cos(ang) * orbitX, cy0 + sin(ang) * orbitY,
                     min(cw, ch) * 0.22, S.magRot, 1)
             else
                 drawMagnifier(nvg, S.magX, S.magY, min(cw, ch) * 0.24, S.magRot, alpha)
