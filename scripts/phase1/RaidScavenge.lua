@@ -483,7 +483,7 @@ local function putInSafeBox(it)
         S.safeBox[#S.safeBox + 1] = { art = it.art, tier = it.tier, name = it.name }
     end
     it.secured = true
-    Audio.Play("wb_cash")
+    Audio.Play("sfx_lock_latch")
     RaidScavenge._refresh()
     return true
 end
@@ -527,7 +527,7 @@ function RaidScavenge.BeginScan(st)
     st.magFade = 1
     st.openT = 0.001
     S.threat = min(100, S.threat + (st.def.threatAdd or 24))
-    Audio.Play("wb_click")
+    Audio.Play("sfx_chest_open")
     RaidScavenge._refresh()
     return true
 end
@@ -549,7 +549,7 @@ function RaidScavenge.TapScene()
         st.crackState = "roll"
         st.reels = buildReels()
         st.judgeT = 0
-        Audio.Play("wb_click")
+        Audio.Play("sfx_lock_latch", 0.75)
     else
         RaidScavenge.BeginScan(st)
     end
@@ -582,17 +582,18 @@ function RaidScavenge.LockReel(idx)
         return false
     end
 
-    Audio.Play("wb_cash")
+    local lockedCount = 0
     local all = true
     for _, r in ipairs(st.reels) do
-        if not r.locked then all = false; break end
+        if r.locked then lockedCount = lockedCount + 1 else all = false end
     end
+    Audio.Play("sfx_lock_latch", 0.85, 1.0 + lockedCount * 0.08)
     if all then
         st.crackState = "ok"
         st.judgeT = 0
         st.flashT = 0.40
         st.flashCol = { 110, 240, 170 }
-        Audio.Play("wb_bigdrop")
+        Audio.Play("sfx_chest_open")
     end
     RaidScavenge._refresh()
     return true
@@ -667,7 +668,7 @@ function RaidScavenge.ShootPatrol(slotIdx)
     pt.vfxList[#pt.vfxList + 1] = { x = ex, y = ey, t = 0, dur = 0.48 }
     S.floatPool:Spawn("crit", -nextInt(320, 520), ex, ey - 14)
     st.shakeT = 0.16
-    Audio.Play("wb_bigdrop")
+    Audio.Play("sfx_gun_shot")
 
     if pt.kills >= pt.goalKills then
         S.threat = max(12, S.threat - 28)
@@ -711,7 +712,7 @@ function RaidScavenge.StartExtract()
     st.phase = "extract"
     S.phase = "extract"
     S.extract = { timer = 0, dur = 4.2, settled = false }
-    Audio.Play("wb_cash")
+    Audio.Play("sfx_gun_reload")
     RaidScavenge._refresh()
     return true
 end
@@ -736,7 +737,7 @@ local function finishExtractSuccess()
         })
     end
     S.safeBox = {}
-    Audio.Play("wb_mythic")
+    Audio.Play("sfx_victory")
     RaidScavenge._refresh()
 end
 
@@ -845,7 +846,7 @@ function RaidScavenge.TapCanvas(wx, wy, x, y, w, h)
             end
         end
         pt.missPops[#pt.missPops + 1] = { x = wx, y = wy, t = 0, dur = 0.45 }
-        Audio.Play("wb_click")
+        Audio.Play("sfx_gun_reload", 0.72)
         return false
     elseif st.phase == "extracted" or st.phase == "failed" then
         return RaidScavenge.StartNewRun()
@@ -1062,7 +1063,7 @@ function RaidScavenge.Tick(dt)
                     st.flashT = 0.36
                     st.flashCol = TIER_COL[it.tier]
                 end
-                Audio.Play((it.tier == "red" or it.tier == "gold") and "wb_bigdrop"
+                Audio.Play((it.tier == "red" or it.tier == "gold") and "sfx_gem_sparkle"
                     or (it.tier == "purple" and "wb_cash" or "wb_click"))
                 st.scanIdx = st.scanIdx + 1
                 local nextIt = st.items[st.scanIdx]

@@ -896,6 +896,52 @@ function State.Migrate(raw)
         base.p1.suwanqing.retainUnlocked = (base.p1.suwanqing.retainUnlocked == true)
         base.p1.redbullDay = math.max(0, math.floor(tonumber(base.p1.redbullDay) or 0))
         base.p1.redbullCount = math.max(0, math.floor(tonumber(base.p1.redbullCount) or 0))
+        if type(base.p1.windows) == "table" and #base.p1.windows > 0 then
+            local Games = require("config/Games")
+            local wins = base.p1.windows
+            local actIdx = math.max(1, math.min(#wins, math.floor(tonumber(base.p1.activeWinIdx) or 1)))
+            local keepWin = wins[actIdx] or wins[1]
+            local keepKey = keepWin and keepWin.key
+            local keepG = keepKey and Games.Get(keepKey) or nil
+            if keepWin and keepG then
+                local isSingle = (keepG.exclusive == true) or (keepG.multiMode == "single") or (keepG.multiMode ~= "multi")
+                local maxTotal = (base.p1.customRig == true) and ((Games.MAX_WINDOWS or 4) + 1) or (Games.MAX_WINDOWS or 4)
+                local cap = isSingle and 1 or math.min(keepG.maxSame or 1, maxTotal)
+                local kept = {}
+                local keptSet = {}
+                if isSingle then
+                    kept[1] = keepWin
+                    keptSet[keepWin] = true
+                else
+                    for _, w in ipairs(wins) do
+                        if w and w.key == keepKey and #kept < cap then
+                            kept[#kept + 1] = w
+                            keptSet[w] = true
+                        end
+                    end
+                    if #kept == 0 then
+                        kept[1] = keepWin
+                        keptSet[keepWin] = true
+                    end
+                end
+                for _, w in ipairs(wins) do
+                    if w and not keptSet[w] then
+                        if w.key == "boost" and (w.boostLeft or 0) > 0 and (tonumber(w.boostDeposit) or 0) > 0 then
+                            base.cash = (tonumber(base.cash) or 0) + math.floor(tonumber(w.boostDeposit) or 0)
+                        end
+                    end
+                end
+                local short = keepG.short or keepKey
+                local newActIdx = 1
+                for i, w in ipairs(kept) do
+                    w.label = (i == 1) and short or (short .. "·" .. i)
+                    if w == keepWin then newActIdx = i end
+                end
+                base.p1.windows = kept
+                base.p1.activeWinIdx = newActIdx
+                base.p1.activity = keepKey
+            end
+        end
     end
     if base.p2 then
         base.p2.suwanqingRetained = (base.p2.suwanqingRetained == true)

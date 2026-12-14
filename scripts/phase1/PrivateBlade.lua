@@ -392,7 +392,7 @@ function PrivateBlade.CastSkill(idx)
     end
     S.vfx[#S.vfx + 1] = { sheet = sk.vfx, x = bx, y = by - 8, t = 0, dur = 0.46, scale = isMega and 1.25 or 0.95 }
     S.shakeT = isMega and 0.30 or 0.14
-    Audio.Play(isMega and "wb_bigdrop" or "wb_click")
+    Audio.Play(isMega and "sfx_explosion" or "sfx_sword_clash")
 
     if S.bossHp <= 0 then
         killBoss()
@@ -409,7 +409,7 @@ function PrivateBlade.DodgeLeft()
     S.heroActT = 0.30
     S.warnT = 0
     S.cds[1] = 0 -- 闪避刷新烈火剑法
-    Audio.Play("wb_click")
+    Audio.Play("sfx_dash")
     PrivateBlade._refresh()
     return true
 end
@@ -472,7 +472,7 @@ function PrivateBlade.SweepAllLoot()
         end
     end
     S.pickedCount = #S.beams
-    Audio.Play("wb_cash")
+    Audio.Play("wb_bigdrop")
     if S.floorIdx >= MAX_FLOORS then
         S.phase = "done"
     else
@@ -495,7 +495,7 @@ function PrivateBlade.NextFloor()
     setupFloor(S.floorIdx + 1)
     S.hp = min(S.maxHp, S.hp + 20)
     S.mp = min(S.maxMp, S.mp + 30)
-    Audio.Play("wb_click")
+    Audio.Play("wb_eat")
     PrivateBlade._refresh()
     return true
 end

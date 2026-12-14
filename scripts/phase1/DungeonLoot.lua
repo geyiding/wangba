@@ -421,7 +421,7 @@ function DungeonLoot.CastSkill(skillIdx)
 
     if anyHit then
         S.shakeT = (skillIdx >= 3) and 0.26 or 0.12
-        Audio.Play(skillIdx >= 3 and "wb_bigdrop" or "wb_click")
+        Audio.Play(skillIdx >= 3 and "sfx_explosion" or "sfx_sword_swing")
     end
 
     if killedPillar then
@@ -474,7 +474,7 @@ function DungeonLoot.CastSkill(skillIdx)
             end
             S.phase = "cards"
             buildFlipCards()
-            Audio.Play("wb_mythic")
+            Audio.Play("sfx_victory")
         else
             completeRoom()
         end
@@ -515,7 +515,7 @@ function DungeonLoot.EnterNextRoom()
     S.hp = min(S.maxHp, S.hp + 15)
     S.mp = min(S.maxMp, S.mp + 25)
     spawnRoomMobs(S.roomIdx)
-    Audio.Play("wb_click")
+    Audio.Play("sfx_dash")
     DungeonLoot._refresh()
     return true
 end
@@ -550,7 +550,7 @@ function DungeonLoot.FlipCard(cardIdx)
     card.label = (drop and drop.name) or card.label
     card.amountText = (drop and drop.amount) and string.format("+%.1f万", drop.amount) or "+好货"
     recordSettleDrop(tier, drop, card.row == 2 and "深渊牌" or "金卡")
-    Audio.Play(card.row == 2 and "wb_mythic" or "wb_cash")
+    Audio.Play(card.row == 2 and "wb_mythic" or "sfx_card_flip")
 
     if bothDone then
         S.phase = "done"
@@ -593,7 +593,7 @@ function DungeonLoot.DodgeLeft()
         }
     end
     S.bossWarnT = 0
-    Audio.Play("wb_click")
+    Audio.Play("sfx_dash")
     return true
 end
 

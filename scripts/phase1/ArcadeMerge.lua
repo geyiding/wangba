@@ -132,7 +132,7 @@ local function dropBallAtAim()
     S.dropCd = 0.28
     S.curTier = S.nextTier
     S.nextTier = rollSpawnTier()
-    Audio.Play("wb_click")
+    Audio.Play("sfx_bubble_pop", 0.75, 0.90)
     notifyRefresh()
 
     if S.dropsLeft <= 0 then
@@ -407,7 +407,11 @@ function ArcadeMerge.Tick(dt)
                     S.bannerText = string.format("合成【%s】! +¥%d", tInfo.name, paidAmt)
                     S.bannerT = 1.8
                 end
-                Audio.Play(mp.tier >= 5 and "wb_crit" or "wb_click")
+                if mp.tier >= 5 then
+                    Audio.Play("sfx_gem_sparkle", 1.0, 0.94 + (mp.tier - 5) * 0.06)
+                else
+                    Audio.Play("sfx_bubble_pop", 1.0, 0.94 + mp.tier * 0.06)
+                end
                 notifyRefresh()
             end
         end

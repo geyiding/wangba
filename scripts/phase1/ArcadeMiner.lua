@@ -148,7 +148,7 @@ local function launchHook()
         return false
     end
     S.phase = "extend"
-    Audio.Play("wb_click")
+    Audio.Play("sfx_chain_hook")
     notifyRefresh()
     return true
 end
@@ -168,7 +168,7 @@ local function useDynamite()
     S.grabbed = nil
     S.bannerText = "炸药脱钩! 立刻飞速收爪!"
     S.bannerT = 1.4
-    Audio.Play("wb_crit")
+    Audio.Play("sfx_explosion")
     notifyRefresh()
     return true
 end
@@ -226,7 +226,7 @@ local function triggerTntBlast(cx, cy)
     end
     S.bannerText = "TNT 炸药桶引爆 · 顽石全清空!"
     S.bannerT = 1.6
-    Audio.Play("wb_crit")
+    Audio.Play("sfx_explosion")
 end
 
 local function settleWaveReward(won)
@@ -297,7 +297,7 @@ function ArcadeMiner.Tick(dt)
                     S.grabbed = it
                     S.phase = "retract"
                 end
-                Audio.Play("wb_click")
+                Audio.Play("sfx_metal_grab")
                 notifyRefresh()
                 break
             end
@@ -350,7 +350,7 @@ function ArcadeMiner.Tick(dt)
                 S.vfxList[#S.vfxList + 1] = {
                     kind = "burst", x = PIVOT_X, y = PIVOT_Y + 8, t = 0, dur = 0.36, sz = 46,
                 }
-                Audio.Play(S.grabbed.val >= 300 and "wb_crit" or "wb_click")
+                Audio.Play(S.grabbed.val >= 300 and "wb_bigdrop" or "wb_cash")
             end
             S.grabbed = nil
             S.phase = "swing"

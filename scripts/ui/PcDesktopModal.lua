@@ -735,6 +735,31 @@ function ThumbTabBg:Render(nvg)
     nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y + h - 13, x, y + h,
         nvgRGBA(10, 12, 18, 0), nvgRGBA(10, 12, 18, 220)))
     nvgFill(nvg)
+
+    -- 底部轮次进度条（直观展示前台与后台所有窗口均在真实推进）
+    local barH = 2.5
+    local barY = y + h - barH - 0.8
+    nvgBeginPath(nvg)
+    nvgRect(nvg, x + 2, barY, w - 4, barH)
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 36))
+    nvgFill(nvg)
+    if (self._prog or 0) > 0.01 then
+        local pw = math.max(3, (w - 4) * self._prog)
+        nvgBeginPath(nvg)
+        nvgRect(nvg, x + 2, barY, pw, barH)
+        nvgFillColor(nvg, self._sel and nvgRGBA(255, 212, 84, 245) or nvgRGBA(76, 232, 168, 225))
+        nvgFill(nvg)
+    end
+
+    -- 左上角运行中绿点指示灯（不遮挡居中标题与右上角关闭按钮）
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, x + 6, y + 6.5, 3.8)
+    nvgFillColor(nvg, nvgRGBA(68, 240, 148, 52))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, x + 6, y + 6.5, 2.2)
+    nvgFillColor(nvg, nvgRGBA(78, 240, 148, 245))
+    nvgFill(nvg)
     nvgRestore(nvg)
 
     nvgBeginPath(nvg)
@@ -971,9 +996,14 @@ function PcGameCanvas:Tick(dt)
     -- 亲自上手时冻结背后窗口的自动演出，避免手玩时后台还在爆装刷屏
     if PcMiniPlayStage.IsOpen() then return end
     if s and s.p1 and s.p1.pcOnline then
-        local win = Work.GetActiveWindow(s)
-        if win or s.p1.activity then
-            PcAutoLootShow.Tick(dt, s, win, GameEngine.rng)
+        local wins = s.p1.windows or {}
+        if #wins > 0 then
+            local actWin = Work.GetActiveWindow(s)
+            for _, w in ipairs(wins) do
+                PcAutoLootShow.Tick(dt, s, w, GameEngine.rng, w ~= actWin)
+            end
+        elseif s.p1.activity then
+            PcAutoLootShow.Tick(dt, s, nil, GameEngine.rng, false)
         end
     end
 end
@@ -1576,7 +1606,7 @@ function PcDesktopModal.Build(getStateFn, actions)
 
     -- C2. 条 1：一体化单条多开与分类切换栏 (topStrip, height = 38)
     local topBarKids = {}
-    for wIdx = 1, 4 do
+    for wIdx = 1, 5 do
         local thumbBg = ThumbTabBg {}
         local tLbl = UI.Label {
             text = "窗" .. wIdx, fontSize = 9.5, fontWeight = "normal", color = UITheme.C.white,
@@ -1593,7 +1623,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         }
         local tabCard = UI.Panel {
             flexGrow = 1.05, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 28,
-            paddingHorizontal = 3, paddingBottom = 1, flexDirection = "column", justifyContent = "flex-end",
+            paddingHorizontal = 3, paddingBottom = 3, flexDirection = "column", justifyContent = "flex-end",
             borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
             children = { thumbBg, tLbl, closeTiny },
             onClick = function()
@@ -2305,10 +2335,10 @@ function PcDesktopModal.Refresh()
     setVis(refs.stopActionBtn, true)
     refs.stopActionLbl:SetText("结账下机 ›")
 
-    for i = 1, 4 do
+    for i = 1, 5 do
         local tab = refs.winTabs[i]
         local w = wins[i]
-        if w then
+        if tab and w then
             setVis(tab.panel, true)
             local wg = Games.Get(w.key)
             local isSelTab = isLive and (i == actIdx)
@@ -2316,18 +2346,30 @@ function PcDesktopModal.Refresh()
             tab.bg:SetState(SCENE_TEX[wg.key] or SCENE_TEX.gold, isSelTab, wRatio)
             tab.lbl:SetText(w.label or wg.short)
             tab.lbl:SetFontColor(isSelTab and UITheme.C.gold or UITheme.C.white)
-        else
+        elseif tab then
             setVis(tab.panel, false)
         end
     end
-    local maxW = Games.MAX_WINDOWS or 4
+    local maxW = Work.GetMaxWindows(s)
+    local canAddMore = false
+    if #wins == 0 then
+        canAddMore = true
+    elseif #wins < maxW and wins[1] then
+        local curG = Games.Get(wins[1].key)
+        if curG and curG.multiMode == "multi" and #wins < (curG.maxSame or 1) then
+            canAddMore = true
+        end
+    end
     if refs.winHairDiv then setVis(refs.winHairDiv, #wins > 0) end
-    if #wins >= maxW then
-        refs.addWinLbl:SetText("选游戏")
-        refs.addWinLbl:SetFontColor((not isLive) and UITheme.C.gold or UITheme.C.textSub)
-    else
+    if #wins == 0 then
         refs.addWinLbl:SetText("+ 新建")
         refs.addWinLbl:SetFontColor((not isLive) and UITheme.C.gold or UITheme.C.white)
+    elseif canAddMore then
+        refs.addWinLbl:SetText("+ 加开")
+        refs.addWinLbl:SetFontColor((not isLive) and UITheme.C.gold or UITheme.C.white)
+    else
+        refs.addWinLbl:SetText("选游戏")
+        refs.addWinLbl:SetFontColor((not isLive) and UITheme.C.gold or UITheme.C.textSub)
     end
 
     if not isLive then
@@ -2538,7 +2580,7 @@ function PcDesktopModal.Refresh()
         if hasWaitingCrewBoost then canOpen = true end
         local canForceBoost = (not canOpen) and selectedKey_ == "boost" and p1.pcOnline
             and (boostOrd ~= nil)
-            and (Work.CountSingleModeWindows(s) > 0 or Work.CountWindows(s, "raid") > 0 or #wins >= (Games.MAX_WINDOWS or 4))
+            and (#wins > 0 and Work.CountWindows(s, "boost") == 0)
             and (p1.st.en >= 10 and p1.st.fu > 5 and p1.st.he >= 20)
         refs.startBtnBg:SetDisabled((not canOpen) and (not canForceBoost))
         if canForceBoost then
@@ -2635,10 +2677,22 @@ function PcDesktopModal.Refresh()
             refs.cashOutLbl:SetText("切游戏 »")
             refs.cashOutLbl:SetFontColor(UITheme.C.darkText)
         else
+            local sameCount, sameSumCash = 0, 0
+            for _, w in ipairs(wins) do
+                if w.key == actG.key then
+                    sameCount = sameCount + 1
+                    sameSumCash = sameSumCash + (w.sessionCash or 0)
+                end
+            end
             refs.liveHeroImg:SetSource("Textures/ui_hd/icons/cash.png", 1.0)
-            refs.liveYieldLbl:SetText(string.format("+¥%.0f", winCash))
+            if sameCount >= 2 then
+                refs.liveYieldLbl:SetText(string.format("+¥%.0f", sameSumCash))
+                refs.liveEstValLbl:SetText(string.format("%d窗合计 · 熟%d", sameCount, floor(p1.skill[actG.key] or 5)))
+            else
+                refs.liveYieldLbl:SetText(string.format("+¥%.0f", winCash))
+                refs.liveEstValLbl:SetText(string.format("%s · 熟%d", actG.short, floor(p1.skill[actG.key] or 5)))
+            end
             refs.liveYieldLbl:SetFontColor(UITheme.C.gold)
-            refs.liveEstValLbl:SetText(string.format("%s · 熟%d", actG.short, floor(p1.skill[actG.key] or 5)))
             refs.cashOutBg:SetDisabled(false)
             refs.cashOutLbl:SetText("切游戏 »")
             refs.cashOutLbl:SetFontColor(UITheme.C.darkText)

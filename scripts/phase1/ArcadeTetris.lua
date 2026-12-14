@@ -211,7 +211,7 @@ local function settleLineClear(clearedRows)
     S.vfxList[#S.vfxList + 1] = {
         x = bx, y = by, t = 0, dur = 0.42, sz = 54 + cnt * 14,
     }
-    Audio.Play(cnt >= 2 and "wb_crit" or "wb_click")
+    Audio.Play("sfx_line_clear", 1.0, 0.95 + cnt * 0.06)
 
     if S.lines >= TARGET_LINES then
         finishRound("达成消行目标 · 满单交差!")
@@ -324,7 +324,7 @@ local function hardDrop()
     end
     S.score = S.score + moved * 3
     lockPiece()
-    Audio.Play("wb_click")
+    Audio.Play("sfx_wood_drop")
     return true
 end
 
@@ -343,7 +343,7 @@ local function holdCurrent()
     end
     S.lockTimer = 0
     S.lockResets = 0
-    Audio.Play("wb_click")
+    Audio.Play("sfx_card_flip")
     notifyRefresh()
     return true
 end

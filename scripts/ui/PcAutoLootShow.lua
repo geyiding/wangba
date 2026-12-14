@@ -256,7 +256,7 @@ local function spawnDmgFloat(st, meta, rng, customTxt)
     end
 end
 
-local function spawnLootFountain(st, s, win, drop, rng, isRealDrop)
+local function spawnLootFountain(st, s, win, drop, rng, isRealDrop, isBackground)
     st.headlineDrop = drop
     st.lootItems = {}
     local tier = drop.tier or "purple"
@@ -277,6 +277,14 @@ local function spawnLootFountain(st, s, win, drop, rng, isRealDrop)
         }
         st.headlineDrop = drop
     end
+
+    if win and s then
+        MiniPlayEngine.ApplyAutoShowMicroReward(s, st.gameKey, drop, win)
+    end
+    if isBackground then
+        return
+    end
+
     local tierCol = drop.color or { 205, 118, 255 }
     local count = (tier == "red" and 7) or (tier == "gold" and 6) or (tier == "purple" and 5) or 4
     local scatter = drop.scatterIcons or { drop.icon }
@@ -320,10 +328,6 @@ local function spawnLootFountain(st, s, win, drop, rng, isRealDrop)
             bounced = 0,
             vacDelay = (i - 1) * 0.05,
         }
-    end
-
-    if win and s then
-        MiniPlayEngine.ApplyAutoShowMicroReward(s, st.gameKey, drop, win)
     end
     local tierLevel = (tier == "red") and 3 or ((tier == "gold") and 2 or 1)
     if isRealDrop and (tier == "purple" or tier == "gold" or tier == "red") then
@@ -370,17 +374,19 @@ local function spawnLootFountain(st, s, win, drop, rng, isRealDrop)
     end
 end
 
-local function triggerBurst(st, s, win, rng, overrideDrop)
+local function triggerBurst(st, s, win, rng, overrideDrop, isBackground)
     st.phase = "burst"
     st.phaseT = 0
     st.bossHp = 0
-    st.shockwaveT = 0
-    st.screenFlashT = 0.26
+    st.shockwaveT = isBackground and 0 or 0
+    st.screenFlashT = isBackground and 0 or 0.26
     local meta = GAME_SHOW_META[st.gameKey] or GAME_SHOW_META.gold
-    spawnDmgFloat(st, meta, rng, meta.burstText)
+    if not isBackground then
+        spawnDmgFloat(st, meta, rng, meta.burstText)
+    end
     local isRealDrop = (overrideDrop ~= nil)
     local drop = overrideDrop or MiniPlayEngine.RollAutoShowDrop(s, st.gameKey, rng)
-    spawnLootFountain(st, s, win, drop, rng, isRealDrop)
+    spawnLootFountain(st, s, win, drop, rng, isRealDrop, isBackground)
 end
 
 function PcAutoLootShow.GetShowState(win, gameKey)
@@ -490,7 +496,7 @@ function PcAutoLootShow.GetPrewarmTextures()
     return out
 end
 
-function PcAutoLootShow.Tick(dt, s, win, rng)
+function PcAutoLootShow.Tick(dt, s, win, rng, isBackground)
     local step = min(max(dt or 0, 0), 0.10)
     local gk = (win and win.key) or (s and s.p1 and s.p1.activity) or "gold"
     local sk = getShowKey(win, gk)
@@ -503,18 +509,22 @@ function PcAutoLootShow.Tick(dt, s, win, rng)
     local meta = GAME_SHOW_META[gk] or GAME_SHOW_META.gold
 
     -- 推进漂浮伤害数字
-    for i = #st.dmgFloats, 1, -1 do
-        local f = st.dmgFloats[i]
-        f.age = f.age + step
-        f.x = (f.x or f.xNorm) + f.vx * step
-        f.xNorm = f.x
-        f.yNorm = f.yNorm + f.vy * step
-        if f.age >= f.life then
-            table.remove(st.dmgFloats, i)
+    if not isBackground then
+        for i = #st.dmgFloats, 1, -1 do
+            local f = st.dmgFloats[i]
+            f.age = f.age + step
+            f.x = (f.x or f.xNorm) + f.vx * step
+            f.xNorm = f.x
+            f.yNorm = f.yNorm + f.vy * step
+            if f.age >= f.life then
+                table.remove(st.dmgFloats, i)
+            end
         end
-    end
-    if st.screenFlashT > 0 then
-        st.screenFlashT = max(0, st.screenFlashT - step)
+        if st.screenFlashT > 0 then
+            st.screenFlashT = max(0, st.screenFlashT - step)
+        end
+    else
+        st.screenFlashT = 0
     end
 
     -- 若真实结算产出 pendingVisualDrop，则立即触发炫酷爆装演出
@@ -536,7 +546,7 @@ function PcAutoLootShow.Tick(dt, s, win, rng)
             microAmount = 0,
             microFans = 0,
         }
-        triggerBurst(st, s, win, rng, merged)
+        triggerBurst(st, s, win, rng, merged, isBackground)
         return st
     end
 
@@ -545,13 +555,15 @@ function PcAutoLootShow.Tick(dt, s, win, rng)
     if st.phase == "fight" then
         local prog = min(1.0, st.phaseT / FIGHT_DUR)
         st.bossHp = max(0.02, 1.0 - prog * 0.96)
-        st.hitAccum = st.hitAccum + step
-        if st.hitAccum >= meta.hitInterval then
-            st.hitAccum = 0
-            spawnDmgFloat(st, meta, rng)
+        if not isBackground then
+            st.hitAccum = st.hitAccum + step
+            if st.hitAccum >= meta.hitInterval then
+                st.hitAccum = 0
+                spawnDmgFloat(st, meta, rng)
+            end
         end
         if st.phaseT >= FIGHT_DUR then
-            triggerBurst(st, s, win, rng, nil)
+            triggerBurst(st, s, win, rng, nil, isBackground)
         end
     elseif st.phase == "burst" then
         st.shockwaveT = min(1.0, st.phaseT / BURST_DUR)

@@ -376,7 +376,11 @@ local function resolveMatchedRuns(matched, runs, pivotR, pivotC)
         if drop then S.lastPayout = drop; shownAmt = floor((drop.amount or 0) + 0.5) end
     end
     addFloat(shownAmt, S.combo >= 2 and "crit" or "heal", centerR, centerC)
-    Audio.Play(S.combo >= 2 and "wb_crit" or "wb_click")
+    if S.combo >= 2 then
+        Audio.Play("sfx_gem_sparkle", 1.0, min(1.38, 1.0 + (S.combo - 1) * 0.08))
+    else
+        Audio.Play("sfx_bubble_pop")
+    end
     collapseAndRefill()
     S.phase = "cascade"
     S.cascadeT = 0.24
@@ -417,7 +421,7 @@ local function triggerMagicBird(birdR, birdC, targetColor)
     addFloat(shownAmt, "crit", birdR, birdC)
     S.bannerText = string.format("魔力鸟全屏清 %d 枚! +¥%d", cleared, shownAmt)
     S.bannerT = 1.8
-    Audio.Play("wb_crit")
+    Audio.Play("sfx_magic_cast")
     collapseAndRefill()
     S.phase = "cascade"
     S.cascadeT = 0.28
@@ -435,7 +439,7 @@ local function beginSwap(r1, c1, r2, c2)
     S.board[r1][c1], S.board[r2][c2] = S.board[r2][c2], S.board[r1][c1]
     S.swapInfo = { r1 = r1, c1 = c1, r2 = r2, c2 = c2, t = 0, dur = 0.16 }
     S.phase = "swap_anim"
-    Audio.Play("wb_click")
+    Audio.Play("sfx_bubble_pop", 0.65, 1.12)
     return true
 end
 
@@ -464,7 +468,7 @@ function ArcadeMatch3.OnControl(ctrlId)
         S.hintPair = nil
         S.bannerText = "棋盘已重新洗牌!"
         S.bannerT = 1.2
-        Audio.Play("wb_click")
+        Audio.Play("sfx_card_flip")
         notifyRefresh()
         return true
     end

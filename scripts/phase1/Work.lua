@@ -261,30 +261,34 @@ function Work.CanOpenWindow(s, key, extraOpts)
         return false, string.format("电脑最多同时开 %d 个游戏窗口", maxWin)
     end
 
-    -- 独占专注校验：《八宝粥行动》一旦运行不可再开别的游戏，已开其他窗也不可开摸金
-    if g.exclusive and total >= 1 then
-        return false, "《八宝粥》需专注单开，请先关闭其他窗口"
-    end
-    if Work.CountWindows(s, "raid") >= 1 then
-        return false, "《八宝粥》运行中，无法同时多开其他游戏"
-    end
-
     if g.key == "companion" and (st.mo or 0) < (g.minMood or 45) then
         return false, string.format("陪玩需心情≥%d才能开麦（当前%d）", g.minMood or 45, math.floor(st.mo or 0))
     end
 
-    if g.multiMode == "single" then
-        if Work.CountWindows(s, key) >= 1 then
-            return false, g.short .. " 属实操接单类，禁同款多开"
+    -- 单开/独占游戏严格独享；多开仅允许开同一款游戏
+    if total >= 1 then
+        for _, w in ipairs(p1.windows or {}) do
+            local wg = Games.Get(w.key)
+            if wg.exclusive or wg.multiMode == "single" then
+                if w.key == key then
+                    return false, wg.short .. " 仅限单开，不可多开"
+                end
+                return false, string.format("《%s》仅限单开，请先关闭当前窗口", wg.short)
+            end
         end
-        if Work.CountSingleModeWindows(s) >= 1 then
-            return false, "已有实操窗运行中，可另开挂机类窗口"
+        if g.exclusive or g.multiMode == "single" then
+            return false, string.format("《%s》仅限单开，请先关闭其他窗口", g.short)
         end
-    else
-        local cap = g.maxSame or 1
-        if Work.CountWindows(s, key) >= cap then
-            return false, string.format("%s 最多同时开 %d 个窗口", g.short, cap)
+        for _, w in ipairs(p1.windows or {}) do
+            if w.key ~= key then
+                return false, string.format("多开仅限同款游戏，请先关《%s》", Games.Get(w.key).short)
+            end
         end
+    end
+
+    local cap = (g.exclusive or g.multiMode == "single") and 1 or (g.maxSame or 1)
+    if Work.CountWindows(s, key) >= cap then
+        return false, string.format("%s 最多同时开 %d 个窗口", g.short, cap)
     end
     return true, nil
 end
@@ -444,6 +448,20 @@ function Work.Practice(s, key, advanceMinutesFn)
     return true
 end
 
+local function relabelSameGameWindows(s, key)
+    local p1 = s and s.p1
+    if not p1 or not key then return end
+    local g = Games.Get(key)
+    local short = (g and g.short) or key
+    local idx = 0
+    for _, w in ipairs(p1.windows or {}) do
+        if w.key == key then
+            idx = idx + 1
+            w.label = (idx == 1) and short or (short .. "·" .. idx)
+        end
+    end
+end
+
 function Work.OpenWindow(s, key, extraOpts)
     local p1 = s.p1
     local ok, reason = Work.CanOpenWindow(s, key, extraOpts)
@@ -559,7 +577,7 @@ function Work.OpenWindow(s, key, extraOpts)
     p1.nextWinId = winId + 1
 
     local sameCnt = Work.CountWindows(s, key) + 1
-    local shortLbl = (g.multiMode == "multi" and sameCnt >= 2) and (g.short .. sameCnt) or g.short
+    local shortLbl = (g.multiMode == "multi" and sameCnt >= 2) and (g.short .. "·" .. sameCnt) or g.short
 
     local roundSlices = (key == "boost") and math.max(1, winBoostLeft) or (g.roundSlices or 2)
     local win = {
@@ -598,6 +616,7 @@ function Work.OpenWindow(s, key, extraOpts)
         pushWindowLog(s, win, "开启 " .. g.short .. " · " .. (winOrderTitle or (tostring(roundSlices * 30) .. "分/轮")))
     end
     p1.windows[#p1.windows + 1] = win
+    relabelSameGameWindows(s, key)
     p1.activeWinIdx = #p1.windows
     Work.SyncLegacyActivity(s)
     if wasEmpty then
@@ -639,30 +658,24 @@ function Work.ForceAcceptBoostOrder(s)
         return false
     end
 
-    -- 检查是否能靠关闭冲突窗口（独占/实操/满窗）腾出槽位
+    -- 单开/禁混开规则下，强切抢单需先清空当前全部运行中窗口
     local wins = p1.windows or {}
     local forfeited = {}
-    local maxWin = Work.GetMaxWindows(s)
-    if Work.CountWindows(s, "raid") > 0 or Work.CountSingleModeWindows(s) > 0 or #wins >= maxWin then
-        local kept = {}
-        local removedOne = false
+    if #wins > 0 then
         for _, w in ipairs(wins) do
-            local wg = Games.Get(w.key)
-            local shouldDrop = (w.key == "raid") or (wg.multiMode == "single")
-                or ((not removedOne) and (#wins >= maxWin))
-            if shouldDrop then
-                removedOne = true
-                if (w.roundProgress or 0) > 0 then
-                    forfeited[#forfeited + 1] = w.label
-                elseif w.key == "boost" and (w.boostLeft or 0) > 0 then
-                    forfeited[#forfeited + 1] = w.label .. "(押金没收)"
-                end
-            else
-                kept[#kept + 1] = w
+            if w.key == "boost" and (w.boostLeft or 0) > 0 then
+                local lostDep = math.max(0, tonumber(w.boostDeposit) or 40)
+                if lostDep > 0 then State.RecordExpense(s, lostDep, "invest") end
+                p1.boostLeft = 0
+                p1.boostDeposit = 0
+                p1.boostReward = 0
+                forfeited[#forfeited + 1] = w.label .. "(押金没收)"
+            elseif (w.roundProgress or 0) > 0 then
+                forfeited[#forfeited + 1] = w.label
             end
         end
-        p1.windows = kept
-        p1.activeWinIdx = math.min(#kept, math.max(1, p1.activeWinIdx or 1))
+        p1.windows = {}
+        p1.activeWinIdx = 0
         Work.SyncLegacyActivity(s)
     end
 
@@ -727,7 +740,11 @@ function Work.CloseWindow(s, idx)
     else
         State.Toast("已关闭游戏窗口：" .. (w and w.label or ""))
     end
+    local closedKey = w and w.key
     table.remove(wins, targetIdx)
+    if closedKey then
+        relabelSameGameWindows(s, closedKey)
+    end
     if #wins == 0 then
         p1.activeWinIdx = 0
     else
@@ -1303,7 +1320,11 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
 
     elseif act == "private" then
         -- 特色5：一刀999·贪玩私服——赞助¥800进服高爆元宝支持双开，开服第2天起随时跑路
-        local subMul = ((sameActCount or 1) >= 2 and win and win ~= p1.windows[1]) and 0.85 or 1.0
+        local firstPrivWin = nil
+        for _, w0 in ipairs(p1.windows or {}) do
+            if w0.key == "private" then firstPrivWin = w0; break end
+        end
+        local subMul = ((sameActCount or 1) >= 2 and win and firstPrivWin and win ~= firstPrivWin) and 0.85 or 1.0
         local skBonus = 1 + (p1.skill.private or 0) * 0.003
         local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
         local wan = (11 + rng:Next() * 8) * roundMul * skBonus * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * subMul * colMul

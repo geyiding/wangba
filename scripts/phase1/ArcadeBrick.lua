@@ -192,7 +192,7 @@ local function launchOrBoost()
             return false
         end
         S.phase = "play"
-        Audio.Play("wb_click")
+        Audio.Play("sfx_ball_bounce")
         notifyRefresh()
         return true
     end
@@ -206,7 +206,7 @@ local function launchOrBoost()
     end
     S.bannerText = "能量球微加速!"
     S.bannerT = 0.9
-    Audio.Play("wb_click")
+    Audio.Play("sfx_dash")
     return true
 end
 
@@ -296,7 +296,7 @@ local function applyCapsule(kind, cx, cy)
     S.bannerT = 1.6
     S.score = S.score + 120
     S.vfxList[#S.vfxList + 1] = { kind = "fire", x = cx, y = cy, t = 0, dur = 0.42, sz = 52 }
-    Audio.Play("wb_crit")
+    Audio.Play("sfx_gem_sparkle")
     notifyRefresh()
 end
 
@@ -345,7 +345,7 @@ function ArcadeBrick.Tick(dt)
             b.vx = max(-240, min(240, offset * 215))
             b.vy = -abs(b.vy)
             b.y = py - 7
-            Audio.Play("wb_click")
+            Audio.Play("sfx_ball_bounce")
         end
 
         -- 砖块碰撞
@@ -410,9 +410,9 @@ function ArcadeBrick.Tick(dt)
                         })
                     end
                     table.remove(S.bricks, j)
-                    Audio.Play(br.spr == 5 and "wb_crit" or "wb_click")
+                    Audio.Play(br.spr == 5 and "sfx_glass_break" or "sfx_crate_smash")
                 else
-                    Audio.Play("wb_click")
+                    Audio.Play("sfx_ball_bounce", 0.85, 1.16)
                 end
                 break
             end

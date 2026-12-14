@@ -267,7 +267,7 @@ function FantasyTurn.ExecuteCommand(cmdIdx)
         local a = ALLIES[1]
         spawnPop(S.view.x + S.view.w * a.rx, S.view.y + S.view.h * a.ry, cmd.heal, "heal")
         S.vfxList[#S.vfxList + 1] = { sheet = cmd.vfx, x = S.view.x + S.view.w * 0.70, y = S.view.y + S.view.h * 0.52, t = 0, dur = 0.4, sz = 92 }
-        Audio.Play("wb_cash")
+        Audio.Play("sfx_magic_cast")
     else
         local focus = firstAliveMob()
         for i, m in ipairs(S.mobs) do
@@ -284,7 +284,7 @@ function FantasyTurn.ExecuteCommand(cmdIdx)
             end
         end
         S.shakeT = 0.16
-        Audio.Play(cmdIdx <= 2 and "wb_bigdrop" or "wb_click")
+        Audio.Play(cmdIdx <= 2 and "sfx_magic_cast" or "sfx_sword_clash")
     end
 
     -- Check wave cleared
@@ -412,6 +412,7 @@ function FantasyTurn.AppraiseSlot(idx)
     local cx, cy, cw, ch = FantasyTurn.ForgeCardRect(idx, S.view.x, S.view.y, S.view.w, S.view.h)
     S.vfxList[#S.vfxList + 1] = { sheet = VFX_FIRE, x = cx + cw * 0.5, y = cy + ch * 0.5, t = 0, dur = 0.45, sz = 78 }
 
+    Audio.Play("sfx_anvil_forge")
     if item.tier == "red" then
         S.achieveTxt = "牛了！无级别啊"
         S.achieveT = 2.8
@@ -427,7 +428,6 @@ function FantasyTurn.AppraiseSlot(idx)
     else
         S.achieveTxt = "国标白板 · 继续冲!"
         S.achieveT = 1.5
-        Audio.Play("wb_click")
     end
 
     local allDone = true

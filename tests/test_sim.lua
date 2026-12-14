@@ -47,6 +47,7 @@ local SkillModal = W.SkillModal or require("ui/SkillModal")
 local TaskModal = W.TaskModal or require("ui/TaskModal")
 local BrowserModal = W.BrowserModal or require("ui/BrowserModal")
 local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
+local PcAutoLootShow = W.PcAutoLootShow or require("ui/PcAutoLootShow")
 local PcMiniPlayStage = W.PcMiniPlayStage or require("ui/PcMiniPlayStage")
 local ManualPlay = W.ManualPlay or require("phase1/ManualPlay")
 local TutorialGuide = W.TutorialGuide or require("ui/TutorialGuide")
@@ -240,25 +241,120 @@ do
     s.cash = s.cash + owedNow
     V.assert(GameEngine.RepayLoan(owedNow) and s.p1.loan.totalOwed == 0, "全额还清豹哥高利贷失败")
 
-    -- 验证摸金独占防多开 + 多开同游/异游并行累积 + 组队门槛与计数不加速消耗 + 每日账本汇总
-    s.cash = 1500
-    s.p1.st.en = 95; s.p1.st.fu = 90; s.p1.st.he = 90; s.p1.sleeping = false
+    -- 验证单开类独占 + 多开仅限同款 + 组队时间片不加速 + 一刀999命名/副窗公平性/后台微额掉落 + 旧档迁移清洗
+    s.cash = 4000
+    s.p1.st.en = 95; s.p1.st.fu = 90; s.p1.st.he = 90; s.p1.st.mo = 90; s.p1.sleeping = false
     V.assert(GameEngine.StartWork("raid"), "启动摸金失败")
     V.assert(GameEngine.OpenWorkWindow("gold") == false, "摸金运行时竟然允许再开别的窗口!")
     GameEngine.StopAllWork()
+    V.assert(GameEngine.StartWork("companion"), "启动暖心连麦失败")
+    V.assert(GameEngine.OpenWorkWindow("gold") == false, "连麦运行时竟然允许加开其他游戏!")
+    V.assert(GameEngine.OpenWorkWindow("companion") == false, "连麦竟然允许同款多开!")
+    GameEngine.StopAllWork()
+    V.assert(GameEngine.StartWork("tetris"), "启动经典代打失败")
+    V.assert(GameEngine.OpenWorkWindow("gold") == false, "经典代打运行时竟然允许加开挂机窗!")
+    GameEngine.StopAllWork()
+
     V.assert(GameEngine.StartWork("gold"), "启动代肝失败")
     V.assert(GameEngine.OpenWorkWindow("raid") == false, "已有其他窗口时竟然允许再开摸金!")
+    V.assert(GameEngine.OpenWorkWindow("companion") == false, "多开类运行时竟然允许加开连麦!")
+    V.assert(GameEngine.OpenWorkWindow("tetris") == false, "多开类运行时竟然允许加开经典代打!")
+    V.assert(GameEngine.OpenWorkWindow("private") == false, "多开竟然允许毒奶粉混开一刀999!")
+    V.assert(GameEngine.OpenWorkWindow("account") == false, "多开竟然允许毒奶粉混开梦幻东游!")
     V.assert(GameEngine.InteractBuddy("ajie", "squad") == false, "初遇低好感竟然允许组队!")
     s.p1.buddies.ajie.trust = 50
     V.assert(GameEngine.InteractBuddy("ajie", "squad"), "达标后阿杰组队失败")
     V.assert(s.p1.buddySlicesLeft == 6, "组队初始化时间片应为6")
-    V.assert(GameEngine.OpenWorkWindow("private"), "并行加开传世私服失败")
-    s.p1.wallets.gold = 0; s.p1.wallets.private = 0; Market.SyncGold(s)
+    V.assert(GameEngine.OpenWorkWindow("gold"), "同款加开第2个《毒奶粉》失败")
+    V.assert(s.p1.windows[1].label == "毒奶粉" and s.p1.windows[2].label == "毒奶粉·2", "同款多开标签应为 毒奶粉 / 毒奶粉·2")
+    s.p1.wallets.gold = 0; Market.SyncGold(s)
     GameEngine.AdvanceMinutes(60)
     V.assert(#s.p1.windows == 2, "多开窗口数异常")
-    V.assert((s.p1.windows[1].sessionGold or 0) > 0 and (s.p1.windows[2].sessionGold or 0) > 0, "多开时前置或后置窗口未各自累计收益!")
-    V.assert(Market.GetWallet(s, "gold") > 0 and Market.GetWallet(s, "private") > 0, "多开时各自货币钱包未同步增长!")
+    V.assert((s.p1.windows[1].sessionGold or 0) > 0 and (s.p1.windows[2].sessionGold or 0) > 0, "同款多开时前置或后置窗口未各自累计收益!")
+    V.assert(Market.GetWallet(s, "gold") > 0, "同款多开时钱包未增长!")
     V.assert(s.p1.buddySlicesLeft == 4, "多开2窗60分钟应只扣2个组队时间片，实际剩余:" .. tostring(s.p1.buddySlicesLeft))
+
+    -- ForceAcceptBoostOrder 在双开毒奶粉下应先清空多开窗再开农药单
+    local boostCutMulti = GameEngine.RollBoostOrder(s, "normal", "boost")
+    s.p1.boostDispatch.offers = { boostCutMulti }
+    s.p1.boostDispatch.active = boostCutMulti
+    V.assert(Work.ForceAcceptBoostOrder(s) == true, "双开毒奶粉时强切抢QQ急单失败!")
+    V.assert(#s.p1.windows == 1 and s.p1.windows[1].key == "boost", "强切抢单未清空旧多开窗口或未打开农药窗!")
+    GameEngine.StopAllWork()
+    s.p1.boostDispatch.active = nil
+    s.p1.boostDispatch.offers = {}
+
+    -- 一刀999：双开命名(一刀999 / 一刀999·2) + 关窗1后重命名 + 副窗0.85x公平折损 + 后台微额同步
+    s.cash = 2000; s.p1.st.en = 95; s.p1.st.fu = 90; s.p1.st.mo = 90
+    V.assert(GameEngine.StartWork("private"), "开第1个一刀999失败")
+    V.assert(GameEngine.OpenWorkWindow("private"), "开第2个一刀999失败")
+    V.assert(s.p1.windows[1].label == "一刀999" and s.p1.windows[2].label == "一刀999·2",
+        "一刀999双开命名错误，实际:" .. tostring(s.p1.windows[1].label) .. "," .. tostring(s.p1.windows[2].label))
+    V.assert(GameEngine.CloseWorkWindow(1) == true, "关闭第1个一刀999失败")
+    V.assert(#s.p1.windows == 1 and s.p1.windows[1].label == "一刀999", "关窗1后剩余一刀999未重编号为 一刀999!")
+    V.assert(GameEngine.OpenWorkWindow("private"), "补开第2个一刀999失败")
+    V.assert(s.p1.windows[1].label == "一刀999" and s.p1.windows[2].label == "一刀999·2", "补开后未规范为 一刀999 / 一刀999·2")
+
+    local prevPrivRng = GameEngine.rng.Next
+    GameEngine.rng.Next = function() return 0.5 end
+    s.p1.windows[1].sessionGold = 0; s.p1.windows[2].sessionGold = 0
+    s.p1.windows[1].roundProgress = 0; s.p1.windows[2].roundProgress = 0
+    Work.StepSlice(s, GameEngine.rng, false)
+    Work.StepSlice(s, GameEngine.rng, false)
+    GameEngine.rng.Next = prevPrivRng
+    local g1 = s.p1.windows[1].sessionGold or 0
+    local g2 = s.p1.windows[2].sessionGold or 0
+    V.assert(g1 > 0 and g2 > 0, "一刀999双开满轮收益未结算")
+    V.assert(math.abs((g2 / g1) - 0.85) < 0.03,
+        string.format("一刀999首窗应拿1.0x、次窗拿0.85x，实际 g1=%.2f g2=%.2f ratio=%.3f", g1, g2, g2 / g1))
+
+    -- 后台同款窗口也应同步获得 PcAutoLootShow 微额掉落（且不产生前台飞币/音频）
+    PcAutoLootShow.ResetAll()
+    s.p1.windows[1].pendingVisualDrop = nil; s.p1.windows[2].pendingVisualDrop = nil
+    s.p1.windows[1].sessionGold = 0; s.p1.windows[2].sessionGold = 0
+    s.p1.windows[1].autoLootCount = 0; s.p1.windows[2].autoLootCount = 0
+    s.p1.windows[1]._lastAutoRewardMin = -1; s.p1.windows[2]._lastAutoRewardMin = -1
+    s.minute = (s.minute or 600) + 2
+    for stepTick = 1, 60 do
+        PcAutoLootShow.Tick(0.08, s, s.p1.windows[1], GameEngine.rng, false)
+        PcAutoLootShow.Tick(0.08, s, s.p1.windows[2], GameEngine.rng, true)
+        if (s.p1.windows[1].autoLootCount or 0) >= 1 and (s.p1.windows[2].autoLootCount or 0) >= 1 then
+            break
+        end
+    end
+    V.assert((s.p1.windows[2].autoLootCount or 0) >= 1 and (s.p1.windows[2].sessionGold or 0) > 0,
+        "后台同款窗口未同步获得 PcAutoLootShow 微额掉落!")
+    PcAutoLootShow.ResetAll()
+
+    -- State.Migrate 旧档混开清洗 + 退还被清boost押金 + 修正 一刀9992 命名
+    local dirtyA = State.DeepCopy(s)
+    dirtyA.cash = 1000
+    dirtyA.p1.windows = {
+        { id = 1, key = "account", label = "梦幻东游" },
+        { id = 2, key = "companion", label = "暖心连麦" },
+        { id = 3, key = "boost", label = "农药峡谷", boostLeft = 2, boostDeposit = 55 },
+        { id = 4, key = "private", label = "一刀9992" },
+    }
+    dirtyA.p1.activeWinIdx = 2
+    local migA = State.Migrate(dirtyA)
+    V.assert(#migA.p1.windows == 1 and migA.p1.windows[1].key == "companion" and migA.p1.activeWinIdx == 1,
+        "Migrate 聚焦单开窗时未清洗其余冲突窗口")
+    V.assert(migA.cash == 1055, "Migrate 清理未完结 boost 窗时未退还押金!")
+
+    local dirtyB = State.DeepCopy(s)
+    dirtyB.p1.windows = {
+        { id = 1, key = "account", label = "梦幻东游" },
+        { id = 2, key = "private", label = "一刀999" },
+        { id = 3, key = "private", label = "一刀9992" },
+        { id = 4, key = "private", label = "一刀9993" },
+    }
+    dirtyB.p1.activeWinIdx = 3
+    local migB = State.Migrate(dirtyB)
+    V.assert(#migB.p1.windows == 2 and migB.p1.windows[1].key == "private" and migB.p1.windows[2].key == "private",
+        "Migrate 聚焦多开窗时未按同款与上限(2)清洗!")
+    V.assert(migB.p1.windows[1].label == "一刀999" and migB.p1.windows[2].label == "一刀999·2",
+        "Migrate 未规范 一刀9992 为 一刀999·2!")
+
     State.EnsureDailyLedger(s)
     V.assert((s.p1.dailyLedger.income or 0) > 0 and (s.p1.dailyLedger.expense or 0) > 0, "每日账本未记录当日收支")
     State.RolloverDailyLedger(s)
@@ -4494,11 +4590,13 @@ do
                                     deposit = 35, reward = 78, slices = 4, expireMin = 90,
                                     expiresAt = nowMin + 90,
                                 }
-                                if Work.OpenWindow(s, "boost") then
+                                if Work.ForceAcceptBoostOrder(s) then
                                     nextBoostAt = nowMin + 180
                                 end
                             end
-                            while Work.CanOpenWindow(s, "gold") do Work.OpenWindow(s, "gold") end
+                            if Work.CountWindows(s, "boost") == 0 then
+                                while Work.CanOpenWindow(s, "gold") do Work.OpenWindow(s, "gold") end
+                            end
                         elseif strategy == "raid_high" then
                             if (s.p1.skill.raid or 25) >= 35 and s.cash >= 900 then
                                 Work.SetRaidTier(s, 3)

@@ -215,10 +215,10 @@ local function finishStage()
     end
     if isFinal then
         S.phase = "victory"
-        Audio.Play("wb_mythic")
+        Audio.Play("sfx_victory")
     else
         loadStage(S.stageIdx + 1)
-        Audio.Play("wb_cash")
+        Audio.Play("sfx_glass_break")
     end
     if S.onRefresh then S.onRefresh() end
 end
@@ -304,7 +304,7 @@ function MobaLane.CastSkill(skillIdx, targetEnemyIdx)
 
     if hits > 0 then
         S.shakeT = (skillIdx >= 3) and 0.24 or 0.12
-        Audio.Play(skillIdx >= 3 and "wb_bigdrop" or "wb_click")
+        Audio.Play(skillIdx >= 3 and "sfx_magic_cast" or "sfx_sword_swing")
         checkStageClear()
         if S.onRefresh then S.onRefresh() end
     end
@@ -361,7 +361,7 @@ function MobaLane.TapCanvas(wx, wy, x, y, w, h)
             S.hp = min(S.maxHp, S.hp + 6)
             S.dodgeMsgT = 0.9
         end
-        Audio.Play("wb_click")
+        Audio.Play("sfx_magic_cast", 0.72)
         return true
     end
 
@@ -372,7 +372,7 @@ function MobaLane.TapCanvas(wx, wy, x, y, w, h)
         S.heroFrame = 2
         S.heroAnimT = 0.35
         S.dodgeMsgT = 1.0
-        Audio.Play("wb_click")
+        Audio.Play("sfx_dash")
         return true
     end
 

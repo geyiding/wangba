@@ -301,7 +301,7 @@ local function fireProjectile()
             t = 0,
         },
     }
-    Audio.Play("wb_click")
+    Audio.Play("sfx_bow_shot")
     notifyRefresh()
     return true
 end
@@ -399,7 +399,7 @@ local function triggerMidairAbility()
                 detonateAt(p.x, p.y, 44, 1.35, false)
                 p.alive = false
             end
-            Audio.Play("wb_crit")
+            Audio.Play("sfx_explosion")
         end
     end
     for _, np in ipairs(newList) do
@@ -717,7 +717,7 @@ function ArcadeSiege.Tick(dt)
                             b.vy = b.vy + p.vy * (0.36 / b.mass)
                             detonateAt(p.x, p.y, p.radius, p.dmg, p.shellIdx == 3)
                             p.alive = false
-                            Audio.Play("wb_crit")
+                            Audio.Play(p.shellIdx == 3 and "sfx_explosion" or "sfx_crate_smash")
                             break
                         end
                     end

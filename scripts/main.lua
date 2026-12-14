@@ -483,13 +483,13 @@ local function BuildRootUI()
             RefreshAllHud()
             return ok
         end,
-        onStartWork = function(key)
-            local ok = GameEngine.StartWork(key)
+        onStartWork = function(key, extraOpts)
+            local ok = GameEngine.StartWork(key, extraOpts)
             RefreshAllHud()
             return ok
         end,
-        onOpenWindow = function(key)
-            local ok = GameEngine.OpenWorkWindow(key)
+        onOpenWindow = function(key, extraOpts)
+            local ok = GameEngine.OpenWorkWindow(key, extraOpts)
             -- 默认亲自上手：有专属手操玩法的游戏，开窗后直接进手操（画在屏幕里）
             if ok and ManualPlay.HasMode(key) and not PcMiniPlayStage.IsOpen()
                 and PcDesktopModal.IsOpen() and not MultiOpenModal.IsOpen() then

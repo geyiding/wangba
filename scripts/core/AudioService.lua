@@ -6,6 +6,49 @@ local AudioService = {}
 
 local BGM_ASSET_PATH = "audio/Late_Night_Netcafe_Lo-Fi_20261203064533.mp3"
 
+-- 34 条本地仿真游戏音效静态清单（必须保留字面量完整路径，供 Maker 打包扫描）
+local SFX_MANIFEST = {
+    wb_click        = { path = "audio/sfx/wb_click.wav",        gain = 0.56, jitter = 0.06, fallback = "wb_click",   cd = 0.04 },
+    wb_cash         = { path = "audio/sfx/wb_cash.wav",         gain = 0.76, jitter = 0.04, fallback = "wb_cash",    cd = 0.05 },
+    wb_bigdrop      = { path = "audio/sfx/wb_bigdrop.wav",      gain = 0.86, jitter = 0.03, fallback = "wb_bigdrop", cd = 0.05 },
+    wb_mythic       = { path = "audio/sfx/wb_mythic.wav",       gain = 0.92, jitter = 0.02, fallback = "wb_mythic",  cd = 0.06 },
+    wb_crit         = { path = "audio/sfx/wb_crit.wav",         gain = 0.82, jitter = 0.05, fallback = "wb_crit",    cd = 0.04 },
+    wb_alert        = { path = "audio/sfx/wb_alert.wav",        gain = 0.68, jitter = 0.03, fallback = "wb_alert",   cd = 0.05 },
+    wb_eat          = { path = "audio/sfx/wb_eat.wav",          gain = 0.66, jitter = 0.04, fallback = "wb_eat",     cd = 0.05 },
+    wb_phone        = { path = "audio/sfx/wb_phone.wav",        gain = 0.72, jitter = 0.02, fallback = "wb_phone",   cd = 0.05 },
+    wb_upgrade      = { path = "audio/sfx/wb_upgrade.wav",      gain = 0.78, jitter = 0.03, fallback = "wb_upgrade", cd = 0.05 },
+    sfx_gun_shot    = { path = "audio/sfx/sfx_gun_shot.wav",    gain = 0.78, jitter = 0.05, fallback = "wb_crit",    cd = 0.04 },
+    sfx_gun_reload  = { path = "audio/sfx/sfx_gun_reload.wav",  gain = 0.72, jitter = 0.04, fallback = "wb_click",   cd = 0.05 },
+    sfx_lock_latch  = { path = "audio/sfx/sfx_lock_latch.wav",  gain = 0.76, jitter = 0.04, fallback = "wb_click",   cd = 0.04 },
+    sfx_chest_open  = { path = "audio/sfx/sfx_chest_open.wav",  gain = 0.80, jitter = 0.03, fallback = "wb_bigdrop", cd = 0.05 },
+    sfx_sword_swing = { path = "audio/sfx/sfx_sword_swing.wav", gain = 0.74, jitter = 0.07, fallback = "wb_click",   cd = 0.04 },
+    sfx_sword_clash = { path = "audio/sfx/sfx_sword_clash.wav", gain = 0.78, jitter = 0.06, fallback = "wb_crit",    cd = 0.04 },
+    sfx_explosion   = { path = "audio/sfx/sfx_explosion.wav",   gain = 0.84, jitter = 0.05, fallback = "wb_bigdrop", cd = 0.05 },
+    sfx_card_flip   = { path = "audio/sfx/sfx_card_flip.wav",   gain = 0.70, jitter = 0.05, fallback = "wb_click",   cd = 0.04 },
+    sfx_anvil_forge = { path = "audio/sfx/sfx_anvil_forge.wav", gain = 0.84, jitter = 0.04, fallback = "wb_crit",    cd = 0.05 },
+    sfx_magic_cast  = { path = "audio/sfx/sfx_magic_cast.wav",  gain = 0.78, jitter = 0.05, fallback = "wb_bigdrop", cd = 0.05 },
+    sfx_dash        = { path = "audio/sfx/sfx_dash.wav",        gain = 0.72, jitter = 0.06, fallback = "wb_click",   cd = 0.04 },
+    sfx_victory     = { path = "audio/sfx/sfx_victory.wav",     gain = 0.88, jitter = 0.01, fallback = "wb_mythic",  cd = 0.08 },
+    sfx_party_pop   = { path = "audio/sfx/sfx_party_pop.wav",   gain = 0.80, jitter = 0.05, fallback = "wb_bigdrop", cd = 0.05 },
+    sfx_rocket      = { path = "audio/sfx/sfx_rocket.wav",      gain = 0.84, jitter = 0.03, fallback = "wb_bigdrop", cd = 0.06 },
+    sfx_cheer       = { path = "audio/sfx/sfx_cheer.wav",       gain = 0.82, jitter = 0.02, fallback = "wb_mythic",  cd = 0.08 },
+    sfx_wood_drop   = { path = "audio/sfx/sfx_wood_drop.wav",   gain = 0.74, jitter = 0.06, fallback = "wb_click",   cd = 0.04 },
+    sfx_line_clear  = { path = "audio/sfx/sfx_line_clear.wav",  gain = 0.80, jitter = 0.03, fallback = "wb_bigdrop", cd = 0.04 },
+    sfx_bow_shot    = { path = "audio/sfx/sfx_bow_shot.wav",    gain = 0.74, jitter = 0.05, fallback = "wb_click",   cd = 0.04 },
+    sfx_crate_smash = { path = "audio/sfx/sfx_crate_smash.wav", gain = 0.80, jitter = 0.06, fallback = "wb_crit",    cd = 0.04 },
+    sfx_chain_hook  = { path = "audio/sfx/sfx_chain_hook.wav",  gain = 0.74, jitter = 0.04, fallback = "wb_click",   cd = 0.05 },
+    sfx_metal_grab  = { path = "audio/sfx/sfx_metal_grab.wav",  gain = 0.78, jitter = 0.05, fallback = "wb_cash",    cd = 0.04 },
+    sfx_bubble_pop  = { path = "audio/sfx/sfx_bubble_pop.wav",  gain = 0.72, jitter = 0.05, fallback = "wb_click",   cd = 0.04 },
+    sfx_gem_sparkle = { path = "audio/sfx/sfx_gem_sparkle.wav", gain = 0.82, jitter = 0.03, fallback = "wb_bigdrop", cd = 0.04 },
+    sfx_glass_break = { path = "audio/sfx/sfx_glass_break.wav", gain = 0.82, jitter = 0.04, fallback = "wb_crit",    cd = 0.04 },
+    sfx_ball_bounce = { path = "audio/sfx/sfx_ball_bounce.wav", gain = 0.70, jitter = 0.06, fallback = "wb_click",   cd = 0.04 },
+}
+
+local sfxAssetSounds_ = {}
+local sfxAssetLoading_ = {}
+local sfxAssetVoices_ = {}
+local sfxAssetCursor_ = 1
+
 local defined_ = false
 local inited_ = false
 local soundPlayerReady_ = false
@@ -108,6 +151,20 @@ local function defineSounds()
             buf:Mix(T.Bell(rate, T.Hz(64), 0.20), 0.25, 0.35)
             buf:Mix(T.Bell(rate, T.Hz(71), 0.24), 0.50, 0.48)
             buf:Mix(T.Bell(rate, T.Hz(76), 0.30), 0.72, 0.65)
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_crit", {
+        sampleRate = 24000, variants = 3, peak = 0.76,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.24)
+            local f = 780 + ctx.variant * 65
+            buf:Mix(T.Thump(rate, 0.10, 140, 52, 0.02, 0.05), 0.0, 0.75)
+            buf:Mix(T.Chirp(rate, 0.08, f, f * 0.48):Decay(0.04), 0.005, 0.70)
+            buf:Mix(T.Burst(rate, ctx.rng, 0.045, 0.02, { bandpass = 2400 }), 0.0, 0.45)
             return buf
         end,
     })
@@ -379,6 +436,11 @@ local function buildFallbackSfxBank()
         local env = math.exp(-tl / 0.13) * math.min(1, tl / 0.003)
         return (math.sin(twoPi * notes[idx] * t) + 0.35 * math.sin(twoPi * notes[idx] * 2 * t)) * 0.68 * env
     end)
+    fallbackSounds_.wb_crit = buildFallbackPcmSound(rate, 0.20, function(t, dur, twoPi)
+        local env = math.exp(-t / 0.06) * math.min(1, t / 0.002)
+        local f = 820 - 480 * (t / dur)
+        return (math.sin(twoPi * f * t) * 0.65 + math.sin(twoPi * 110 * t) * 0.45) * 0.68 * env
+    end)
     fallbackSounds_.wb_alert = buildFallbackPcmSound(rate, 0.24, function(t, _, twoPi)
         local f = (t < 0.11) and (520 - 1100 * t) or (460 - 1100 * (t - 0.11))
         local tl = (t < 0.11) and t or (t - 0.11)
@@ -518,6 +580,42 @@ local function refreshBgm(forceRestart)
     end
 end
 
+local function loadSfxAsset(key)
+    local spec = SFX_MANIFEST[key]
+    if not spec or not cache or not inited_ then return end
+    if sfxAssetSounds_[key] or sfxAssetLoading_[key] then return end
+    local function onLoaded(snd)
+        sfxAssetLoading_[key] = nil
+        if not snd or not inited_ then return end
+        local sz = (snd.GetDataSize and snd:GetDataSize()) or 0
+        local len = (snd.GetLength and snd:GetLength()) or 0
+        if sz > 0 or len > 0.02 then
+            sfxAssetSounds_[key] = snd
+        end
+    end
+    if cache.GetResourceAsync then
+        sfxAssetLoading_[key] = true
+        local ok = pcall(function()
+            cache:GetResourceAsync("Sound", spec.path, onLoaded)
+        end)
+        if not ok then
+            sfxAssetLoading_[key] = nil
+        end
+    elseif cache.GetResource then
+        local ok, snd = pcall(function()
+            return cache:GetResource("Sound", spec.path)
+        end)
+        if ok and snd then onLoaded(snd) end
+    end
+end
+
+local function preloadAllSfxAssets()
+    if not cache or not inited_ then return end
+    for key in pairs(SFX_MANIFEST) do
+        loadSfxAsset(key)
+    end
+end
+
 local function bindBgmSound(snd)
     if not snd or not audioScene_ or not inited_ then return false end
     local sz = (snd.GetDataSize and snd:GetDataSize()) or 0
@@ -569,6 +667,7 @@ function AudioService.Init(prefs)
             SoundPlayer.Register("wb_cash",      { bus = "Dry", max = 3, priority = 5, gain = 0.75 })
             SoundPlayer.Register("wb_bigdrop",   { bus = "Dry", max = 2, priority = 8, gain = 0.85 })
             SoundPlayer.Register("wb_mythic",    { bus = "Dry", max = 2, priority = 9, gain = 0.92 })
+            SoundPlayer.Register("wb_crit",      { bus = "Dry", max = 3, priority = 7, gain = 0.80 })
             SoundPlayer.Register("wb_alert",     { bus = "Dry", max = 2, priority = 6, gain = 0.65 })
             SoundPlayer.Register("wb_eat",       { bus = "Dry", max = 2, priority = 4, gain = 0.60 })
             SoundPlayer.Register("wb_phone",     { bus = "Dry", max = 2, priority = 7, gain = 0.70 })
@@ -580,7 +679,7 @@ function AudioService.Init(prefs)
             SoundPlayer.Register("wb_bgm_night", { bus = "Ambient", gain = 0.38 })
             SoundSynth.Prepare({
                 "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade",
-                "wb_bigdrop", "wb_mythic", "wb_scratch", "wb_reel_tick", "wb_reel_lock",
+                "wb_bigdrop", "wb_mythic", "wb_crit", "wb_scratch", "wb_reel_tick", "wb_reel_lock",
                 "wb_grand_bell", "wb_bgm_night",
             })
         end)
@@ -593,6 +692,18 @@ function AudioService.Init(prefs)
     else
         pcall(buildFallbackSfxBank)
     end
+
+    -- 为 34 条真实采样 .wav 创建 10 声道并发播放池，并异步预加载
+    if audioScene_ and #sfxAssetVoices_ == 0 then
+        for i = 1, 10 do
+            local n = audioScene_:CreateChild("SfxWavVoice" .. i)
+            local src = n:CreateComponent("SoundSource")
+            src:SetSoundType("Dry")
+            sfxAssetVoices_[i] = src
+        end
+        sfxAssetCursor_ = 1
+    end
+    preloadAllSfxAssets()
 
     -- 异步加载成品 MP3（移动端 DWP 下载就绪后再平滑接管 BGM）
     if cache then
@@ -628,7 +739,7 @@ function AudioService.Init(prefs)
                 audioEventSO_:SubscribeToEvent("AppWillEnterBackground", onBg)
                 audioEventSO_:SubscribeToEvent("AppDidEnterBackground", onBg)
                 audioEventSO_:SubscribeToEvent("AppWillEnterForeground", onFg)
-                audioEventSO_:SubscribeToEvent("AppDidEnterForebackground", onFg)
+                audioEventSO_:SubscribeToEvent("AppDidEnterForeground", onFg)
             end
         end)
     end
@@ -719,31 +830,63 @@ function AudioService.SetPaused(paused)
     refreshBgm(false)
 end
 
-function AudioService.Play(name, gainMul)
+function AudioService.Play(name, gainMul, pitchMul)
     if not inited_ then return end
     ensureDeviceAwake(false)
     unlocked_ = true
     refreshBgm(false)
     if not prefsRef.sfxOn then return end
+    local spec = SFX_MANIFEST[name]
+    local cd = (spec and spec.cd) or 0.05
     local last = lastPlay_[name] or -1
-    if nowTime_ - last < 0.05 then return end
+    if nowTime_ - last < cd then return end
     lastPlay_[name] = nowTime_
+
+    local wavSnd = sfxAssetSounds_[name]
+    if wavSnd and #sfxAssetVoices_ > 0 then
+        local okWav = pcall(function()
+            local src = sfxAssetVoices_[sfxAssetCursor_]
+            sfxAssetCursor_ = (sfxAssetCursor_ % #sfxAssetVoices_) + 1
+            if not src then error("no voice") end
+            local j = (spec and spec.jitter) or 0
+            local jDelta = (j > 0) and ((math.random() * 2 - 1) * j) or 0
+            local pitch = math.max(0.75, math.min(1.45, (pitchMul or 1.0) * (1.0 + jDelta)))
+            local baseFreq = (wavSnd.GetFrequency and wavSnd:GetFrequency()) or 22050
+            if baseFreq <= 0 then baseFreq = 22050 end
+            -- 复用 SoundSource 必须显式传入目标采样率，防止沿用上一声道的频率
+            local playFreq = math.max(8000, math.floor(baseFreq * pitch + 0.5))
+            local gain = math.min(1.0, math.max(0.0, ((spec and spec.gain) or 0.78) * (gainMul or 1.0)))
+            src:Play(wavSnd, playFreq, gain)
+        end)
+        if okWav then return end
+    elseif spec then
+        loadSfxAsset(name)
+    end
+
+    local fbName = (spec and spec.fallback) or name
     if soundPlayerReady_ and SoundPlayer then
         pcall(function()
-            SoundPlayer.Play(name, { gain = gainMul or 1 })
+            SoundPlayer.Play(fbName, { gain = gainMul or 1 })
         end)
     else
-        local snd = fallbackSounds_[name]
+        local snd = fallbackSounds_[fbName]
         if snd and #fallbackVoices_ > 0 then
             pcall(function()
                 local src = fallbackVoices_[fallbackVoiceCursor_]
                 fallbackVoiceCursor_ = (fallbackVoiceCursor_ % #fallbackVoices_) + 1
                 if src then
-                    src:Play(snd, 0, 0.65 * (gainMul or 1))
+                    local baseFreq = (snd.GetFrequency and snd:GetFrequency()) or 24000
+                    if baseFreq <= 0 then baseFreq = 24000 end
+                    local pitch = math.max(0.75, math.min(1.45, pitchMul or 1.0))
+                    src:Play(snd, math.floor(baseFreq * pitch + 0.5), 0.65 * (gainMul or 1))
                 end
             end)
         end
     end
+end
+
+function AudioService.GetSfxManifest()
+    return SFX_MANIFEST
 end
 
 function AudioService.Vibrate(kind)
@@ -788,6 +931,13 @@ function AudioService.Shutdown()
     end
     fallbackVoices_ = {}
     fallbackSounds_ = {}
+    for _, v in ipairs(sfxAssetVoices_) do
+        pcall(function() v:StopImmediate() end)
+    end
+    sfxAssetVoices_ = {}
+    sfxAssetSounds_ = {}
+    sfxAssetLoading_ = {}
+    sfxAssetCursor_ = 1
     if inited_ and soundPlayerReady_ and SoundPlayer then
         pcall(function()
             SoundPlayer.StopAll(0.1)

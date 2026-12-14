@@ -201,7 +201,7 @@ function LivePkStage.PickTalent(idx)
         S.hotChoice = (S.hotChoice % 3) + 1
         local fxX = (sx + sw * 0.5 - (S.view.x or 0)) / max(1, S.view.w or 320)
         if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.68, fxX = fxX, fxY = 0.65 }) end
-        Audio.Play("wb_cash")
+        Audio.Play("sfx_party_pop")
     else
         S.phase = "sprint_pk"
         S.timeLeft = 16.0
@@ -212,7 +212,7 @@ function LivePkStage.PickTalent(idx)
         if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.80, fxX = fxX, fxY = 0.65 }) end
         spawnGiftOrb(true)
         spawnGiftOrb(true)
-        Audio.Play("wb_bigdrop")
+        Audio.Play("sfx_cheer")
     end
     if S.onRefresh then S.onRefresh() end
     return true
@@ -232,7 +232,7 @@ function LivePkStage.HypeRocket()
     S.bannerText = isClimax and "★ 终局双倍暴击! 超级火箭升空!" or "超级火箭升空 · 双倍冲刺!"
     S.rocketBannerT = 1.6
     S.vfxList[#S.vfxList + 1] = { sheet = VFX_FIRE, x = cx, y = cy, t = 0, dur = 0.44, sz = 108 }
-    Audio.Play("wb_bigdrop")
+    Audio.Play("sfx_rocket")
     if S.onRefresh then S.onRefresh() end
     return true
 end
@@ -244,7 +244,7 @@ function LivePkStage.CatchGift(idx)
     addOurPoints(g.pts, gx, gy, g.big)
     S.vfxList[#S.vfxList + 1] = { sheet = VFX_BURST, x = gx, y = gy, t = 0, dur = 0.34, sz = 72 }
     table.remove(S.gifts, idx)
-    Audio.Play(g.big and "wb_bigdrop" or "wb_cash")
+    Audio.Play(g.big and "sfx_party_pop" or "wb_cash")
     if S.onRefresh then S.onRefresh() end
     return true
 end
@@ -354,7 +354,7 @@ function LivePkStage.Tick(dt)
                         isRoundEnd = true,
                     })
                 end
-                Audio.Play("wb_mythic")
+                Audio.Play("sfx_cheer")
                 if S.onRefresh then S.onRefresh() end
             end
         end
