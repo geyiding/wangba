@@ -55,6 +55,181 @@ function CoverPortrait:Render(nvg)
     nvgRestore(nvg)
 end
 
+-- 休息过夜极简三列 KPI 横条（本轮收入 / 本轮支出 / 持有现金）
+local RestKpiStrip = UI.Widget:Extend("NarrativeRestKpiStrip")
+function RestKpiStrip:Init(props)
+    props = props or {}
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._inc = 0
+    self._exp = 0
+    self._cash = 0
+end
+function RestKpiStrip:SetData(inc, exp, cash)
+    self._inc = math.floor((inc or 0) + 0.5)
+    self._exp = math.floor((exp or 0) + 0.5)
+    self._cash = math.floor((cash or 0) + 0.5)
+end
+function RestKpiStrip:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, 10)
+    nvgFillColor(nvg, nvgRGBA(18, 28, 48, 185))
+    nvgFill(nvg)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 42))
+    nvgStroke(nvg)
+
+    local cw = l.w / 3
+    for i = 1, 2 do
+        local sx = l.x + cw * i
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, sx, l.y + 9)
+        nvgLineTo(nvg, sx, l.y + l.h - 9)
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 36))
+        nvgStroke(nvg)
+    end
+
+    local cols = {
+        { lbl = "本轮收入", val = string.format("+¥%d", math.max(0, self._inc)), col = { 92, 228, 162 } },
+        { lbl = "本轮支出", val = string.format("-¥%d", math.max(0, self._exp)), col = { 255, 118, 126 } },
+        { lbl = "持有现金", val = string.format("¥%d", self._cash), col = { 255, 214, 96 } },
+    }
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    for i, item in ipairs(cols) do
+        local cx = l.x + cw * (i - 0.5)
+        nvgFontSize(nvg, 10.5)
+        nvgFillColor(nvg, nvgRGBA(190, 206, 232, 225))
+        nvgText(nvg, cx, l.y + 15, item.lbl, nil)
+        nvgFontSize(nvg, 15.5)
+        nvgFillColor(nvg, nvgRGBA(item.col[1], item.col[2], item.col[3], 255))
+        nvgText(nvg, cx, l.y + 34, item.val, nil)
+    end
+    nvgRestore(nvg)
+end
+
+-- 休息过夜立绘选卡（复用夜景插画全幅铺底 + 柔和暗角渐变 + 金边高亮勾标）
+local RestChoiceCard = UI.Widget:Extend("NarrativeRestChoiceCard")
+function RestChoiceCard:Init(props)
+    props = props or {}
+    props.pointerEvents = "auto"
+    UI.Widget.Init(self, props)
+    self._img = UITheme.ResolvePath(props.img or "Textures/ui_hd/sleep/sleep_seat_night.png")
+    self._title = props.title or ""
+    self._price = props.price or "免费"
+    self._tag = props.tag or ""
+    self._isFree = props.isFree == true
+    self._selected = false
+    self._disabled = false
+    self._accent = props.accent or { 145, 175, 215 }
+end
+function RestChoiceCard:SetCardData(d)
+    if not d then return end
+    if d.img then self._img = UITheme.ResolvePath(d.img) end
+    self._title = d.title or ""
+    self._price = d.price or ""
+    self._tag = d.tag or ""
+    self._isFree = d.isFree == true
+    self._selected = d.selected == true
+    self._disabled = d.disabled == true
+    if d.accent then self._accent = d.accent end
+end
+function RestChoiceCard:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    local r = 10
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
+
+    if not UITheme.DrawImageRounded(nvg, self._img, l.x, l.y, l.w, l.h, r, self._disabled and 0.44 or 1.0, "cover") then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
+        nvgFillColor(nvg, nvgRGBA(24, 34, 58, 225))
+        nvgFill(nvg)
+    end
+
+    -- 底部柔和压暗遮罩确保夜景文字一目了然
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y + l.h * 0.42, l.w, l.h * 0.58, r)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y + l.h * 0.44, l.x, l.y + l.h,
+        nvgRGBA(8, 12, 24, 0), nvgRGBA(8, 12, 24, 244)))
+    nvgFill(nvg)
+
+    -- 边框：选中为耀金高亮框，其余轻柔描边
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x + 1, l.y + 1, l.w - 2, l.h - 2, r)
+    if self._selected then
+        nvgStrokeWidth(nvg, 2.3)
+        nvgStrokeColor(nvg, nvgRGBA(255, 212, 86, 250))
+    elseif self._disabled then
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(135, 145, 165, 90))
+    else
+        nvgStrokeWidth(nvg, 1.1)
+        nvgStrokeColor(nvg, nvgRGBA(self._accent[1], self._accent[2], self._accent[3], 135))
+    end
+    nvgStroke(nvg)
+
+    -- 右上角选中矢量对勾圆标
+    if self._selected then
+        local bx, by = l.x + l.w - 13, l.y + 13
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, bx, by, 8.5)
+        nvgFillColor(nvg, nvgRGBA(248, 204, 82, 252))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, bx - 4.0, by + 0.2)
+        nvgLineTo(nvg, bx - 1.0, by + 3.2)
+        nvgLineTo(nvg, bx + 4.4, by - 3.2)
+        nvgStrokeWidth(nvg, 2.0)
+        nvgStrokeColor(nvg, nvgRGBA(28, 20, 8, 255))
+        nvgStroke(nvg)
+    elseif self._disabled then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x + 6, l.y + 6, 48, 16, 8)
+        nvgFillColor(nvg, nvgRGBA(168, 38, 46, 224))
+        nvgFill(nvg)
+        nvgFontFace(nvg, UITheme.fontFace or "sans")
+        nvgFontSize(nvg, 9.5)
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+        nvgFillColor(nvg, nvgRGBA(255, 232, 232, 255))
+        nvgText(nvg, l.x + 30, l.y + 14, "现金不足", nil)
+    end
+
+    -- 底部渠道名、价签、核心增益徽章
+    local cx = l.x + l.w * 0.5
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    nvgFontSize(nvg, 13)
+    nvgFillColor(nvg, nvgRGBA(255, 250, 238, self._disabled and 190 or 255))
+    nvgText(nvg, cx, l.y + l.h - 46, self._title, nil)
+
+    nvgFontSize(nvg, 13.5)
+    if self._isFree then
+        nvgFillColor(nvg, nvgRGBA(98, 232, 168, self._disabled and 180 or 255))
+    else
+        nvgFillColor(nvg, self._disabled and nvgRGBA(255, 138, 145, 235) or nvgRGBA(255, 214, 92, 255))
+    end
+    nvgText(nvg, cx, l.y + l.h - 29, self._price, nil)
+
+    if self._tag ~= "" then
+        local pw = math.min(l.w - 10, 74)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - pw * 0.5, l.y + l.h - 19, pw, 14, 7)
+        nvgFillColor(nvg, nvgRGBA(28, 42, 68, 205))
+        nvgFill(nvg)
+        nvgFontSize(nvg, 9.5)
+        nvgFillColor(nvg, nvgRGBA(198, 224, 255, 240))
+        nvgText(nvg, cx, l.y + l.h - 12, self._tag, nil)
+    end
+
+    nvgRestore(nvg)
+end
+
 local function setVis(w, v)
     if not w then return end
     local show = not not v
@@ -170,11 +345,203 @@ function MarketChart:Render(nvg)
     nvgRestore(nvg)
 end
 
+-- 休息过夜极简三列 KPI 横条（本轮收入 / 本轮支出 / 持有现金）
+local RestKpiStrip = UI.Widget:Extend("NarrativeRestKpiStrip")
+function RestKpiStrip:Init(props)
+    props = props or {}
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+    self._inc = 0
+    self._exp = 0
+    self._cash = 0
+end
+function RestKpiStrip:SetData(inc, exp, cash)
+    self._inc = math.floor((inc or 0) + 0.5)
+    self._exp = math.floor((exp or 0) + 0.5)
+    self._cash = math.floor((cash or 0) + 0.5)
+end
+function RestKpiStrip:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, 10)
+    nvgFillColor(nvg, nvgRGBA(18, 28, 48, 185))
+    nvgFill(nvg)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 42))
+    nvgStroke(nvg)
+
+    local cw = l.w / 3
+    for i = 1, 2 do
+        local sx = l.x + cw * i
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, sx, l.y + 9)
+        nvgLineTo(nvg, sx, l.y + l.h - 9)
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 36))
+        nvgStroke(nvg)
+    end
+
+    local cols = {
+        { lbl = "本轮收入", val = string.format("+¥%d", math.max(0, self._inc)), col = { 92, 228, 162 } },
+        { lbl = "本轮支出", val = string.format("-¥%d", math.max(0, self._exp)), col = { 255, 118, 126 } },
+        { lbl = "持有现金", val = string.format("¥%d", self._cash), col = { 255, 214, 96 } },
+    }
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    for i, item in ipairs(cols) do
+        local cx = l.x + cw * (i - 0.5)
+        nvgFontSize(nvg, 10.5)
+        nvgFillColor(nvg, nvgRGBA(190, 206, 232, 225))
+        nvgText(nvg, cx, l.y + 15, item.lbl, nil)
+        nvgFontSize(nvg, 15.5)
+        nvgFillColor(nvg, nvgRGBA(item.col[1], item.col[2], item.col[3], 255))
+        nvgText(nvg, cx, l.y + 34, item.val, nil)
+    end
+    nvgRestore(nvg)
+end
+
+-- 休息过夜立绘选卡（复用夜景插画全幅铺底 + 柔和暗角渐变 + 金边高亮勾标）
+local RestChoiceCard = UI.Widget:Extend("NarrativeRestChoiceCard")
+function RestChoiceCard:Init(props)
+    props = props or {}
+    props.pointerEvents = "auto"
+    UI.Widget.Init(self, props)
+    self._img = UITheme.ResolvePath(props.img or "Textures/ui_hd/sleep/sleep_seat_night.png")
+    self._title = props.title or ""
+    self._price = props.price or "免费"
+    self._tag = props.tag or ""
+    self._isFree = props.isFree == true
+    self._selected = false
+    self._disabled = false
+    self._accent = props.accent or { 145, 175, 215 }
+end
+function RestChoiceCard:SetCardData(d)
+    if not d then return end
+    if d.img then self._img = UITheme.ResolvePath(d.img) end
+    self._title = d.title or ""
+    self._price = d.price or ""
+    self._tag = d.tag or ""
+    self._isFree = d.isFree == true
+    self._selected = d.selected == true
+    self._disabled = d.disabled == true
+    if d.accent then self._accent = d.accent end
+end
+function RestChoiceCard:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    local r = 10
+    nvgSave(nvg)
+    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
+
+    if not UITheme.DrawImageRounded(nvg, self._img, l.x, l.y, l.w, l.h, r, self._disabled and 0.44 or 1.0, "cover") then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
+        nvgFillColor(nvg, nvgRGBA(24, 34, 58, 225))
+        nvgFill(nvg)
+    end
+
+    -- 底部柔和压暗遮罩确保夜景文字一目了然
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y + l.h * 0.42, l.w, l.h * 0.58, r)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y + l.h * 0.44, l.x, l.y + l.h,
+        nvgRGBA(8, 12, 24, 0), nvgRGBA(8, 12, 24, 244)))
+    nvgFill(nvg)
+
+    -- 边框：选中为耀金高亮框，其余轻柔描边
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x + 1, l.y + 1, l.w - 2, l.h - 2, r)
+    if self._selected then
+        nvgStrokeWidth(nvg, 2.3)
+        nvgStrokeColor(nvg, nvgRGBA(255, 212, 86, 250))
+    elseif self._disabled then
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(135, 145, 165, 90))
+    else
+        nvgStrokeWidth(nvg, 1.1)
+        nvgStrokeColor(nvg, nvgRGBA(self._accent[1], self._accent[2], self._accent[3], 135))
+    end
+    nvgStroke(nvg)
+
+    -- 右上角选中矢量对勾圆标
+    if self._selected then
+        local bx, by = l.x + l.w - 13, l.y + 13
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, bx, by, 8.5)
+        nvgFillColor(nvg, nvgRGBA(248, 204, 82, 252))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, bx - 4.0, by + 0.2)
+        nvgLineTo(nvg, bx - 1.0, by + 3.2)
+        nvgLineTo(nvg, bx + 4.4, by - 3.2)
+        nvgStrokeWidth(nvg, 2.0)
+        nvgStrokeColor(nvg, nvgRGBA(28, 20, 8, 255))
+        nvgStroke(nvg)
+    elseif self._disabled then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x + 6, l.y + 6, 48, 16, 8)
+        nvgFillColor(nvg, nvgRGBA(168, 38, 46, 224))
+        nvgFill(nvg)
+        nvgFontFace(nvg, UITheme.fontFace or "sans")
+        nvgFontSize(nvg, 9.5)
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+        nvgFillColor(nvg, nvgRGBA(255, 232, 232, 255))
+        nvgText(nvg, l.x + 30, l.y + 14, "现金不足", nil)
+    end
+
+    -- 底部渠道名、价签、核心增益徽章
+    local cx = l.x + l.w * 0.5
+    nvgFontFace(nvg, UITheme.fontFace or "sans")
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    nvgFontSize(nvg, 13)
+    nvgFillColor(nvg, nvgRGBA(255, 250, 238, self._disabled and 190 or 255))
+    nvgText(nvg, cx, l.y + l.h - 46, self._title, nil)
+
+    nvgFontSize(nvg, 13.5)
+    if self._isFree then
+        nvgFillColor(nvg, nvgRGBA(98, 232, 168, self._disabled and 180 or 255))
+    else
+        nvgFillColor(nvg, self._disabled and nvgRGBA(255, 138, 145, 235) or nvgRGBA(255, 214, 92, 255))
+    end
+    nvgText(nvg, cx, l.y + l.h - 29, self._price, nil)
+
+    if self._tag ~= "" then
+        local pw = math.min(l.w - 10, 74)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - pw * 0.5, l.y + l.h - 19, pw, 14, 7)
+        nvgFillColor(nvg, nvgRGBA(28, 42, 68, 205))
+        nvgFill(nvg)
+        nvgFontSize(nvg, 9.5)
+        nvgFillColor(nvg, nvgRGBA(198, 224, 255, 240))
+        nvgText(nvg, cx, l.y + l.h - 12, self._tag, nil)
+    end
+
+    nvgRestore(nvg)
+end
+
 -- ---------------------------------------------------------------------------
 -- 2) 构建全部 Narrative 弹窗
 -- ---------------------------------------------------------------------------
 function NarrativeModals.BuildAll(onActionRefresh)
     local built = {}
+    if cache then
+        local prewarm = {
+            "Textures/ui_hd/sleep/sleep_seat_night.png",
+            "Textures/ui_hd/sleep/sleep_hostel_night.png",
+            "Textures/ui_hd/sleep/sleep_bath_night.png",
+            "Textures/ui_hd/sleep/sleep_home_night.png",
+            "Textures/ui_hd/icons/nav_sleep.png",
+            "Textures/ui_hd/icons/gold.png",
+        }
+        pcall(function()
+            if cache.DownloadResources then
+                cache:DownloadResources(prewarm)
+            elseif cache.GetResource then
+                for _, tex in ipairs(prewarm) do cache:GetResource("Texture2D", tex) end
+            end
+        end)
+    end
 
     -- A. 事件/电话弹窗（最大化立绘 108×108 cover 直出 + 第2步结果回执卡）
     evRefs.portrait = CoverPortrait { src = "Textures/ui_hd/portraits/npc_mom.png", width = 108, height = 108, flexShrink = 0 }
@@ -891,69 +1258,133 @@ function NarrativeModals.BuildAll(onActionRefresh)
     ordRefs.title = ordTitle
     built[#built + 1] = ordOv
 
-    -- K. 精力归零周期结算 + 收支对账单 + 纯文选择过夜方式（保留项目外框，复刻概念对账单排版）
+    -- K. 精力归零周期结算 + 极简 3 列 KPI + 急售出金条 + 并排立绘选卡过夜弹窗
     restRefs.title = UI.Label {
-        text = "你累倒了，需要休息", fontSize = 15.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "今晚去哪睡", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     restRefs.netLbl = UI.Label {
-        text = "净赚 +¥0", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap",
+        text = "净赚 +¥0", fontSize = 12, fontWeight = "normal", color = UITheme.C.gold, whiteSpace = "nowrap",
     }
     local netBadge = UI.Panel {
         height = 26, paddingHorizontal = 10, justifyContent = "center", alignItems = "center", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { UITheme.NineSlice { preset = "pill" }, restRefs.netLbl },
     }
-    restRefs.ledgerTable = CycleLedgerWidget.CycleLedgerTable { width = "100%", height = 254 }
+    restRefs.kpiStrip = RestKpiStrip { width = "100%", height = 50, flexShrink = 0 }
+    restRefs.sellInfoLbl = UI.Label {
+        text = "仓库暂无可出金", fontSize = 12.5, fontWeight = "normal", color = UITheme.C.text,
+        flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+    }
     restRefs.sellBtn = UITheme.Button {
-        text = "现价急售出金", width = "100%", height = 34, fontSize = 12, paddingHorizontal = 8,
+        text = "现价出金", width = 94, height = 28, fontSize = 11.5, paddingHorizontal = 6, flexShrink = 0,
         variant = "gold",
         onClick = function()
             local s = GameEngine.state
             if not s then return end
             if Market.SpotSellAll(s) then
+                Audio.Play("wb_coin")
                 NarrativeModals.OpenRestPrompt()
                 if onActionRefresh then onActionRefresh() end
             end
         end,
     }
-    restRefs.btns = {}
-    local restBtnsCol = {}
-    for _, opt in ipairs(SleepCfg.OPTIONS) do
-        local b = UITheme.Button {
-            text = opt.name, width = "100%", height = 34, fontSize = 12, paddingHorizontal = 8,
-            variant = (opt.id == "bath") and "gold" or ((opt.id == "seat") and "slate" or "cyan"),
-            onClick = function()
-                if GameEngine.RestAndAdvance(opt.id) then
-                    closeAll()
-                    SleepCutsceneOverlay.Play(opt.id, nil, function()
-                        if onActionRefresh then onActionRefresh() end
-                    end)
+    local sellBar = UI.Row {
+        width = "100%", height = 38, paddingHorizontal = 10, gap = 8, alignItems = "center", flexShrink = 0,
+        borderWidth = 0, backgroundColor = { 22, 32, 56, 185 }, borderRadius = 9,
+        children = {
+            UITheme.HDImage { src = "Textures/ui_hd/icons/gold.png", width = 20, height = 20, flexShrink = 0 },
+            restRefs.sellInfoLbl,
+            restRefs.sellBtn,
+        },
+    }
+
+    restRefs.selectedId = "seat"
+    restRefs.hasCoins = false
+    restRefs.cardMeta = {}
+    restRefs.cards = {}
+    restRefs.confirmBtn = UITheme.Button {
+        text = "去休息", width = "100%", height = 42, fontSize = 14, paddingHorizontal = 12,
+        variant = "gold",
+        onClick = function()
+            local sel = restRefs.selectedId or "seat"
+            local s = GameEngine.state
+            local opt = SleepCfg.Get(sel)
+            local dis = s and ((opt.cost or 0) > 0 and (s.cash or 0) < opt.cost)
+            if dis then
+                State.Toast(restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，请选网吧趴睡")
+                return
+            end
+            if GameEngine.RestAndAdvance(sel) then
+                closeAll()
+                SleepCutsceneOverlay.Play(sel, nil, function()
                     if onActionRefresh then onActionRefresh() end
+                end)
+                if onActionRefresh then onActionRefresh() end
+            end
+        end,
+    }
+
+    local function syncRestConfirmUi()
+        local sel = restRefs.selectedId or "seat"
+        for i = 1, 3 do
+            local meta = restRefs.cardMeta[i]
+            local card = restRefs.cards[i]
+            if meta and card then
+                meta.selected = (meta.id == sel)
+                card:SetCardData(meta)
+                if meta.selected and restRefs.confirmBtn then
+                    local shortAction = (meta.id == "bath" and "去洗浴")
+                        or (meta.id == "hostel" and "住青旅")
+                        or (meta.id == "home" and "回单间")
+                        or "趴睡"
+                    restRefs.confirmBtn:SetLabel(string.format("%s·%s", shortAction, meta.price))
+                    restRefs.confirmBtn:SetVariant(meta.id == "bath" and "gold" or (meta.id == "hostel" and "cyan" or "slate"))
+                    restRefs.confirmBtn:SetBtnDisabled(meta.disabled == true)
                 end
+            end
+        end
+    end
+    restRefs.syncConfirmUi = syncRestConfirmUi
+
+    for idx = 1, 3 do
+        local slotIdx = idx
+        local card = RestChoiceCard {
+            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 178,
+            onClick = function()
+                local meta = restRefs.cardMeta[slotIdx]
+                if not meta then return end
+                if meta.disabled then
+                    Audio.Play("wb_click")
+                    State.Toast(restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴睡")
+                    return
+                end
+                Audio.Play("wb_click")
+                restRefs.selectedId = meta.id
+                syncRestConfirmUi()
             end,
         }
-        restRefs.btns[opt.id] = { opt = opt, btn = b }
-        restBtnsCol[#restBtnsCol + 1] = b
+        restRefs.cards[idx] = card
     end
+
     local restCard = UI.Panel {
-        width = "94%", maxWidth = 358, padding = 10, gap = 6, flexDirection = "column", flexShrink = 0,
+        width = "92%", maxWidth = 440, padding = 14, gap = 10, flexDirection = "column", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
-            UI.Row { width = "100%", height = 28, alignItems = "center", gap = 6, children = { restRefs.title, netBadge } },
-            restRefs.ledgerTable,
-            restRefs.sellBtn,
             UI.Row {
-                width = "100%", height = 16, gap = 6, alignItems = "center",
+                width = "100%", height = 30, alignItems = "center", gap = 8,
                 children = {
-                    UI.Panel { flexGrow = 1, flexBasis = 0, height = 1, backgroundColor = { 216, 174, 86, 95 } },
-                    UI.Label { text = "选择过夜方式", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" },
-                    UI.Panel { flexGrow = 1, flexBasis = 0, height = 1, backgroundColor = { 216, 174, 86, 95 } },
+                    UITheme.HDImage { src = "Textures/ui_hd/icons/nav_sleep.png", width = 22, height = 22, flexShrink = 0 },
+                    restRefs.title,
+                    netBadge,
                 },
             },
-            UI.Column { width = "100%", gap = 6, children = restBtnsCol },
+            restRefs.kpiStrip,
+            sellBar,
+            UI.Row { width = "100%", height = 178, gap = 8, flexShrink = 0, children = restRefs.cards },
+            restRefs.confirmBtn,
         },
     }
     local restOv = UI.Panel {
@@ -1543,91 +1974,76 @@ function NarrativeModals.OpenRestPrompt()
     activeKind = "must_rest"
     local p1 = s.p1
     local snap = p1.lastCycleSummary or p1.dailyLedger or {}
-    local cycNo = snap.cycle or (p1.cycleIndex or 1)
     local incTotal = math.floor(snap.income or 0)
     local expTotal = math.floor(snap.expense or 0)
     local net = incTotal - expTotal
+    local cashNow = s.cash or 0
 
-    restRefs.title:SetText("你累倒了，需要休息")
+    restRefs.title:SetText("今晚去哪睡")
     restRefs.netLbl:SetText(string.format("%s %s¥%d", net >= 0 and "净赚" or "净亏", net >= 0 and "+" or "-", math.abs(net)))
     restRefs.netLbl:SetFontColor(net >= 0 and UITheme.C.gold or UITheme.C.red)
 
-    local incMap = snap.inc or {}
-    local incGroups = {
-        { label = "出金/行情变现", val = math.floor((incMap.sell or 0) + 0.5) },
-        { label = "代练/号池零工", val = math.floor((incMap.boost or 0) + (incMap.account or 0) + (incMap.job or 0) + 0.5) },
-        { label = "陪玩/工作/其他", val = math.floor((incMap.companion or 0) + (incMap.studio or 0) + (incMap.loan or 0) + (incMap.other or 0) + 0.5) },
-    }
-    local incRows = {}
-    for _, g in ipairs(incGroups) do
-        if g.val > 0 then incRows[#incRows + 1] = g end
-    end
-    if #incRows == 0 then incRows = { { label = "本期暂无收入", val = 0 } } end
-
-    local expMap = snap.exp or {}
-    local expGroups = {
-        { label = "充上网卡/机费", val = math.floor((expMap.card or 0) + (expMap.seat or 0) + 0.5) },
-        { label = "水吧餐饮吃喝", val = math.floor((expMap.food or 0) + 0.5) },
-        { label = "过夜/外设/其他", val = math.floor((expMap.sleep or 0) + (expMap.gear or 0) + (expMap.invest or 0) + (expMap.social or 0) + (expMap.studio or 0) + (expMap.other or 0) + 0.5) },
-    }
-    local expRows = {}
-    for _, g in ipairs(expGroups) do
-        if g.val > 0 then expRows[#expRows + 1] = g end
-    end
-    if #expRows == 0 then expRows = { { label = "本期暂无支出", val = 0 } } end
-
-    local gm = snap.gold or {}
-    local goldText = string.format("无色 %.1f万  |  摸金 %.1f万  |  元宝 %.1f万", gm.gold or 0, gm.raid or 0, gm.private or 0)
-    if restRefs.ledgerTable and restRefs.ledgerTable.SetData then
-        restRefs.ledgerTable:SetData({
-            incRows = incRows,
-            incTotal = incTotal,
-            expRows = expRows,
-            expTotal = expTotal,
-            goldText = goldText,
-            cashVal = s.cash or 0,
-            cardVal = p1.cardBalance or 0,
-            heldDeposits = State.GetHeldDeposits(s),
-        })
+    if restRefs.kpiStrip and restRefs.kpiStrip.SetData then
+        restRefs.kpiStrip:SetData(incTotal, expTotal, cashNow)
     end
 
     local spotNet, spotWan = Market.CalcSpotSellAll(s)
     local hasCoins = (spotWan or 0) >= 0.5 and (spotNet or 0) > 0
-    if restRefs.sellBtn then
+    restRefs.hasCoins = hasCoins
+    if restRefs.sellInfoLbl then
         if hasCoins then
-            setVis(restRefs.sellBtn, true)
-            restRefs.sellBtn:SetLabel(string.format("现价出金 · 秒到+¥%d", math.floor(spotNet + 0.5)))
-            restRefs.sellBtn:SetVariant("gold")
-            restRefs.sellBtn:SetBtnDisabled(false)
-            restRefs.sellBtn:SetDisabledHint(nil)
+            restRefs.sellInfoLbl:SetText(string.format("仓库可出金 ¥%d", math.floor(spotNet + 0.5)))
+            restRefs.sellInfoLbl:SetFontColor(UITheme.C.text)
         else
-            setVis(restRefs.sellBtn, false)
+            restRefs.sellInfoLbl:SetText("仓库暂无可出金存货")
+            restRefs.sellInfoLbl:SetFontColor(UITheme.C.textDim)
         end
+    end
+    if restRefs.sellBtn then
+        setVis(restRefs.sellBtn, hasCoins)
     end
 
-    for id, item in pairs(restRefs.btns or {}) do
-        local opt = item.opt
-        local isHome = (id == "home")
-        if isHome and not p1.hasHome then
-            setVis(item.btn, false)
-        else
-            setVis(item.btn, true)
-            local costTxt = (opt.cost or 0) > 0 and ("¥" .. opt.cost) or "免费"
-            local extra = (id == "bath") and "·饱腹卫生" or ((id == "hostel") and "·卫生+40" or ((id == "home") and "·心情+12" or ""))
-            item.btn:SetLabel(string.format("%s · %s (%dh回满%s)", opt.name, costTxt, opt.hours or 6, extra))
-            local dis = (opt.cost or 0) > 0 and (s.cash or 0) < opt.cost
-            item.btn:SetBtnDisabled(dis)
-            if dis then
-                if hasCoins then
-                    item.btn:SetDisabledHint(string.format("现金不足¥%d，点「现价出金」秒到账", opt.cost))
-                else
-                    item.btn:SetDisabledHint(string.format("现金不足 ¥%d，可选免费网吧趴睡", opt.cost))
-                end
-            else
-                item.btn:SetDisabledHint(nil)
-            end
-        end
+    local slot1Opt = p1.hasHome and SleepCfg.Get("home") or SleepCfg.Get("seat")
+    local slot2Opt = SleepCfg.Get("hostel")
+    local slot3Opt = SleepCfg.Get("bath")
+
+    local function buildMeta(opt, imgPath, shortTitle, tagTxt, accentCol)
+        local cost = opt.cost or 0
+        local isFree = cost <= 0
+        local dis = (cost > 0 and cashNow < cost)
+        return {
+            id = opt.id,
+            img = imgPath,
+            title = shortTitle,
+            price = isFree and "免费" or ("¥" .. tostring(cost)),
+            isFree = isFree,
+            tag = tagTxt,
+            disabled = dis,
+            selected = false,
+            accent = accentCol,
+        }
     end
+
+    restRefs.cardMeta = {
+        p1.hasHome
+            and buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_home_night.png", "租房单间", "卫生满·心情+", { 112, 224, 175 })
+            or  buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴睡", "6h回满", { 145, 175, 215 }),
+        buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "卫生+40", { 96, 205, 255 }),
+        buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_bath_night.png", "洗浴中心", "饱腹+卫生", { 248, 202, 92 }),
+    }
+
+    -- 默认自动选中当前现金可负担的最高舒适度档位
+    if p1.hasHome then
+        restRefs.selectedId = "home"
+    elseif not restRefs.cardMeta[3].disabled then
+        restRefs.selectedId = "bath"
+    elseif not restRefs.cardMeta[2].disabled then
+        restRefs.selectedId = "hostel"
+    else
+        restRefs.selectedId = "seat"
+    end
+    if restRefs.syncConfirmUi then restRefs.syncConfirmUi() end
+
     overlays.must_rest:SetVisible(true)
 end
 

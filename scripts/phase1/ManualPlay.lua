@@ -12,7 +12,7 @@ local ManualPlay = {}
 ManualPlay.MANUAL_EN_COST = 3
 ManualPlay.MANUAL_IDLE_SEC = 90
 
--- 全部 6 款游戏均有专属原作级手操玩法
+-- 全部 12 款游戏均有专属原作级手操玩法
 ManualPlay.MODES = {
     raid = "raid",           -- 八宝粥行动（搜打撤）
     gold = "gold",           -- 毒奶粉（深渊过图）
@@ -20,10 +20,62 @@ ManualPlay.MODES = {
     boost = "boost",         -- 农药峡谷（推塔抢龙）
     account = "account",     -- 梦幻东游（捉鬼鉴宝）
     companion = "companion", -- 暖心连麦（双人PK）
+    tetris = "tetris",       -- 塔科夫仓管代整理（俄罗斯方块）
+    siege = "siege",         -- 攻城弹弹堂（愤怒的小鸟）
+    miner = "miner",         -- 怀旧矿洞（黄金矿工）
+    merge = "merge",         -- 合大金砖（合成大西瓜）
+    match3 = "match3",       -- 富婆代消（经典三消）
+    brick = "brick",         -- 暗黑破壁（弹珠打砖块）
 }
 
 local activeKey_ = nil       -- 被手操的游戏 key（同时只手操一个窗口）
 local idleT_ = 0.0
+local closeHook_ = nil
+local roundActiveFn_ = nil
+
+function ManualPlay.SetCloseHook(fn)
+    closeHook_ = fn
+end
+
+function ManualPlay.ForceCloseIfActive()
+    if activeKey_ and closeHook_ then
+        closeHook_()
+    end
+end
+
+function ManualPlay.SetRoundActiveFn(fn)
+    roundActiveFn_ = fn
+end
+
+function ManualPlay.IsInActiveRound()
+    return activeKey_ ~= nil and roundActiveFn_ ~= nil and roundActiveFn_() == true
+end
+
+function ManualPlay.IsExhaustedGrace()
+    return State.runtime and State.runtime.manualExhaustedGrace == true
+end
+
+function ManualPlay.ClearExhaustedGrace()
+    if State.runtime then State.runtime.manualExhaustedGrace = false end
+end
+
+function ManualPlay.TriggerExhaustedGrace(s, silent)
+    if s and s.p1 and s.p1.st then
+        s.p1.st.en = 0
+    end
+    local was = State.runtime and State.runtime.manualExhaustedGrace == true
+    if State.runtime then State.runtime.manualExhaustedGrace = true end
+    if not was and not silent then
+        Audio.Play("wb_alert")
+        State.Toast("精力见底！打完手头这轮将自动下机休息")
+    end
+end
+
+function ManualPlay.CanStartNewContent(s, cost)
+    if ManualPlay.IsExhaustedGrace() then return false end
+    if s and s.p1 and s.p1.mustRest then return false end
+    return ManualPlay.CanAffordStep(s, cost)
+end
 
 function ManualPlay.HasMode(gameKey)
     return ManualPlay.MODES[gameKey] ~= nil
@@ -81,11 +133,18 @@ function ManualPlay.CanAfford(s)
     return ManualPlay.CanAffordStep(s, ManualPlay.MANUAL_EN_COST)
 end
 
-function ManualPlay.ChargeEnergyStep(s, cost, silent)
+function ManualPlay.ChargeEnergyStep(s, cost, silent, allowGrace)
     local need = cost or ManualPlay.MANUAL_EN_COST
     if need <= 0 then return true end
     if not s or not s.p1 or not s.p1.st then return false end
     local p1 = s.p1
+    if allowGrace then
+        p1.st.en = State.Clamp((p1.st.en or 0) - need)
+        if p1.st.en <= 0 then
+            ManualPlay.TriggerExhaustedGrace(s, silent)
+        end
+        return true
+    end
     if (p1.st.en or 0) < need then
         if not silent then
             Audio.Play("wb_alert")

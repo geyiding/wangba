@@ -91,6 +91,9 @@ local S = {
     beams = {},          -- { rx, ry, startX, startY, t, popDur, picked, iconIdx, name, tier, col }
     pickedCount = 0,
     settledFloor = false,
+    isMutant = false,
+    floorSummary = { gray = 0, blue = 0, purple = 0, gold = 0, red = 0, bestName = "" },
+    dropBanner = nil,
     shakeT = 0,
     flashT = 0,
     flashCol = { 255, 212, 72 },
@@ -127,8 +130,10 @@ local function setupFloor(idx)
     S.heroX = 0.25
     S.heroFrame = 0
     S.heroActT = 0
-    S.bossMaxHp = fdef.bossHp
-    S.bossHp = fdef.bossHp
+    local mChance = (idx >= 4 and 55) or (idx == 3 and 35) or 20
+    S.isMutant = (nextInt(1, 100) <= mChance)
+    S.bossMaxHp = floor(fdef.bossHp * (S.isMutant and 1.15 or 1.0))
+    S.bossHp = S.bossMaxHp
     S.bossFrame = 0
     S.bossHitT = 0
     S.bossAtkT = 0
@@ -142,6 +147,12 @@ local function setupFloor(idx)
     S.beams = {}
     S.pickedCount = 0
     S.settledFloor = false
+    S.floorSummary = { gray = 0, blue = 0, purple = 0, gold = 0, red = 0, bestName = "" }
+    S.dropBanner = S.isMutant and {
+        text = "★★ 变异红名教主降临! 必爆双极品光柱!!",
+        col = { 255, 88, 98 },
+        t = 2.6,
+    } or nil
 end
 
 local function rollLootEntry(floorBoost)
@@ -162,12 +173,21 @@ end
 
 local function spawnGroundPillars(tierFromSettle)
     local list = {}
-    local cnt = min(12, 8 + S.floorIdx)
+    local sum = { gray = 0, blue = 0, purple = 0, gold = 0, red = 0, bestName = "" }
+    local bestRank = 0
+    local cnt = min(12, 8 + S.floorIdx + (S.isMutant and 1 or 0))
     for i = 1, cnt do
-        local isHigh = (i == 1) or (i == 2 and S.floorIdx >= 3)
+        local isHigh = (i == 1) or (i == 2 and (S.floorIdx >= 3 or S.isMutant))
         local item = rollLootEntry(isHigh)
         if i == 1 and (tierFromSettle == "red" or tierFromSettle == "gold") then
             item = LOOT_CATALOG[tierFromSettle == "red" and 6 or 5]
+        elseif i == 2 and S.isMutant and (TIER_RANK[item.tier] or 1) < 4 then
+            item = LOOT_CATALOG[nextInt(5, 6)]
+        end
+        sum[item.tier] = (sum[item.tier] or 0) + 1
+        if (TIER_RANK[item.tier] or 1) > bestRank then
+            bestRank = TIER_RANK[item.tier] or 1
+            sum.bestName = item.name
         end
         local colN = ((i - 1) % 4)
         local rowN = floor((i - 1) / 4)
@@ -189,6 +209,16 @@ local function spawnGroundPillars(tierFromSettle)
     end
     S.beams = list
     S.pickedCount = 0
+    S.floorSummary = sum
+    if sum.red > 0 then
+        S.dropBanner = { text = "【全服播报】大红爆柱 · " .. sum.bestName .. "!!", col = { 255, 86, 98 }, t = 2.6 }
+    elseif sum.gold > 0 then
+        S.dropBanner = { text = "【出极品】金色神装 · " .. sum.bestName .. "!", col = { 255, 214, 76 }, t = 2.4 }
+    elseif sum.purple > 0 then
+        S.dropBanner = { text = "★ 紫光闪耀 · " .. sum.bestName, col = { 214, 132, 255 }, t = 2.0 }
+    else
+        S.dropBanner = { text = "本层仅出元宝散件 · 下层爆率↑", col = { 186, 206, 226 }, t = 1.8 }
+    end
 end
 
 function PrivateBlade._refresh()
@@ -238,7 +268,7 @@ function PrivateBlade.GetHudStatus()
     elseif S.phase == "loot" then
         return string.format("光柱爆装 %d/%d", S.pickedCount, #S.beams), "一键扫光", "green"
     elseif S.phase == "floor_choice" then
-        local canUp = (S.floorIdx < MAX_FLOORS) and (not S.canAfford or S.canAfford(FLOOR_EN_COST))
+        local canUp = (S.floorIdx < MAX_FLOORS) and (not S.canAfford or S.canAfford(FLOOR_EN_COST, true))
         return stTxt, canUp and "传送下层" or "回城落袋", canUp and "gold" or "green"
     elseif S.phase == "done" then
         return "沙巴克通关·大爆!", "再砍一轮", "gold"
@@ -284,7 +314,8 @@ local function killBoss()
         local canCharge = (not S.canAfford) or S.canAfford(FLOOR_EN_COST)
         local tOut = S.onSettle({
             chargeEn = canCharge and FLOOR_EN_COST or 0,
-            tierBonus = fdef.tierBonus or 0,
+            tierBonus = (fdef.tierBonus or 0) + (S.isMutant and 1 or 0),
+            minTier = S.isMutant and "gold" or nil,
             yieldMul = canCharge and (fdef.yieldMul or 1.0) or 0.55,
         })
         if tOut then settleTier = tOut end
@@ -430,7 +461,7 @@ function PrivateBlade.NextFloor()
         PrivateBlade._refresh()
         return true
     end
-    if S.canAfford and not S.canAfford(FLOOR_EN_COST) then
+    if S.canAfford and not S.canAfford(FLOOR_EN_COST, true) then
         return PrivateBlade.BankAndFinish()
     end
     setupFloor(S.floorIdx + 1)
@@ -445,6 +476,12 @@ function PrivateBlade.BankAndFinish()
     if S.phase ~= "floor_choice" and S.phase ~= "done" then return false end
     if S.onSettle then
         S.onSettle({ chargeEn = 0, tierBonus = min(2, S.floorIdx - 1), yieldMul = 0.25 * S.floorIdx })
+    end
+    if S.canAfford and not S.canAfford(FLOOR_EN_COST, true) then
+        S.phase = "done"
+        Audio.Play("wb_cash")
+        PrivateBlade._refresh()
+        return true
     end
     local nextRun = (S.runIdx or 1) + 1
     setupFloor(1)
@@ -514,6 +551,10 @@ function PrivateBlade.Tick(dt)
     local step = min(0.05, max(0, dt or 0))
     if S.shakeT > 0 then S.shakeT = max(0, S.shakeT - step) end
     if S.flashT > 0 then S.flashT = max(0, S.flashT - step) end
+    if S.dropBanner then
+        S.dropBanner.t = S.dropBanner.t - step
+        if S.dropBanner.t <= 0 then S.dropBanner = nil end
+    end
     if S.floatPool then S.floatPool:Update(step) end
 
     for i = 1, 4 do
@@ -634,6 +675,12 @@ local function drawBossHpBar(nvg, x, y, w, fdef)
     if S.poisonT > 0 then
         setFont(nvg, 9.5, { 96, 240, 152 }, 250)
         nvgText(nvg, x + w * 0.5, barY + 23, string.format("施毒禁疗 %.1fs", S.poisonT), nil)
+    elseif S.isMutant then
+        setFont(nvg, 9.2, { 255, 110, 118 }, 245)
+        nvgText(nvg, x + w * 0.5, barY + 23, "★ 变异红名教主 · 必爆双金/红柱!", nil)
+    else
+        setFont(nvg, 8.8, { 228, 210, 168 }, 215)
+        nvgText(nvg, x + w * 0.5, barY + 23, "悬赏目标：麻痹特戒 / 屠龙至尊", nil)
     end
 end
 
@@ -726,11 +773,21 @@ local function drawFloorChoice(nvg, x, y, w, h)
     local cx, cy = x + w * 0.5, y + h * 0.5
     ManualUiChrome.DrawNineSlice(nvg, "leg_panel", cx - bw * 0.5, cy - bh * 0.5, bw, bh, nil, nil, nil, nil, 0.98)
 
+    local sum = S.floorSummary or {}
+    local haulStr = string.format("本层爆出：%d大红 · %d金装 · %d紫装", sum.red or 0, sum.gold or 0, sum.purple or 0)
+    local nextDef = FLOORS[S.floorIdx + 1]
+    local canUp = nextDef and (not S.canAfford or S.canAfford(FLOOR_EN_COST, true))
+    local subStr = S.phase == "done"
+        and "神装满包 · 点下方再砍一轮"
+        or (canUp and string.format("下层[%s] 红柱↑ · 耗%d精", nextDef.name, FLOOR_EN_COST) or "精力见底 · 点下方回城安全落袋")
+
     setFont(nvg, 14, { 255, 218, 96 }, 255)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-    nvgText(nvg, cx, cy - 36, S.phase == "done" and "沙巴克通关 · 全场清扫!" or string.format("第 %d 层教主已爆光柱", S.floorIdx), nil)
-    setFont(nvg, 11, { 216, 226, 242 }, 235)
-    nvgText(nvg, cx, cy - 14, S.phase == "done" and "神装满包 · 点下方再砍一轮" or "下层爆率+25% · 消耗3精力", nil)
+    nvgText(nvg, cx, cy - 42, S.phase == "done" and "沙巴克通关 · 全场清扫!" or string.format("第 %d 层教主已爆光柱", S.floorIdx), nil)
+    setFont(nvg, 10.5, ((sum.red or 0) > 0 and { 255, 108, 118 } or ((sum.gold or 0) > 0 and { 255, 224, 112 } or { 208, 222, 242 })), 248)
+    nvgText(nvg, cx, cy - 22, haulStr, nil)
+    setFont(nvg, 10, { 216, 226, 242 }, 235)
+    nvgText(nvg, cx, cy - 4, subStr, nil)
 
     if S.phase == "floor_choice" then
         local rects = PrivateBlade.ChoiceRects(x, y, w, h)
@@ -788,6 +845,12 @@ function PrivateBlade.Render(nvg, x, y, w, h, t)
         if S.bossHp > 0 then
             local bx = x + w * 0.74 + (S.bossHitT > 0 and sin(t * 65) * 5 or 0)
             local by = y + h * 0.50
+            if S.isMutant then
+                nvgBeginPath(nvg)
+                nvgEllipse(nvg, bx, by + 34, 48, 16)
+                nvgFillColor(nvg, nvgRGBA(255, 58, 72, floor(82 + 42 * sin(t * 6))))
+                nvgFill(nvg)
+            end
             SpriteSheet.DrawFrame(nvg, BOSS_SPR, S.bossFrame, 2, 2, bx - 74, by - 76, 148, 148)
         end
 
@@ -812,6 +875,17 @@ function PrivateBlade.Render(nvg, x, y, w, h, t)
         drawLootPillars(nvg, x, y, w, h, t)
     else
         drawFloorChoice(nvg, x, y, w, h)
+    end
+
+    if S.dropBanner and S.phase ~= "floor_choice" then
+        local db = S.dropBanner
+        local a = min(1, db.t * 1.8)
+        local bw, bh = min(w - 28, 252), 28
+        local bx, by = x + (w - bw) * 0.5, y + 48
+        ManualUiChrome.DrawNineSlice(nvg, "leg_panel", bx, by, bw, bh, nil, nil, nil, nil, 0.94 * a)
+        setFont(nvg, 10, db.col or { 255, 224, 96 }, floor(255 * a))
+        nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+        nvgText(nvg, x + w * 0.5, by + bh * 0.5, db.text, nil)
     end
 
     if S.flashT > 0 then

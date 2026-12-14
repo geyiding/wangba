@@ -41,7 +41,7 @@ local function ensureMarketTables(s)
         private = "新区波动",
     }
     m.gameBooms = m.gameBooms or {}
-    for _, gKey in ipairs(Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }) do
+    for _, gKey in ipairs(Games.ALL_ORDER or Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }) do
         if not m.gameBooms[gKey] then
             local d = DEFAULT_BOOMS[gKey] or { mul = 1.0, tier = "flat", label = "平稳" }
             m.gameBooms[gKey] = { mul = d.mul, tier = d.tier, label = d.label }
@@ -179,7 +179,7 @@ end
 function Market.RollGameBooms(s, rng)
     local m = ensureMarketTables(s)
     if not m then return end
-    local order = Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }
+    local order = Games.ALL_ORDER or Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }
     local fc = m.pendingForecast or {}
     local hasHotOrUp, hasCold = false, false
 

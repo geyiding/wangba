@@ -77,6 +77,11 @@ local S = {
     topPicked = false,
     botPicked = false,
     settledRooms = 0,
+    omen = nil,
+    parryBonus = 0,
+    runHaul = { gray = 0, blue = 0, purple = 0, gold = 0, red = 0 },
+    lootBanner = nil,
+    hintCardIdx = 5,
     shakeT = 0,
     flashT = 0,
     flashCol = { 255, 210, 86 },
@@ -165,6 +170,53 @@ function DungeonLoot._refresh()
     if S.onRefresh then S.onRefresh() end
 end
 
+local OMEN_POOL = {
+    { w = 55, key = "normal", title = "4房深渊柱 · 概率闪粉卡",         col = { 132, 198, 255 }, minTier = nil,    bonus = 0 },
+    { w = 32, key = "gold",   title = "★ 金光异象 · 深渊必爆金货!",      col = { 255, 208,  76 }, minTier = "gold", bonus = 1 },
+    { w = 13, key = "red",    title = "★★ 太初红柱异象 · 大红爆率飙升!", col = { 255,  92, 108 }, minTier = "gold", bonus = 2 },
+}
+
+local function rollAbyssOmen()
+    local total = 0
+    for _, o in ipairs(OMEN_POOL) do total = total + o.w end
+    local r = nextInt(1, total)
+    local acc = 0
+    for _, o in ipairs(OMEN_POOL) do
+        acc = acc + o.w
+        if r <= acc then return o end
+    end
+    return OMEN_POOL[1]
+end
+
+local function recordSettleDrop(tier, drop, sourceLabel)
+    if not tier then return end
+    S.runHaul = S.runHaul or { gray = 0, blue = 0, purple = 0, gold = 0, red = 0 }
+    S.runHaul[tier] = (S.runHaul[tier] or 0) + 1
+    local nameStr = (drop and drop.name) or "深渊战利"
+    local valStr = (drop and drop.text) or ""
+    if tier == "red" or tier == "gold" then
+        S.lootBanner = {
+            text = (tier == "red" and "★★ 史诗大爆!! " or "★ 闪金出货!! ") .. nameStr .. " " .. valStr,
+            col = TIER_COL[tier] or TIER_COL.gold,
+            t = 2.3,
+        }
+        S.flashT = 0.55
+        S.flashCol = TIER_COL[tier] or TIER_COL.gold
+    elseif tier == "purple" then
+        S.lootBanner = {
+            text = "★ 紫光一闪! " .. nameStr .. " " .. valStr,
+            col = TIER_COL.purple,
+            t = 2.0,
+        }
+    else
+        S.lootBanner = {
+            text = (sourceLabel or "常规掉落") .. " · " .. nameStr .. " " .. valStr,
+            col = TIER_COL[tier] or TIER_COL.gray,
+            t = 1.6,
+        }
+    end
+end
+
 function DungeonLoot.Reset()
     S.phase = "combat"
     S.roomIdx = 1
@@ -180,6 +232,11 @@ function DungeonLoot.Reset()
     S.topPicked = false
     S.botPicked = false
     S.settledRooms = 0
+    S.omen = rollAbyssOmen()
+    S.parryBonus = 0
+    S.runHaul = { gray = 0, blue = 0, purple = 0, gold = 0, red = 0 }
+    S.lootBanner = nil
+    S.hintCardIdx = nextInt(5, 8)
     S.shakeT = 0
     S.flashT = 0
     S.floatPool = NumberFont.CreateFloatPool(40)
@@ -324,9 +381,15 @@ function DungeonLoot.CastSkill(skillIdx)
             if skillIdx == 2 and not m.isBoss and not m.isPillar then
                 m.airT = 0.45
             end
-            -- Z/Q 打断领主紫雷蓄力
+            -- Z/Q 打断领主紫雷蓄力：奖励爆率提升
             if m.isBoss and (skillIdx == 2 or skillIdx == 3) and S.bossWarnT > 0 then
                 S.bossWarnT = 0
+                S.parryBonus = min(2, (S.parryBonus or 0) + 1)
+                S.lootBanner = {
+                    text = string.format("★ 破招打断! 领主爆率+%d档!", S.parryBonus),
+                    col = { 96, 232, 255 },
+                    t = 2.1,
+                }
             end
             S.combo = S.combo + (sk.aoe and 3 or 2)
             local mx = view.x + view.w * m.rx
@@ -356,7 +419,14 @@ function DungeonLoot.CastSkill(skillIdx)
         S.beams[#S.beams + 1] = { x = vx + vw * 0.68, col = { 255, 206, 72 }, t = 0, dur = 1.6 }
         Audio.Play("wb_mythic")
         if S.onSettle then
-            S.onSettle({ chargeEn = ROOM_EN_COST, tierBonus = 2, yieldMul = 1.55 })
+            local omen = S.omen or {}
+            local tOut, dOut = S.onSettle({
+                chargeEn = ROOM_EN_COST,
+                tierBonus = 2 + (omen.bonus or 0) + (S.parryBonus or 0),
+                minTier = omen.minTier,
+                yieldMul = 1.55,
+            })
+            recordSettleDrop(tOut, dOut, "深渊柱")
             S.settledRooms = S.settledRooms + 1
         end
     end
@@ -371,7 +441,14 @@ function DungeonLoot.CastSkill(skillIdx)
             S.flashCol = { 255, 198, 72 }
             local _, rBonus = calcRank(S.combo)
             if S.onSettle then
-                S.onSettle({ chargeEn = ROOM_EN_COST, tierBonus = 2 + rBonus, yieldMul = 1.75 + rBonus * 0.22 })
+                local omen = S.omen or {}
+                local tOut, dOut = S.onSettle({
+                    chargeEn = ROOM_EN_COST,
+                    tierBonus = 2 + rBonus + (omen.bonus or 0) + (S.parryBonus or 0),
+                    minTier = omen.minTier,
+                    yieldMul = 1.75 + rBonus * 0.22,
+                })
+                recordSettleDrop(tOut, dOut, "领主通关")
                 S.settledRooms = S.settledRooms + 1
             end
             S.phase = "cards"
@@ -388,20 +465,20 @@ end
 function DungeonLoot.EnterNextRoom()
     if S.phase ~= "clear_door" then return false end
     local def = ROOM_DEFS[S.roomIdx] or ROOM_DEFS[1]
-    -- 房间 4 的深渊柱在砸碎时已扣过一次，避免重复扣费
     if S.roomIdx ~= 4 and S.onSettle then
-        local tier = S.onSettle({
+        local tOut, dOut = S.onSettle({
             chargeEn = ROOM_EN_COST,
             tierBonus = def.tierBonus or 0,
             yieldMul = def.yieldMul or 1.0,
         })
-        if not tier then
+        if not tOut then
             -- 体力不足时安全直通结算翻牌，不卡死
             S.phase = "cards"
             buildFlipCards()
             DungeonLoot._refresh()
             return true
         end
+        recordSettleDrop(tOut, dOut, def.name)
         S.settledRooms = S.settledRooms + 1
     end
     if S.roomIdx >= MAX_ROOMS then
@@ -444,6 +521,7 @@ function DungeonLoot.FlipCard(cardIdx)
     card.tier = tier or "purple"
     card.label = (drop and drop.name) or card.label
     card.amountText = (drop and drop.amount) and string.format("+%.1f万", drop.amount) or "+好货"
+    recordSettleDrop(tier, drop, card.row == 2 and "深渊牌" or "金卡")
     Audio.Play(card.row == 2 and "wb_mythic" or "wb_cash")
 
     if S.topPicked and S.botPicked then
@@ -461,6 +539,11 @@ function DungeonLoot.FlipNextCard()
 end
 
 function DungeonLoot.StartNewRun()
+    if S.canAfford and not S.canAfford(ROOM_EN_COST, true) then
+        Audio.Play("wb_alert")
+        DungeonLoot._refresh()
+        return false
+    end
     local nextRun = (S.runIdx or 1) + 1
     DungeonLoot.Reset()
     S.runIdx = nextRun
@@ -473,6 +556,14 @@ function DungeonLoot.DodgeLeft()
     S.heroX = 0.16
     S.heroFrame = 1
     S.heroActT = 0.28
+    if S.bossWarnT > 0 then
+        S.parryBonus = min(2, (S.parryBonus or 0) + 1)
+        S.lootBanner = {
+            text = string.format("★ 极限闪避! 领主爆率+%d档!", S.parryBonus),
+            col = { 96, 232, 255 },
+            t = 2.0,
+        }
+    end
     S.bossWarnT = 0
     Audio.Play("wb_click")
     return true
@@ -529,6 +620,10 @@ function DungeonLoot.Tick(dt)
     local step = min(0.05, max(0, dt or 0))
     if S.shakeT > 0 then S.shakeT = max(0, S.shakeT - step) end
     if S.flashT > 0 then S.flashT = max(0, S.flashT - step) end
+    if S.lootBanner then
+        S.lootBanner.t = S.lootBanner.t - step
+        if S.lootBanner.t <= 0 then S.lootBanner = nil end
+    end
     if S.floatPool then S.floatPool:Update(step) end
 
     for i = 1, 4 do
@@ -625,11 +720,18 @@ local function drawDnfHud(nvg, x, y, w, t)
 
     drawMinimap(nvg, x + 72, y + 11)
 
-    -- 房间名徽条
+    -- 房间名徽条 + 深渊异象/战利品期待条
     local def = ROOM_DEFS[S.roomIdx] or ROOM_DEFS[1]
     setFont(nvg, 10, { 224, 234, 250 }, 245)
     nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
     nvgText(nvg, x + 72, y + 32, string.format("%d/%d %s", S.roomIdx, MAX_ROOMS, def.name), nil)
+
+    local omen = S.omen
+    if omen then
+        local oCol = omen.col or { 132, 198, 255 }
+        setFont(nvg, 8.8, oCol, 240)
+        nvgText(nvg, x + 72, y + 45, omen.title, nil)
+    end
 
     -- 右上评分徽章 + 连击数
     local rank, _, rCol = calcRank(S.combo)
@@ -671,7 +773,7 @@ local function drawSkillBar(nvg, x, y, w, h)
     end
 end
 
-local function drawCardsPhase(nvg, x, y, w, h)
+local function drawCardsPhase(nvg, x, y, w, h, t)
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y, w, h)
     nvgFillColor(nvg, nvgRGBA(8, 10, 18, 175))
@@ -690,6 +792,14 @@ local function drawCardsPhase(nvg, x, y, w, h)
         local cardAlpha = (rowLocked and not card.flipped) and 0.40 or 1.0
 
         ManualUiChrome.DrawStretch(nvg, frameKey, cx, cy, cw, ch, cardAlpha)
+        if not card.flipped and not rowLocked and card.idx == S.hintCardIdx then
+            local shimmer = 0.25 + 0.25 * sin((t or 0) * 4 + (card.idx or 1))
+            nvgBeginPath(nvg)
+            nvgRect(nvg, cx + 4, cy + 4, cw - 8, ch - 8)
+            nvgStrokeWidth(nvg, 1.5)
+            nvgStrokeColor(nvg, nvgRGBA(255, 212, 86, floor(180 * shimmer + 75)))
+            nvgStroke(nvg)
+        end
 
         if card.flipped then
             nvgBeginPath(nvg)
@@ -745,7 +855,7 @@ function DungeonLoot.Render(nvg, x, y, w, h, t)
     end
 
     if S.phase == "cards" or S.phase == "done" then
-        drawCardsPhase(nvg, x, y, w, h)
+        drawCardsPhase(nvg, x, y, w, h, t)
         nvgRestore(nvg)
         return
     end
@@ -833,6 +943,17 @@ function DungeonLoot.Render(nvg, x, y, w, h, t)
     if S.floatPool then S.floatPool:Render(nvg) end
     drawDnfHud(nvg, x, y, w, t)
     if S.phase == "combat" then drawSkillBar(nvg, x, y, w, h) end
+
+    if S.lootBanner then
+        local lb = S.lootBanner
+        local a = min(1, lb.t * 1.8)
+        local bw, bh = min(w - 28, 256), 28
+        local bx, by = x + (w - bw) * 0.5, y + 54
+        ManualUiChrome.DrawNineSlice(nvg, "dnf_slot", bx, by, bw, bh, nil, nil, nil, nil, 0.94 * a)
+        setFont(nvg, 10, lb.col or TIER_COL.gold, floor(255 * a))
+        nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+        nvgText(nvg, x + w * 0.5, by + bh * 0.5, lb.text, nil)
+    end
 
     if S.flashT > 0 then
         local a = floor(105 * (S.flashT / 0.65))

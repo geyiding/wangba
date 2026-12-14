@@ -235,6 +235,8 @@ function FantasyTurn.ExecuteCommand(cmdIdx)
             if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.82 }) end
             S.phase = "wave3"
             spawnWave(3)
+            S.achieveTxt = "千年鬼王携150神兵现身!"
+            S.achieveT = 2.4
         else
             if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.96, tierBonus = 1 }) end
             S.phase = "forge"
@@ -265,7 +267,7 @@ end
 
 function FantasyTurn.AppraiseSlot(idx)
     if S.phase == "done" then
-        if S.canAffordFn and not S.canAffordFn(STEP_EN_COST) then return false end
+        if S.canAffordFn and not S.canAffordFn(STEP_EN_COST, true) then return false end
         FantasyTurn.Reset()
         if S.onRefresh then S.onRefresh() end
         return true
@@ -284,11 +286,17 @@ function FantasyTurn.AppraiseSlot(idx)
     S.vfxList[#S.vfxList + 1] = { sheet = VFX_FIRE, x = cx + cw * 0.5, y = cy + ch * 0.4, t = 0, dur = 0.45, sz = 92 }
 
     if item.tier == "red" or item.tier == "gold" then
-        S.achieveTxt = (item.tier == "red") and "成就 · 无级别限制!" or "成就 · 珍品双蓝字!"
+        S.achieveTxt = (item.tier == "red") and "成就 · 无级别限制!!" or "成就 · 珍品双蓝字!!"
         S.achieveT = 2.5
         Audio.Play("wb_mythic")
-    else
+    elseif item.tier == "purple" then
+        S.achieveTxt = "珍品出货 · 小赚一笔!"
+        S.achieveT = 1.9
         Audio.Play("wb_cash")
+    else
+        S.achieveTxt = "国标白板 · 继续冲下一件!"
+        S.achieveT = 1.5
+        Audio.Play("wb_click")
     end
 
     local allDone = true

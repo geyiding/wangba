@@ -171,7 +171,7 @@ local function triggerKill(e)
     if e.kind == "hero" or e.kind == "tyrant" or e.kind == "dragon" or e.kind == "crystal" then
         S.blueKills = S.blueKills + 1
         S.streak = min(#KILL_STREAKS, S.streak + 1)
-        S.bannerTxt = (e.kind == "dragon" and S.dragonStolen) and "抢龙成功!" or (KILL_STREAKS[S.streak] or "五连绝世!")
+        S.bannerTxt = (e.kind == "dragon" and S.dragonStolen) and "老板狂喜加赏!! 抢龙成功!" or (KILL_STREAKS[S.streak] or "五连绝世!")
         S.bannerT = 2.1
     end
 end
@@ -207,7 +207,7 @@ end
 
 function MobaLane.CastSkill(skillIdx, targetEnemyIdx)
     if S.phase == "victory" then
-        if S.canAffordFn and not S.canAffordFn(STAGE_EN_COST) then return false end
+        if S.canAffordFn and not S.canAffordFn(STAGE_EN_COST, true) then return false end
         MobaLane.Reset()
         if S.onRefresh then S.onRefresh() end
         return true
@@ -253,6 +253,8 @@ function MobaLane.CastSkill(skillIdx, targetEnemyIdx)
                 dmg = e.hp + 200
                 S.dragonBuff = true
                 S.dragonStolen = true
+                S.bannerTxt = "老板狂喜加赏!! 抢龙成功!"
+                S.bannerT = 2.5
                 isCrit = true
             end
             e.hp = max(0, e.hp - dmg)
@@ -453,6 +455,11 @@ local function drawMobaHud(nvg, x, y, w, t)
         ManualUiChrome.DrawStretch(nvg, "moba_bar_frame", bx, by, bw, 20, 0.98)
         setFont(nvg, 9, { 255, 244, 218 }, 245)
         nvgText(nvg, x + w * 0.5, by + 26, string.format("%s %d%%", focus.name, floor(pct * 100 + 0.5)), nil)
+    end
+
+    if S.stageIdx < MAX_STAGES and not S.dragonStolen then
+        setFont(nvg, 8.8, { 255, 224, 138 }, 230)
+        nvgText(nvg, x + w * 0.5, y + 76, "老板悬赏：抢下主宰加发双倍红包!", nil)
     end
 
     -- 连杀/抢龙翼徽横幅

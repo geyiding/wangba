@@ -57,6 +57,8 @@ local S = {
     dmSpawnT = 0.2,
     vfxList = {},
     rocketBannerT = 0,
+    bannerText = "超级火箭升空 · 双倍冲刺!",
+    climaxFired = false,
     floatPool = nil,
     onSettle = nil,
     onRefresh = nil,
@@ -107,6 +109,8 @@ function LivePkStage.Reset()
     S.danmaku = {}
     S.vfxList = {}
     S.rocketBannerT = 0
+    S.bannerText = "超级火箭升空 · 双倍冲刺!"
+    S.climaxFired = false
     S.spawnT = 0.3
     S.dmSpawnT = 0.1
     S.floatPool = NumberFont.CreateFloatPool(24)
@@ -170,7 +174,7 @@ end
 
 function LivePkStage.PickTalent(idx)
     if S.phase == "done" then
-        if S.canAffordFn and not S.canAffordFn(STEP_EN_COST) then return false end
+        if S.canAffordFn and not S.canAffordFn(STEP_EN_COST, true) then return false end
         LivePkStage.Reset()
         if S.onRefresh then S.onRefresh() end
         return true
@@ -220,8 +224,10 @@ function LivePkStage.HypeRocket()
     if S.canAffordFn and not S.canAffordFn(1) then return false end
 
     local cx, cy = S.view.x + S.view.w * 0.28, S.view.y + S.view.h * 0.54
-    addOurPoints(2400, cx, cy, true)
+    local isClimax = (S.phase == "sprint_pk" and (S.timeLeft or 16) <= 6.0)
+    addOurPoints(isClimax and 3840 or 2400, cx, cy, true)
     S.rocketCd = 2.6
+    S.bannerText = isClimax and "★ 终局双倍暴击! 超级火箭升空!" or "超级火箭升空 · 双倍冲刺!"
     S.rocketBannerT = 1.6
     S.vfxList[#S.vfxList + 1] = { sheet = VFX_FIRE, x = cx, y = cy, t = 0, dur = 0.44, sz = 108 }
     Audio.Play("wb_bigdrop")
@@ -325,6 +331,12 @@ function LivePkStage.Tick(dt)
                 local catchup = (S.ourScore > S.rivalScore + 6000) and 3200 or 1800
                 S.rivalScore = S.rivalScore + catchup
                 updateExpressions()
+            end
+            if S.timeLeft <= 6.0 and not S.climaxFired then
+                S.climaxFired = true
+                S.bannerText = "★ 榜一大哥空降! 最后6秒火箭暴击!"
+                S.rocketBannerT = 2.5
+                spawnGiftOrb(true)
             end
             if S.timeLeft <= 0 then
                 S.phase = "done"
@@ -505,7 +517,7 @@ function LivePkStage.Render(nvg, x, y, w, h, t)
         ManualUiChrome.DrawStretch(nvg, "live_hype_banner", bx, by, bw, bh, min(1, S.rocketBannerT * 2))
         setFont(nvg, 11.5, { 255, 248, 224 }, 255)
         nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-        nvgText(nvg, x + w * 0.56, by + bh * 0.5, "超级火箭升空 · 双倍冲刺!", nil)
+        nvgText(nvg, x + w * 0.56, by + bh * 0.5, S.bannerText or "超级火箭升空 · 双倍冲刺!", nil)
     end
 
     for _, vf in ipairs(S.vfxList) do

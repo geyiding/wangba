@@ -22,6 +22,8 @@ local PrivateBlade = W.PrivateBlade or require("phase1/PrivateBlade")
 local MobaLane = W.MobaLane or require("phase1/MobaLane")
 local FantasyTurn = W.FantasyTurn or require("phase1/FantasyTurn")
 local LivePkStage = W.LivePkStage or require("phase1/LivePkStage")
+local ManualPlay = W.ManualPlay or require("phase1/ManualPlay")
+local Needs = W.Needs or require("phase1/Needs")
 
 local memFs = {}
 SaveService.SetMocks({
@@ -43,7 +45,7 @@ V.atFrame(3, function()
     if W.SyncScreens then W.SyncScreens() end
     GameEngine.BootPc("esports")
 
-    -- 1. 八宝粥行动
+    -- 1. 八宝粥行动 (错1位即重来 + 搜刮安全箱 + 打地鼠巡逻 + 撤离)
     Work.OpenWindow(s, "raid")
     PcDesktopModal.Open("live")
     PcMiniPlayStage.Open("raid")
@@ -51,15 +53,42 @@ V.atFrame(3, function()
     RaidScavenge.TapScene()
     local rs = RaidScavenge.GetState()
     if rs.spot.phase == "crack" then
+        -- 验证：仅锁错第 1 列即刻重置为 fail，无需强行按完 4 列
+        local r1 = rs.spot.reels[1]
+        r1.pos = (r1.targetIdx % 6)
+        local ok1 = RaidScavenge.LockReel(1)
+        V.assert("1.1b raid wrong digit immediate fail", ok1 == false and rs.spot.crackState == "fail")
+        tickSteps(RaidScavenge.Tick, 20, 0.04)
+        V.assert("1.1c raid auto-resets to roll", rs.spot.crackState == "roll")
         for _, r in ipairs(rs.spot.reels) do r.pos = r.targetIdx - 1 end
         for i = 1, 4 do RaidScavenge.LockReel(i) end
-        tickSteps(RaidScavenge.Tick, 45, 0.04)
+        tickSteps(RaidScavenge.Tick, 35, 0.04)
     end
     tickSteps(RaidScavenge.Tick, 360, 0.04)
     V.assert("1.2 raid revealed", rs.spot.phase == "reveal")
     local cX, cY = RaidScavenge.ItemCenter(rs.spot, rs.spot.items[1], 0, 0, 320, 264)
     RaidScavenge.TapCanvas(cX, cY, 0, 0, 320, 264)
     V.assert("1.3 safebox locked", #rs.safeBox >= 1)
+    -- 触发巡逻兵打地鼠小游戏：点空地必打偏，点中敌兵 5 杀通关
+    rs.threat = 75
+    RaidScavenge.AdvanceNextSpot()
+    V.assert("1.3b raid patrol whack-a-mole entered", rs.spot.phase == "patrol" and rs.patrol ~= nil)
+    local missHit = RaidScavenge.TapCanvas(10, 10, 0, 0, 320, 264)
+    V.assert("1.3c patrol empty tap misses", missHit == false and (rs.patrol.kills or 0) == 0)
+    local pk = 0
+    while rs.spot.phase == "patrol" and pk < 20 do
+        pk = pk + 1
+        local hitDone = false
+        for _, sl in ipairs(rs.patrol.slots or {}) do
+            if sl.active then
+                local ex, ey = 320 * sl.rx, 264 * sl.ry - 8
+                hitDone = RaidScavenge.TapCanvas(ex, ey, 0, 0, 320, 264)
+                break
+            end
+        end
+        if not hitDone then tickSteps(RaidScavenge.Tick, 10, 0.05) end
+    end
+    V.assert("1.3d patrol cleared to next spot", rs.spot.phase == "idle" and rs.patrol == nil)
     RaidScavenge.StartExtract()
     tickSteps(RaidScavenge.Tick, 160, 0.04)
     V.assert("1.4 raid extracted", rs.phase == "extracted")
@@ -187,17 +216,33 @@ V.atFrame(3, function()
     PcMiniPlayStage.Close()
     print("[PASS] 6. LivePkStage passed")
 
-    -- 7. 精力耗尽防软锁 & OnExit 保底结算
+    -- 7. 精力见底缓冲机制 & 截图一未开机防穿透回归
     s.p1.st.en = 95
-    Work.OpenWindow(s, "boost")
-    PcMiniPlayStage.Open("boost")
-    s.p1.st.en = 0
-    V.assert("7.1 zero-energy cast blocked cleanly", MobaLane.CastSkill(1) == false)
-    local stTxt, btnLbl = MobaLane.GetHudStatus()
-    V.assert("7.2 getHudStatus valid", type(stTxt) == "string" and type(btnLbl) == "string")
+    Work.OpenWindow(s, "gold")
+    PcMiniPlayStage.Open("gold")
+    -- 先打入精力=2 后清完第 1 间房：应触发缓冲但不断电，允许打完本局
+    s.p1.st.en = 2
+    local d7 = DungeonLoot.GetState()
+    local g7 = 0
+    while d7.phase == "combat" and g7 < 220 do
+        g7 = g7 + 1; DungeonLoot.PrimaryAction(); tickSteps(DungeonLoot.Tick, 10, 0.05)
+    end
+    DungeonLoot.EnterNextRoom()
+    V.assert("7.1 grace keeps pcOnline mid-round", ManualPlay.IsExhaustedGrace() == true and s.p1.pcOnline == true)
+    V.assert("7.2 slice step defers collapse while active", ManualPlay.IsInActiveRound() == true)
+    Needs.StepSlice(s, GameEngine.rng)
+    V.assert("7.3 deferred collapse keeps pcOnline until close", s.p1.pcOnline == true and s.p1.mustRest == false)
+    V.assert("7.4 cannot start new content under grace", ManualPlay.CanStartNewContent(s, 2) == false)
     PcMiniPlayStage.Close()
-    V.assert("7.3 close restores state", PcMiniPlayStage.IsManualEmbedded() == false)
-    print("[PASS] 7. Low-energy & exit safety passed")
+    V.assert("7.5 close triggers collapse & powers off PC", s.p1.pcOnline == false and s.p1.mustRest == true and PcMiniPlayStage.IsManualEmbedded() == false)
+    -- 睡眠回满精力但未开机：打开桌面面板必须停在开机锁屏，绝不能残留手操条
+    s.p1.sleeping = false
+    s.p1.mustRest = false
+    s.p1.st.en = 95
+    PcDesktopModal.Open("live")
+    V.assert("7.6 unbooted PC blocks manual embed", s.p1.pcOnline == false and PcMiniPlayStage.IsManualEmbedded() == false)
+    PcDesktopModal.Close()
+    print("[PASS] 7. Grace buffer & lockscreen guard passed")
 
     V.finish()
 end)

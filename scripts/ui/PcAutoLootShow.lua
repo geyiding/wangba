@@ -6,6 +6,7 @@
 local MiniPlayEngine = require("phase1/MiniPlayEngine")
 local Market = require("phase1/Market")
 local State = require("core/State")
+local SpriteSheet = require("ui/SpriteSheet")
 local Audio = require("core/AudioService")
 local UITheme = require("ui/UITheme")
 
@@ -107,6 +108,78 @@ local GAME_SHOW_META = {
         heroKey = "acc_hero1",
         bossKey = "acc_mob",
         hitInterval = 0.45,
+    },
+    tetris = {
+        statusFmt = "自动消行 · %d批",
+        headerFmt = "恭喜清仓【%s】",
+        burstText = "四消爆仓!",
+        targets = { "军需一号库", "金砖货柜区", "绝密机密舱", "VIP托管库" },
+        dmgPool = { "消1行+¥8", "双连+¥16", "三连爆仓!", "Tetris!" },
+        dmgCol = { 96, 228, 255 },
+        slashCol = { 96, 228, 255 },
+        sheet = "Textures/ui_hd/pc/manual/arcade_tetris_blocks.png",
+        cols = 3, rows = 2,
+        hitInterval = 0.46,
+    },
+    siege = {
+        statusFmt = "自动轰堡 · %d关",
+        headerFmt = "恭喜攻破【%s】",
+        burstText = "金库坍塌!",
+        targets = { "前哨石堡", "哥布林金库", "皇家主城门", "黑龙宝藏塔" },
+        dmgPool = { "轰塌木墙!", "分裂三连!", "烈焰爆破!", "首杀三倍!" },
+        dmgCol = { 255, 198, 72 },
+        slashCol = { 255, 132, 64 },
+        sheet = "Textures/ui_hd/pc/manual/arcade_siege_sprites.png",
+        cols = 3, rows = 2,
+        hitInterval = 0.48,
+    },
+    miner = {
+        statusFmt = "自动挖矿 · %d轮",
+        headerFmt = "恭喜挖到【%s】",
+        burstText = "巨钻到手!",
+        targets = { "金脉深井", "老矿洞二层", "钻石水晶矿", "地下黑金库" },
+        dmgPool = { "大金+380", "巨钻+520!", "盲袋暴击!", "炸桶清石!" },
+        dmgCol = { 255, 218, 78 },
+        slashCol = { 96, 232, 255 },
+        sheet = "Textures/ui_hd/pc/manual/arcade_miner_sprites.png",
+        cols = 3, rows = 2,
+        hitInterval = 0.48,
+    },
+    merge = {
+        statusFmt = "自动合砖 · %d阶",
+        headerFmt = "恭喜合出【%s】",
+        burstText = "玉玺出世!",
+        targets = { "银锭聚宝盆", "翡翠玉璧台", "皇家凤冠匣", "传国玉玺殿" },
+        dmgPool = { "铜合银!", "金砖连合!", "红宝飞升!", "凤冠暴涨!" },
+        dmgCol = { 255, 206, 84 },
+        slashCol = { 255, 168, 64 },
+        sheet = "Textures/ui_hd/pc/manual/arcade_merge_tiers.png",
+        cols = 3, rows = 3,
+        hitInterval = 0.44,
+    },
+    match3 = {
+        statusFmt = "自动三消 · %d单",
+        headerFmt = "恭喜通关【%s】",
+        burstText = "魔力清屏!",
+        targets = { "省榜急单A", "富婆十连冠", "VIP加急单", "全区第一单" },
+        dmgPool = { "三连消!", "四消炸弹!", "Combo×4!", "魔力鸟!" },
+        dmgCol = { 255, 145, 230 },
+        slashCol = { 255, 125, 215 },
+        sheet = "Textures/ui_hd/pc/manual/arcade_match3_gems.png",
+        cols = 3, rows = 2,
+        hitInterval = 0.42,
+    },
+    brick = {
+        statusFmt = "自动破壁 · %d墙",
+        headerFmt = "恭喜轰碎【%s】",
+        burstText = "三球齐发!",
+        targets = { "晶石结界墙", "黄金暗黑殿", "红箱密室阵", "魔神藏宝壁" },
+        dmgPool = { "碎砖+30", "金砖破防!", "接住×3球!", "红箱暴富!" },
+        dmgCol = { 255, 98, 118 },
+        slashCol = { 96, 228, 255 },
+        sheet = "Textures/ui_hd/pc/manual/arcade_brick_sprites.png",
+        cols = 3, rows = 2,
+        hitInterval = 0.40,
     },
 }
 
@@ -1062,6 +1135,31 @@ local function renderAccountScene(nvg, x, y, w, h, t, s, win, st)
     nvgFill(nvg)
 end
 
+local function renderArcadeAutoScene(nvg, x, y, w, h, t, s, win, st)
+    local meta = GAME_SHOW_META[st.gameKey]
+    if not meta or not meta.sheet then return end
+    local cols, rows = meta.cols or 3, meta.rows or 2
+    local total = cols * rows
+    local fighting = (st.phase == "fight")
+    local burst = (st.phase == "burst")
+
+    for i = 1, 5 do
+        local cellIdx = ((i + floor(t * 0.7)) % total) + 1
+        local px = x + w * (0.16 + (i - 1) * 0.17) + sin(t * 2.4 + i) * 4
+        local py = y + h * (0.44 + cos(t * 3.1 + i * 1.1) * 0.08)
+        local sz = (i == 3 and 52 or 38) * (burst and 1.12 or 1.0)
+        SpriteSheet.DrawGridIcon(nvg, meta.sheet, cellIdx, cols, rows, px - sz * 0.5, py - sz * 0.5, sz, sz, {
+            alpha = fighting and 0.96 or 0.85,
+            rot = sin(t * 2.1 + i) * 0.12,
+        })
+    end
+
+    if fighting then
+        drawUnitHpBar(nvg, x + w * 0.5, y + 32, min(140, w * 0.46), st.bossHp, meta.dmgCol or { 255, 208, 72 }, st.bossName)
+    end
+    drawLootExplosionLayer(nvg, x, y, w, h, t, st)
+end
+
 -- ============================================================================
 -- 总渲染入口（含飘字 + 顶部自动刷怪角标 & 已爆件数计数）
 -- ============================================================================
@@ -1081,6 +1179,7 @@ function PcAutoLootShow.Render(nvg, x, y, w, h, t, s, win)
     elseif act == "companion" then renderCompanionScene(nvg, x, y, w, h, t, s, win, st)
     elseif act == "private" then renderPrivateScene(nvg, x, y, w, h, t, s, win, st)
     elseif act == "account" then renderAccountScene(nvg, x, y, w, h, t, s, win, st)
+    else renderArcadeAutoScene(nvg, x, y, w, h, t, s, win, st)
     end
 
     -- 飘字伤害/打赏数字

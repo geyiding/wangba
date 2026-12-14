@@ -243,6 +243,12 @@ function State.New(originCfg, ngPlusMeta)
                 companion = sk0.companion or 5,
                 private = sk0.private or 0,
                 account = sk0.account or 5,
+                tetris = sk0.tetris or 5,
+                siege = sk0.siege or 5,
+                miner = sk0.miner or 5,
+                merge = sk0.merge or 5,
+                match3 = sk0.match3 or 5,
+                brick = sk0.brick or 5,
             },
             skillFameTier = {},
             st = {
@@ -636,6 +642,12 @@ function State.Migrate(raw)
         base.p1.companionFans = base.p1.companionFans or 0
         base.p1.fansFameTier = base.p1.fansFameTier or math.floor((base.p1.companionFans or 0) / 200)
         base.p1.skillFameTier = base.p1.skillFameTier or {}
+        base.p1.skill = base.p1.skill or {}
+        for _, skName in ipairs({ "gold", "raid", "boost", "companion", "private", "account", "tetris", "siege", "miner", "merge", "match3", "brick" }) do
+            if base.p1.skill[skName] == nil then
+                base.p1.skill[skName] = (skName == "gold" and 10) or (skName == "private" and 0) or 5
+            end
+        end
         base.p1.boostDispatch = base.p1.boostDispatch or {
             active = nil,
             offers = {},
@@ -1387,7 +1399,8 @@ function State.EstimateIncomePerHour(s, override)
     local mkt = s.market or {}
     local price = (mkt.prices and mkt.prices.gold) or mkt.goldPrice or 1.25
     local boom = (mkt.gameBooms and mkt.gameBooms[act] and mkt.gameBooms[act].mul) or 1.0
-    local basePerH = (act == "raid" and 16.5) or (act == "boost" and 18.0) or (act == "companion" and 15.0)
+    local basePerH = (g and g.category == "arcade" and 19.0)
+        or (act == "raid" and 16.5) or (act == "boost" and 18.0) or (act == "companion" and 15.0)
         or (act == "account" and 24.0) or (11.4 * price)
     local winCnt = math.max(1, (p1.windows and #p1.windows or 1))
     if override.seat and seat.dualAllowed and winCnt == 1 and (not g.exclusive) then
@@ -1524,6 +1537,7 @@ State.runtime = {
     chapterBanner = nil,   -- { title, subtitle, t }
     pendingOrderResult = nil,
     pendingRestPrompt = false,
+    manualExhaustedGrace = false,
     pendingNightAsk = false,
     pendingLowHungerAlert = false,
     pendingLootCard = nil,
@@ -1555,6 +1569,7 @@ function State.ClearRuntime()
     State.runtime.chapterBanner = nil
     State.runtime.pendingOrderResult = nil
     State.runtime.pendingRestPrompt = false
+    State.runtime.manualExhaustedGrace = false
     State.runtime.pendingNightAsk = false
     State.runtime.pendingLowHungerAlert = false
     State.runtime.pendingLootCard = nil

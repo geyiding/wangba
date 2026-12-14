@@ -16,8 +16,15 @@ local PrivateBlade = require("phase1/PrivateBlade")
 local MobaLane = require("phase1/MobaLane")
 local FantasyTurn = require("phase1/FantasyTurn")
 local LivePkStage = require("phase1/LivePkStage")
+local ArcadeTetris = require("phase1/ArcadeTetris")
+local ArcadeSiege  = require("phase1/ArcadeSiege")
+local ArcadeMiner  = require("phase1/ArcadeMiner")
+local ArcadeMerge  = require("phase1/ArcadeMerge")
+local ArcadeMatch3 = require("phase1/ArcadeMatch3")
+local ArcadeBrick  = require("phase1/ArcadeBrick")
 local ManualUiChrome = require("ui/ManualUiChrome")
 local ManualPlay = require("phase1/ManualPlay")
+local Needs = require("phase1/Needs")
 
 local PcMiniPlayStage = {}
 
@@ -45,6 +52,12 @@ local SCENE_TEX = {
     companion = "Textures/ui_hd/pc/scene_companion.png",
     private   = "Textures/ui_hd/pc/scene_private.png",
     account   = "Textures/ui_hd/pc/scene_account.png",
+    tetris    = "Textures/ui_hd/pc/scene_tetris.png",
+    siege     = "Textures/ui_hd/pc/scene_siege.png",
+    miner     = "Textures/ui_hd/pc/scene_miner.png",
+    merge     = "Textures/ui_hd/pc/scene_merge.png",
+    match3    = "Textures/ui_hd/pc/scene_match3.png",
+    brick     = "Textures/ui_hd/pc/scene_brick.png",
 }
 
 local ICON_TEX = {
@@ -54,6 +67,12 @@ local ICON_TEX = {
     companion = "Textures/ui_hd/icons/cover_companion.png",
     private   = "Textures/ui_hd/icons/cover_private.png",
     account   = "Textures/ui_hd/icons/cover_account.png",
+    tetris    = "Textures/ui_hd/icons/cover_tetris.png",
+    siege     = "Textures/ui_hd/icons/cover_siege.png",
+    miner     = "Textures/ui_hd/icons/cover_miner.png",
+    merge     = "Textures/ui_hd/icons/cover_merge.png",
+    match3    = "Textures/ui_hd/icons/cover_match3.png",
+    brick     = "Textures/ui_hd/icons/cover_brick.png",
 }
 
 local SPR_TEX = {
@@ -94,7 +113,7 @@ local lastCritOriginX_ = 0.65
 local particles_ = {}
 local displayYield_ = 0
 
--- 全 6 款搬砖玩法均已接入专属原作级手操长循环
+-- 全 12 款搬砖玩法均已接入专属原作级手操长循环
 local MANUAL_MODES = {
     raid      = "raid",
     gold      = "gold",
@@ -102,9 +121,24 @@ local MANUAL_MODES = {
     boost     = "boost",
     account   = "account",
     companion = "companion",
+    tetris    = "tetris",
+    siege     = "siege",
+    miner     = "miner",
+    merge     = "merge",
+    match3    = "match3",
+    brick     = "brick",
+}
+local ARCADE_MODES = {
+    tetris = true,
+    siege  = true,
+    miner  = true,
+    merge  = true,
+    match3 = true,
+    brick  = true,
 }
 local interactiveMode_ = nil
 local manualEmbedded_ = false
+local closing_ = false
 local pointerDown_ = false
 local pointerDragged_ = false
 local downX_, downY_ = 0, 0
@@ -117,6 +151,11 @@ local refs = {
     embedInfoRow = nil,
     embedStatusLbl = nil,
     embedTallyLbl = nil,
+    arcadeAutoBtn = nil,
+    arcadeSwitchBtn = nil,
+    mmoActionRow = nil,
+    arcadeCtrlRow = nil,
+    arcadeBtns = {},
     actionBtn = nil,
     autoBtn = nil,
     switchBtn = nil,
@@ -452,11 +491,31 @@ local function manualModule()
         return FantasyTurn
     elseif interactiveMode_ == "companion" then
         return LivePkStage
+    elseif interactiveMode_ == "tetris" then
+        return ArcadeTetris
+    elseif interactiveMode_ == "siege" then
+        return ArcadeSiege
+    elseif interactiveMode_ == "miner" then
+        return ArcadeMiner
+    elseif interactiveMode_ == "merge" then
+        return ArcadeMerge
+    elseif interactiveMode_ == "match3" then
+        return ArcadeMatch3
+    elseif interactiveMode_ == "brick" then
+        return ArcadeBrick
     end
     return nil
 end
 
---- 把点击转给当前专属玩法
+--- 把按下/点击/滑动/抬起转给当前专属玩法
+local function manualDown(wx, wy, cw, ch)
+    local mod = manualModule()
+    if mod and mod.OnPointerDown then
+        return mod.OnPointerDown(wx, wy, 0, 0, cw, ch)
+    end
+    return false
+end
+
 local function manualTap(wx, wy, cw, ch)
     local mod = manualModule()
     if mod and mod.TapCanvas then
@@ -465,11 +524,18 @@ local function manualTap(wx, wy, cw, ch)
     return false
 end
 
---- 把划屏移动转给当前专属玩法（如传奇扫捡满屏光柱）
 local function manualMove(wx, wy, cw, ch)
     local mod = manualModule()
     if mod and mod.OnPointerMove then
         return mod.OnPointerMove(wx, wy, 0, 0, cw, ch)
+    end
+    return false
+end
+
+local function manualUp(wx, wy, cw, ch)
+    local mod = manualModule()
+    if mod and mod.OnPointerUp then
+        return mod.OnPointerUp(wx, wy, 0, 0, cw, ch)
     end
     return false
 end
@@ -494,12 +560,58 @@ local function manualPhase()
     elseif interactiveMode_ == "companion" then
         local st = LivePkStage.GetState()
         return string.format("%s:%d:%d", st.phase or "warm_pk", st.roundIdx or 1, st.mult or 1)
+    elseif interactiveMode_ == "tetris" then
+        local st = ArcadeTetris.GetState()
+        return string.format("%s:%d:%d", st.phase or "play", st.lines or 0, st.score or 0)
+    elseif interactiveMode_ == "siege" then
+        local st = ArcadeSiege.GetState()
+        return string.format("%s:%d:%d", st.phase or "aim", st.stage or 1, st.shellsLeft or 0)
+    elseif interactiveMode_ == "miner" then
+        local st = ArcadeMiner.GetState()
+        return string.format("%s:%d:%d", st.phase or "swing", st.wave or 1, st.score or 0)
+    elseif interactiveMode_ == "merge" then
+        local st = ArcadeMerge.GetState()
+        return string.format("%s:%d:%d", st.phase or "play", st.maxTier or 1, st.dropsLeft or 0)
+    elseif interactiveMode_ == "match3" then
+        local st = ArcadeMatch3.GetState()
+        return string.format("%s:%d:%d", st.phase or "idle", st.stage or 1, st.movesLeft or 0)
+    elseif interactiveMode_ == "brick" then
+        local st = ArcadeBrick.GetState()
+        return string.format("%s:%d:%d", st.phase or "ready", st.stage or 1, st.lives or 0)
     end
     return "idle"
 end
 
+local function isRoundFinishedPhase()
+    if not interactiveMode_ then return true end
+    local mod = manualModule()
+    local st = mod and mod.GetState and mod.GetState()
+    if not st then return true end
+    local ph = (interactiveMode_ == "raid" and st.spot and st.spot.phase) or st.phase or "idle"
+    return ph == "extracted" or ph == "failed" or ph == "done" or ph == "victory"
+end
+
+local function isInActiveRound()
+    if not isOpen_ or not interactiveMode_ then return false end
+    if isRoundFinishedPhase() then return false end
+    if interactiveMode_ == "raid" then
+        local rs = RaidScavenge.GetState()
+        local ph = (rs.spot and rs.spot.phase) or rs.phase or "idle"
+        if (rs.spotsCleared or 0) <= 0 and ph == "idle" then
+            return false
+        end
+    end
+    return true
+end
+
 --- 当前专属玩法的主按钮动作
 local function manualPrimary()
+    local sNow = stateRef and stateRef()
+    if isRoundFinishedPhase() and (ManualPlay.IsExhaustedGrace() or (sNow and sNow.p1 and sNow.p1.st and (sNow.p1.st.en or 0) <= 0)) then
+        Audio.Play("wb_click")
+        PcMiniPlayStage.Close()
+        return true
+    end
     local mod = manualModule()
     if mod and mod.PrimaryAction then
         return mod.PrimaryAction()
@@ -661,6 +773,25 @@ local MANUAL_PREWARM_ASSETS = {
     "Textures/ui_hd/pc/manual/chrome/live_card_btn.png",
     "Textures/ui_hd/pc/manual/chrome/live_hype_banner.png",
     "Textures/ui_hd/pc/manual/chrome/live_win_panel.png",
+    "Textures/ui_hd/pc/scene_tetris.png",
+    "Textures/ui_hd/pc/scene_siege.png",
+    "Textures/ui_hd/pc/scene_miner.png",
+    "Textures/ui_hd/pc/scene_merge.png",
+    "Textures/ui_hd/pc/scene_match3.png",
+    "Textures/ui_hd/pc/scene_brick.png",
+    "Textures/ui_hd/icons/cover_tetris.png",
+    "Textures/ui_hd/icons/cover_siege.png",
+    "Textures/ui_hd/icons/cover_miner.png",
+    "Textures/ui_hd/icons/cover_merge.png",
+    "Textures/ui_hd/icons/cover_match3.png",
+    "Textures/ui_hd/icons/cover_brick.png",
+    "Textures/ui_hd/pc/manual/arcade_tetris_blocks.png",
+    "Textures/ui_hd/pc/manual/arcade_siege_sprites.png",
+    "Textures/ui_hd/pc/manual/arcade_siege_blocks.png",
+    "Textures/ui_hd/pc/manual/arcade_miner_sprites.png",
+    "Textures/ui_hd/pc/manual/arcade_merge_tiers.png",
+    "Textures/ui_hd/pc/manual/arcade_match3_gems.png",
+    "Textures/ui_hd/pc/manual/arcade_brick_sprites.png",
 }
 
 local function prewarmBatch1Assets()
@@ -679,6 +810,8 @@ end
 function PcMiniPlayStage.Build(getStateFn, onActionFn)
     stateRef = getStateFn
     onActionCb = onActionFn
+    ManualPlay.SetCloseHook(PcMiniPlayStage.Close)
+    ManualPlay.SetRoundActiveFn(isInActiveRound)
     prewarmBatch1Assets()
 
     refs.gameIcon = UITheme.HDImage { src = ICON_TEX.raid, width = 20, height = 20, flexShrink = 0 }
@@ -707,6 +840,10 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
             pointerDragged_ = false
             downX_ = event and event.x or 0
             downY_ = event and event.y or 0
+            local l = w and w:GetAbsoluteLayout()
+            local cw = (l and l.w > 8) and l.w or 320
+            local ch = (l and l.h > 8) and l.h or 264
+            manualDown(downX_, downY_, cw, ch)
         end,
         onPointerMove = function(event, w)
             if not interactiveMode_ or not pointerDown_ then return end
@@ -723,6 +860,12 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         end,
         onPointerUp = function(event, w)
             pointerDown_ = false
+            if interactiveMode_ and event and event.x and event.y then
+                local l = w and w:GetAbsoluteLayout()
+                local cw = (l and l.w > 8) and l.w or 320
+                local ch = (l and l.h > 8) and l.h or 264
+                manualUp(event.x, event.y, cw, ch)
+            end
         end,
         onClick = function(w, ev)
             if not sess_ then return end
@@ -797,18 +940,65 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         text = "", fontSize = 10, fontWeight = "normal", color = UITheme.C.textDim,
         width = "100%", height = 16, textAlign = "center", whiteSpace = "nowrap",
     }
-    -- 嵌入模式下弹窗标题栏不在屏上：顶行左收益右状态，避免挤窄下方主按钮
+    -- 嵌入模式下弹窗标题栏不在屏上：顶行左收益右状态，街机模式附带切自动/换游戏小钮
     refs.embedTallyLbl = UI.Label {
-        text = "本场 +0.0万", fontSize = 19, fontWeight = "bold", color = UITheme.C.gold,
-        height = 28, flexShrink = 0, textAlign = "left", whiteSpace = "nowrap",
+        text = "本场 +0.0万", fontSize = 15.5, fontWeight = "bold", color = UITheme.C.gold,
+        height = 24, flexShrink = 0, textAlign = "left", whiteSpace = "nowrap",
     }
     refs.embedStatusLbl = UI.Label {
-        text = "就绪", fontSize = 12, fontWeight = "normal", color = UITheme.C.textSub,
+        text = "就绪", fontSize = 11, fontWeight = "normal", color = UITheme.C.textSub,
         flexGrow = 1, flexBasis = 0, minWidth = 0, height = 20, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden",
     }
+    refs.arcadeAutoBtn = ManualUiChrome.CreateButton {
+        text = "切自动", variant = "slate", width = 50, paddingHorizontal = 4, height = 24, fontSize = 10, flexShrink = 0,
+        visible = false,
+        onClick = function()
+            Audio.Play("wb_click")
+            PcMiniPlayStage.SwitchToAuto()
+        end,
+    }
+    refs.arcadeSwitchBtn = ManualUiChrome.CreateButton {
+        text = "换游戏", variant = "slate", width = 50, paddingHorizontal = 4, height = 24, fontSize = 10, flexShrink = 0,
+        visible = false,
+        onClick = function()
+            Audio.Play("wb_click")
+            PcMiniPlayStage.Close()
+            if onSwitchGameCb then onSwitchGameCb() end
+        end,
+    }
     refs.embedInfoRow = UI.Row {
-        width = "100%", height = 30, gap = 8, alignItems = "center", flexShrink = 0,
-        children = { refs.embedTallyLbl, refs.embedStatusLbl },
+        width = "100%", height = 30, gap = 6, alignItems = "center", flexShrink = 0,
+        children = { refs.embedTallyLbl, refs.embedStatusLbl, refs.arcadeAutoBtn, refs.arcadeSwitchBtn },
+    }
+    refs.mmoActionRow = UI.Row {
+        width = "100%", height = 44, gap = 8, alignItems = "center", flexShrink = 0,
+        children = { refs.statusLbl, refs.actionBtn, refs.autoBtn, refs.switchBtn },
+    }
+    refs.arcadeBtns = {}
+    for bi = 1, 4 do
+        local btnIdx = bi
+        refs.arcadeBtns[bi] = ManualUiChrome.CreateButton {
+            text = "操作", variant = "slate", flexGrow = 1, flexBasis = 0, minWidth = 0,
+            paddingHorizontal = 2, height = 44, fontSize = 12, visible = false,
+            onClick = function()
+                ManualPlay.NotifyAction()
+                local btn = refs.arcadeBtns[btnIdx]
+                if btn and btn._exhaustedClose then
+                    Audio.Play("wb_click")
+                    PcMiniPlayStage.Close()
+                    return
+                end
+                local mod = manualModule()
+                if mod and mod.OnControl and btn and btn._ctrlId then
+                    mod.OnControl(btn._ctrlId)
+                    PcMiniPlayStage.Refresh()
+                end
+            end,
+        }
+    end
+    refs.arcadeCtrlRow = UI.Row {
+        width = "100%", height = 44, gap = 6, alignItems = "center", flexShrink = 0, visible = false,
+        children = refs.arcadeBtns,
     }
 
     -- 画布 / 控制条各占一个「槽」，手操时整槽被挪进显示器，退出时挪回弹窗卡片
@@ -820,10 +1010,8 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
         width = "100%", height = 46, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         flexDirection = "column", justifyContent = "center", gap = 6, children = {
             refs.embedInfoRow,
-            UI.Row {
-                width = "100%", height = 44, gap = 8, alignItems = "center",
-                children = { refs.statusLbl, refs.actionBtn, refs.autoBtn, refs.switchBtn },
-            },
+            refs.mmoActionRow,
+            refs.arcadeCtrlRow,
             refs.idleLbl,
         },
     }
@@ -891,7 +1079,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
                 local chargeEn = optsTbl.chargeEn
                 if chargeEn == nil then chargeEn = ManualPlay.MANUAL_EN_COST end
                 local sNow = stateRef and stateRef() or s
-                if chargeEn > 0 and not ManualPlay.ChargeEnergyStep(sNow, chargeEn, optsTbl.silent) then
+                if chargeEn > 0 and not ManualPlay.ChargeEnergyStep(sNow, chargeEn, optsTbl.silent, true) then
                     return nil
                 end
                 local drop = MiniPlayEngine.RollLoot(sNow, gameKey, GameEngine.rng, true)
@@ -909,6 +1097,9 @@ function PcMiniPlayStage.Open(gameKey, opts)
                 if yMul ~= 1.0 and drop.amount then
                     drop.amount = math.floor(drop.amount * yMul * 10 + 0.5) / 10
                     if drop.amount < 0.1 then drop.amount = 0.1 end
+                    drop.text = (drop.unitLabel == "元")
+                        and string.format("+¥%d", math.floor(drop.amount + 0.5))
+                        or string.format("+%.1f万", drop.amount)
                 end
                 MiniPlayEngine.ApplyDrop(sNow, gameKey, drop, 0)
                 if optsTbl.advanceBoostOrder and gameKey == "boost" then
@@ -929,8 +1120,14 @@ function PcMiniPlayStage.Open(gameKey, opts)
                 return drop.tier, drop
             end
         end
-        local function canAffordFn(cost)
+        local function canAffordFn(cost, forNewContent)
             local sNow = stateRef and stateRef()
+            if forNewContent then
+                return ManualPlay.CanStartNewContent(sNow, cost)
+            end
+            if ManualPlay.IsExhaustedGrace() then
+                return true
+            end
             return ManualPlay.CanAffordStep(sNow, cost)
         end
         local mod = manualModule()
@@ -947,6 +1144,7 @@ end
 --- 把画布/控制条挂到当前宿主：嵌入模式进显示器，否则回弹窗卡片
 function PcMiniPlayStage._mount()
     local hosts = PcMiniPlayStage.embedHosts
+    local isArcade = ARCADE_MODES[interactiveMode_] == true
     if manualEmbedded_ and hosts then
         hosts.screenHost:AddChild(popupCanvasSlot_)
         hosts.barHost:AddChild(popupBarSlot_)
@@ -956,8 +1154,12 @@ function PcMiniPlayStage._mount()
         refs.embedInfoRow:SetVisible(true)
         refs.statusLbl:SetVisible(false)
         refs.idleLbl:SetHeight(16)
+        refs.mmoActionRow:SetVisible(not isArcade)
+        refs.arcadeCtrlRow:SetVisible(isArcade)
+        refs.arcadeAutoBtn:SetVisible(isArcade)
+        refs.arcadeSwitchBtn:SetVisible(isArcade)
         -- 嵌入模式下弹窗标题栏（含 ×）不在屏上，靠这个按钮回游戏选单
-        refs.switchBtn:SetVisible(true)
+        refs.switchBtn:SetVisible(not isArcade)
     else
         popupCard_:AddChild(popupCanvasSlot_)
         popupCard_:AddChild(popupBarSlot_)
@@ -967,6 +1169,10 @@ function PcMiniPlayStage._mount()
         refs.embedInfoRow:SetVisible(false)
         refs.statusLbl:SetVisible(true)
         refs.idleLbl:SetHeight(16)
+        refs.mmoActionRow:SetVisible(not isArcade)
+        refs.arcadeCtrlRow:SetVisible(isArcade)
+        refs.arcadeAutoBtn:SetVisible(false)
+        refs.arcadeSwitchBtn:SetVisible(false)
         refs.switchBtn:SetVisible(false)
     end
     if hosts and hosts.onModeChange then hosts.onModeChange(manualEmbedded_ == true) end
@@ -979,6 +1185,8 @@ function PcMiniPlayStage.SwitchToAuto()
 end
 
 function PcMiniPlayStage.Close()
+    if closing_ then return end
+    closing_ = true
     local wasEmbedded = manualEmbedded_
     local mod = manualModule()
     if mod and mod.OnExit then pcall(mod.OnExit) end
@@ -987,6 +1195,10 @@ function PcMiniPlayStage.Close()
     manualEmbedded_ = false
     PcMiniPlayStage._lastRaidPhase = nil
     ManualPlay.End()
+    if refs.mmoActionRow then refs.mmoActionRow:SetVisible(true) end
+    if refs.arcadeCtrlRow then refs.arcadeCtrlRow:SetVisible(false) end
+    if refs.arcadeAutoBtn then refs.arcadeAutoBtn:SetVisible(false) end
+    if refs.arcadeSwitchBtn then refs.arcadeSwitchBtn:SetVisible(false) end
     if root_ then root_:SetVisible(false) end
     -- 先通知桌面恢复版面（会把宿主容器隐藏），再把槽位挪回弹窗卡片
     local hosts = PcMiniPlayStage.embedHosts
@@ -998,6 +1210,11 @@ function PcMiniPlayStage.Close()
         popupBarSlot_:SetStyle({ height = 46 })
         canvas_:SetStyle({ height = 264 })
     end
+    closing_ = false
+    local sNow = stateRef and stateRef()
+    if ManualPlay.IsExhaustedGrace() and sNow and sNow.p1 and not sNow.p1.sleeping and ((sNow.p1.st and sNow.p1.st.en) or 0) <= 0 then
+        Needs.FinalizeExhaustedCollapse(sNow, GameEngine.rng)
+    end
     if onActionCb then onActionCb() end
 end
 
@@ -1007,6 +1224,17 @@ end
 
 function PcMiniPlayStage.IsOpen()
     return isOpen_
+end
+
+function PcMiniPlayStage.GetArcadeControlIds()
+    local out = {}
+    for i = 1, 4 do
+        local b = refs.arcadeBtns[i]
+        if b and b:IsVisible() and b._ctrlId then
+            out[#out + 1] = b._ctrlId
+        end
+    end
+    return out
 end
 
 local function syncInteractiveTally(cfg)
@@ -1034,7 +1262,10 @@ function PcMiniPlayStage.Tick(dt)
             return
         end
         local left = ManualPlay.GetIdleLeft()
-        if left <= 15 then
+        if ManualPlay.IsExhaustedGrace() then
+            refs.idleLbl:SetText("精力已见底 · 打完本轮将自动下机休息")
+            refs.idleLbl:SetFontColor(UITheme.C.amber)
+        elseif left <= 15 then
             refs.idleLbl:SetText(string.format("%d 秒无操作将切回自动", math.ceil(left)))
             refs.idleLbl:SetFontColor(UITheme.C.amber)
         elseif refs.idleLbl:GetText() ~= "" then
@@ -1106,17 +1337,59 @@ function PcMiniPlayStage.Refresh()
         refs.statusLbl:SetWidth(112)
 
         local mod = manualModule()
+        local isArcade = ARCADE_MODES[interactiveMode_] == true
         local stTxt, lbl, variant = "就绪", "开始", "gold"
         if mod and mod.GetHudStatus then
             stTxt, lbl, variant = mod.GetHudStatus()
         end
+        local exhaustedEnd = isRoundFinishedPhase() and (ManualPlay.IsExhaustedGrace() or (s and s.p1 and s.p1.st and (s.p1.st.en or 0) <= 0))
+        if exhaustedEnd then
+            lbl = "精力见底·收工休息"
+            variant = "danger"
+        end
         refs.statusLbl:SetText(stTxt or "就绪")
         if refs.embedStatusLbl then refs.embedStatusLbl:SetText(stTxt or "就绪") end
-        refs.actionBtn:SetLabel(lbl or "开始")
-        refs.actionBtn:SetVariant(variant or "gold")
-        refs.autoBtn:SetVisible(true)
+        if isArcade then
+            refs.mmoActionRow:SetVisible(false)
+            refs.arcadeCtrlRow:SetVisible(true)
+            refs.arcadeAutoBtn:SetVisible(manualEmbedded_ == true)
+            refs.arcadeSwitchBtn:SetVisible(manualEmbedded_ == true)
+            local ctrls = (mod and mod.GetControls and mod.GetControls()) or {}
+            if exhaustedEnd then
+                ctrls = { { id = "exhausted", label = "精力见底·收工休息", variant = "danger", exhausted = true } }
+            end
+            for i = 1, 4 do
+                local btn = refs.arcadeBtns[i]
+                local c = ctrls[i]
+                if btn then
+                    if c then
+                        btn:SetVisible(true)
+                        btn:SetLabel(c.label or "操作")
+                        btn:SetVariant(c.variant or "slate")
+                        btn._ctrlId = c.id
+                        btn._exhaustedClose = (c.exhausted == true)
+                    else
+                        btn:SetVisible(false)
+                        btn._ctrlId = nil
+                        btn._exhaustedClose = false
+                    end
+                end
+            end
+        else
+            refs.mmoActionRow:SetVisible(true)
+            refs.arcadeCtrlRow:SetVisible(false)
+            refs.arcadeAutoBtn:SetVisible(false)
+            refs.arcadeSwitchBtn:SetVisible(false)
+            refs.actionBtn:SetLabel(lbl or "开始")
+            refs.actionBtn:SetVariant(variant or "gold")
+            refs.autoBtn:SetVisible(true)
+        end
         return
     end
+    if refs.mmoActionRow then refs.mmoActionRow:SetVisible(true) end
+    if refs.arcadeCtrlRow then refs.arcadeCtrlRow:SetVisible(false) end
+    if refs.arcadeAutoBtn then refs.arcadeAutoBtn:SetVisible(false) end
+    if refs.arcadeSwitchBtn then refs.arcadeSwitchBtn:SetVisible(false) end
     refs.autoBtn:SetVisible(false)
 
     local valShow = displayYield_

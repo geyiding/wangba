@@ -10,6 +10,7 @@ local Audio = require("core/AudioService")
 local Skills = require("phase1/Skills")
 local Browser = require("phase1/Browser")
 local RedPacketGroup = require("phase1/RedPacketGroup")
+local ManualPlay = require("phase1/ManualPlay")
 
 local Needs = {}
 local clamp = State.Clamp
@@ -379,6 +380,8 @@ function Needs.Sleep(s, optId, rng)
         s.cash = s.cash - opt.cost
         State.RecordExpense(s, opt.cost, "sleep")
     end
+    ManualPlay.ClearExhaustedGrace()
+    ManualPlay.ForceCloseIfActive()
     clearAllWork(s.p1)
     if s.p1.pcOnline and (opt.id ~= "seat" or not s.p1.nightPass) then
         s.p1.pcOnline = false
@@ -442,6 +445,8 @@ function Needs.StepSlice(s, rng)
             State.RecordCardSpent(s, fee)
         else
             p1.cardBalance = 0
+            ManualPlay.ClearExhaustedGrace()
+            ManualPlay.ForceCloseIfActive()
             clearAllWork(p1)
             p1.pcOnline = false
             p1.pcSessionMinutes = 0
@@ -577,6 +582,8 @@ function Needs.StepSlice(s, rng)
         State.RecordExpense(s, bill, "other")
         st.he = 52
         st.en = 55
+        ManualPlay.ClearExhaustedGrace()
+        ManualPlay.ForceCloseIfActive()
         clearAllWork(p1)
         p1.mustRest = false
         State.runtime.pendingRestPrompt = false
@@ -590,23 +597,37 @@ function Needs.StepSlice(s, rng)
         return
     end
 
-    -- 4) 精力耗尽强制结账下机、按周期结算并弹窗选休息
+    -- 4) 精力耗尽强制结账下机、按周期结算并弹窗选休息（若正在手操本轮中则先挂起缓冲，完结后结算下机）
     if st.en <= 0 and not p1.sleeping then
-        st.en = 0
-        clearAllWork(p1)
-        if p1.pcOnline then
-            p1.pcOnline = false
-            p1.pcSessionMinutes = 0
-            p1.pcSessionCost = 0
-            p1.nightPass = false
+        if ManualPlay.IsInActiveRound() then
+            ManualPlay.TriggerExhaustedGrace(s, false)
+        else
+            Needs.FinalizeExhaustedCollapse(s, rng)
         end
-        State.RolloverCycleLedger(s)
-        Browser.RefreshOffers(s, rng, false, false)
-        p1.mustRest = true
-        State.runtime.pendingRestPrompt = true
-        Audio.Play("wb_alert")
-        State.Toast("精力耗尽下机！请结算休息")
     end
+end
+
+function Needs.FinalizeExhaustedCollapse(s, rng)
+    if not s or not s.p1 or not s.p1.st then return false end
+    local p1 = s.p1
+    local st = p1.st
+    st.en = 0
+    ManualPlay.ClearExhaustedGrace()
+    ManualPlay.ForceCloseIfActive()
+    clearAllWork(p1)
+    if p1.pcOnline then
+        p1.pcOnline = false
+        p1.pcSessionMinutes = 0
+        p1.pcSessionCost = 0
+        p1.nightPass = false
+    end
+    State.RolloverCycleLedger(s)
+    Browser.RefreshOffers(s, rng, false, false)
+    p1.mustRest = true
+    State.runtime.pendingRestPrompt = true
+    Audio.Play("wb_alert")
+    State.Toast("精力耗尽下机！请结算休息")
+    return true
 end
 
 return Needs

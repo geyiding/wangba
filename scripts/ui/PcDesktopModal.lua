@@ -48,6 +48,12 @@ local SCENE_TEX = {
     companion = "Textures/ui_hd/pc/scene_companion.png",
     private   = "Textures/ui_hd/pc/scene_private.png",
     account   = "Textures/ui_hd/pc/scene_account.png",
+    tetris    = "Textures/ui_hd/pc/scene_tetris.png",
+    siege     = "Textures/ui_hd/pc/scene_siege.png",
+    miner     = "Textures/ui_hd/pc/scene_miner.png",
+    merge     = "Textures/ui_hd/pc/scene_merge.png",
+    match3    = "Textures/ui_hd/pc/scene_match3.png",
+    brick     = "Textures/ui_hd/pc/scene_brick.png",
 }
 
 local SPR_TEX = {
@@ -1040,6 +1046,7 @@ local overlay_ = nil
 local isOpen_ = false
 local viewMode_ = "boot"   -- "boot" | "desktop" | "live"
 local subView_ = "explorer"   -- "explorer" | "qq"
+local activeCategory_ = "mmo" -- "mmo" | "arcade"
 local selectedKey_ = "gold"
 local selectedQqId_ = "teacher"
 
@@ -1083,6 +1090,7 @@ local refs = {
     qqHeaderLbl = nil,
     qqBodyLbl = nil,
     qqReplyBtns = {},
+    catTabs = {},
     gameCells = {},
 
     deckGameTitle = nil,
@@ -1138,7 +1146,7 @@ local function prewarmPcTextures()
     local paths = { WIN_WALLPAPER_TEX, COIN_TEX, SQ_BUST_TEX }
     for _, p in pairs(DESK_BG_BY_SEAT) do paths[#paths + 1] = p end
     for _, p in pairs(SCENE_TEX) do paths[#paths + 1] = p end
-    for _, gk in ipairs(Games.ORDER or {}) do
+    for _, gk in ipairs(Games.ALL_ORDER or Games.ORDER or {}) do
         local g = Games.Get(gk)
         if g and g.icon then
             paths[#paths + 1] = UITheme.ResolvePath("Textures/" .. g.icon)
@@ -1249,6 +1257,30 @@ function PcDesktopModal.Build(getStateFn, actions)
         onClick = function() if actionsRef.onCleanTrash then actionsRef.onCleanTrash() end; PcDesktopModal.Refresh() end,
     }
 
+    local catBtnKids = {}
+    for _, catCfg in ipairs(Games.CATEGORIES or {}) do
+        local cBg = NeutralGlassBar { radius = 7 }
+        local cLbl = UI.Label {
+            text = catCfg.label, fontSize = 10.5, fontWeight = "bold", color = UITheme.C.white,
+            height = 17, width = "100%", textAlign = "center", whiteSpace = "nowrap",
+        }
+        local cBtn = UI.Panel {
+            flexGrow = 1, flexBasis = 0, height = 24, paddingHorizontal = 4,
+            justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = { cBg, cLbl },
+            onClick = function()
+                Audio.Play("wb_click")
+                PcDesktopModal.SelectCategory(catCfg.key)
+            end,
+        }
+        refs.catTabs[#refs.catTabs + 1] = { key = catCfg.key, panel = cBtn, bg = cBg, lbl = cLbl }
+        catBtnKids[#catBtnKids + 1] = cBtn
+    end
+    local catTabRow = UI.Row {
+        id = "pc_cat_tab_row", width = "100%", height = 24, flexShrink = 0, gap = 6, alignItems = "center",
+        children = catBtnKids,
+    }
+
     local exeRows = {}
     for rowIdx = 1, 2 do
         local rowKids = {}
@@ -1258,7 +1290,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             local iconBg = DesktopIconBg {}
             local tagIcon = UITheme.VectorIcon { kind = "flame", width = 9, height = 9, flexShrink = 0 }
             tagIcon:SetVisible(false)
-            local tagL = UI.Label { text = "", fontSize = 8, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" }
+            local tagL = UI.Label { text = "", fontSize = 8, fontWeight = "bold", height = 14, color = UITheme.C.white, whiteSpace = "nowrap" }
             local tagBadge = UI.Panel {
                 position = "absolute", left = 4, top = 4, height = 14, paddingHorizontal = 4, gap = 2,
                 flexDirection = "row", justifyContent = "center", alignItems = "center", borderRadius = 3,
@@ -1269,35 +1301,41 @@ function PcDesktopModal.Build(getStateFn, actions)
                 position = "absolute", right = 4, top = 4, height = 14, paddingHorizontal = 4,
                 justifyContent = "center", alignItems = "center", borderRadius = 3,
                 backgroundColor = { 16, 130, 82, 235 },
-                children = { UI.Label { id = "run_lbl_" .. idx, text = "运行", fontSize = 8, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap" } },
+                children = { UI.Label { id = "run_lbl_" .. idx, text = "运行", fontSize = 8, fontWeight = "bold", height = 13, color = UITheme.C.white, whiteSpace = "nowrap" } },
             }
             local runLbl = runDot:FindById("run_lbl_" .. idx)
             runDot:SetVisible(false)
 
             local cell = UI.Panel {
-                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 71,
+                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 95,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = { iconBg, tagBadge, runDot },
-                onClick = function() Audio.Play("wb_click"); selectedKey_ = gKey; PcDesktopModal.Refresh() end,
+                onClick = function()
+                    Audio.Play("wb_click")
+                    local curCell = refs.gameCells[idx]
+                    selectedKey_ = (curCell and curCell.key) or gKey
+                    PcDesktopModal.Refresh()
+                end,
             }
             refs.gameCells[idx] = { key = gKey, panel = cell, bg = iconBg, tagIcon = tagIcon, tagL = tagL, runDot = runDot, runLbl = runLbl }
             rowKids[#rowKids + 1] = cell
         end
-        exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 71, gap = 4, children = rowKids }
+        exeRows[#exeRows + 1] = UI.Row { width = "100%", height = 95, gap = 4, children = rowKids }
     end
 
     refs.explorerWin = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 177, padding = 5, gap = 4,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 255, padding = 5, gap = 4,
         flexDirection = "column", borderRadius = 6, backgroundColor = { 12, 18, 32, 206 },
         children = {
             UI.Row {
                 width = "100%", height = 18, flexShrink = 0, alignItems = "center", gap = 4,
                 children = {
                     PcMiniIcon { kind = "folder", width = 12, height = 12 },
-                    UI.Label { text = "此电脑 > 搬砖合集", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" },
+                    UI.Label { text = "此电脑 > 搬砖合集", fontSize = 9.5, fontWeight = "bold", height = 15, color = UITheme.C.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" },
                     refs.cleanTrashBtn,
                 },
             },
+            catTabRow,
             exeRows[1],
             exeRows[2],
         },
@@ -1324,7 +1362,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         }
     end
     refs.qqWin = UI.Panel {
-        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 177, padding = 5, gap = 4,
+        flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 255, padding = 5, gap = 4,
         flexDirection = "column", borderRadius = 6, backgroundColor = { 14, 22, 38, 226 },
         children = {
             UI.Row {
@@ -1360,7 +1398,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         width = "100%", height = "100%", justifyContent = "space-between",
         children = {
             UI.Row {
-                width = "100%", height = 185, padding = 4, gap = 5, alignItems = "center",
+                width = "100%", height = 263, padding = 4, gap = 5, alignItems = "center",
                 children = { refs.explorerWin, refs.qqWin },
             },
             WindowsTaskbarWidget { width = "100%", height = 22, flexShrink = 0, getState = stateRef, getViewMode = function() return viewMode_ end },
@@ -1412,7 +1450,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         },
     }
     liveCanvas_ = PcGameCanvas {
-        width = "100%", height = 164, getState = stateRef, pointerEvents = "none",
+        width = "100%", height = 242, getState = stateRef, pointerEvents = "none",
     }
     -- 亲自上手：手操画面直接画在显示器里，盖在自动战斗画面之上（手操激活时才显示）
     manualScreenHost_ = UI.Panel {
@@ -1432,7 +1470,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     monitorBody_ = UI.Panel {
-        id = "pc_monitor_body", width = "94%", height = 230, flexShrink = 0,
+        id = "pc_monitor_body", width = "94%", height = 308, flexShrink = 0,
         paddingLeft = 8, paddingRight = 8, paddingTop = 6, paddingBottom = 17,
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         onClick = function() end,
@@ -1451,7 +1489,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         },
     }
 
-    local monitorStand = PhysicalMonitorStand { width = "94%", height = 34, flexShrink = 0, getState = stateRef }
+    local monitorStand = PhysicalMonitorStand { width = "94%", height = 26, flexShrink = 0, getState = stateRef }
 
     -- 亲自上手的控制区：显示器下方（本场收益 + 阶段按钮 + 切自动 + 无操作倒计时），手操激活时替换桌面控制台
     manualBarHost_ = UI.Panel {
@@ -1474,7 +1512,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         local zPriceL = UI.Label { text = "¥" .. stCfg.price .. "/h", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
         local zHintL = UI.Label { text = (zKey == "booth" and "旗舰·+心情" or (stCfg.dualAllowed and "稳帧·免清" or "老机·便宜")), fontSize = 10, fontWeight = "normal", color = UITheme.C.textSub, whiteSpace = "nowrap" }
         local cardP = UI.Panel {
-            flexGrow = 1, flexBasis = 0, height = 66, padding = 4, gap = 2,
+            flexGrow = 1, flexBasis = 0, height = 62, padding = 4, gap = 2,
             flexDirection = "column", alignItems = "center", justifyContent = "center",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
             onClick = function()
@@ -1491,7 +1529,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     refs.bootActionBg = GoldGlowBtnBg {}
     refs.bootActionLbl = UI.Label { text = "刷卡上机 · 开机", fontSize = 14, fontWeight = "bold", color = UITheme.C.darkText, whiteSpace = "nowrap" }
     refs.bootActionBtn = UI.Panel {
-        width = "100%", height = 40, flexShrink = 0, justifyContent = "center", alignItems = "center",
+        width = "100%", height = 38, flexShrink = 0, justifyContent = "center", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { refs.bootActionBg, refs.bootActionLbl },
         onClick = function()
@@ -1524,12 +1562,12 @@ function PcDesktopModal.Build(getStateFn, actions)
         onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
     }
     consoleBootView_ = UI.Panel {
-        width = "100%", height = 218, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 9,
+        width = "100%", height = 208, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 7,
         flexDirection = "column", justifyContent = "space-between",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             NeutralGlassBar { radius = 12 },
-            UI.Row { width = "100%", height = 66, gap = 7, flexShrink = 0, children = zoneBtns },
+            UI.Row { width = "100%", height = 62, gap = 7, flexShrink = 0, children = zoneBtns },
             refs.bootZoneDescLbl,
             refs.bootActionBtn,
             UI.Row { width = "100%", height = 32, gap = 8, flexShrink = 0, children = { refs.bootGoRechargeBtn, leaveBootBtn } },
@@ -1586,7 +1624,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     topBarKids[#topBarKids + 1] = refs.addWinBtn
 
     local topStrip = UI.Panel {
-        width = "100%", height = 38, flexShrink = 0, paddingHorizontal = 7, gap = 4,
+        width = "100%", height = 36, flexShrink = 0, paddingHorizontal = 7, gap = 4,
         flexDirection = "row", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         children = {
             NeutralGlassBar { radius = 11 },
@@ -1748,7 +1786,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     consoleDesktopPanel_ = UI.Panel {
-        width = "100%", height = 120, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6,
+        width = "100%", height = 122, flexShrink = 0, paddingHorizontal = 10, paddingVertical = 6,
         flexDirection = "column", justifyContent = "space-between", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             NeutralGlassBar { radius = 12 },
@@ -1907,18 +1945,18 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     consoleLivePanel_ = UI.Column {
-        width = "100%", height = 120, flexShrink = 0, justifyContent = "space-between",
+        width = "100%", height = 122, flexShrink = 0, justifyContent = "space-between",
         children = { currencyHeroCard, liveLogCard },
     }
 
-    -- C5. 条 4：统一中性磨砂底部三键 (height = 44，常规清晰字体 12.5px)
+    -- C5. 条 4：统一中性磨砂底部三键 (height = 42，常规清晰字体 12.5px)
     local btnBar = UI.Panel {
-        flexGrow = 1.08, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingLeft = 44, paddingRight = 6,
+        flexGrow = 1.08, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 42, paddingLeft = 44, paddingRight = 6,
         flexDirection = "row", justifyContent = "space-between", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
         children = {
             NeutralGlassBar { radius = 11 },
-            PropArtWidget { src = SQ_BUST_TEX, radius = 8, position = "absolute", left = 4, top = 5, width = 34, height = 34 },
+            PropArtWidget { src = SQ_BUST_TEX, radius = 8, position = "absolute", left = 4, top = 4, width = 34, height = 34 },
             UI.Label { text = "呼苏晚晴", fontSize = 12.5, fontWeight = "normal", color = UITheme.C.white, whiteSpace = "nowrap" },
             UI.Label { text = "›", fontSize = 13, color = UITheme.C.textSub, whiteSpace = "nowrap" },
         },
@@ -1935,7 +1973,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         whiteSpace = "nowrap", overflow = "hidden",
     }
     local btnHide = UI.Panel {
-        flexGrow = 1.05, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingHorizontal = 6, gap = 5,
+        flexGrow = 1.05, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 42, paddingHorizontal = 6, gap = 5,
         flexDirection = "row", justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { NeutralGlassBar { radius = 11 }, PcMiniIcon { kind = "monitor", width = 12, height = 12 }, refs.hideActionLbl },
         onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
@@ -1946,7 +1984,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.stopActionBtn = UI.Panel {
-        flexGrow = 1.0, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 44, paddingHorizontal = 6, gap = 5,
+        flexGrow = 1.0, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 42, paddingHorizontal = 6, gap = 5,
         flexDirection = "row", justifyContent = "center", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { NeutralGlassBar { radius = 11 }, PcMiniIcon { kind = "power", width = 13, height = 13 }, refs.stopActionLbl },
         onClick = function()
@@ -1958,17 +1996,17 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local bottomRow = UI.Row {
-        width = "100%", height = 44, flexShrink = 0, gap = 7, alignItems = "center", overflow = "visible",
+        width = "100%", height = 42, flexShrink = 0, gap = 7, alignItems = "center", overflow = "visible",
         children = { btnBar, btnHide, refs.stopActionBtn },
     }
 
     consoleOnlineWrap_ = UI.Column {
-        width = "100%", height = 218, flexShrink = 0, justifyContent = "space-between",
+        width = "100%", height = 208, flexShrink = 0, justifyContent = "space-between",
         children = { topStrip, consoleDesktopPanel_, consoleLivePanel_, bottomRow },
     }
 
     deskConsole_ = UI.Panel {
-        id = "pc_desk_console", width = "94%", height = 218, flexShrink = 0,
+        id = "pc_desk_console", width = "94%", height = 208, flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         onClick = function() end,
         children = { consoleBootView_, consoleOnlineWrap_ },
@@ -1978,7 +2016,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         position = "absolute", top = 0, left = 0, right = 0, bottom = 74,
         zIndex = 55, backgroundColor = UITheme.C.transparent,
         flexDirection = "column", justifyContent = "flex-start", alignItems = "center",
-        paddingTop = 5, gap = 0,
+        paddingTop = 4, gap = 0,
         onClick = function() end,
         children = {
             PcDeskBackdrop { getState = stateRef },
@@ -1986,7 +2024,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             UI.Panel { width = "100%", height = 4, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none" },
             monitorBody_,
             monitorStand,
-            UI.Panel { width = "100%", height = 6, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none" },
+            UI.Panel { width = "100%", height = 4, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, pointerEvents = "none" },
             manualBarHost_,
             deskConsole_,
             PcLiveEventPopup.Build(stateRef, function()
@@ -2019,19 +2057,17 @@ function PcDesktopModal.Build(getStateFn, actions)
     return overlay_
 end
 
---- 手操开/关时切换版面：手操时显示器撑大占住桌面控制台的位置，退出后恢复
+--- 手操开/关时切换版面：显示器统一保持 308px 大屏，仅切换下方控制台与手操条
 function PcDesktopModal.ApplyManualLayout(active)
     if not overlay_ then return end
     local s = stateRef and stateRef()
+    if monitorBody_ then monitorBody_:SetStyle({ height = 308 }) end
     if active then
         viewMode_ = "live"
-        -- 控制台原高 218 + 间距 6 = 224，撑高显示器以容纳横版/等距长玩法
-        if monitorBody_ then monitorBody_:SetStyle({ height = 316 }) end
         if deskConsole_ then deskConsole_:SetVisible(false) end
         if manualBarHost_ then manualBarHost_:SetStyle({ height = 148 }); manualBarHost_:SetVisible(true) end
         if manualScreenHost_ then manualScreenHost_:SetVisible(true) end
     else
-        if monitorBody_ then monitorBody_:SetStyle({ height = 230 }) end
         if manualBarHost_ then manualBarHost_:SetVisible(false) end
         if manualScreenHost_ then manualScreenHost_:SetVisible(false) end
         -- 没有运行中的窗口时回到桌面选游戏，否则留在实况画面
@@ -2150,8 +2186,28 @@ function PcDesktopModal.IsLiveRunning()
     return (#(s.p1.windows or {}) > 0) or (s.p1.activity ~= nil)
 end
 
+function PcDesktopModal.SelectCategory(catKey)
+    local targetCat = (catKey == "arcade") and "arcade" or "mmo"
+    activeCategory_ = targetCat
+    local keys = nil
+    for _, c in ipairs(Games.CATEGORIES or {}) do
+        if c.key == targetCat then keys = c.keys; break end
+    end
+    keys = keys or (targetCat == "arcade" and Games.ARCADE_ORDER or Games.ORDER)
+    local inCat = false
+    for _, k in ipairs(keys) do
+        if k == selectedKey_ then inCat = true; break end
+    end
+    if not inCat and keys[1] then
+        selectedKey_ = keys[1]
+    end
+    PcDesktopModal.Refresh()
+end
+
 function PcDesktopModal.SelectGame(key, forceView)
     selectedKey_ = key or "gold"
+    local g = Games.Get(selectedKey_)
+    activeCategory_ = (g and g.category == "arcade") and "arcade" or "mmo"
     if forceView then viewMode_ = forceView end
     PcDesktopModal.Refresh()
 end
@@ -2190,6 +2246,10 @@ function PcDesktopModal.Refresh()
     refs.topEnLbl:SetFontColor(enVal < 25 and UITheme.C.red or UITheme.C.green)
 
     local manualOn = PcMiniPlayStage and PcMiniPlayStage.IsManualEmbedded and PcMiniPlayStage.IsManualEmbedded()
+    if (not p1.pcOnline) and manualOn then
+        if PcMiniPlayStage and PcMiniPlayStage.Close then PcMiniPlayStage.Close() end
+        manualOn = false
+    end
     if not p1.pcOnline then
         viewMode_ = "boot"
     elseif manualOn then
@@ -2205,6 +2265,8 @@ function PcDesktopModal.Refresh()
     setVis(screenBootView_, isBoot)
     setVis(screenDesktopView_, (not isBoot) and (not isLive) and (not manualOn))
     setVis(screenLiveView_, (not isBoot) and (isLive or manualOn))
+    if manualScreenHost_ then setVis(manualScreenHost_, (not isBoot) and manualOn) end
+    if manualBarHost_ then setVis(manualBarHost_, (not isBoot) and manualOn) end
     setVis(consoleBootView_, isBoot)
     setVis(consoleOnlineWrap_, not isBoot)
     setVis(consoleDesktopPanel_, (not isBoot) and (not isLive))
@@ -2278,6 +2340,22 @@ function PcDesktopModal.Refresh()
         else
             refs.cleanTrashBtn:SetVariant("slate")
             refs.cleanTrashBtn:SetLabel("桌干净")
+        end
+
+        local activeKeys = (activeCategory_ == "arcade" and Games.ARCADE_ORDER) or Games.ORDER
+        for _, ct in ipairs(refs.catTabs or {}) do
+            local isActCat = (ct.key == activeCategory_)
+            if ct.bg then ct.bg:SetVisualState(isActCat, false) end
+            if ct.lbl then ct.lbl:SetFontColor(isActCat and UITheme.C.gold or UITheme.C.white) end
+        end
+        local selInCat = false
+        for idx, cell in ipairs(refs.gameCells) do
+            local keyForSlot = activeKeys[idx] or Games.ORDER[idx]
+            cell.key = keyForSlot
+            if keyForSlot == selectedKey_ then selInCat = true end
+        end
+        if not selInCat and activeKeys[1] then
+            selectedKey_ = activeKeys[1]
         end
 
         for _, cell in ipairs(refs.gameCells) do
@@ -2430,6 +2508,8 @@ function PcDesktopModal.Refresh()
                 refs.skillScalingLbl:SetText(string.format("号组 %d/2 · ¥%d · 90分", p1.accountTeams or 0, accCost))
             elseif selectedKey_ == "private" then
                 refs.skillScalingLbl:SetText(string.format("赞助¥800 · %s", (p1.privateInvest or 0) > 0 and "已进服" or "未进服"))
+            elseif g.category == "arcade" then
+                refs.skillScalingLbl:SetText(string.format("手操高薪 · 熟练+%d%% · 60分", floor(skVal * 0.6)))
             else
                 local fans = p1.companionFans or 0
                 local tier = Work.GetCompanionTier(fans)

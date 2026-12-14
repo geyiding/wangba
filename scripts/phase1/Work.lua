@@ -1375,6 +1375,35 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         addCashYield(totalCash)
         p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + totalCash
         State.RecordIncome(s, totalCash, "account")
+    elseif Games.Get(act).category == "arcade" then
+        -- 经典代打现金单（6款经典玩法挂机结算 + 手操高倍率加赏）
+        local ag = Games.Get(act)
+        local sk = p1.skill[act] or 5
+        local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
+        local basePay = (11.5 + sk * 0.14) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul
+        local cashPay = math.max(2, math.floor(basePay + 0.5))
+        gainSkill(p1, act, 0.95, s)
+        checkSkillFameMilestone(s, act)
+        Skills.AddStat(s, "roundsDone", 1)
+
+        local bonusCash = 0
+        if rng:Next() < 0.12 then
+            bonusCash = math.floor(16 + rng:Next() * 18 + 0.5)
+        end
+        local totalCash = cashPay + bonusCash
+        s.cash = s.cash + totalCash
+        addCashYield(totalCash)
+        p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + totalCash
+        State.RecordIncome(s, totalCash, act)
+        Audio.Play(bonusCash > 0 and "wb_bigdrop" or "wb_cash")
+        State.Float(string.format("+¥%d %s", totalCash, ag.short or "代打"), bonusCash > 0 and "gold" or "green")
+        setPendingVisualDrop(win, bonusCash > 0 and "gold" or "purple",
+            bonusCash > 0 and "老板加赏红包" or ((ag.short or "经典代打") .. "结单"),
+            "+¥" .. totalCash,
+            "Textures/" .. (ag.icon or "ui_hd/icons/cash.png"),
+            bonusCash > 0 and "高分交单老板额外打赏!" or "现金单稳稳入账!")
+        logFn(string.format("代打交单 +¥%d%s (熟%.0f) %s %s",
+            totalCash, bonusCash > 0 and ("(含赏¥" .. bonusCash .. ")") or "", p1.skill[act] or sk, boomTag, buddyTag))
     end
 end
 

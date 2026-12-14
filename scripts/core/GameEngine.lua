@@ -17,6 +17,7 @@ local EventsP1 = require("config/EventsP1")
 local EventsP2 = require("config/EventsP2")
 local Needs = require("phase1/Needs")
 local Work = require("phase1/Work")
+local ManualPlay = require("phase1/ManualPlay")
 local Market = require("phase1/Market")
 local ItemMarket = require("phase1/ItemMarket")
 local Studio = require("phase1/Studio")
@@ -458,6 +459,7 @@ function GameEngine.CheckoutPc(reason)
     if not s or s.phase ~= 1 or not s.p1 then return false end
     local p1 = s.p1
     if not p1.pcOnline then return false end
+    ManualPlay.ForceCloseIfActive()
     Work.Stop(s)
     local mins = math.floor(p1.pcSessionMinutes or 0)
     local cost = p1.pcSessionCost or 0
