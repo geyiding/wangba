@@ -42,6 +42,7 @@ local NarrativeModals = require("ui/NarrativeModals")
 local SystemModals = require("ui/SystemModals")
 local PcDesktopModal = require("ui/PcDesktopModal")
 local PcMiniPlayStage = require("ui/PcMiniPlayStage")
+local WorkModeGuideModal = require("ui/WorkModeGuideModal")
 local ManualPlay = require("phase1/ManualPlay")
 local ReceptionModal = require("ui/ReceptionModal")
 local SocialModal = require("ui/SocialModal")
@@ -98,6 +99,7 @@ end
 local function SyncScreens()
     if GameEngine.mode == "title" then
         PcDesktopModal.Close()
+        WorkModeGuideModal.Close()
         ReceptionModal.Close()
         SocialModal.Close()
         PhoneModal.Close()
@@ -133,6 +135,7 @@ local function SyncScreens()
         local p2 = (s and s.phase == 2)
         if p2 then
             PcDesktopModal.Close()
+            WorkModeGuideModal.Close()
             ReceptionModal.Close()
             SocialModal.Close()
             PhoneModal.Close()
@@ -193,6 +196,7 @@ local MODAL_GUARDS = {
     function() return TutorialGuide.IsBlockingModalOpen() end,
     function() return LeaderboardModal.IsOpen() end,
     function() return DailyMorningModal.IsOpen() end,
+    function() return WorkModeGuideModal.IsOpen() end,
 }
 
 --- 逐项求值；skip 指定要跳过的判断（用于「桌面本身不算遮挡」这类场景）
@@ -839,6 +843,7 @@ local function BuildRootUI()
             ModalGrid.Close()
             PcMiniPlayStage.Close()
             PcDesktopModal.Close()
+            WorkModeGuideModal.Close()
             ReceptionModal.Close()
             SocialModal.Close()
             PhoneModal.Close()
@@ -900,8 +905,21 @@ local function BuildRootUI()
     local pcMiniPlayOverlay = PcMiniPlayStage.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
+    local workModeGuideOverlay = WorkModeGuideModal.Build(function() return GameEngine.state end, {
+        onSwitchAuto = function()
+            PcMiniPlayStage.SwitchToAuto()
+            RefreshAllHud()
+        end,
+        onStartManual = function()
+            PcDesktopModal.OpenMiniPlay()
+            RefreshAllHud()
+        end,
+        onAction = function()
+            RefreshAllHud()
+        end,
+    })
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay, leaderboardOverlay, dailyMorningOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, workModeGuideOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay, leaderboardOverlay, dailyMorningOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -1070,6 +1088,7 @@ function Start()
         PanDianGoalModal = PanDianGoalModal,
         LeaderboardService = LeaderboardService,
         LeaderboardModal = LeaderboardModal,
+        WorkModeGuideModal = WorkModeGuideModal,
         IsPcDesktopExclusive = IsPcDesktopExclusive,
         IsCornerPopupAllowed = IsCornerPopupAllowed,
         SyncScreens = SyncScreens,
@@ -1118,7 +1137,7 @@ function HandleUpdate(eventType, eventData)
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
         or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
-        or LeaderboardModal.IsOpen() or DailyMorningModal.IsOpen()
+        or LeaderboardModal.IsOpen() or DailyMorningModal.IsOpen() or WorkModeGuideModal.IsOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen() or AdService.IsShowing()
@@ -1133,7 +1152,9 @@ function HandleUpdate(eventType, eventData)
 
     if scene_ then scene_:Tick(dt) end
     PcDesktopModal.Tick(dt)
-    PcMiniPlayStage.Tick(dt)
+    if not WorkModeGuideModal.IsOpen() and not NarrativeModals.IsOpen() then
+        PcMiniPlayStage.Tick(dt)
+    end
     EsportsMatchModal.Tick(dt)
     DailyMorningModal.Tick(dt)
     ConsumeModal.Update(dt)

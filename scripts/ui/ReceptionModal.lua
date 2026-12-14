@@ -18,6 +18,40 @@ local Audio = require("core/AudioService")
 local ReceptionModal = {}
 
 local MAX_CELLS = 9
+local CELL_SIZE = 104
+local CELL_GAP = 6
+
+local RECEPTION_ART = {
+    -- 水吧点餐（8项）
+    bar_noodle     = "Textures/ui_hd/reception/rcp_bar_noodle.png",
+    bar_noodle_egg = "Textures/ui_hd/reception/rcp_bar_noodle_egg.png",
+    bar_rice       = "Textures/ui_hd/reception/rcp_bar_rice.png",
+    bar_pork       = "Textures/ui_hd/reception/rcp_bar_pork.png",
+    bar_redbull    = "Textures/ui_hd/reception/rcp_bar_redbull.png",
+    bar_cola       = "Textures/ui_hd/reception/rcp_bar_cola.png",
+    bar_water      = "Textures/ui_hd/reception/rcp_bar_water.png",
+    bar_feast      = "Textures/ui_hd/reception/rcp_bar_feast.png",
+    -- 充卡 / 包夜（5项）
+    r20            = "Textures/ui_hd/reception/rcp_recharge_20.png",
+    r50            = "Textures/ui_hd/reception/rcp_recharge_50.png",
+    r100           = "Textures/ui_hd/reception/rcp_recharge_100.png",
+    r200           = "Textures/ui_hd/reception/rcp_recharge_200.png",
+    night          = "Textures/ui_hd/reception/rcp_night_pass.png",
+    -- 过夜休息（4项）
+    seat           = "Textures/ui_hd/reception/rcp_sleep_seat.png",
+    hostel         = "Textures/ui_hd/reception/rcp_sleep_hostel.png",
+    bath           = "Textures/ui_hd/reception/rcp_sleep_bath.png",
+    home           = "Textures/ui_hd/reception/rcp_sleep_home.png",
+    -- 晚晴 / 顶班（8项）
+    sq_chat        = "Textures/ui_hd/reception/rcp_sq_chat.png",
+    sq_gift        = "Textures/ui_hd/reception/rcp_sq_gift.png",
+    sq_tea         = "Textures/ui_hd/reception/rcp_sq_tea.png",
+    sq_shelf       = "Textures/ui_hd/reception/rcp_sq_shelf.png",
+    sq_pos         = "Textures/ui_hd/reception/rcp_sq_pos.png",
+    sq_supper      = "Textures/ui_hd/reception/rcp_sq_supper.png",
+    night_shift    = "Textures/ui_hd/reception/rcp_night_shift.png",
+    daily_lucky    = "Textures/ui_hd/reception/rcp_daily_lucky.png",
+}
 
 local stateRef = nil
 local actionsRef = {}
@@ -62,29 +96,25 @@ function SuWanqingHeroBg:Render(nvg)
     nvgRestore(nvg)
 end
 
--- 格子内大图渲染器（透明物品图按完整宽高居中放大铺满，立绘/场景按 cover 铺满，绝不二次压缩）
+-- 1:1 满框圆角方格渲染器（不透明插画 edge-to-edge 铺满边框 + 选中金框发光 / 置灰压暗强区分）
 local CellArtWidget = UI.Widget:Extend("ReceptionCellArt")
 function CellArtWidget:Init(props)
     props = props or {}
     props.pointerEvents = "none"
     UI.Widget.Init(self, props)
     self._src = ""
-    self._alpha = 1
-    self._fit = "contain"
+    self._selected = false
+    self._disabled = false
 end
-function CellArtWidget:SetArt(src, alpha, fit)
+function CellArtWidget:SetCell(src, selected, disabled)
     self._src = UITheme.ResolvePath(src or "")
-    self._alpha = alpha or 1
-    self._fit = fit or "contain"
+    self._selected = not not selected
+    self._disabled = not not disabled
 end
 function CellArtWidget:Render(nvg)
-    if self._src == "" then return end
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 4 then return end
-    nvgSave(nvg)
-    nvgIntersectScissor(nvg, l.x, l.y, l.w, l.h)
-    UITheme.DrawImageFit(nvg, self._src, l.x, l.y, l.w, l.h, self._alpha, self._fit)
-    nvgRestore(nvg)
+    UITheme.DrawSquareCellArt(nvg, self._src, l.x, l.y, l.w, l.h, self._selected, self._disabled)
 end
 
 -- 轻量平滑好感条
@@ -101,26 +131,7 @@ end
 function TrustBar:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 4 or l.h <= 2 then return end
-    local r = l.h * 0.5
-    nvgSave(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, r)
-    nvgFillColor(nvg, nvgRGBA(8, 12, 26, 220))
-    nvgFill(nvg)
-    local fw = math.max(0, l.w * self._ratio)
-    if fw > 1 then
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, l.x, l.y, math.min(l.w, math.max(l.h, fw)), l.h, r)
-        nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x + fw, l.y,
-            nvgRGBA(185, 58, 145, 255), nvgRGBA(255, 118, 206, 255)))
-        nvgFill(nvg)
-    end
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, l.x + 0.5, l.y + 0.5, l.w - 1, l.h - 1, r)
-    nvgStrokeWidth(nvg, 1)
-    nvgStrokeColor(nvg, nvgRGBA(255, 120, 205, 165))
-    nvgStroke(nvg)
-    nvgRestore(nvg)
+    UITheme.DrawTrustBar(nvg, l.x, l.y, l.w, l.h, self._ratio)
 end
 
 local function buildTabItems(s)
@@ -147,7 +158,7 @@ local function buildTabItems(s)
             out[#out + 1] = {
                 kind = "bar",
                 cfg = it,
-                icon = it.icon,
+                icon = RECEPTION_ART[it.id] or it.icon,
                 name = it.name,
                 num = numTxt,
                 fx = fxTxt,
@@ -159,12 +170,12 @@ local function buildTabItems(s)
         return out
     elseif curTab_ == 2 then
         local out = {}
-        local tierIcons = { "icons/cash.png", "icons/gold.png", "Textures/ui_hd/pc/pc_coin_pile.png" }
+        local tierFallback = { RECEPTION_ART.r20, RECEPTION_ART.r50, RECEPTION_ART.r100, RECEPTION_ART.r200 }
         for ti, t in ipairs(Games.RECHARGE_TIERS or {}) do
             out[#out + 1] = {
                 kind = "recharge",
                 tierId = t.id,
-                icon = tierIcons[ti] or "icons/cash.png",
+                icon = RECEPTION_ART[t.id] or tierFallback[ti] or RECEPTION_ART.r20,
                 name = string.format("充%d送%d", t.cost, t.bonus),
                 num = "得¥" .. t.total,
                 fx = string.format("当前卡余 ¥%.1f · %s", p1.cardBalance or 0, t.tag),
@@ -178,7 +189,7 @@ local function buildTabItems(s)
         local canNight = (p1.cardBalance or 0) >= nCost or (s.cash or 0) >= nCost
         out[#out + 1] = {
             kind = "night",
-            icon = "icons/nav_sleep.png",
+            icon = RECEPTION_ART.night,
             name = p1.nightPass and "包夜中" or "办理包夜",
             num = p1.nightPass and "生效" or ("¥" .. nCost),
             fx = curSeat.name .. " · 23:00-08:00 免时费",
@@ -195,7 +206,7 @@ local function buildTabItems(s)
             out[#out + 1] = {
                 kind = "sleep",
                 key = opt.id,
-                icon = opt.icon,
+                icon = RECEPTION_ART[opt.id] or opt.icon,
                 name = opt.name,
                 num = num,
                 fx = "精力回满(100) · " .. opt.hours .. "小时",
@@ -219,7 +230,7 @@ local function buildTabItems(s)
         return {
             {
                 kind = "sq_chat",
-                icon = "portraits/npc_suwanqing.png",
+                icon = RECEPTION_ART.sq_chat,
                 cover = true,
                 name = "吧台斗嘴",
                 num = chatDone and "已聊" or "+6情",
@@ -230,7 +241,7 @@ local function buildTabItems(s)
             },
             {
                 kind = "sq_gift",
-                icon = "icons/item_redbull.png",
+                icon = RECEPTION_ART.sq_gift,
                 name = "请喝奶茶",
                 num = giftDone and "已请" or "¥12",
                 fx = "好感+12 · 心情+7（每日1次）",
@@ -240,7 +251,7 @@ local function buildTabItems(s)
             },
             {
                 kind = "sq_tea",
-                icon = "icons/item_water.png",
+                icon = RECEPTION_ART.sq_tea,
                 name = "红枣热茶",
                 num = teaLocked and "需35" or (teaDone and "已饮" or "免费"),
                 fx = "精力+12 · 健康+3 · 心情+5",
@@ -250,7 +261,7 @@ local function buildTabItems(s)
             },
             {
                 kind = "sq_shelf",
-                icon = "icons/nav_bar.png",
+                icon = RECEPTION_ART.sq_shelf,
                 name = "帮理货架",
                 num = shelfDone and "已理" or "+¥18",
                 fx = "工钱+¥18 · 好感+7 · 耗15分/精力8",
@@ -260,7 +271,7 @@ local function buildTabItems(s)
             },
             {
                 kind = "sq_pos",
-                icon = "icons/settings.png",
+                icon = RECEPTION_ART.sq_pos,
                 name = "修收银机",
                 num = posDone and "已修" or "+¥25",
                 fx = "谢礼+¥25+ · 好感+8 · 耗15分/精力6",
@@ -270,7 +281,7 @@ local function buildTabItems(s)
             },
             {
                 kind = "sq_supper",
-                icon = "icons/item_pork_rice.png",
+                icon = RECEPTION_ART.sq_supper,
                 name = "捎热宵夜",
                 num = supperDone and "已吃" or "¥28",
                 fx = "饱腹+18 · 好感+14 · 心情+10",
@@ -280,7 +291,7 @@ local function buildTabItems(s)
             },
             {
                 kind = "night_shift",
-                icon = "icons/shift_badge.png",
+                icon = RECEPTION_ART.night_shift,
                 name = "顶夜班网管",
                 num = okShift and ("¥" .. estPay .. "+") or "未开档",
                 fx = okShift and string.format("21:00-03:00 · 底薪¥%d+行使特权", estPay) or (shiftReason or "条件未足"),
@@ -292,7 +303,7 @@ local function buildTabItems(s)
             },
             {
                 kind = "daily_lucky",
-                icon = "daily/icon_lucky_ticket.png",
+                icon = RECEPTION_ART.daily_lucky,
                 name = "锦鲤幸运签",
                 num = "08:30",
                 fx = "赢1%网吧干股+全天强Buff",
@@ -330,9 +341,9 @@ function ReceptionModal.Build(getStateFn, actions)
         whiteSpace = "normal",
     }
 
-    -- 顶部苏晚晴大立绘舞台 (height = 148)：左侧无框直接展示高清透明立绘，右侧直接承接身份与气泡
+    -- 顶部苏晚晴大立绘舞台 (height = 144)：左侧无框直接展示高清透明立绘，右侧直接承接身份与气泡
     local heroStage = UI.Panel {
-        width = "100%", height = 148, flexShrink = 0,
+        width = "100%", height = 144, flexShrink = 0,
         paddingLeft = 144, paddingRight = 6, paddingVertical = 4, gap = 4,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
@@ -379,20 +390,19 @@ function ReceptionModal.Build(getStateFn, actions)
     end
     local tabRow = UI.Row { width = "100%", height = 28, flexShrink = 0, paddingHorizontal = 3, gap = 3, alignItems = "center", children = tabKids }
 
-    -- 3×3 纯大图商品格子 (3行×92 + 2×4 + 2 ≈ 286；单格只放最大化纯图片，0行文字，详情在下方展示！)
+    -- 3×3 严格 1:1 正方形满铺格子 (3行×104 + 2×6 = 324；单格只放满铺 1:1 插画，0行文字，详情在下方展示)
     local gridRows = {}
     for r = 1, 3 do
         local rowKids = {}
         for c = 1, 3 do
             local idx = (r - 1) * 3 + c
-            local bg = UITheme.NineSlice { preset = "cell" }
             local art = CellArtWidget {
-                position = "absolute", left = 4, right = 4, top = 4, bottom = 4,
+                position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
             }
             local cellPanel = UI.Panel {
-                flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 92,
+                width = CELL_SIZE, height = CELL_SIZE, flexShrink = 0,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                children = { bg, art },
+                children = { art },
                 onClick = function()
                     if not refs.cells[idx]._empty then
                         Audio.Play("wb_click")
@@ -401,12 +411,14 @@ function ReceptionModal.Build(getStateFn, actions)
                     end
                 end,
             }
-            refs.cells[idx] = { root = cellPanel, bg = bg, art = art, _empty = false }
+            refs.cells[idx] = { root = cellPanel, art = art, _empty = false }
             rowKids[#rowKids + 1] = cellPanel
         end
-        gridRows[#gridRows + 1] = UI.Row { width = "100%", height = 92, flexShrink = 0, paddingHorizontal = 2, gap = 4, children = rowKids }
+        gridRows[#gridRows + 1] = UI.Row {
+            width = "100%", height = CELL_SIZE, flexShrink = 0, justifyContent = "center", gap = CELL_GAP, children = rowKids,
+        }
     end
-    local gridBox = UI.Column { width = "100%", height = 286, flexShrink = 0, gap = 4, children = gridRows }
+    local gridBox = UI.Column { width = "100%", height = CELL_SIZE * 3 + CELL_GAP * 2, flexShrink = 0, gap = CELL_GAP, children = gridRows }
 
     refs.detailTitle = UI.Label {
         text = "", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold,
@@ -418,7 +430,7 @@ function ReceptionModal.Build(getStateFn, actions)
     }
     refs.detailDesc = UI.Label {
         text = "", fontSize = 9.5, color = UITheme.C.textSub,
-        width = "100%", height = 28, whiteSpace = "normal",
+        width = "100%", minHeight = 28, whiteSpace = "normal",
     }
     local detailBox = UI.Panel {
         width = "100%", height = 54, flexShrink = 0, paddingHorizontal = 4, paddingVertical = 3, gap = 3,
@@ -485,7 +497,7 @@ function ReceptionModal.Build(getStateFn, actions)
     }
 
     local card = UI.Panel {
-        width = 354, padding = 8, gap = 5,
+        width = 350, padding = 8, gap = 5,
         flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
@@ -525,7 +537,7 @@ function ReceptionModal.Open(tabIdx, selIdx)
 end
 
 function ReceptionModal.OpenNightShiftEntry()
-    ReceptionModal.Open(4, 4)
+    ReceptionModal.Open(4, 7)
 end
 
 function ReceptionModal.Close()
@@ -582,16 +594,13 @@ function ReceptionModal.Refresh()
         if it then
             c._empty = false
             c.root:SetVisible(true)
-            c.bg:SetVisible(true)
             c.art:SetVisible(true)
             local isSel = (i == curSel_)
-            c.bg:SetPreset(isSel and "cell_sel" or "cell", nil, it.disabled and 0.62 or 1.0)
-            c.art:SetArt(it.icon, it.disabled and 0.50 or 1.0, it.cover and "cover" or "contain")
+            c.art:SetCell(it.icon, isSel, it.disabled)
         else
-            -- 尾行透明占位对齐：保持 3 列固定宽度，严禁合并删格把前面拉成宽扁条！
+            -- 尾行透明占位对齐：保持 3 列固定正方形宽度，严禁合并删格把前面拉成宽扁条！
             c._empty = true
             c.root:SetVisible(true)
-            c.bg:SetVisible(false)
             c.art:SetVisible(false)
         end
     end

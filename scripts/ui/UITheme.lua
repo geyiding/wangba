@@ -531,7 +531,8 @@ function UITheme.ResolvePath(path)
     if type(path) ~= "string" or path == "" then return "" end
     local sub = (path:sub(1, 9) == "Textures/") and path:sub(10) or path
     if sub:sub(1, 6) == "icons/" or sub:sub(1, 10) == "portraits/" or sub:sub(1, 7) == "frames/"
-        or sub:sub(1, 3) == "pc/" or sub:sub(1, 5) == "gear/" then
+        or sub:sub(1, 3) == "pc/" or sub:sub(1, 5) == "gear/" or sub:sub(1, 6) == "daily/"
+        or sub:sub(1, 10) == "reception/" or sub:sub(1, 6) == "guide/" then
         return "Textures/ui_hd/" .. sub
     end
     if path:sub(1, 9) == "Textures/" then return path end
@@ -606,6 +607,87 @@ function UITheme.DrawImageRounded(nvg, path, x, y, w, h, radius, alpha, fit)
     nvgFillPaint(nvg, pat)
     nvgFill(nvg)
     return true
+end
+
+function UITheme.DrawSquareCellArt(nvg, path, x, y, w, h, selected, disabled)
+    if not nvg or w <= 4 or h <= 4 then return end
+    local r = 10
+    nvgSave(nvg)
+
+    if selected then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x - 3, y - 3, w + 6, h + 6, r + 3)
+        nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y, w, h, r, 7,
+            nvgRGBA(252, 206, 86, 95), nvgRGBA(252, 206, 86, 0)))
+        nvgFill(nvg)
+    end
+
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    nvgFillColor(nvg, nvgRGBA(20, 24, 34, 236))
+    nvgFill(nvg)
+
+    if path and path ~= "" then
+        local inset = selected and 1.8 or 1.2
+        local imgR = math.max(4, r - inset * 0.6)
+        local alpha = disabled and 0.44 or 1.0
+        UITheme.DrawImageRounded(nvg, path, x + inset, y + inset, w - inset * 2, h - inset * 2, imgR, alpha, "cover")
+    end
+
+    if disabled then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 1, y + 1, w - 2, h - 2, r - 1)
+        nvgFillColor(nvg, nvgRGBA(10, 14, 22, 118))
+        nvgFill(nvg)
+    elseif not selected then
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, x + r, y + 1.0)
+        nvgLineTo(nvg, x + w - r, y + 1.0)
+        nvgStrokeWidth(nvg, 0.9)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 130))
+        nvgStroke(nvg)
+    end
+
+    nvgBeginPath(nvg)
+    if selected then
+        nvgRoundedRect(nvg, x + 1.0, y + 1.0, w - 2.0, h - 2.0, r)
+        nvgStrokeWidth(nvg, 2.2)
+        nvgStrokeColor(nvg, nvgRGBA(252, 212, 92, 255))
+    elseif disabled then
+        nvgRoundedRect(nvg, x + 0.6, y + 0.6, w - 1.2, h - 1.2, r)
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(110, 118, 136, 76))
+    else
+        nvgRoundedRect(nvg, x + 0.6, y + 0.6, w - 1.2, h - 1.2, r)
+        nvgStrokeWidth(nvg, 1.2)
+        nvgStrokeColor(nvg, nvgRGBA(232, 238, 250, 142))
+    end
+    nvgStroke(nvg)
+    nvgRestore(nvg)
+end
+
+function UITheme.DrawTrustBar(nvg, x, y, w, h, ratio)
+    if not nvg or w <= 4 or h <= 2 then return end
+    local r = h * 0.5
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    nvgFillColor(nvg, nvgRGBA(8, 12, 26, 220))
+    nvgFill(nvg)
+    local fw = math.max(0, w * math.max(0, math.min(1, ratio or 0)))
+    if fw > 1 then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x, y, math.min(w, math.max(h, fw)), h, r)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x + fw, y,
+            nvgRGBA(185, 58, 145, 255), nvgRGBA(255, 118, 206, 255)))
+        nvgFill(nvg)
+    end
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
+    nvgStrokeWidth(nvg, 1)
+    nvgStrokeColor(nvg, nvgRGBA(255, 120, 205, 165))
+    nvgStroke(nvg)
+    nvgRestore(nvg)
 end
 
 UITheme.PHONE_WALLPAPERS = {

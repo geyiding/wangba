@@ -1306,7 +1306,15 @@ end
 --- 切回自动挂机：手操结束，窗口恢复原来的自动战斗画面
 function PcMiniPlayStage.SwitchToAuto()
     if not isOpen_ then return end
+    local sNow = stateRef and stateRef()
     PcMiniPlayStage.Close()
+    if sNow and sNow.phase == 1 and sNow.p1 then
+        sNow.p1.seenTips = sNow.p1.seenTips or {}
+        if not sNow.p1.seenTips.auto_bg_toast then
+            sNow.p1.seenTips.auto_bg_toast = true
+            State.Toast("已切自动挂机！点「后台挂机」可刷手机/跑前台/出门，电脑照常产金")
+        end
+    end
 end
 
 function PcMiniPlayStage.Close()

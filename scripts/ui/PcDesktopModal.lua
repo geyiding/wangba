@@ -28,6 +28,7 @@ local PcAutoLootShow = require("ui/PcAutoLootShow")
 local PcLiveEventPopup = require("ui/PcLiveEventPopup")
 local PcMiniPlayStage = require("ui/PcMiniPlayStage")
 local MultiOpenModal = require("ui/MultiOpenModal")
+local WorkModeGuideModal = require("ui/WorkModeGuideModal")
 local ManualPlay = require("phase1/ManualPlay")
 local SystemModals = require("ui/SystemModals")
 
@@ -1782,6 +1783,9 @@ function PcDesktopModal.Build(getStateFn, actions)
                 if actionsRef.onAcceptBoostOrder and actionsRef.onAcceptBoostOrder(true) then
                     viewMode_ = "live"
                     PcDesktopModal.Refresh()
+                    if not PcMiniPlayStage.IsOpen() then
+                        WorkModeGuideModal.TryOpenFirstTime(sNow, "auto")
+                    end
                     return
                 end
             end
@@ -1805,6 +1809,9 @@ function PcDesktopModal.Build(getStateFn, actions)
                             if opened > 0 then
                                 viewMode_ = "live"
                                 PcDesktopModal.Refresh()
+                                if not PcMiniPlayStage.IsOpen() then
+                                    WorkModeGuideModal.TryOpenFirstTime(sNow, "auto")
+                                end
                                 if actionsRef.onAction then actionsRef.onAction() end
                             end
                         end)
@@ -2170,6 +2177,7 @@ function PcDesktopModal.OpenMiniPlay(gameKey)
     end
     Audio.Play("wb_click")
     PcMiniPlayStage.Open(key)
+    WorkModeGuideModal.TryOpenFirstTime(s, "manual")
     return true
 end
 
