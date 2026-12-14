@@ -143,7 +143,7 @@ local function spawnPop(wx, wy, val, style)
     if not S.floatPool then return end
     local cx = min((S.view.x or 0) + (S.view.w or 320) - 68, max((S.view.x or 0) + 68, wx))
     S.floatPool:Spawn(style or "crit", string.format("[icon]+%d!", floor(val)), cx, wy, {
-        height = (style == "crit") and 28 or 22,
+        height = (style == "crit") and 22 or 18,
         vy = -44,
         gravity = 60,
         duration = 0.85,
@@ -225,7 +225,7 @@ function LivePkStage.HypeRocket()
     if S.rocketCd > 0 then return false end
     if S.canAffordFn and not S.canAffordFn(1) then return false end
 
-    local cx, cy = S.view.x + S.view.w * 0.28, S.view.y + S.view.h * 0.54
+    local cx, cy = S.view.x + S.view.w * 0.24, S.view.y + S.view.h * 0.42
     local isClimax = (S.phase == "sprint_pk" and (S.timeLeft or 16) <= 6.0)
     addOurPoints(isClimax and 3840 or 2400, cx, cy, true)
     S.rocketCd = 2.6
@@ -466,11 +466,15 @@ function LivePkStage.Render(nvg, x, y, w, h, t)
 
     -- 飘屏弹幕与礼物仅在进行中展示（结算态聚焦胜出面板）
     if S.phase ~= "done" then
+        nvgSave(nvg)
+        nvgIntersectScissor(nvg, x + 6, y + 6, max(10, w - 12), max(10, h - 12))
         for _, dm in ipairs(S.danmaku) do
             setFont(nvg, 10, { 255, 240, 250 }, 220)
             nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
-            nvgText(nvg, x + w * dm.rx, y + h * dm.ry, dm.text, nil)
+            local dx = min(x + w - 72, x + w * dm.rx)
+            nvgText(nvg, dx, y + h * dm.ry, dm.text, nil)
         end
+        nvgRestore(nvg)
 
         for _, g in ipairs(S.gifts) do
             local gx, gy = x + w * g.rx, y + h * g.ry

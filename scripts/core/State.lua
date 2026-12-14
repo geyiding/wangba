@@ -423,6 +423,10 @@ function State.New(originCfg, ngPlusMeta)
             lastTickDay = 0,
             lastDividendDay = 0,
             lastDividendAmt = 0,
+            valuationDrift = 0,
+            lastValDay = 1,
+            lastValDelta = 0,
+            lastValPct = 0,
             debtLeft = 0,
             installmentRate = 0.15,
             bargained = false,
@@ -602,6 +606,22 @@ function State.New(originCfg, ngPlusMeta)
             bestSuperStreak = 0,
         },
         historyLog = {},           -- 最近 25 条大事件日志
+        dailyLucky = {
+            lastMorningDay = 0,
+            trendId = "dnf_abyss",
+            activeBuffs = {},
+            scratchedDay = 0,
+            scratchProgress = 0,
+            scratchClaimed = false,
+            scratchPrize = nil,
+            pendingTicket = nil,
+            todayDraw = nil,
+            jackpotPool = 3000,
+            scratchPity = 0,
+            lotteryPity = 0,
+            grandSharesWon = 0,
+            history = {},
+        },
     }
     return s
 end
@@ -967,6 +987,10 @@ function State.Migrate(raw)
         pd.lastTickDay = math.floor(tonumber(pd.lastTickDay) or 0)
         pd.lastDividendDay = math.floor(tonumber(pd.lastDividendDay) or 0)
         pd.lastDividendAmt = tonumber(pd.lastDividendAmt) or 0
+        pd.valuationDrift = math.max(0, math.min(240000, math.floor(tonumber(pd.valuationDrift) or 0)))
+        pd.lastValDay = math.max(1, math.floor(tonumber(pd.lastValDay) or 1))
+        pd.lastValDelta = math.max(0, math.floor(tonumber(pd.lastValDelta) or 0))
+        pd.lastValPct = tonumber(pd.lastValPct) or 0
         pd.bossPromoted = (pd.bossPromoted == true) or (pd.sharePct > 50)
     end
     if base.studio then

@@ -2029,7 +2029,7 @@ function NarrativeModals.OpenRestPrompt()
             and buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_home_night.png", "租房单间", "卫生满·心情+", { 112, 224, 175 })
             or  buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴睡", "6h回满", { 145, 175, 215 }),
         buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "卫生+40", { 96, 205, 255 }),
-        buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_bath_night.png", "洗浴中心", "饱腹+卫生", { 248, 202, 92 }),
+        buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_bath_night.png", "洗浴中心", "吃饱·卫生满", { 248, 202, 92 }),
     }
 
     -- 默认自动选中当前现金可负担的最高舒适度档位

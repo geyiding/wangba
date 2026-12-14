@@ -312,7 +312,7 @@ function SleepCutsceneOverlay.Play(optId, extraInfo, onFinish)
         recoveryTxt_ = extraInfo
     elseif opt then
         if optId_ == "bath" then
-            recoveryTxt_ = "精力回满100 · 饱腹+15 卫生满"
+            recoveryTxt_ = "精力回满100 · 自助吃饱+卫生满"
         elseif optId_ == "hostel" then
             recoveryTxt_ = "精力回满100 · 卫生+40 心情+4"
         elseif optId_ == "home" then

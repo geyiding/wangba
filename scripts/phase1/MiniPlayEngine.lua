@@ -15,6 +15,16 @@ local Audio = require("core/AudioService")
 
 local MiniPlayEngine = {}
 
+local dailyLuckyMod_ = nil
+local function getDailyLucky()
+    if dailyLuckyMod_ == false then return nil end
+    if not dailyLuckyMod_ then
+        local ok, m = pcall(require, "phase1/DailyLucky")
+        dailyLuckyMod_ = (ok and m) or false
+    end
+    return dailyLuckyMod_ or nil
+end
+
 MiniPlayEngine.COOLDOWN_SEC = 5.0
 
 -- 亲自上手的收益系数：实测校准为挂机时薪的约 3 倍（精力消耗约 5 倍），手操是「拿精力换时薪」
@@ -645,7 +655,9 @@ function MiniPlayEngine.BuildDirectDrop(s, gameKey, opts)
     local meta = MiniPlayEngine.TIER_META[tier]
     local sk = (s and s.p1 and s.p1.skill and s.p1.skill[gameKey]) or 5
     local skillMul = 1.0 + math.max(0, sk - 5) * 0.006
-    local amt = math.max(1, math.floor((tonumber(o.directCash) or 2) * skillMul + 0.5))
+    local dl = getDailyLucky()
+    local dailyYield = (dl and s) and dl.GetGameYieldMul(s, gameKey, "arcade") or 1.0
+    local amt = math.max(1, math.floor((tonumber(o.directCash) or 2) * skillMul * dailyYield + 0.5))
     local pool = (LOOT_POOLS[gameKey] and LOOT_POOLS[gameKey][tier]) or (LOOT_POOLS[gameKey] and LOOT_POOLS[gameKey].blue) or LOOT_POOLS.gold[tier]
     local item = pool and pool[1] or { name = cfg.title or "手操赏金", icon = "Textures/ui_hd/icons/cash.png" }
     return {
@@ -674,8 +686,20 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
         local tiers = { "gray", "blue", "purple", "gold", "red" }
         local weights = {}
         local totalW = 0
+        local dl = getDailyLucky()
+        local dMods = (dl and s) and dl.GetModifiers(s) or nil
+        local luck = (dMods and dMods.dropLuck) or 0
         for i, tk in ipairs(tiers) do
             local w = MiniPlayEngine.TIER_META[tk].weight
+            if luck > 0 then
+                if tk == "red" or tk == "gold" then
+                    w = w * (1.0 + luck * 1.4)
+                elseif tk == "purple" then
+                    w = w * (1.0 + luck * 0.6)
+                elseif tk == "gray" then
+                    w = math.max(10, w * (1.0 - luck * 0.35))
+                end
+            end
             weights[i] = w
             totalW = totalW + w
         end
@@ -698,6 +722,10 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
     local rawAmt = (cfg.baseUnit or 1.0) * mul * skillMul
     if manual then
         rawAmt = rawAmt * MiniPlayEngine.MANUAL_YIELD_MUL
+    end
+    local dlY = getDailyLucky()
+    if dlY and s then
+        rawAmt = rawAmt * dlY.GetGameYieldMul(s, gameKey, (cfg.currency == "cash" and gameKey ~= "account") and "arcade" or "mmo")
     end
 
     local amount, fans, winBonus, valText

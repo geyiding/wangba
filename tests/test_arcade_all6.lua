@@ -350,5 +350,17 @@ V.atFrame(3, function()
     PcMiniPlayStage.Close()
     print("[PASS] 11. Immediate action payout & auto-baseline floor")
 
+    -- 12. 洗浴中心自助吃饱：过夜后饱腹/卫生/精力全满100
+    s.p1.sleeping = false
+    s.p1.mustRest = false
+    s.p1.st.fu = 18
+    s.p1.st.hy = 30
+    s.p1.st.en = 10
+    s.cash = 200
+    GameEngine.RestAndAdvance("bath")
+    V.assert("12.1 bath rest fills fu/hy/en to 100",
+        s.p1.st.fu == 100 and s.p1.st.hy == 100 and s.p1.st.en == 100)
+    print("[PASS] 12. Bathhouse hunger full recovery")
+
     V.finish()
 end)

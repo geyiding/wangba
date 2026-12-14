@@ -16,9 +16,11 @@ local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.
 
 local BG_BATTLE  = "Textures/ui_hd/pc/scene_account.png"
 local BG_FORGE   = "Textures/ui_hd/pc/scene_account_forge.png"
+local BG_SMITHY  = "Textures/ui_hd/pc/scene_account_smithy.png"
 local PARTY_SPR  = "Textures/ui_hd/pc/manual/mhxy_party_sheet.png"
 local MOBS_SPR   = "Textures/ui_hd/pc/manual/mhxy_mobs_sheet.png"
 local LOOT_SPR   = "Textures/ui_hd/pc/manual/mhxy_loot_sheet.png"
+local BAG_ITEMS_SPR = "Textures/ui_hd/pc/manual/mhxy_bag_items_sheet.png"
 local SKILLS_SPR = "Textures/ui_hd/pc/manual/mhxy_skills_sheet.png"
 local VFX_SLASH  = "Textures/ui_hd/pc/vfx/vfx_slash.png"
 local VFX_FIRE   = "Textures/ui_hd/pc/vfx/vfx_fire.png"
@@ -26,11 +28,39 @@ local VFX_BURST  = "Textures/ui_hd/pc/vfx/vfx_burst.png"
 
 local STEP_EN_COST = 2
 local UNSEAL_CATALOG = {
-    { iconIdx = 2, name = "150无级别刃", tier = "red",    col = { 255, 84, 96 },   w = 6  },
+    { iconIdx = 1, name = "150无级别刃", tier = "red",    col = { 255, 84, 96 },   w = 6  },
     { iconIdx = 3, name = "翡翠晶清链", tier = "gold",   col = { 255, 208, 76 },  w = 14 },
-    { iconIdx = 6, name = "变异神兽珠", tier = "purple", col = { 212, 128, 255 }, w = 22 },
-    { iconIdx = 5, name = "高阶魔兽诀", tier = "blue",   col = { 96, 198, 255 },  w = 30 },
+    { iconIdx = 4, name = "双加神威装", tier = "purple", col = { 212, 128, 255 }, w = 22 },
+    { iconIdx = 2, name = "国标高伤兵", tier = "blue",   col = { 96, 198, 255 },  w = 30 },
     { iconIdx = 4, name = "五宝藏宝图", tier = "gray",   col = { 216, 224, 236 }, w = 28 },
+}
+
+local FORGE_SLOT_DEFS = {
+    { iconIdx = 1, baseName = "霜冷九州", kind = "weapon", lvTxt = "装备条件：等级150" },
+    { iconIdx = 2, baseName = "斩妖狂刀", kind = "weapon", lvTxt = "装备条件：等级150" },
+    { iconIdx = 3, baseName = "翡翠灵链", kind = "neck",   lvTxt = "装备条件：等级150" },
+    { iconIdx = 4, baseName = "沧海玉带", kind = "belt",   lvTxt = "装备条件：等级150" },
+}
+
+local BAG_SHOWCASE_DEFS = {
+    [5] = {
+        iconIdx = 5, name = "凤翅金盔", lvTxt = "装备条件：等级140", tier = "gold",
+        col = { 255, 208, 76 }, baseL = "防御 +92", baseR = "魔法 +160",
+        bonusL = nil, bonusR = nil, effectLine = "特效：永不磨损", skillLine = "特技：破血狂攻",
+        cbgPrice = "藏宝阁估价 +¥240",
+    },
+    [6] = {
+        iconIdx = 6, name = "踏云战靴", lvTxt = "装备条件：等级140", tier = "purple",
+        col = { 212, 128, 255 }, baseL = "防御 +86", baseR = "敏捷 +52",
+        bonusL = nil, bonusR = nil, effectLine = "特效：精致", skillLine = "特技：野兽之力",
+        cbgPrice = "藏宝阁估价 +¥130",
+    },
+    [7] = {
+        iconIdx = 7, name = "逍遥玉扇", lvTxt = "装备条件：等级130", tier = "blue",
+        col = { 96, 198, 255 }, baseL = "命中 +548", baseR = "伤害 +472",
+        bonusL = "魔力 +24", bonusR = "体质 +19", effectLine = "特效：神佑", skillLine = nil,
+        cbgPrice = "藏宝阁估价 +¥75",
+    },
 }
 
 local COMMANDS = {
@@ -61,6 +91,7 @@ local S = {
     cds = { 0, 0, 0, 0 },
     mobs = {},
     forgeSlots = {},
+    selectedBagIdx = 1,
     achieveTxt = "",
     achieveT = 0,
     vfxList = {},
@@ -100,13 +131,17 @@ end
 local function initForge()
     S.forgeSlots = {}
     for i = 1, 4 do
+        local def = FORGE_SLOT_DEFS[i]
         S.forgeSlots[i] = {
             idx = i,
             unsealed = false,
             item = nil,
+            stats = nil,
+            baseDef = def,
             popT = 0,
         }
     end
+    S.selectedBagIdx = 1
 end
 
 function FantasyTurn.Reset()
@@ -124,6 +159,7 @@ function FantasyTurn.Reset()
     S.achieveT = 0
     S.vfxList = {}
     S.shakeT = 0
+    S.selectedBagIdx = 1
     S.floatPool = NumberFont.CreateFloatPool(24)
     spawnWave(1)
     initForge()
@@ -149,15 +185,45 @@ function FantasyTurn.CmdRect(idx, x, y, w, h)
     return sx, sy, bw, bh
 end
 
+local function forgeLayout(x, y, w, h)
+    local topY = y + 54
+    local padX = 6
+    local gapMid = 6
+    local availW = max(240, w - padX * 2 - gapMid)
+    local tipW = floor(availW * 0.49)
+    local bagW = availW - tipW
+    local tipH = max(168, h - 60)
+    local tipX, tipY = x + padX, topY
+    local bagX = tipX + tipW + gapMid
+    local cellGap = 4
+    local innerPad = 9
+    local cellSz = min(38, floor((bagW - innerPad * 2 - cellGap * 3) / 4))
+    local gridW = cellSz * 4 + cellGap * 3
+    local gridH = cellSz * 2 + cellGap
+    local bagH = max(110, min(tipH - 42, 32 + gridH + 10))
+    local bagY = tipY + 6
+    local gridX = bagX + floor((bagW - gridW) * 0.5)
+    local gridY = bagY + floor((bagH - 22 - gridH) * 0.5) + 20
+    local btnW = min(bagW - 4, 140)
+    local btnH = 30
+    local btnX = bagX + floor((bagW - btnW) * 0.5)
+    local btnY = min(y + h - btnH - 6, bagY + bagH + 8)
+    return {
+        tipX = tipX, tipY = tipY, tipW = tipW, tipH = tipH,
+        bagX = bagX, bagY = bagY, bagW = bagW, bagH = bagH,
+        gridX = gridX, gridY = gridY, cellSz = cellSz, cellGap = cellGap,
+        btnX = btnX, btnY = btnY, btnW = btnW, btnH = btnH,
+    }
+end
+
 function FantasyTurn.ForgeCardRect(idx, x, y, w, h)
-    local cols, gap = 4, 6
-    local padX = 12
-    local cw = min(74, floor((w - padX * 2 - gap * (cols - 1)) / cols))
-    local ch = floor(cw * 1.38)
-    local totalW = cw * cols + gap * (cols - 1)
-    local sx = x + (w - totalW) * 0.5 + (idx - 1) * (cw + gap)
-    local sy = y + floor(h * 0.36)
-    return sx, sy, cw, ch
+    local lay = forgeLayout(x, y, w, h)
+    local i0 = max(0, min(7, (idx or 1) - 1))
+    local col = i0 % 4
+    local row = floor(i0 / 4)
+    local sx = lay.gridX + col * (lay.cellSz + lay.cellGap)
+    local sy = lay.gridY + row * (lay.cellSz + lay.cellGap)
+    return sx, sy, lay.cellSz, lay.cellSz
 end
 
 local function firstAliveMob()
@@ -265,6 +331,65 @@ local function pickLootItem()
     return UNSEAL_CATALOG[5]
 end
 
+local SKILL_ROLLS = { "特技：晶清诀", "特技：罗汉金钟", "特技：破血狂攻" }
+local EFFECT_GOLD = { "特效：永不磨损", "特效：愤怒", "特效：神佑" }
+
+local function buildForgeStats(idx, item)
+    local def = FORGE_SLOT_DEFS[idx] or FORGE_SLOT_DEFS[1]
+    local tier = item.tier or "gray"
+    local isHigh = (tier == "red" or tier == "gold")
+    local baseL, baseR
+    if def.kind == "weapon" then
+        local hit = isHigh and floor(randF(620, 705)) or floor(randF(525, 610))
+        local atk = isHigh and floor(randF(540, 618)) or floor(randF(452, 532))
+        baseL = string.format("命中 +%d", hit)
+        baseR = string.format("伤害 +%d", atk)
+    elseif def.kind == "neck" then
+        local spr = isHigh and floor(randF(228, 266)) or floor(randF(192, 224))
+        baseL = string.format("初始灵力 +%d", spr)
+        baseR = nil
+    else
+        local armor = isHigh and floor(randF(92, 108)) or floor(randF(76, 90))
+        local hp = isHigh and floor(randF(355, 412)) or floor(randF(295, 348))
+        baseL = string.format("防御 +%d", armor)
+        baseR = string.format("气血 +%d", hp)
+    end
+    local bonusL, bonusR = nil, nil
+    if tier == "red" or tier == "gold" or tier == "purple" then
+        bonusL = string.format("力量 +%d", floor(randF(24, 36)))
+        bonusR = string.format("敏捷 +%d", floor(randF(22, 34)))
+    end
+    local effectLine, skillLine = nil, nil
+    if tier == "red" then
+        effectLine = "特效：无级别限制"
+        skillLine = SKILL_ROLLS[((idx - 1) % #SKILL_ROLLS) + 1]
+    elseif tier == "gold" then
+        effectLine = EFFECT_GOLD[((idx - 1) % #EFFECT_GOLD) + 1]
+        skillLine = SKILL_ROLLS[(idx % #SKILL_ROLLS) + 1]
+    elseif tier == "purple" then
+        effectLine = "特效：简易"
+    end
+    local cbg = (tier == "red" and floor(randF(780, 1280)))
+        or (tier == "gold" and floor(randF(260, 480)))
+        or (tier == "purple" and floor(randF(95, 180)))
+        or (tier == "blue" and floor(randF(42, 78)))
+        or floor(randF(24, 48))
+    return {
+        iconIdx = def.iconIdx,
+        name = def.baseName,
+        lvTxt = def.lvTxt,
+        tier = tier,
+        col = item.col,
+        baseL = baseL,
+        baseR = baseR,
+        bonusL = bonusL,
+        bonusR = bonusR,
+        effectLine = effectLine,
+        skillLine = skillLine,
+        cbgPrice = string.format("藏宝阁估价 +¥%d", cbg),
+    }
+end
+
 function FantasyTurn.AppraiseSlot(idx)
     if S.phase == "done" then
         if S.canAffordFn and not S.canAffordFn(STEP_EN_COST, true) then return false end
@@ -280,21 +405,27 @@ function FantasyTurn.AppraiseSlot(idx)
     local item = pickLootItem()
     sl.unsealed = true
     sl.item = item
+    sl.stats = buildForgeStats(idx, item)
     sl.popT = 0.55
+    S.selectedBagIdx = idx
 
     local cx, cy, cw, ch = FantasyTurn.ForgeCardRect(idx, S.view.x, S.view.y, S.view.w, S.view.h)
-    S.vfxList[#S.vfxList + 1] = { sheet = VFX_FIRE, x = cx + cw * 0.5, y = cy + ch * 0.4, t = 0, dur = 0.45, sz = 92 }
+    S.vfxList[#S.vfxList + 1] = { sheet = VFX_FIRE, x = cx + cw * 0.5, y = cy + ch * 0.5, t = 0, dur = 0.45, sz = 78 }
 
-    if item.tier == "red" or item.tier == "gold" then
-        S.achieveTxt = (item.tier == "red") and "成就 · 无级别限制!!" or "成就 · 珍品双蓝字!!"
+    if item.tier == "red" then
+        S.achieveTxt = "牛了！无级别啊"
+        S.achieveT = 2.8
+        Audio.Play("wb_mythic")
+    elseif item.tier == "gold" then
+        S.achieveTxt = "成就 · 双蓝字珍品!"
         S.achieveT = 2.5
         Audio.Play("wb_mythic")
     elseif item.tier == "purple" then
-        S.achieveTxt = "珍品出货 · 小赚一笔!"
+        S.achieveTxt = "珍品出货 · 小赚!"
         S.achieveT = 1.9
         Audio.Play("wb_cash")
     else
-        S.achieveTxt = "国标白板 · 继续冲下一件!"
+        S.achieveTxt = "国标白板 · 继续冲!"
         S.achieveT = 1.5
         Audio.Play("wb_click")
     end
@@ -356,13 +487,42 @@ end
 function FantasyTurn.TapCanvas(wx, wy, x, y, w, h)
     S.view.x, S.view.y, S.view.w, S.view.h = x, y, w, h
     if S.phase == "done" then
+        local lay = forgeLayout(x, y, w, h)
+        if wx >= lay.btnX and wx <= lay.btnX + lay.btnW and wy >= lay.btnY and wy <= lay.btnY + lay.btnH then
+            return FantasyTurn.AppraiseSlot(1)
+        end
+        for i = 1, 7 do
+            local cx, cy, cw, ch = FantasyTurn.ForgeCardRect(i, x, y, w, h)
+            if wx >= cx and wx <= cx + cw and wy >= cy and wy <= cy + ch then
+                S.selectedBagIdx = i
+                Audio.Play("wb_click")
+                if S.onRefresh then S.onRefresh() end
+                return true
+            end
+        end
         return FantasyTurn.AppraiseSlot(1)
     end
     if S.phase == "forge" then
         for i = 1, 4 do
             local cx, cy, cw, ch = FantasyTurn.ForgeCardRect(i, x, y, w, h)
             if wx >= cx and wx <= cx + cw and wy >= cy and wy <= cy + ch then
+                local sl = S.forgeSlots[i]
+                if sl and sl.unsealed then
+                    S.selectedBagIdx = i
+                    Audio.Play("wb_click")
+                    if S.onRefresh then S.onRefresh() end
+                    return true
+                end
                 return FantasyTurn.AppraiseSlot(i)
+            end
+        end
+        for i = 5, 7 do
+            local cx, cy, cw, ch = FantasyTurn.ForgeCardRect(i, x, y, w, h)
+            if wx >= cx and wx <= cx + cw and wy >= cy and wy <= cy + ch then
+                S.selectedBagIdx = i
+                Audio.Play("wb_click")
+                if S.onRefresh then S.onRefresh() end
+                return true
             end
         end
         return FantasyTurn.AppraiseNext()
@@ -463,54 +623,183 @@ local function setFont(nvg, sz, col, a)
     nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a or 255))
 end
 
+local function drawMhxyTargetMarker(nvg, mx, my, t)
+    local bob = sin(t * 6.5) * 2.5
+    local cy = my - 56 + bob
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, mx, cy + 10)
+    nvgLineTo(nvg, mx - 8, cy)
+    nvgLineTo(nvg, mx + 8, cy)
+    nvgClosePath(nvg)
+    nvgFillColor(nvg, nvgRGBA(255, 214, 72, 245))
+    nvgFill(nvg)
+    nvgStrokeWidth(nvg, 1.4)
+    nvgStrokeColor(nvg, nvgRGBA(120, 48, 12, 255))
+    nvgStroke(nvg)
+end
+
 local function drawHeader(nvg, x, y, w)
     local bw, bh = min(w - 16, 256), 44
     local bx = x + (w - bw) * 0.5
     ManualUiChrome.DrawStretch(nvg, "mhxy_header_bar", bx, y + 1, bw, bh, 0.98)
     setFont(nvg, 11, { 255, 238, 178 }, 255)
     nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-    local title = (S.phase == "forge" or S.phase == "done")
-        and "长安铁匠铺 · 140神兵开鉴"
-        or string.format("捉鬼第%d回合 · 队血 %d%%", S.turnNum, floor(S.partyHp))
+    local title = string.format("捉鬼第%d回合 · 队血 %d%%", S.turnNum, floor(S.partyHp))
     nvgText(nvg, x + w * 0.5, y + 25, title, nil)
 end
 
-local function drawForgeStage(nvg, x, y, w, h, t)
-    for i = 1, 4 do
-        local sl = S.forgeSlots[i]
-        local cx, cy, cw, ch = FantasyTurn.ForgeCardRect(i, x, y, w, h)
-        ManualUiChrome.DrawNineSlice(nvg, "mhxy_panel", cx, cy, cw, ch)
-        if sl and sl.unsealed and sl.item then
-            local col = sl.item.col
-            nvgBeginPath(nvg)
-            nvgCircle(nvg, cx + cw * 0.5, cy + ch * 0.40, cw * 0.36)
-            nvgFillPaint(nvg, nvgRadialGradient(nvg, cx + cw * 0.5, cy + ch * 0.40, 2, cw * 0.36,
-                nvgRGBA(col[1], col[2], col[3], 130), nvgRGBA(col[1], col[2], col[3], 0)))
-            nvgFill(nvg)
-            local iconSz = min(cw * 0.66, ch * 0.48)
-            SpriteSheet.DrawGridIcon(nvg, LOOT_SPR, sl.item.iconIdx, 3, 2,
-                cx + (cw - iconSz) * 0.5, cy + 6, iconSz, iconSz)
-            setFont(nvg, 9.5, col, 255)
-            nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-            nvgText(nvg, cx + cw * 0.5, cy + ch - 20, sl.item.name, nil)
-        else
-            local pulse = 0.76 + 0.24 * sin(t * 4 + i)
-            local iconSz = min(cw * 0.66, ch * 0.48)
-            SpriteSheet.DrawGridIcon(nvg, LOOT_SPR, 1, 3, 2,
-                cx + (cw - iconSz) * 0.5, cy + 6, iconSz, iconSz, { alpha = pulse })
-            setFont(nvg, 9.5, { 255, 224, 138 }, 240)
-            nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-            nvgText(nvg, cx + cw * 0.5, cy + ch - 20, "点此开鉴", nil)
+local function getTooltipData(bagIdx)
+    local idx = max(1, min(8, bagIdx or S.selectedBagIdx or 1))
+    if idx >= 1 and idx <= 4 then
+        local sl = S.forgeSlots[idx]
+        if sl and sl.unsealed and sl.stats then
+            return sl.stats, true
         end
+        local def = FORGE_SLOT_DEFS[idx] or FORGE_SLOT_DEFS[1]
+        return {
+            iconIdx = def.iconIdx,
+            name = def.baseName,
+            lvTxt = def.lvTxt,
+            tier = "gray",
+            col = { 216, 224, 236 },
+            baseL = "未鉴定 · 150神兵",
+            effectLine = "概率出：无级别限制",
+            skillLine = "点右侧神兵开鉴",
+            cbgPrice = "待鉴定神兵",
+        }, false
+    elseif idx >= 5 and idx <= 7 then
+        return BAG_SHOWCASE_DEFS[idx], true
+    end
+    return {
+        iconIdx = 8,
+        name = "150神兵图鉴",
+        lvTxt = "长安铁匠铺开鉴",
+        tier = "gold",
+        col = { 255, 208, 76 },
+        baseL = "朱砂神符点开神兵",
+        effectLine = "极品可出：无级别+晶清",
+        cbgPrice = "点击快捷开鉴",
+    }, false
+end
+
+local function drawForgeStage(nvg, x, y, w, h, t)
+    local lay = forgeLayout(x, y, w, h)
+
+    -- 1. 顶部双龙卷轴成就横幅 / 长安铁匠铺标题条
+    if S.achieveT > 0 and S.achieveTxt ~= "" then
+        local sw, sh = min(w * 0.86, 282), 52
+        local sx, sy = x + (w - sw) * 0.5, y + 2
+        local a = min(1, S.achieveT * 2)
+        ManualUiChrome.DrawStretch(nvg, "mhxy_scroll_banner", sx, sy, sw, sh, a)
+        setFont(nvg, 13.5, { 255, 234, 128 }, floor(255 * a))
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+        nvgText(nvg, sx + sw * 0.57, sy + sh * 0.49, S.achieveTxt, nil)
+    else
+        local bw, bh = min(w - 18, 250), 42
+        ManualUiChrome.DrawStretch(nvg, "mhxy_header_bar", x + (w - bw) * 0.5, y + 2, bw, bh, 0.98)
+        setFont(nvg, 11, { 255, 238, 178 }, 255)
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+        nvgText(nvg, x + w * 0.5, y + 24, "长安铁匠铺 · 150神兵开鉴", nil)
     end
 
-    if S.phase == "forge" then
-        local bw, bh = 148, 36
-        ManualUiChrome.DrawNineSlice(nvg, "mhxy_btn_gold", x + (w - bw) * 0.5, y + h - 44, bw, bh)
-        setFont(nvg, 11.5, { 255, 246, 224 }, 255)
-        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-        nvgText(nvg, x + w * 0.5, y + h - 26, "朱砂神符开鉴", nil)
+    -- 2. 左侧经典暗底金边属性悬停卡（回纹金角 + 黄绿蓝三色极品词条 + 藏宝阁估价）
+    ManualUiChrome.DrawNineSlice(nvg, "mhxy_tooltip_frame", lay.tipX, lay.tipY, lay.tipW, lay.tipH, nil, nil, nil, nil, 0.96)
+    local td = getTooltipData(S.selectedBagIdx)
+    local iconBox = 38
+    local ix0, iy0 = lay.tipX + 9, lay.tipY + 9
+    ManualUiChrome.DrawNineSlice(nvg, (td.tier == "red" or td.tier == "gold") and "raid_slot_gold" or "mhxy_cmd_slot", ix0, iy0, iconBox, iconBox)
+    SpriteSheet.DrawGridIcon(nvg, BAG_ITEMS_SPR, td.iconIdx or 1, 4, 2, ix0 + 3, iy0 + 3, iconBox - 6, iconBox - 6)
+
+    local txInfo = ix0 + iconBox + 6
+    nvgTextAlign(nvg, (NVG_ALIGN_LEFT or 1) + (NVG_ALIGN_MIDDLE or 16))
+    setFont(nvg, 12, { 255, 224, 118 }, 255)
+    nvgText(nvg, txInfo, iy0 + 12, td.name or "150神兵", nil)
+    setFont(nvg, 8.8, { 222, 228, 240 }, 240)
+    nvgText(nvg, txInfo, iy0 + 28, td.lvTxt or "等级150", nil)
+
+    local divY = iy0 + iconBox + 7
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, lay.tipX + 10, divY)
+    nvgLineTo(nvg, lay.tipX + lay.tipW - 10, divY)
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStrokeColor(nvg, nvgRGBA(186, 146, 68, 175))
+    nvgStroke(nvg)
+
+    local lineY = divY + 13
+    local xL = lay.tipX + 10
+    local xR = lay.tipX + floor(lay.tipW * 0.52)
+    setFont(nvg, 9.5, { 255, 214, 92 }, 255)
+    if td.baseL then nvgText(nvg, xL, lineY, td.baseL, nil) end
+    if td.baseR then nvgText(nvg, xR, lineY, td.baseR, nil) end
+    lineY = lineY + 16
+
+    if td.bonusL or td.bonusR then
+        setFont(nvg, 9.5, { 112, 236, 138 }, 255)
+        if td.bonusL then nvgText(nvg, xL, lineY, td.bonusL, nil) end
+        if td.bonusR then nvgText(nvg, xR, lineY, td.bonusR, nil) end
+        lineY = lineY + 16
     end
+    if td.effectLine then
+        setFont(nvg, 9.5, { 116, 206, 255 }, 255)
+        nvgText(nvg, xL, lineY, td.effectLine, nil)
+        lineY = lineY + 16
+    end
+    if td.skillLine then
+        setFont(nvg, 9.5, { 116, 206, 255 }, 255)
+        nvgText(nvg, xL, lineY, td.skillLine, nil)
+    end
+
+    local footY = lay.tipY + lay.tipH - 27
+    local footW = lay.tipW - 20
+    ManualUiChrome.DrawNineSlice(nvg, "mhxy_cmd_slot", xL, footY, footW, 20)
+    setFont(nvg, 9.2, { 255, 224, 128 }, 255)
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    nvgText(nvg, lay.tipX + lay.tipW * 0.5, footY + 10, td.cbgPrice or "待鉴定", nil)
+
+    -- 3. 右侧红木雕花「道具行囊」4x2 格子
+    ManualUiChrome.DrawNineSlice(nvg, "mhxy_bag_frame", lay.bagX, lay.bagY, lay.bagW, lay.bagH, nil, nil, nil, nil, 0.98)
+    setFont(nvg, 10.5, { 255, 236, 178 }, 255)
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    nvgText(nvg, lay.bagX + lay.bagW * 0.5, lay.bagY + 15, "道具行囊", nil)
+
+    for i = 1, 8 do
+        local cx, cy, cw, ch = FantasyTurn.ForgeCardRect(i, x, y, w, h)
+        local isSel = (i == S.selectedBagIdx)
+        local iconIdx, alpha, glowCol = i, 1.0, nil
+        if i <= 4 then
+            local sl = S.forgeSlots[i]
+            if sl and sl.unsealed and sl.stats then
+                glowCol = sl.stats.col
+            else
+                alpha = 0.65
+            end
+        elseif i == 8 then
+            glowCol = { 255, 206, 76 }
+            alpha = 0.88 + 0.12 * sin(t * 4.5)
+        end
+
+        ManualUiChrome.DrawNineSlice(nvg, isSel and "raid_slot_gold" or "mhxy_cmd_slot", cx, cy, cw, ch)
+        if glowCol then
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, cx + cw * 0.5, cy + ch * 0.5, cw * 0.44)
+            nvgFillPaint(nvg, nvgRadialGradient(nvg, cx + cw * 0.5, cy + ch * 0.5, 2, cw * 0.44,
+                nvgRGBA(glowCol[1], glowCol[2], glowCol[3], isSel and 135 or 72),
+                nvgRGBA(glowCol[1], glowCol[2], glowCol[3], 0)))
+            nvgFill(nvg)
+        end
+        SpriteSheet.DrawGridIcon(nvg, BAG_ITEMS_SPR, iconIdx, 4, 2, cx + 3, cy + 3, cw - 6, ch - 6, { alpha = alpha })
+    end
+
+    -- 4. 经典黄金剑头手势光标（悬浮在选中行囊格右下角）
+    local curX, curY, curW, curH = FantasyTurn.ForgeCardRect(S.selectedBagIdx or 1, x, y, w, h)
+    local bob = sin(t * 5) * 1.5
+    ManualUiChrome.DrawContain(nvg, "mhxy_cursor_arrow", curX + curW * 0.48, curY + curH * 0.48 + bob, 24, 24, 0.98)
+
+    -- 5. 行囊下方动作牌匾按钮
+    ManualUiChrome.DrawNineSlice(nvg, "mhxy_btn_gold", lay.btnX, lay.btnY, lay.btnW, lay.btnH)
+    setFont(nvg, 11, { 255, 246, 224 }, 255)
+    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+    nvgText(nvg, lay.btnX + lay.btnW * 0.5, lay.btnY + lay.btnH * 0.5, S.phase == "done" and "再捉一轮" or "朱砂神符开鉴", nil)
 end
 
 function FantasyTurn.Render(nvg, x, y, w, h, t)
@@ -524,10 +813,10 @@ function FantasyTurn.Render(nvg, x, y, w, h, t)
     nvgTranslate(nvg, sx, sy)
 
     local isForge = (S.phase == "forge" or S.phase == "done")
-    UITheme.DrawImageFit(nvg, isForge and BG_FORGE or BG_BATTLE, x, y, w, h, 1.0, "cover")
+    UITheme.DrawImageFit(nvg, isForge and BG_SMITHY or BG_BATTLE, x, y, w, h, 1.0, "cover")
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y, w, h)
-    nvgFillColor(nvg, nvgRGBA(8, 12, 18, isForge and 52 or 38))
+    nvgFillColor(nvg, nvgRGBA(8, 12, 18, isForge and 26 or 38))
     nvgFill(nvg)
 
     if isForge then
@@ -543,7 +832,7 @@ function FantasyTurn.Render(nvg, x, y, w, h, t)
                 local f0 = m.isBoss and ((m.hitT > 0) and 3 or 2) or ((m.hitT > 0) and 1 or 0)
                 SpriteSheet.DrawFrame(nvg, MOBS_SPR, f0, 2, 2, mx - sz * 0.5, my - sz * 0.54, sz, sz)
                 if idx == focusIdx then
-                    ManualUiChrome.DrawContain(nvg, "raid_reticle", mx - 18, my - 18, 36, 36, 0.88, t * 1.1)
+                    drawMhxyTargetMarker(nvg, mx, my, t)
                 end
                 local bbw = m.isBoss and 68 or 44
                 nvgBeginPath(nvg)
@@ -599,16 +888,18 @@ function FantasyTurn.Render(nvg, x, y, w, h, t)
 
     if S.floatPool then S.floatPool:Render(nvg) end
 
-    drawHeader(nvg, x, y, w)
+    if not isForge then
+        drawHeader(nvg, x, y, w)
 
-    -- 标志性黄金云纹「成就解锁」横幅
-    if S.achieveT > 0 and S.achieveTxt ~= "" then
-        local bw, bh = min(w * 0.78, 250), 58
-        local bx, by = x + (w - bw) * 0.5, y + 46
-        ManualUiChrome.DrawStretch(nvg, "mhxy_achieve_banner", bx, by, bw, bh, min(1, S.achieveT * 2))
-        setFont(nvg, 11.5, { 88, 36, 12 }, 255)
-        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-        nvgText(nvg, x + w * 0.5, by + bh * 0.44, S.achieveTxt, nil)
+        -- 标志性黄金云纹「成就解锁」横幅
+        if S.achieveT > 0 and S.achieveTxt ~= "" then
+            local bw, bh = min(w * 0.78, 250), 58
+            local bx, by = x + (w - bw) * 0.5, y + 46
+            ManualUiChrome.DrawStretch(nvg, "mhxy_achieve_banner", bx, by, bw, bh, min(1, S.achieveT * 2))
+            setFont(nvg, 11.5, { 88, 36, 12 }, 255)
+            nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+            nvgText(nvg, x + w * 0.5, by + bh * 0.44, S.achieveTxt, nil)
+        end
     end
 
     nvgRestore(nvg)

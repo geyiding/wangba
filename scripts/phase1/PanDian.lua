@@ -14,6 +14,7 @@ local PanDian = {}
 
 PanDian.BASE_VALUATION      = 480000
 PanDian.MIN_VALUATION       = 360000
+PanDian.MAX_VALUATION_DRIFT = 240000
 PanDian.MANAGER_SHARE_MIN   = 11      -- > 10% 即 11% 起任网吧管理员（切入第二阶段）
 PanDian.BOSS_SHARE_MIN      = 51      -- > 50% 即 51% 起晋升网吧老板
 PanDian.DIVIDEND_CYCLE_DAYS = 5       -- 每 5 天分红一次
@@ -46,6 +47,10 @@ local function ensurePd(s)
     pd.lastTickDay = math.floor(tonumber(pd.lastTickDay) or 0)
     pd.lastDividendDay = math.floor(tonumber(pd.lastDividendDay) or 0)
     pd.lastDividendAmt = tonumber(pd.lastDividendAmt) or 0
+    pd.valuationDrift = math.max(0, math.min(PanDian.MAX_VALUATION_DRIFT, math.floor(tonumber(pd.valuationDrift) or 0)))
+    pd.lastValDay = math.max(1, math.floor(tonumber(pd.lastValDay) or 1))
+    pd.lastValDelta = math.max(0, math.floor(tonumber(pd.lastValDelta) or 0))
+    pd.lastValPct = tonumber(pd.lastValPct) or 0
     pd.bossPromoted = (pd.bossPromoted == true)
     return pd
 end
@@ -98,8 +103,10 @@ function PanDian.RecomputeTerms(s)
     local lwTrust = (s.npcs and s.npcs.laowang and s.npcs.laowang.trust) or 15
     local lwBonus = math.min(30000, math.floor(lwTrust * 300))
     local taskDisc = math.max(0, tonumber(s.p1 and s.p1.tasks and s.p1.tasks.shareDiscountPerPct) or 0) * 100
-    local minCap = math.max(340000, PanDian.MIN_VALUATION - taskDisc)
-    pd.negotiatedPrice = math.max(minCap, price - lwBonus - taskDisc)
+    local drift = math.max(0, math.min(PanDian.MAX_VALUATION_DRIFT, math.floor(tonumber(pd.valuationDrift) or 0)))
+    pd.askPrice = PanDian.BASE_VALUATION + drift
+    local minCap = math.max(340000, PanDian.MIN_VALUATION + drift - taskDisc)
+    pd.negotiatedPrice = math.max(minCap, pd.askPrice - (PanDian.BASE_VALUATION + drift - price) - lwBonus - taskDisc)
     pd.pricePerShare = math.max(3400, math.floor(pd.negotiatedPrice / 100))
     pd.managerTargetCost = PanDian.MANAGER_SHARE_MIN * pd.pricePerShare
     pd.bossTargetCost = PanDian.BOSS_SHARE_MIN * pd.pricePerShare
@@ -434,6 +441,39 @@ function PanDian.GrantFreeShares(s, pct, reason)
         enteredPhase2 = enteredPhase2,
         promotedBoss = promotedBoss,
     }
+end
+
+--- 每日极速网吧估值缓涨（+0.65%~+1.05%/天，营造轻微紧迫感；第1天保持 ¥480,000 基准不变）
+function PanDian.TickDailyValuation(s, rng)
+    if not s or not s.pandian then return false, 0 end
+    local pd = ensurePd(s)
+    local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
+    if curDay <= (pd.lastValDay or 1) then
+        return false, 0
+    end
+    pd.lastValDay = curDay
+    if (pd.sharePct or 0) >= 100 or (pd.valuationDrift or 0) >= PanDian.MAX_VALUATION_DRIFT then
+        pd.lastValDelta = 0
+        pd.lastValPct = 0
+        return false, 0
+    end
+    local r = (rng and rng.Next) and rng:Next() or math.random()
+    local rate = 0.0065 + r * 0.0040
+    local curBase = PanDian.BASE_VALUATION + (pd.valuationDrift or 0)
+    local delta = math.floor(curBase * rate / 100 + 0.5) * 100
+    delta = math.min(PanDian.MAX_VALUATION_DRIFT - (pd.valuationDrift or 0), math.max(100, delta))
+    pd.valuationDrift = (pd.valuationDrift or 0) + delta
+    pd.askPrice = PanDian.BASE_VALUATION + pd.valuationDrift
+    pd.lastValDelta = delta
+    pd.lastValPct = math.floor(rate * 1000 + 0.5) / 10
+    PanDian.RecomputeTerms(s)
+    State.RecordAssetSnapshot(s)
+    if s.p1 and s.p1.hasEverBooted then
+        State.AddLog(s, string.format("极速网吧估值上调 +¥%d（现估值 ¥%.1f万，每1%% ¥%d）",
+            delta, (pd.negotiatedPrice or pd.askPrice) / 10000, pd.pricePerShare or 4800))
+    end
+    State.Bump(s)
+    return true, delta
 end
 
 -- 每个游戏日结算调用一次（一阶段过零点 / 二阶段营业打烊）

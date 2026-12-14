@@ -73,7 +73,10 @@ function Needs.GetSeatCostFactor(s)
     local p1 = s and s.p1
     local reg = (p1 and p1.regularBonus) and 0.85 or 1.0
     local share = (s and s.pandian and (s.pandian.sharePct or 0) >= 1) and 0.80 or 1.0
-    return reg * share
+    local dl = (s and s.dailyLucky) and (pcall(require, "phase1/DailyLucky") and require("phase1/DailyLucky") or nil) or nil
+    local dMods = dl and dl.GetModifiers(s) or nil
+    local dailyMul = (dMods and dMods.freeNetFee) and 0 or ((dMods and dMods.netFeeMul) or 1.0)
+    return reg * share * dailyMul
 end
 
 function Needs.GetNightCost(s, seat)
@@ -399,7 +402,9 @@ function Needs.Sleep(s, optId, rng)
         st.hy = (opt.hyDelta >= 100) and 100 or clamp(st.hy + opt.hyDelta)
     end
     if opt.moDelta then st.mo = clamp(st.mo + opt.moDelta) end
-    if opt.fuDelta then st.fu = clamp(st.fu + opt.fuDelta) end
+    if opt.fuDelta and opt.fuDelta ~= 0 then
+        st.fu = (opt.fuDelta >= 100) and 100 or clamp(st.fu + opt.fuDelta)
+    end
     if opt.heDelta then st.he = clamp(st.he + opt.heDelta) end
 
     -- 大厅/网吧趴睡被偷检查
@@ -439,7 +444,10 @@ function Needs.StepSlice(s, rng)
     local offSiteSleep = p1.sleeping and (p1.sleepKind ~= "seat")
     if p1.pcOnline and not offSiteSleep and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
         local fee = (seat.price * Needs.GetSeatCostFactor(s)) * 0.5
-        if (p1.cardBalance or 0) >= fee then
+        if fee <= 0 then
+            -- 今日免网费特权或早报全免日生效
+            p1.pcSessionCost = p1.pcSessionCost or 0
+        elseif (p1.cardBalance or 0) >= fee then
             p1.cardBalance = math.max(0, (p1.cardBalance or 0) - fee)
             p1.pcSessionCost = (p1.pcSessionCost or 0) + fee
             State.RecordCardSpent(s, fee)
@@ -472,13 +480,14 @@ function Needs.StepSlice(s, rng)
         local totalSlices = math.max(8, (opt.hours or 6) * 2)
         local gain = (opt.enGain or 100) / totalSlices
         st.en = clamp(st.en + gain)
-        if not frozen then
+        if not frozen and p1.sleepKind ~= "bath" then
             st.fu = clamp(st.fu - 1.0)
         end
         p1.continuousSitSlices = 0
         p1.sleepLeft = p1.sleepLeft - 1
         if p1.sleepLeft <= 0 then
             st.en = 100
+            if opt.fuDelta and opt.fuDelta >= 100 then st.fu = 100 end
             local exHe, exMo = Skills.RestBonus(s)
             if exHe > 0 then st.he = clamp(st.he + exHe) end
             if exMo > 0 then st.mo = clamp(st.mo + exMo) end

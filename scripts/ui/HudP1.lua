@@ -20,6 +20,7 @@ local Tasks = require("phase1/Tasks")
 local Crew = require("phase1/Crew")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
+local DailyLucky = require("phase1/DailyLucky")
 local PhoneModal = require("ui/PhoneModal")
 
 local HudP1 = {}
@@ -186,12 +187,15 @@ function HudP1.Build(actions)
     refs.warnLbl = refs.warnBadge:FindById("p1_warn_txt") --[[@as Label]]
     refs.warnBadge:SetVisible(false)
 
-    -- 右侧工具按钮栏（网吧 / 设置；订单已移入手机桌面 Dock「订单中心」）
+    -- 右侧工具按钮栏（早报 / 网吧 / 股份 / 设置）
+    local btnDaily  = makeRightToolBtn("Textures/ui_hd/daily/icon_daily_news.png", "早报", true, "gold", actions.onDaily)
     local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
     local btnGoal   = makeRightToolBtn("Textures/ui_hd/icons/nav_shop.png", "股份", false, "gold", actions.onChapterGoal)
     local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
     refs.ordersBtn  = nil
     refs.ordersDot  = nil
+    refs.dailyBtn   = btnDaily
+    refs.dailyDot   = btnDaily.dot
     refs.studioBtn  = btnCrew
     refs.goalBtn    = btnGoal
     refs.crewDot    = btnCrew.dot
@@ -345,7 +349,7 @@ function HudP1.Build(actions)
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
                                 width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnCrew.btn, btnGoal.btn, btnSet.btn },
+                                children = { btnDaily.btn, btnCrew.btn, btnGoal.btn, btnSet.btn },
                             },
                         },
                     },
@@ -501,6 +505,7 @@ function HudP1.Refresh()
     -- 手机统一红点与桌面 App 单一真源严格一致（外面亮里面必有、里面消外面必灭）
     local hasPhoneAlert = PhoneModal.HasAnyAppAlert(s)
     if refs.phoneDot then refs.phoneDot:SetVisible(hasPhoneAlert) end
+    if refs.dailyDot then refs.dailyDot:SetVisible(DailyLucky.HasRedDot(s)) end
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
     if refs.taskDot then refs.taskDot:SetVisible(Tasks.HasNavAlert(s)) end
     if refs.skillDot then refs.skillDot:SetVisible(Skills.HasNavAlert(s)) end

@@ -1316,9 +1316,9 @@ local function drawSafePanel(nvg, x, y, w, h, st)
     end
 
     if st.phase == "reveal" then
-        setFont(nvg, 9, { 165, 188, 212 }, 220)
+        setFont(nvg, 10.5, { 218, 234, 252 }, 245)
         nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-        nvgText(nvg, px + pw * 0.5, gy + slotSz * 2 + sGap + 11, "点左格锁入好货", nil)
+        nvgText(nvg, px + pw * 0.5, gy + slotSz * 2 + sGap + 12, "点左格锁入好货", nil)
 
         local btns = RaidScavenge.RevealButtonRects(x, y, w, h)
         local function drawMiniBtn(r, text, btnKey, txtC)
@@ -1617,7 +1617,7 @@ local function drawPatrol(nvg, x, y, w, h, st, t)
             nvgFillColor(nvg, nvgRGBA(255, leftRatio < 0.35 and 76 or 192, 86, 245))
             nvgFill(nvg)
         else
-            setFont(nvg, 8.5, { 142, 162, 184 }, 165)
+            setFont(nvg, 8.2, { 142, 162, 184 }, 118)
             nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
             nvgText(nvg, sx, sy + 21, sl.hitT > 0 and "已击倒!" or sl.name, nil)
         end

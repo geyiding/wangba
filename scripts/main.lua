@@ -70,6 +70,8 @@ local InteractiveAlertModal = require("ui/InteractiveAlertModal")
 local Npcs = require("config/Npcs")
 local LeaderboardService = require("core/LeaderboardService")
 local LeaderboardModal = require("ui/LeaderboardModal")
+local DailyLucky = require("phase1/DailyLucky")
+local DailyMorningModal = require("ui/DailyMorningModal")
 local ModalRouter = require("ui/ModalRouter")
 
 local CONFIG = {
@@ -120,6 +122,7 @@ local function SyncScreens()
         SleepCutsceneOverlay.Close()
         PanDianGoalModal.Close()
         LeaderboardModal.Close()
+        DailyMorningModal.Close()
         TitleScreen.SetVisible(true)
         HudP1.SetVisible(false)
         HudP2.SetVisible(false)
@@ -189,6 +192,7 @@ local MODAL_GUARDS = {
     function() return DialogChatModal.IsOpen() end,
     function() return TutorialGuide.IsBlockingModalOpen() end,
     function() return LeaderboardModal.IsOpen() end,
+    function() return DailyMorningModal.IsOpen() end,
 }
 
 --- 逐项求值；skip 指定要跳过的判断（用于「桌面本身不算遮挡」这类场景）
@@ -405,6 +409,7 @@ local function BuildRootUI()
         onStatGuide = function() NarrativeModals.OpenStatGuide() end,
         onMarket = function(k) PhoneModal.OpenApp("market", k); RefreshAllHud() end,
         onCrew = ModalRouter.OpenCrew,
+        onDaily = function() DailyMorningModal.Open(1); RefreshAllHud() end,
         onStudioOrPanDian = ModalRouter.OpenCrew,
         onSettings = SystemModals.OpenSettings,
         onChapterGoal = ModalRouter.OpenChapterGoal,
@@ -422,6 +427,7 @@ local function BuildRootUI()
         end,
         onBossOps = function() ModalRouter.OpenBossOps(1) end,
         onRivalWar = ModalRouter.OpenRivalWar,
+        onDaily = function() DailyMorningModal.Open(1); RefreshAllHud() end,
         onNotice = SystemModals.OpenUpdateNotes,
         onComplaints = ModalRouter.OpenComplaints,
         onReport = function() NarrativeModals.OpenDailyReport() end,
@@ -565,6 +571,10 @@ local function BuildRootUI()
         end,
     })
     local receptionOverlay = ReceptionModal.Build(function() return GameEngine.state end, {
+        onOpenDailyLucky = function()
+            DailyMorningModal.Open(2)
+            RefreshAllHud()
+        end,
         onBuyBar = function(cfg)
             local s = GameEngine.state
             if not s then return end
@@ -884,11 +894,14 @@ local function BuildRootUI()
     toastPanel_:SetVisible(false)
 
     local leaderboardOverlay = LeaderboardModal.Build(function() return GameEngine.state end)
+    local dailyMorningOverlay = DailyMorningModal.Build(function() return GameEngine.state end, function()
+        RefreshAllHud()
+    end)
     local pcMiniPlayOverlay = PcMiniPlayStage.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
     end)
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay, leaderboardOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay, leaderboardOverlay, dailyMorningOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -1042,6 +1055,8 @@ function Start()
         NarrativeModals = NarrativeModals,
         SystemModals = SystemModals,
         Npcs = Npcs,
+        DailyLucky = DailyLucky,
+        DailyMorningModal = DailyMorningModal,
         PrivateBoss = require("phase1/PrivateBoss"),
         OrderGroup = OrderGroup,
         ModalRouter = ModalRouter,
@@ -1103,7 +1118,7 @@ function HandleUpdate(eventType, eventData)
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
         or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
-        or LeaderboardModal.IsOpen()
+        or LeaderboardModal.IsOpen() or DailyMorningModal.IsOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen() or AdService.IsShowing()
@@ -1120,6 +1135,7 @@ function HandleUpdate(eventType, eventData)
     PcDesktopModal.Tick(dt)
     PcMiniPlayStage.Tick(dt)
     EsportsMatchModal.Tick(dt)
+    DailyMorningModal.Tick(dt)
     ConsumeModal.Update(dt)
     NarrativeModals.Update(dt)
     PhoneModal.Update(dt)
@@ -1330,6 +1346,29 @@ function HandleUpdate(eventType, eventData)
                 duration = 16,
                 onOpen = function()
                     ReceptionModal.OpenNightShiftEntry()
+                    RefreshAllHud()
+                end,
+            }, modalBlocksPopup)
+        end
+    end
+    if rt.pendingMorningNotice then
+        rt.pendingMorningNotice = nil
+        if sNow and not DailyMorningModal.IsOpen() then
+            local tr = DailyLucky.GetTrend(sNow)
+            local hasDraw = sNow.dailyLucky and sNow.dailyLucky.todayDraw and not sNow.dailyLucky.todayDraw.claimed
+            CornerPopupOverlay.Enqueue({
+                kind = "daily",
+                priority = 2,
+                dedupeKey = "daily_morning",
+                tag = "08:00 极速早报",
+                icon = "Textures/ui_hd/daily/icon_daily_news.png",
+                title = hasDraw and "锦鲤签开奖！刮卡抽干股" or ("早报风口：" .. (tr.name or "开奖送好礼")),
+                sub = tr.short or "免费刮刮卡 + 明日幸运签已上新",
+                openLabel = "看报领奖",
+                closeLabel = "稍后看",
+                duration = 18,
+                onOpen = function()
+                    DailyMorningModal.Open(hasDraw and 2 or 1)
                     RefreshAllHud()
                 end,
             }, modalBlocksPopup)

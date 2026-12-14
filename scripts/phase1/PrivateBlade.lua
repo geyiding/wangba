@@ -94,6 +94,7 @@ local S = {
     isMutant = false,
     floorSummary = { gray = 0, blue = 0, purple = 0, gold = 0, red = 0, bestName = "" },
     dropBanner = nil,
+    sysTicker = "[系统] 沙城魔龙殿刷新中!",
     shakeT = 0,
     flashT = 0,
     flashCol = { 255, 212, 72 },
@@ -153,6 +154,9 @@ local function setupFloor(idx)
         col = { 255, 88, 98 },
         t = 2.6,
     } or nil
+    S.sysTicker = S.isMutant
+        and "[系统] 红名变异教主现身!"
+        or string.format("[系统] %s刷新 · 必爆极品", (FLOORS[idx] and FLOORS[idx].name) or "魔龙殿")
 end
 
 local function rollLootEntry(floorBoost)
@@ -212,12 +216,16 @@ local function spawnGroundPillars(tierFromSettle)
     S.floorSummary = sum
     if sum.red > 0 then
         S.dropBanner = { text = "【全服播报】大红爆柱 · " .. sum.bestName .. "!!", col = { 255, 86, 98 }, t = 2.6 }
+        S.sysTicker = "[系统] 爆出【" .. sum.bestName .. "】!"
     elseif sum.gold > 0 then
         S.dropBanner = { text = "【出极品】金色神装 · " .. sum.bestName .. "!", col = { 255, 214, 76 }, t = 2.4 }
+        S.sysTicker = "[系统] 爆出【" .. sum.bestName .. "】!"
     elseif sum.purple > 0 then
         S.dropBanner = { text = "★ 紫光闪耀 · " .. sum.bestName, col = { 214, 132, 255 }, t = 2.0 }
+        S.sysTicker = "[系统] 掉落紫装 " .. sum.bestName
     else
         S.dropBanner = { text = "本层仅出元宝散件 · 下层爆率↑", col = { 186, 206, 226 }, t = 1.8 }
+        S.sysTicker = "[系统] 掉落元宝 · 下层爆率↑"
     end
 end
 
@@ -277,14 +285,15 @@ function PrivateBlade.GetHudStatus()
 end
 
 -- ---------------------------------------------------------------------------
--- 几何布局（底部 46px 传奇经典双晶球 + 4 圆形技能）
+-- 几何布局（底部 48px 传奇经典太极阴阳血蓝球 + 左右各 2 枚圆形技能）
 -- ---------------------------------------------------------------------------
 function PrivateBlade.SkillCircleCenter(idx, x, y, w, h)
-    local cy = y + h - 25
-    local span = min(w - 94, 196)
-    local startX = x + (w - span) * 0.5
-    local step = span / 3
-    return startX + (idx - 1) * step, cy, 18
+    local cy = y + h - 24
+    local cxMid = x + w * 0.5
+    local offIn = min(51, max(41, w * 0.156))
+    local offOut = min(92, max(75, w * 0.285))
+    local offsets = { -offOut, -offIn, offIn, offOut }
+    return cxMid + (offsets[idx] or 0), cy, 15.5
 end
 
 function PrivateBlade.ChoiceRects(x, y, w, h)
@@ -661,8 +670,8 @@ end
 -- 渲染（沙城 / 魔龙大殿 + 多管教主血条 + 双晶球4圆技 + 满屏冲天光柱）
 -- ---------------------------------------------------------------------------
 local function drawBossHpBar(nvg, x, y, w, fdef)
-    local bw = min(w - 36, 218)
-    local bx, by = x + (w - bw) * 0.5, y + 6
+    local bw = min(w - 116, 194)
+    local bx, by = x + (w - bw) * 0.5 - 14, y + 6
     local bars = fdef.bars or 3
     local ratio = max(0, min(1, S.bossHp / max(1, S.bossMaxHp)))
     local totalUnits = ratio * bars
@@ -672,53 +681,88 @@ local function drawBossHpBar(nvg, x, y, w, fdef)
     if curFill > 1 then curFill = 1 end
     if ratio <= 0 then curFill = 0 end
 
-    setFont(nvg, 10.5, { 255, 222, 132 }, 255)
+    setFont(nvg, 10, { 255, 222, 132 }, 255)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-    nvgText(nvg, x + w * 0.5, by + 4, string.format("%s  ×%d管", fdef.name, activeIdx), nil)
+    nvgText(nvg, bx + bw * 0.5, by + 4, string.format("%s ×%d", fdef.name, activeIdx), nil)
 
-    local barY = by + 14
+    local barY = by + 13
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, bx, barY, bw, 11, 4)
-    nvgFillColor(nvg, nvgRGBA(12, 12, 18, 232))
+    nvgFillColor(nvg, nvgRGBA(18, 12, 16, 236))
     nvgFill(nvg)
     if activeIdx > 1 then
         local backC = BAR_COLORS[((activeIdx - 2) % #BAR_COLORS) + 1]
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, bx + 2, barY + 2, bw - 4, 7, 3)
-        nvgFillColor(nvg, nvgRGBA(backC[1], backC[2], backC[3], 155))
+        nvgFillColor(nvg, nvgRGBA(backC[1], backC[2], backC[3], 170))
         nvgFill(nvg)
     end
     local fgC = BAR_COLORS[((activeIdx - 1) % #BAR_COLORS) + 1]
     if curFill > 0 then
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, bx + 2, barY + 2, max(4, (bw - 4) * curFill), 7, 3)
-        nvgFillColor(nvg, nvgRGBA(fgC[1], fgC[2], fgC[3], 248))
+        nvgFillColor(nvg, nvgRGBA(fgC[1], fgC[2], fgC[3], 252))
         nvgFill(nvg)
     end
     -- 传奇雕花双龙压金血条外壳
-    ManualUiChrome.DrawStretch(nvg, "leg_boss_bar", bx - 16, barY - 11, bw + 32, 33, 0.98)
+    ManualUiChrome.DrawStretch(nvg, "leg_boss_bar", bx - 14, barY - 10, bw + 28, 31, 0.98)
 
     if S.poisonT > 0 then
-        setFont(nvg, 9.5, { 96, 240, 152 }, 250)
-        nvgText(nvg, x + w * 0.5, barY + 23, string.format("施毒禁疗 %.1fs", S.poisonT), nil)
+        setFont(nvg, 9.2, { 96, 240, 152 }, 250)
+        nvgText(nvg, bx + bw * 0.5, barY + 22, string.format("施毒禁疗 %.1fs", S.poisonT), nil)
     elseif S.isMutant then
-        setFont(nvg, 9.2, { 255, 110, 118 }, 245)
-        nvgText(nvg, x + w * 0.5, barY + 23, "★ 变异红名教主 · 必爆双金/红柱!", nil)
+        setFont(nvg, 9.0, { 255, 110, 118 }, 245)
+        nvgText(nvg, bx + bw * 0.5, barY + 22, "★ 变异红名教主 · 必爆双金/红柱!", nil)
     else
-        setFont(nvg, 8.8, { 228, 210, 168 }, 215)
-        nvgText(nvg, x + w * 0.5, barY + 23, "悬赏目标：麻痹特戒 / 屠龙至尊", nil)
+        setFont(nvg, 8.6, { 228, 210, 168 }, 220)
+        nvgText(nvg, bx + bw * 0.5, barY + 22, "必爆：麻痹特戒 / 屠龙至尊", nil)
     end
 end
 
-local function drawLegendHud(nvg, x, y, w, h)
-    local orbY = y + h - 25
-    -- 龙爪雕花红血球 / 蓝魔球
-    ManualUiChrome.DrawOrb(nvg, "leg_orb_hp", x + 26, orbY, 40, S.hp / max(1, S.maxHp),
-        { 255, 88, 92 }, { 145, 16, 24 }, tostring(floor(S.hp)), 9.5)
-    ManualUiChrome.DrawOrb(nvg, "leg_orb_mp", x + w - 26, orbY, 40, S.mp / max(1, S.maxMp),
-        { 92, 194, 255 }, { 18, 72, 188 }, tostring(floor(S.mp)), 9.5)
+local function drawMiniHallMap(nvg, x, y, w)
+    local mw, mh = 52, 42
+    local mx, my = x + w - mw - 6, y + 6
+    ManualUiChrome.DrawNineSlice(nvg, "leg_panel", mx, my, mw, mh, nil, nil, nil, nil, 0.92)
+    nvgBeginPath(nvg)
+    nvgRect(nvg, mx + 6, my + 6, mw - 12, mh - 18)
+    nvgFillColor(nvg, nvgRGBA(18, 12, 12, 210))
+    nvgFill(nvg)
+    -- 我方金点 & 教主红点
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, mx + 16, my + 19, 2.8)
+    nvgFillColor(nvg, nvgRGBA(110, 236, 130, 255))
+    nvgFill(nvg)
+    if S.bossHp > 0 then
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, mx + mw - 15, my + 16, 3.2)
+        nvgFillColor(nvg, nvgRGBA(255, 76, 86, 255))
+        nvgFill(nvg)
+    end
+    setFont(nvg, 7.6, { 216, 206, 178 }, 225)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, mx + mw * 0.5, my + mh - 7, string.format("12%d,145", S.floorIdx or 1), nil)
+end
 
-    -- 中央 4 枚雕花宝石圆环绝学键
+local function drawLegendHud(nvg, x, y, w, h)
+    -- 1. 左下角[系统]滚字爆装提示条（高还原经典微端左下信息区）
+    local tkW = min(w * 0.54, 172)
+    local tkX, tkY = x + 6, y + h - 72
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, tkX, tkY, tkW, 19, 4)
+    nvgFillColor(nvg, nvgRGBA(10, 8, 8, 178))
+    nvgFill(nvg)
+    setFont(nvg, 8.6, { 255, 196, 86 }, 248)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, tkX + 6, tkY + 9.5, S.sysTicker or "[系统] 魔龙殿爆装中", nil)
+
+    -- 2. 底部双龙青铜坞底座
+    local dockW = min(w - 6, 304)
+    local dockH = 44
+    local dockX = x + (w - dockW) * 0.5
+    local dockY = y + h - dockH - 2
+    ManualUiChrome.DrawStretch(nvg, "leg_dock_bar", dockX, dockY, dockW, dockH, 0.98)
+
+    -- 3. 左右各 2 枚绝学圆环键
     for i, sk in ipairs(SKILLS) do
         local cx, cy, cr = PrivateBlade.SkillCircleCenter(i, x, y, w, h)
         local ready = (S.cds[i] or 0) <= 0 and S.mp >= sk.mpCost
@@ -738,9 +782,20 @@ local function drawLegendHud(nvg, x, y, w, h)
             ready = ready,
             subText = ready and sk.name or string.format("%.1f", S.cds[i]),
             subCol = ready and { 255, 242, 206 } or { 225, 232, 245 },
-            subFontSize = 9.5,
+            subFontSize = 8.8,
         })
     end
+
+    -- 4. 底栏正中经典太极阴阳血蓝球（左红HP / 右蓝MP）
+    local cxMid = x + w * 0.5
+    local orbY = y + h - 26
+    ManualUiChrome.DrawContain(nvg, "leg_yinyang_orb", cxMid - 24, orbY - 24, 48, 48, 1.0)
+    setFont(nvg, 7.8, { 255, 224, 218 }, 245)
+    nvgTextAlign(nvg, (NVG_ALIGN_RIGHT or 4) + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, cxMid - 2, orbY + 12, tostring(floor(S.hp)), nil)
+    setFont(nvg, 7.8, { 206, 238, 255 }, 245)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT + NVG_ALIGN_MIDDLE)
+    nvgText(nvg, cxMid + 2, orbY + 12, tostring(floor(S.mp)), nil)
 end
 
 local function drawLootPillars(nvg, x, y, w, h, t)
@@ -780,10 +835,16 @@ local function drawLootPillars(nvg, x, y, w, h, t)
             SpriteSheet.DrawGridIcon(nvg, LOOT_SPR, bm.iconIdx, 3, 2,
                 ix - iconSz * 0.5, iy - iconSz * 0.5, iconSz, iconSz)
 
-            if isBig or bm.tier == "purple" then
-                setFont(nvg, 9, col, 245)
+            -- 传奇招牌黑底高对比地面装备名牌
+            if isBig or bm.tier == "purple" or bm.tier == "blue" then
+                local tagW = isBig and 58 or 48
+                nvgBeginPath(nvg)
+                nvgRect(nvg, ix - tagW * 0.5, iy - 28, tagW, 14)
+                nvgFillColor(nvg, nvgRGBA(10, 8, 12, 222))
+                nvgFill(nvg)
+                setFont(nvg, isBig and 9.2 or 8.2, col, 255)
                 nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-                nvgText(nvg, ix, iy - 20, bm.name, nil)
+                nvgText(nvg, ix, iy - 21, bm.name, nil)
             end
         end
     end
@@ -823,7 +884,7 @@ local function drawFloorChoice(nvg, x, y, w, h)
             nvgText(nvg, r.x + r.w * 0.5, r.y + r.h * 0.5, text, nil)
         end
         drawChoiceBtn(rects.nextBtn, "传送下层", "leg_btn")
-        drawChoiceBtn(rects.bankBtn, "回城落袋", "raid_btn_green")
+        drawChoiceBtn(rects.bankBtn, "回城落袋", "mhxy_btn_gold")
     end
 end
 
@@ -867,7 +928,7 @@ function PrivateBlade.Render(nvg, x, y, w, h, t)
             SpriteSheet.DrawFrame(nvg, BOSS_SPR, 3, 2, 2, gx - 48, gy - 50, 96, 96)
         end
 
-        -- 魔龙/沙巴克教主
+        -- 魔龙/沙巴克教主 + 头顶红条名牌
         if S.bossHp > 0 then
             local bx = x + w * 0.74 + (S.bossHitT > 0 and sin(t * 65) * 5 or 0)
             local by = y + h * 0.50
@@ -878,12 +939,38 @@ function PrivateBlade.Render(nvg, x, y, w, h, t)
                 nvgFill(nvg)
             end
             SpriteSheet.DrawFrame(nvg, BOSS_SPR, S.bossFrame, 2, 2, bx - 74, by - 76, 148, 148)
+            nvgBeginPath(nvg)
+            nvgRect(nvg, bx - 27, by - 58, 54, 5)
+            nvgFillColor(nvg, nvgRGBA(12, 10, 14, 220))
+            nvgFill(nvg)
+            nvgBeginPath(nvg)
+            nvgRect(nvg, bx - 26, by - 57, max(3, 52 * (S.bossHp / max(1, S.bossMaxHp))), 3)
+            nvgFillColor(nvg, nvgRGBA(236, 56, 68, 250))
+            nvgFill(nvg)
+            setFont(nvg, 8.8, { 255, 198, 180 }, 245)
+            nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+            nvgText(nvg, bx, by - 66, fdef.name:match("·(.+)") or fdef.name, nil)
         end
 
-        -- 屠龙战士序列帧
+        -- 屠龙战士序列帧 + 头顶沙城称号与绿血条
         local hx = x + w * S.heroX
         local hy = y + h * 0.54 - abs(sin(t * 3.5)) * 2
         SpriteSheet.DrawFrame(nvg, HERO_SPR, S.heroFrame, 2, 2, hx - 66, hy - 68, 132, 132)
+        nvgBeginPath(nvg)
+        nvgRect(nvg, hx - 23, hy - 54, 46, 6)
+        nvgFillColor(nvg, nvgRGBA(10, 14, 14, 220))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRect(nvg, hx - 22, hy - 53, max(3, 44 * (S.hp / max(1, S.maxHp))), 3)
+        nvgFillColor(nvg, nvgRGBA(68, 228, 112, 250))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgRect(nvg, hx - 22, hy - 49.5, max(2, 44 * (S.mp / max(1, S.maxMp))), 1.5)
+        nvgFillColor(nvg, nvgRGBA(76, 178, 255, 240))
+        nvgFill(nvg)
+        setFont(nvg, 8.5, { 255, 214, 88 }, 250)
+        nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+        nvgText(nvg, hx, hy - 63, "[沙城霸主]", nil)
 
         for _, vf in ipairs(S.vfx) do
             local fi = floor((vf.t / vf.dur) * 15)
@@ -893,6 +980,7 @@ function PrivateBlade.Render(nvg, x, y, w, h, t)
 
         if S.floatPool then S.floatPool:Render(nvg) end
         drawBossHpBar(nvg, x, y, w, fdef)
+        drawMiniHallMap(nvg, x, y, w)
         drawLegendHud(nvg, x, y, w, h)
     elseif S.phase == "loot" then
         local hx = x + w * 0.22

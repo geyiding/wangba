@@ -257,7 +257,8 @@ function PanDianGoalModal.Refresh()
     end
 
     if refs.heroTitleLbl then
-        refs.heroTitleLbl:SetText(string.format("网吧估值 %s · 每1%% %s", fmtWanShort(valTotal), fmtWanShort(pricePer)))
+        local driftTag = ((pd.lastValDelta or 0) > 0) and string.format(" (今▲+¥%d)", pd.lastValDelta) or ""
+        refs.heroTitleLbl:SetText(string.format("估值%s·每1%%%s%s", fmtWanShort(valTotal), fmtWanShort(pricePer), driftTag))
     end
     if refs.heroSubLbl then
         if sharePct >= 1 then

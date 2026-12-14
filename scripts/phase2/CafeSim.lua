@@ -644,6 +644,10 @@ function CafeSim.StepHour(s, rng)
     local repMul = 0.55 + (p2.reputation or 3.0) * 0.22
     local promoMul = (p2.promoActive == "promo_night") and 1.18 or 1.0
     local warPenalty = ((p2.competitor or {}).priceWarDays or 0) > 0 and 0.80 or 1.0
+    local okDl, dl = pcall(require, "phase1/DailyLucky")
+    local dMods = (okDl and dl and s.dailyLucky) and dl.GetModifiers(s) or nil
+    local dailyTraffic = (dMods and dMods.p2TrafficMul) or 1.0
+    local dailyRev = (dMods and dMods.p2RevMul) or 1.0
 
     -- 定价心理接受度与 3 细分客群需求（价格敏感弹性 + 分区独立收入）
     local hallP = isNight and p2.prices.hall.night or p2.prices.hall.day
@@ -651,7 +655,7 @@ function CafeSim.StepHour(s, rng)
     local boP = isNight and p2.prices.booth.night or p2.prices.booth.day
     local hallCap, espCap, boothCap = CafeSim.ZoneCapacities(s)
 
-    local baseDemand = cap * 0.44 * timeWeight * cycle.traffic * repMul * (0.7 + hwScore * 0.35) * promoMul * warPenalty
+    local baseDemand = cap * 0.44 * timeWeight * cycle.traffic * repMul * (0.7 + hwScore * 0.35) * promoMul * warPenalty * dailyTraffic
     if p2.policyBrickFriendly then baseDemand = baseDemand + 3 end
 
     local function calcAccept(p, maxW)
@@ -707,7 +711,7 @@ function CafeSim.StepHour(s, rng)
     end
     local cashSeat = math.max(0, seatIncome - liabilityUsed)
     local brandLv = math.max(0, math.floor((p2.expansion and p2.expansion.brandLv) or 0))
-    local brandMul = 1.0 + brandLv * 0.04
+    local brandMul = (1.0 + brandLv * 0.04) * dailyRev
     cashSeat = math.floor(cashSeat * brandMul + 0.5)
     s.cash = s.cash + cashSeat
     p2.daily.revSeat = (p2.daily.revSeat or 0) + cashSeat
@@ -866,9 +870,15 @@ function CafeSim.FinishDay(s, rng)
     p2.cafeDay = (p2.cafeDay or 1) + 1
     s.day = (s.day or 1) + 1
 
-    -- 股份制每 5 天分红核算
+    -- 股份制每 5 天分红核算 + 每日网吧估值缓涨 + 每日早报刷新
     local retainedProfit = math.max(0, netProfit - ownerCut)
     local divPaid, divAmt = PanDian.OnDayPassed(s, retainedProfit, rng)
+    PanDian.TickDailyValuation(s, rng)
+    local okDl2, dl2 = pcall(require, "phase1/DailyLucky")
+    if okDl2 and dl2 then
+        dl2.OnMorning(s, rng)
+        State.runtime.pendingMorningNotice = { day = s.day or 1 }
+    end
     State.RecordAssetSnapshot(s)
 
     d.lastReport = {

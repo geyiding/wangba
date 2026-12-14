@@ -160,6 +160,56 @@ local function defineSounds()
         end,
     })
 
+    SoundSynth.Define("wb_scratch", {
+        sampleRate = 24000, variants = 3, peak = 0.42,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.065)
+            local fBand = 2400 + ctx.variant * 420
+            buf:Mix(T.Burst(rate, ctx.rng, 0.055, 0.022, { bandpass = fBand }), 0.0, 0.72)
+            buf:Mix(T.Chirp(rate, 0.04, 1800, 2600):Decay(0.018), 0.005, 0.28)
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_reel_tick", {
+        sampleRate = 24000, variants = 3, peak = 0.38,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local f = 1320 + ctx.variant * 140
+            return T.Chirp(rate, 0.028, f, f * 0.72):Decay(0.014)
+        end,
+    })
+
+    SoundSynth.Define("wb_reel_lock", {
+        sampleRate = 24000, variants = 2, peak = 0.68,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 0.22)
+            local n = 79 + ctx.variant * 2
+            buf:Mix(T.Bell(rate, T.Hz(n), 0.16), 0.0, 0.80)
+            buf:Mix(T.Bell(rate, T.Hz(n + 12), 0.14), 0.02, 0.45)
+            return buf
+        end,
+    })
+
+    SoundSynth.Define("wb_grand_bell", {
+        sampleRate = 24000, variants = 1, peak = 0.90,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local rate = ctx.sampleRate
+            local buf = AudioBuffer(rate, 1.05)
+            for i, note in ipairs({ 60, 64, 67, 72, 76, 79, 84 }) do
+                buf:Mix(T.Bell(rate, T.Hz(note), 0.42), (i - 1) * 0.065, 0.72)
+            end
+            buf:Mix(T.Bell(rate, T.Hz(96), 0.55), 0.45, 0.65)
+            return buf
+        end,
+    })
+
     SoundSynth.Define("wb_bgm_night", {
         sampleRate = 22050, variants = 1, peak = 0.24, loop = true,
         build = function(ctx)
@@ -350,6 +400,27 @@ local function buildFallbackSfxBank()
         local f = 440 + 440 * (t / dur)
         return math.sin(twoPi * f * t) * 0.55 * env
     end)
+    fallbackSounds_.wb_scratch = buildFallbackPcmSound(rate, 0.055, function(t, dur, twoPi)
+        local env = math.exp(-t / 0.020) * math.min(1, t / 0.002)
+        local grain = math.sin(twoPi * 2400 * t) * 0.5 + math.sin(twoPi * 3710 * t) * 0.5
+        return grain * 0.35 * env
+    end)
+    fallbackSounds_.wb_reel_tick = buildFallbackPcmSound(rate, 0.030, function(t, _, twoPi)
+        local env = math.exp(-t / 0.010)
+        return math.sin(twoPi * 1380 * t) * 0.38 * env
+    end)
+    fallbackSounds_.wb_reel_lock = buildFallbackPcmSound(rate, 0.20, function(t, _, twoPi)
+        local env = math.exp(-t / 0.065) * math.min(1, t / 0.002)
+        return (math.sin(twoPi * 1046.5 * t) * 0.7 + math.sin(twoPi * 1568 * t) * 0.4) * 0.55 * env
+    end)
+    fallbackSounds_.wb_grand_bell = buildFallbackPcmSound(rate, 0.85, function(t, _, twoPi)
+        local idx = math.min(6, math.floor(t / 0.075) + 1)
+        local notes = { 523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98 }
+        local f = notes[idx]
+        local tl = t - (idx - 1) * 0.075
+        local env = math.exp(-math.max(0, tl) / 0.16)
+        return (math.sin(twoPi * f * t) + 0.35 * math.sin(twoPi * f * 2 * t)) * 0.60 * env
+    end)
     -- 轻柔 4 秒 Lo-Fi 兜底和弦循环（零外部依赖，直到 MP3 或 SoundPlayer 接管）
     fallbackSounds_.wb_bgm_night = buildFallbackPcmSound(11025, 4.0, function(t, dur, twoPi)
         local bar = math.floor(t / 1.0) % 4
@@ -502,8 +573,16 @@ function AudioService.Init(prefs)
             SoundPlayer.Register("wb_eat",       { bus = "Dry", max = 2, priority = 4, gain = 0.60 })
             SoundPlayer.Register("wb_phone",     { bus = "Dry", max = 2, priority = 7, gain = 0.70 })
             SoundPlayer.Register("wb_upgrade",   { bus = "Dry", max = 2, priority = 7, gain = 0.75 })
+            SoundPlayer.Register("wb_scratch",   { bus = "Dry", max = 3, priority = 3, gain = 0.45 })
+            SoundPlayer.Register("wb_reel_tick", { bus = "Dry", max = 3, priority = 3, gain = 0.42 })
+            SoundPlayer.Register("wb_reel_lock", { bus = "Dry", max = 2, priority = 7, gain = 0.72 })
+            SoundPlayer.Register("wb_grand_bell",   { bus = "Dry", max = 1, priority = 10, gain = 0.92 })
             SoundPlayer.Register("wb_bgm_night", { bus = "Ambient", gain = 0.38 })
-            SoundSynth.Prepare({ "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade", "wb_bigdrop", "wb_mythic", "wb_bgm_night" })
+            SoundSynth.Prepare({
+                "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade",
+                "wb_bigdrop", "wb_mythic", "wb_scratch", "wb_reel_tick", "wb_reel_lock",
+                "wb_grand_bell", "wb_bgm_night",
+            })
         end)
         if okSp then
             soundPlayerReady_ = true

@@ -12,6 +12,7 @@ local Chapters = require("config/Chapters")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
 local Expansion = require("phase2/Expansion")
+local DailyLucky = require("phase1/DailyLucky")
 
 local HudP2 = {}
 local rootPanel
@@ -164,12 +165,14 @@ function HudP2.Build(actions)
     refs.compDot = btnComp.dot
 
     local btnBossOps = makeRightBtn("Textures/ui_hd/gear/gear_box_gpu.png", "老板台", true, "gold", actions.onBossOps)
+    local btnDaily   = makeRightBtn("Textures/ui_hd/daily/icon_daily_news.png", "早报", true, "gold", actions.onDaily)
     local btnRival   = makeRightBtn("Textures/ui_hd/icons/game_moba.png", "商战", true, "magenta", actions.onRivalWar)
     local btnCheckin = makeRightBtn("Textures/ui_hd/icons/checkin.png", "签到", true, "green", actions.onCheckin)
     local btnAchieve = makeRightBtn("Textures/ui_hd/icons/achieve.png", "成就", false, "gold", actions.onAchieve)
     local btnExpand  = makeRightBtn("Textures/ui_hd/icons/studio.png", "扩张", false, "magenta", actions.onExpand)
     local btnSet     = makeRightBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
     refs.bossDot = btnBossOps.dot
+    refs.dailyDot = btnDaily.dot
     refs.rivalDot = btnRival.dot
     refs.checkinDot = btnCheckin.dot
     refs.settingsDot = btnSet.dot
@@ -301,8 +304,8 @@ function HudP2.Build(actions)
                             },
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
-                                width = 48, gap = 5, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
-                                children = { btnBossOps.btn, btnRival.btn, btnCheckin.btn, btnAchieve.btn, btnExpand.btn, btnSet.btn },
+                                width = 48, gap = 4, alignItems = "center", overflow = "visible", pointerEvents = "box-none",
+                                children = { btnBossOps.btn, btnDaily.btn, btnRival.btn, btnCheckin.btn, btnAchieve.btn, btnExpand.btn, btnSet.btn },
                             },
                         },
                     },
@@ -409,6 +412,7 @@ function HudP2.Refresh()
 
     refs.compDot:SetVisible(#(d.complaints or {}) > 0)
     if refs.bossDot then refs.bossDot:SetVisible(p2.mystery ~= nil or p2.pendingBox ~= nil) end
+    if refs.dailyDot then refs.dailyDot:SetVisible(DailyLucky.HasRedDot(s)) end
     local rc = p2.competitor or {}
     if refs.rivalDot then refs.rivalDot:SetVisible(rc.active and (not rc.acquired) and ((rc.priceWarDays or 0) > 0 or (rc.reviewAttackDays or 0) > 0)) end
     refs.checkinDot:SetVisible(p2.checkinDay ~= s.day)

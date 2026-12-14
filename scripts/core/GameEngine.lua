@@ -29,6 +29,7 @@ local QQBus = require("phase1/QQBus")
 local OrderGroup = require("phase1/OrderGroup")
 local RedPacketGroup = require("phase1/RedPacketGroup")
 local Browser = require("phase1/Browser")
+local DailyLucky = require("phase1/DailyLucky")
 local PrivateBoss = require("phase1/PrivateBoss")
 local NightShift = require("phase1/NightShift")
 local IdSniper = require("phase1/IdSniper")
@@ -92,6 +93,7 @@ function GameEngine.StartNewGame(originId)
     AuctionFlip.Ensure(s, GameEngine.rng)
     LifeFriends.Ensure(s)
     ShortVideo.Ensure(s, GameEngine.rng)
+    DailyLucky.OnMorning(s, GameEngine.rng)
     Tasks.Ensure(s)
     State.RecordAssetSnapshot(s)
     SaveService.ResetTimers()
@@ -634,6 +636,10 @@ function GameEngine.RestAndAdvance(optId)
     end
     s.p1.mustRest = false
     State.runtime.pendingRestPrompt = false
+    DailyLucky.OnMorning(s, GameEngine.rng)
+    if s.p1 and s.p1.hasEverBooted and s.dailyLucky and not s.dailyLucky.scratchClaimed then
+        State.runtime.pendingMorningNotice = { day = s.day or 1 }
+    end
     Crew.OnNewCycle(s, GameEngine.rng)
     RedPacketGroup.OnEnergyCycleEnd(s)
     LiveEvents.RefreshFlips(s, GameEngine.rng, true)
@@ -1037,6 +1043,7 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
             Crew.OnNewDay(s, GameEngine.rng)
             if GameEngine.TickLoanDaily then GameEngine.TickLoanDaily(s) end
             PanDian.OnDayPassed(s, 0, GameEngine.rng)
+            PanDian.TickDailyValuation(s, GameEngine.rng)
             Tasks.Ensure(s)
             State.RecordAssetSnapshot(s)
             LeaderboardService.SubmitProgress(s, false)
@@ -1047,6 +1054,10 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
             Market.RollDailyPrice(s, GameEngine.rng)
             ItemMarket.RollDaily(s)
             Browser.OnNewDay(s, GameEngine.rng)
+            DailyLucky.OnMorning(s, GameEngine.rng)
+            if s.p1.hasEverBooted then
+                State.runtime.pendingMorningNotice = { day = s.day or 1 }
+            end
             local hasHotId = IdSniper.OnNewDay(s, GameEngine.rng)
             if hasHotId and s.p1.hasEverBooted then
                 State.runtime.pendingSniperNotice = { day = s.day or 1 }

@@ -40,9 +40,9 @@ Sleep.OPTIONS = {
         hyDelta = 100,
         heDelta = 5,
         moDelta = 10,
-        fuDelta = 15,
+        fuDelta = 100,
         hours = 7,
-        desc = "¥48·7h精力回满，搓澡自助(饱腹+15 卫生满)。",
+        desc = "¥48·7h精力回满，搓澡自助(饱腹卫生全满)。",
     },
     {
         id = "home",

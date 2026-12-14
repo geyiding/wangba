@@ -9,6 +9,16 @@ local Audio = require("core/AudioService")
 
 local ManualPlay = {}
 
+local dailyLuckyMod_ = nil
+local function getDailyLucky()
+    if dailyLuckyMod_ == false then return nil end
+    if not dailyLuckyMod_ then
+        local ok, m = pcall(require, "phase1/DailyLucky")
+        dailyLuckyMod_ = (ok and m) or false
+    end
+    return dailyLuckyMod_ or nil
+end
+
 ManualPlay.MANUAL_EN_COST = 3
 ManualPlay.MANUAL_IDLE_SEC = 90
 
@@ -136,6 +146,11 @@ end
 function ManualPlay.ChargeEnergyStep(s, cost, silent, allowGrace)
     local need = cost or ManualPlay.MANUAL_EN_COST
     if need <= 0 then return true end
+    local dl = getDailyLucky()
+    local dMods = (dl and s) and dl.GetModifiers(s) or nil
+    if dMods and dMods.enCostMul and dMods.enCostMul < 1.0 then
+        need = math.max(1, math.floor(need * dMods.enCostMul + 0.5))
+    end
     if not s or not s.p1 or not s.p1.st then return false end
     local p1 = s.p1
     if allowGrace then

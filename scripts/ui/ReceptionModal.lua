@@ -290,6 +290,16 @@ local function buildTabItems(s)
                 action = okShift and ("顶夜班 ¥" .. estPay) or (shiftReason or "未满足"),
                 disabled = not okShift,
             },
+            {
+                kind = "daily_lucky",
+                icon = "daily/icon_lucky_ticket.png",
+                name = "锦鲤幸运签",
+                num = "08:30",
+                fx = "赢1%网吧干股+全天强Buff",
+                desc = "领明日3位幸运号 · 顺手刮早报",
+                action = "进入摇号",
+                disabled = false,
+            },
         }
     end
 end
@@ -461,6 +471,12 @@ function ReceptionModal.Build(getStateFn, actions)
                 ReceptionModal.Close()
                 if actionsRef.onOpenNightShift then
                     actionsRef.onOpenNightShift()
+                end
+                return
+            elseif sel.kind == "daily_lucky" then
+                ReceptionModal.Close()
+                if actionsRef.onOpenDailyLucky then
+                    actionsRef.onOpenDailyLucky()
                 end
                 return
             end

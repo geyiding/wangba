@@ -19,11 +19,23 @@ local Audio = require("core/AudioService")
 
 local Work = {}
 
+local dailyLuckyMod_ = nil
+local function getDailyLucky()
+    if dailyLuckyMod_ == false then return nil end
+    if not dailyLuckyMod_ then
+        local ok, m = pcall(require, "phase1/DailyLucky")
+        dailyLuckyMod_ = (ok and m) or false
+    end
+    return dailyLuckyMod_ or nil
+end
+
 local function gainSkill(p1, key, baseGain, s)
     if not p1 or not p1.skill or not key then return end
     local sk = p1.skill[key] or 5
     local tierMul = (sk < 30 and 0.80) or ((sk < 65) and 0.50 or 0.25)
-    p1.skill[key] = math.min(100, sk + baseGain * tierMul * Skills.ProfGainMul(s))
+    local dl = getDailyLucky()
+    local xpMul = (dl and s) and (dl.GetModifiers(s).skillXpMul or 1.0) or 1.0
+    p1.skill[key] = math.min(100, sk + baseGain * tierMul * Skills.ProfGainMul(s) * xpMul)
 end
 
 local function checkSkillFameMilestone(s, key)
@@ -855,6 +867,10 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
     local boomMul = Market.GetGameBoom(s, act)
     local rigMul = (p1.customRig == true) and 1.30 or 1.0
     local boomTag = (boomMul >= 1.12 or boomMul <= 0.86) and string.format("[行情%.2fx]", boomMul) or ""
+    local dlCtx = getDailyLucky()
+    local dlMods = dlCtx and dlCtx.GetModifiers(s) or nil
+    local dailyYieldMul = dlCtx and dlCtx.GetGameYieldMul(s, act, Games.Get(act).category) or 1.0
+    boomMul = boomMul * dailyYieldMul
     local pb = Browser.GetPeripheralBonuses(s)
     if hasSquad and activeBuddyId and Npcs.BuddyMatchesGame(activeBuddyId, act) then
         local bCfg = Npcs.BUDDIES[activeBuddyId]
@@ -885,7 +901,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
     if act == "gold" then
         -- 特色1：替老板代肝——抛开金价波动，出币量极其稳定（±5%极小波动），多开不漏收益
         local _, wanH = Work.GoldPerHour(s)
-        local g = wanH * 0.5 * roundMul * (0.95 + rng:Next() * 0.10) * buddyMul * (winEffMul or 1.0)
+        local g = wanH * 0.5 * roundMul * (0.95 + rng:Next() * 0.10) * buddyMul * (winEffMul or 1.0) * dailyYieldMul
         if buddyMatched then
             local baseG = g / buddyMul
             p1.buddyBonusEarned = (p1.buddyBonusEarned or 0) + (g - baseG) * Market.GetPrice(s, "gold")
@@ -968,13 +984,13 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
 
         if rng:Next() < winRate then
             local targetCash = goldCashH * 2.45 * (roundMul / 2.0) * (tierCfg.baseYieldMul or 1.0)
-                * skillRaidMul * buddyMul * (0.88 + rng:Next() * 0.24)
+                * skillRaidMul * buddyMul * (0.88 + rng:Next() * 0.24) * dailyYieldMul
             local baseWan = targetCash / raidPrice
             Skills.AddStat(s, "roundsDone", 1)
 
-            local bigRedChance = math.min(0.12,
+            local bigRedChance = math.min(0.16,
                 (tierCfg.baseRedProb or 0.01)
-                * (1.0 + sk * 0.004 + buddyBigRedBonus * 3.0 + (kshenBuff and 0.25 or 0))
+                * (1.0 + sk * 0.004 + buddyBigRedBonus * 3.0 + (kshenBuff and 0.25 or 0) + ((dlMods and dlMods.dropLuck) or 0) * 1.2)
                 * math.max(0.5, math.min(1.5, roundMul * 0.7)))
             local bigRed = rng:Next() < bigRedChance
             if bigRed then
@@ -1486,7 +1502,9 @@ function Work.StepSlice(s, rng, allowRandomEvents)
             end
         end
         local seat = Seats.Get(p1.seat)
-        if not seat.lagProne then
+        local dlS = getDailyLucky()
+        local antiLag = dlS and (dlS.GetModifiers(s).antiLag == true) or false
+        if not seat.lagProne or antiLag then
             p1.memLoad = 0
             p1.hallLagActive = false
         elseif #wins >= 1 and not p1.hallLagActive then

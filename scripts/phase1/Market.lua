@@ -497,7 +497,9 @@ function Market.GetSpotSellQuote(s, curKey, wanAmount)
     local price = Market.GetPrice(s, k)
     local spread = Market.GetSpotSpread(s)
     local slip = Market.GetOrderSlippage(wan)
-    local unitNet = price * (1 - spread * 0.6 - slip)
+    local okDl, dl = pcall(require, "phase1/DailyLucky")
+    local sellMul = (okDl and dl and s and s.dailyLucky) and (dl.GetModifiers(s).sellMul or 1.0) or 1.0
+    local unitNet = price * (1 - spread * 0.6 - slip) * sellMul
     local net = (wan > 0) and (math.floor(wan * unitNet * 10) / 10) or 0
     return net, unitNet, slip
 end
@@ -606,6 +608,11 @@ function Market.Sell(s, channel, rng, currencyKey)
     p1.lifetimeGoldSold = (p1.lifetimeGoldSold or 0) + soldWan
 
     local boughtSellRate = 1.0 - Market.GetSpotSpread(s) * 0.6
+    local okDlS, dlS = pcall(require, "phase1/DailyLucky")
+    local dailySellMul = (okDlS and dlS and s and s.dailyLucky) and (dlS.GetModifiers(s).sellMul or 1.0) or 1.0
+    val = val * dailySellMul
+    farmedVal = farmedVal * dailySellMul
+    boughtVal = boughtVal * dailySellMul
 
     if channel == "plat" then
         local net = val * Skills.PlatNetRate(s)
