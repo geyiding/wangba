@@ -173,6 +173,16 @@ local function triggerKill(e)
         S.streak = min(#KILL_STREAKS, S.streak + 1)
         S.bannerTxt = (e.kind == "dragon" and S.dragonStolen) and "老板狂喜加赏!! 抢龙成功!" or (KILL_STREAKS[S.streak] or "五连绝世!")
         S.bannerT = 2.1
+        if e.kind == "dragon" and S.dragonStolen and S.onSettle then
+            S.onSettle({
+                chargeEn = 0,
+                forceTier = "gold",
+                yieldMul = 0.45,
+                fxX = e.rx or 0.72,
+                fxY = e.ry or 0.45,
+                fxLabel = "抢龙加赏",
+            })
+        end
     end
 end
 
@@ -185,6 +195,9 @@ local function finishStage()
             yieldMul = def.yieldMul,
             tierBonus = (def.tierBonus or 0) + (isFinal and S.dragonStolen and 1 or 0),
             advanceBoostOrder = isFinal,
+            fxX = 0.74,
+            fxY = 0.45,
+            isRoundEnd = isFinal,
         })
     end
     if isFinal then

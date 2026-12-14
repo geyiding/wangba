@@ -1033,6 +1033,7 @@ function Start()
         BrowserModal = BrowserModal,
         TutorialGuide = TutorialGuide,
         ConsumeModal = ConsumeModal,
+        MultiOpenModal = MultiOpenModal,
         DialogChatModal = DialogChatModal,
         CashFxOverlay = CashFxOverlay,
         LootDropOverlay = LootDropOverlay,

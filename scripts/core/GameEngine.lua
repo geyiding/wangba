@@ -1080,7 +1080,7 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         EsportsApp.TickMinute(s, GameEngine.rng)
         if allowRandomEvents then
             RedPacketGroup.TickMinute(s, GameEngine.rng, State.runtime.viewingRedPacketGroup == true)
-            if s.p1.pcOnline and not s.p1.sleeping and #(s.p1.windows or {}) > 0 then
+            if not ManualPlay.IsActive() and s.p1.pcOnline and not s.p1.sleeping and #(s.p1.windows or {}) > 0 then
                 local aw = Work.GetActiveWindow(s)
                 if aw then
                     LiveEvents.TickMinute(s, aw.key, GameEngine.rng)

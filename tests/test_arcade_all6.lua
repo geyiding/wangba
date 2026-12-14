@@ -12,8 +12,12 @@
 -- ============================================================================
 local W = _G.__WANGBA or {}
 local SaveService = W.SaveService or require("core/SaveService")
+local State = W.State or require("core/State")
 local GameEngine = W.GameEngine or require("core/GameEngine")
 local Work = W.Work or require("phase1/Work")
+local LiveEvents = W.LiveEvents or require("phase1/LiveEvents")
+local MiniPlayEngine = W.MiniPlayEngine or require("phase1/MiniPlayEngine")
+local MultiOpenModal = W.MultiOpenModal or require("ui/MultiOpenModal")
 local PcDesktopModal = W.PcDesktopModal or require("ui/PcDesktopModal")
 local PcMiniPlayStage = W.PcMiniPlayStage or require("ui/PcMiniPlayStage")
 local ManualPlay = W.ManualPlay or require("phase1/ManualPlay")
@@ -258,6 +262,93 @@ V.atFrame(3, function()
     PcMiniPlayStage.Close()
     V.assert("8.3 close triggers collapse", s.p1.pcOnline == false and s.p1.mustRest == true)
     print("[PASS] 8. Auto-grind & Grace buffer")
+
+    -- 9. LiveEvents 6款街机专属事件匹配 + 手操期间屏蔽局内突发事件
+    s.p1.mustRest = false
+    s.p1.sleeping = false
+    s.p1.st.en = 90
+    GameEngine.BootPc("esports")
+    for _, k in ipairs({ "tetris", "siege", "miner", "merge", "match3", "brick" }) do
+        V.assert("9.1 pool exists " .. k, LiveEvents.POOL[k] ~= nil and #LiveEvents.POOL[k] >= 3)
+        local ev = LiveEvents.DrawEvent(s, k, GameEngine.rng)
+        V.assert("9.2 themed event " .. k, ev ~= nil and ev.gameKey == k and type(ev.id) == "string" and ev.id:sub(1, #k) == k)
+        V.assert("9.3 event fields " .. k, type(ev.title) == "string" and type(ev.body) == "string" and #ev.choices >= 2)
+    end
+    Work.OpenWindow(s, "tetris")
+    PcMiniPlayStage.Open("tetris")
+    if s.p1._liveRhythm then
+        s.p1._liveRhythm.activeMins = 999
+        s.p1._liveRhythm.nextTargetMin = 10
+    end
+    State.runtime.pendingLiveEvent = nil
+    GameEngine.AdvanceMinutes(2, true)
+    V.assert("9.4 manual play suppresses LiveEvents.TickMinute", State.runtime.pendingLiveEvent == nil)
+    PcMiniPlayStage.Close()
+    print("[PASS] 9. LiveEvents theme match & manual suppression")
+
+    -- 10. 梦幻东游按开数收费 + 批量折扣 + StepSlice 跳过活跃手操窗口
+    s.p1.windows = {}
+    s.p1.accountTeams = 0
+    s.p1.phoneBuffs.laozhaoDiscount = nil
+    s.p1.seat = "vip"
+    s.p1.pcOnline = true
+    s.cash = 10000
+    V.assert("10.1 account 1 cost = 1160", Work.GetAccountBuyCost(s, 1) == 1160)
+    V.assert("10.2 account 5 cost = 5800", Work.GetAccountBuyCost(s, 5) == 5800)
+    Work.OpenWindow(s, "account")
+    Work.OpenWindow(s, "account")
+    V.assert("10.3 open 2 accounts deducts 2320", s.p1.accountTeams == 2 and s.cash == 10000 - 2320)
+    Work.CloseWindow(s, 1)
+    Work.CloseWindow(s, 1)
+    local cashReopen = s.cash
+    Work.OpenWindow(s, "account")
+    Work.OpenWindow(s, "account")
+    V.assert("10.4 reopen owned accounts free", s.cash == cashReopen and s.p1.accountTeams == 2)
+    Work.CloseWindow(s, 1)
+    Work.CloseWindow(s, 1)
+    s.p1.accountTeams = 0
+    s.p1.phoneBuffs.laozhaoDiscount = true
+    local cashDisc0 = s.cash
+    Work.OpenWindow(s, "account", nil, { keepDiscount = true })
+    Work.OpenWindow(s, "account", nil, { keepDiscount = false })
+    local expDisc = math.floor(1160 * 0.88 + 0.5) * 2
+    V.assert("10.5 batch keeps laozhaoDiscount across opens", s.cash == cashDisc0 - expDisc and s.p1.phoneBuffs.laozhaoDiscount == nil)
+    s.p1.windows = {}
+    Work.OpenWindow(s, "merge")
+    PcMiniPlayStage.Open("merge")
+    local cashBeforeSlice = s.cash
+    Work.StepSlice(s, GameEngine.rng)
+    V.assert("10.6 StepSlice skips active manual window", s.cash == cashBeforeSlice)
+    PcMiniPlayStage.Close()
+    print("[PASS] 10. Account per-open pricing & manual StepSlice guard")
+
+    -- 11. 实操即时返金 + 局末保底必高于同耗时自动挂机基准
+    s.p1.windows = {}
+    s.p1.st.en = 95
+    s.cash = 1000
+    Work.OpenWindow(s, "tetris")
+    PcMiniPlayStage.Open("tetris")
+    local ts = ArcadeTetris.GetState()
+    local cashT0 = s.cash
+    for c = 1, 10 do ts.board[16][c] = 1 end
+    ts.board[16][5] = 0
+    ts.cur = { id = 1, spr = 1, x = 5, y = 14, cells = { {0, 0} } }
+    ArcadeTetris.OnControl("drop")
+    V.assert("11.1 tetris line clear pays cash immediately mid-round", s.cash > cashT0)
+    PcMiniPlayStage.Close()
+
+    s.p1.windows = {}
+    s.p1.st.en = 95
+    s.cash = 1000
+    Work.OpenWindow(s, "merge")
+    PcMiniPlayStage.Open("merge")
+    local cashM0 = s.cash
+    local expectedFloor = math.floor(MiniPlayEngine.CalcAutoRoundBaseline(s, "merge") * 1.28)
+    ArcadeMerge.GetState().timeLeft = 0.05
+    tickSteps(ArcadeMerge.Tick, 5, 0.03)
+    V.assert("11.2 zero-score round end still beats auto baseline", (s.cash - cashM0) >= expectedFloor)
+    PcMiniPlayStage.Close()
+    print("[PASS] 11. Immediate action payout & auto-baseline floor")
 
     V.finish()
 end)

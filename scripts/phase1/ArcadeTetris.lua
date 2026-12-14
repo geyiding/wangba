@@ -145,13 +145,16 @@ local function finishRound(reasonText)
 
     if not S.settled then
         S.settled = true
-        local yMul = min(2.6, 0.70 + S.lines * 0.20 + S.multiClears * 0.25 + (S.lines >= TARGET_LINES and 0.45 or 0))
+        local yMul = min(2.40, 0.50 + S.lines * 0.14 + S.multiClears * 0.22 + (S.lines >= TARGET_LINES and 0.40 or 0))
         if S.onSettle then
             local minTier = (S.bestCombo >= 3 and "gold") or (S.lines >= TARGET_LINES and "purple") or "blue"
             local _, drop = S.onSettle({
                 chargeEn = STEP_EN_COST,
                 yieldMul = yMul,
                 minTier = minTier,
+                isRoundEnd = true,
+                fxX = 0.36,
+                fxY = 0.50,
             })
             if drop then S.lastPayout = drop end
         end
@@ -179,8 +182,26 @@ local function settleLineClear(clearedRows)
         bx = S.boardRect.x + S.boardRect.w * 0.5
         by = S.boardRect.y + (clearedRows[1] - 0.5) * S.boardRect.cell
     end
+    local lineCashMap = { 7, 20, 46, 108 }
+    local lineTierMap = { "blue", "purple", "gold", "red" }
+    local paidAmt = pts
+    if S.onSettle then
+        local _, drop = S.onSettle({
+            chargeEn = 0,
+            directCash = lineCashMap[min(4, cnt)] or 7,
+            tier = lineTierMap[min(4, cnt)] or "blue",
+            fxLabel = tags[min(4, cnt)],
+            fxX = 0.36,
+            fxY = max(0.15, min(0.85, (clearedRows[1] - 0.5) / ROWS)),
+        })
+        if drop then
+            S.lastPayout = drop
+            paidAmt = floor((drop.amount or 0) + 0.5)
+            S.bannerText = string.format("%s +¥%d", tags[min(4, cnt)], paidAmt)
+        end
+    end
     if S.floatPool then
-        S.floatPool:Spawn(cnt >= 2 and "crit" or "heal", pts, bx, by, {
+        S.floatPool:Spawn(cnt >= 2 and "crit" or "heal", paidAmt, bx, by, {
             prefix = "",
             sign = true,
             suffix = "",
@@ -190,20 +211,6 @@ local function settleLineClear(clearedRows)
     S.vfxList[#S.vfxList + 1] = {
         x = bx, y = by, t = 0, dur = 0.42, sz = 54 + cnt * 14,
     }
-
-    if S.onSettle then
-        if cnt == 1 then
-            local _, drop = S.onSettle({ chargeEn = 0, yieldMul = 0.35, minTier = "green" })
-            if drop then S.lastPayout = drop end
-        elseif cnt >= 2 then
-            local _, drop = S.onSettle({
-                chargeEn = 0,
-                yieldMul = min(2.2, 0.55 + cnt * 0.30),
-                minTier = cnt >= 3 and "gold" or "purple",
-            })
-            if drop then S.lastPayout = drop end
-        end
-    end
     Audio.Play(cnt >= 2 and "wb_crit" or "wb_click")
 
     if S.lines >= TARGET_LINES then

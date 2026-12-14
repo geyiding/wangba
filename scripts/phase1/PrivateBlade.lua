@@ -317,6 +317,8 @@ local function killBoss()
             tierBonus = (fdef.tierBonus or 0) + (S.isMutant and 1 or 0),
             minTier = S.isMutant and "gold" or nil,
             yieldMul = canCharge and (fdef.yieldMul or 1.0) or 0.55,
+            fxX = 0.72,
+            fxY = 0.46,
         })
         if tOut then settleTier = tOut end
         S.settledFloor = true
@@ -407,9 +409,26 @@ local function pickBeam(beam)
     if not beam or beam.picked then return false end
     beam.picked = true
     S.pickedCount = S.pickedCount + 1
+    local allPicked = (S.pickedCount >= #S.beams)
+    local isFinal = allPicked and (S.floorIdx >= MAX_FLOORS)
+    if S.onSettle and (beam.tier == "red" or beam.tier == "gold" or beam.tier == "purple" or isFinal) then
+        local bMul = (beam.tier == "red" and 0.55)
+            or (beam.tier == "gold" and 0.35)
+            or (beam.tier == "purple" and 0.20)
+            or 0.15
+        S.onSettle({
+            chargeEn = 0,
+            forceTier = beam.tier,
+            yieldMul = bMul,
+            fxX = beam.rx or 0.65,
+            fxY = beam.ry or 0.52,
+            fxLabel = beam.name,
+            isRoundEnd = isFinal,
+        })
+    end
     Audio.Play((beam.tier == "red" or beam.tier == "gold") and "wb_bigdrop" or "wb_cash")
-    if S.pickedCount >= #S.beams then
-        -- 全部捡完，若层内还有未结算的捡宝溢价，小幅回馈红/金拾取感
+    if allPicked then
+        -- 全部捡完
         if S.floorIdx >= MAX_FLOORS then
             S.phase = "done"
         else
@@ -475,7 +494,14 @@ end
 function PrivateBlade.BankAndFinish()
     if S.phase ~= "floor_choice" and S.phase ~= "done" then return false end
     if S.onSettle then
-        S.onSettle({ chargeEn = 0, tierBonus = min(2, S.floorIdx - 1), yieldMul = 0.25 * S.floorIdx })
+        S.onSettle({
+            chargeEn = 0,
+            tierBonus = min(2, S.floorIdx - 1),
+            yieldMul = 0.25 * S.floorIdx,
+            fxX = 0.5,
+            fxY = 0.5,
+            isRoundEnd = true,
+        })
     end
     if S.canAfford and not S.canAfford(FLOOR_EN_COST, true) then
         S.phase = "done"

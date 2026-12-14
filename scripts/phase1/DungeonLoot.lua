@@ -425,6 +425,8 @@ function DungeonLoot.CastSkill(skillIdx)
                 tierBonus = 2 + (omen.bonus or 0) + (S.parryBonus or 0),
                 minTier = omen.minTier,
                 yieldMul = 1.55,
+                fxX = 0.68,
+                fxY = 0.48,
             })
             recordSettleDrop(tOut, dOut, "深渊柱")
             S.settledRooms = S.settledRooms + 1
@@ -447,6 +449,8 @@ function DungeonLoot.CastSkill(skillIdx)
                     tierBonus = 2 + rBonus + (omen.bonus or 0) + (S.parryBonus or 0),
                     minTier = omen.minTier,
                     yieldMul = 1.75 + rBonus * 0.22,
+                    fxX = 0.72,
+                    fxY = 0.46,
                 })
                 recordSettleDrop(tOut, dOut, "领主通关")
                 S.settledRooms = S.settledRooms + 1
@@ -470,6 +474,8 @@ function DungeonLoot.EnterNextRoom()
             chargeEn = ROOM_EN_COST,
             tierBonus = def.tierBonus or 0,
             yieldMul = def.yieldMul or 1.0,
+            fxX = 0.85,
+            fxY = 0.45,
         })
         if not tOut then
             -- 体力不足时安全直通结算翻牌，不卡死
@@ -508,13 +514,18 @@ function DungeonLoot.FlipCard(cardIdx)
     if card.row == 1 then S.topPicked = true else S.botPicked = true end
     local _, rBonus = calcRank(S.combo)
     local charge = (card.row == 2) and 1 or 0
+    local bothDone = S.topPicked and S.botPicked
     local tier, drop = "purple", nil
     if S.onSettle then
+        local colPos = ((cardIdx - 1) % 4)
         local tOut, dOut = S.onSettle({
             chargeEn = charge,
             tierBonus = (card.row == 2 and 2 or 1) + rBonus,
+            minTier = (card.row == 2) and "gold" or "purple",
             yieldMul = card.row == 2 and 1.35 or 0.90,
-            silent = true,
+            fxX = 0.20 + colPos * 0.20,
+            fxY = card.row == 1 and 0.38 or 0.68,
+            isRoundEnd = bothDone,
         })
         if tOut then tier, drop = tOut, dOut end
     end
@@ -524,7 +535,7 @@ function DungeonLoot.FlipCard(cardIdx)
     recordSettleDrop(tier, drop, card.row == 2 and "深渊牌" or "金卡")
     Audio.Play(card.row == 2 and "wb_mythic" or "wb_cash")
 
-    if S.topPicked and S.botPicked then
+    if bothDone then
         S.phase = "done"
     end
     DungeonLoot._refresh()

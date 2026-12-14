@@ -18,6 +18,12 @@ local SCENE_BY_GAME = {
     companion = "Textures/ui_hd/pc/scene_companion.png",
     private   = "Textures/ui_hd/pc/scene_private.png",
     account   = "Textures/ui_hd/pc/scene_account.png",
+    tetris    = "Textures/ui_hd/pc/scene_tetris.png",
+    siege     = "Textures/ui_hd/pc/scene_siege.png",
+    miner     = "Textures/ui_hd/pc/scene_miner.png",
+    merge     = "Textures/ui_hd/pc/scene_merge.png",
+    match3    = "Textures/ui_hd/pc/scene_match3.png",
+    brick     = "Textures/ui_hd/pc/scene_brick.png",
 }
 
 local ICON_BY_GAME = {
@@ -27,6 +33,12 @@ local ICON_BY_GAME = {
     companion = "Textures/ui_hd/icons/cover_companion.png",
     private   = "Textures/ui_hd/icons/cover_private.png",
     account   = "Textures/ui_hd/icons/cover_account.png",
+    tetris    = "Textures/ui_hd/icons/cover_tetris.png",
+    siege     = "Textures/ui_hd/icons/cover_siege.png",
+    miner     = "Textures/ui_hd/icons/cover_miner.png",
+    merge     = "Textures/ui_hd/icons/cover_merge.png",
+    match3    = "Textures/ui_hd/icons/cover_match3.png",
+    brick     = "Textures/ui_hd/icons/cover_brick.png",
 }
 
 local stateRef = nil

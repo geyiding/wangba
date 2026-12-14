@@ -14,6 +14,7 @@ local Browser = require("phase1/Browser")
 local OrderGroup = require("phase1/OrderGroup")
 local Collection = require("phase1/Collection")
 local ItemMarket = require("phase1/ItemMarket")
+local ManualPlay = require("phase1/ManualPlay")
 local Audio = require("core/AudioService")
 
 local Work = {}
@@ -305,13 +306,16 @@ function Work.WindowEfficiency(s)
     return mul, fps
 end
 
-function Work.GetAccountBuyCost(s)
+function Work.GetAccountBuyCost(s, count)
     local g = Games.Get("account")
-    local base = g.buyCost or 5800
+    local unit = g.buyCostPerAcc or math.floor((g.buyCost or 5800) / 5)
+    local usedDisc = false
     if s and s.p1 and s.p1.phoneBuffs and s.p1.phoneBuffs.laozhaoDiscount then
-        return math.floor(base * 0.88 + 0.5), true
+        unit = math.floor(unit * 0.88 + 0.5)
+        usedDisc = true
     end
-    return base, false
+    local n = math.max(1, math.floor(tonumber(count) or 1))
+    return unit * n, usedDisc, unit
 end
 
 function Work.GetCompanionTier(fans)
@@ -521,19 +525,19 @@ function Work.OpenWindow(s, key, extraOpts)
         local openAcc = Work.CountWindows(s, "account")
         local owned = p1.accountTeams or 0
         if openAcc >= owned then
-            local cost, usedDisc = Work.GetAccountBuyCost(s)
+            local cost, usedDisc = Work.GetAccountBuyCost(s, 1)
             if s.cash < cost then
-                State.Toast(string.format("购入第 %d 组《梦幻》五开成品号需 ¥%d，现金不足", owned + 1, cost))
+                State.Toast(string.format("购入第 %d 个《梦幻》成品号需 ¥%d，现金不足", owned + 1, cost))
                 return false
             end
             s.cash = s.cash - cost
             State.RecordExpense(s, cost, "invest")
-            if usedDisc and p1.phoneBuffs then
+            if usedDisc and not (extraOpts and extraOpts.keepDiscount) and p1.phoneBuffs then
                 p1.phoneBuffs.laozhaoDiscount = false
             end
             p1.accountTeams = owned + 1
-            State.AddLog(s, string.format("花 ¥%d 购入第 %d 组梦幻五开号", cost, p1.accountTeams))
-            State.Toast(string.format("花 ¥%d 买下第 %d 组五开号！开启每日高额回报", cost, p1.accountTeams))
+            State.AddLog(s, string.format("花 ¥%d 购入第 %d 个梦幻成品号", cost, p1.accountTeams))
+            State.Toast(string.format("花 ¥%d 买下第 %d 个梦幻号！", cost, p1.accountTeams))
         end
     end
 
@@ -1318,10 +1322,10 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
 
     elseif act == "account" then
-        -- 特色6：梦幻五开——前期投入¥5,800买下永久五开成品号组，日常稳产 + 低频高值极品神装(2.5%/轮 · ¥960~2,040)
+        -- 特色6：梦幻按开买号——每开 ¥1,160（五开合计 ¥5,800），日常稳产 + 低频高值极品神装(2.5%/轮 · ¥960~2,040)
         local sk = p1.skill.account or 5
         local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
-        local basePay = (18 + sk * 0.12) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul
+        local basePay = (12.5 + sk * 0.11) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul
         local cashPay = math.floor(basePay + 0.5)
         gainSkill(p1, "account", 0.90, s)
         checkSkillFameMilestone(s, "account")
@@ -1465,9 +1469,15 @@ function Work.StepSlice(s, rng, allowRandomEvents)
         for _, w in ipairs(wins) do
             counts[w.key] = (counts[w.key] or 0) + 1
         end
+        local manualSkipKey = ManualPlay.IsActive() and ManualPlay.GetKey() or nil
+        local skippedOneManual = false
         for _, w in ipairs(wins) do
             if not w._done then
-                stepOneContext(s, rng, w.key, w, winEffMul, counts[w.key] or 1, activeBuddyId, hasSquad)
+                if manualSkipKey and not skippedOneManual and w.key == manualSkipKey then
+                    skippedOneManual = true
+                else
+                    stepOneContext(s, rng, w.key, w, winEffMul, counts[w.key] or 1, activeBuddyId, hasSquad)
+                end
             end
         end
         for i = #wins, 1, -1 do

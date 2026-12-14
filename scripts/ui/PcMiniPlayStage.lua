@@ -112,6 +112,10 @@ local hitFlashT_ = 0
 local lastCritOriginX_ = 0.65
 local particles_ = {}
 local displayYield_ = 0
+local lastFxAudioT_ = -1.0
+local actionBannerT_ = 0
+local actionBannerText_ = ""
+local actionBannerCol_ = { 255, 214, 72 }
 
 -- 全 12 款搬砖玩法均已接入专属原作级手操长循环
 local MANUAL_MODES = {
@@ -142,6 +146,7 @@ local closing_ = false
 local pointerDown_ = false
 local pointerDragged_ = false
 local downX_, downY_ = 0, 0
+local syncInteractiveTally
 
 local refs = {
     gameIcon = nil,
@@ -632,6 +637,25 @@ function MiniPlayCanvas:Render(nvg)
             mod.Render(nvg, l.x, l.y, l.w, l.h, animT_)
         end
         drawParticles(nvg, l.x, l.y)
+        if actionBannerT_ > 0 and actionBannerText_ ~= "" then
+            local alphaR = math.min(1.0, actionBannerT_ / 0.35)
+            local a = math.floor(235 * alphaR)
+            local bc = actionBannerCol_ or { 255, 214, 72 }
+            local bw = math.min(l.w - 28, 224)
+            local bx = l.x + (l.w - bw) * 0.5
+            local by = l.y + 32
+            if not ManualUiChrome.DrawNineSlice(nvg, "deck_pill", bx, by, bw, 22, nil, nil, nil, nil, alphaR) then
+                nvgBeginPath(nvg)
+                nvgRoundedRect(nvg, bx, by, bw, 22, 11)
+                nvgFillColor(nvg, nvgRGBA(12, 16, 30, a))
+                nvgFill(nvg)
+            end
+            nvgFontFace(nvg, UITheme.fontFace or "sans")
+            nvgFontSize(nvg, 11)
+            nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+            nvgFillColor(nvg, nvgRGBA(255, 242, 178, math.floor(255 * alphaR)))
+            nvgText(nvg, bx + bw * 0.5, by + 11, actionBannerText_, nil)
+        end
         nvgRestore(nvg)
         return
     end
@@ -1066,6 +1090,10 @@ function PcMiniPlayStage.Open(gameKey, opts)
     hitFlashT_ = 0
     particles_ = {}
     displayYield_ = 0
+    lastFxAudioT_ = -1.0
+    actionBannerT_ = 0
+    actionBannerText_ = ""
+    sess_.roundEarned = 0
     pointerDown_ = false
     if interactiveMode_ then
         ManualPlay.Begin(key)
@@ -1077,30 +1105,69 @@ function PcMiniPlayStage.Open(gameKey, opts)
             return function(stepOpts)
                 local optsTbl = (type(stepOpts) == "table") and stepOpts or {}
                 local chargeEn = optsTbl.chargeEn
-                if chargeEn == nil then chargeEn = ManualPlay.MANUAL_EN_COST end
+                if chargeEn == nil then
+                    chargeEn = (optsTbl.directCash ~= nil) and 0 or ManualPlay.MANUAL_EN_COST
+                end
                 local sNow = stateRef and stateRef() or s
                 if chargeEn > 0 and not ManualPlay.ChargeEnergyStep(sNow, chargeEn, optsTbl.silent, true) then
                     return nil
                 end
-                local drop = MiniPlayEngine.RollLoot(sNow, gameKey, GameEngine.rng, true)
-                local tierBonus = optsTbl.tierBonus or (optsTbl.bonus) or 0
-                if tierBonus ~= 0 then
-                    MiniPlayEngine.BoostDropTier(drop, tierBonus)
-                end
-                if optsTbl.minTier and MiniPlayEngine.TIER_ORDER[drop.tier] and MiniPlayEngine.TIER_ORDER[optsTbl.minTier] then
-                    if MiniPlayEngine.TIER_ORDER[drop.tier] < MiniPlayEngine.TIER_ORDER[optsTbl.minTier] then
-                        local delta = MiniPlayEngine.TIER_ORDER[optsTbl.minTier] - MiniPlayEngine.TIER_ORDER[drop.tier]
-                        MiniPlayEngine.BoostDropTier(drop, delta)
+
+                local drop
+                if optsTbl.directCash ~= nil then
+                    drop = MiniPlayEngine.BuildDirectDrop(sNow, gameKey, optsTbl)
+                else
+                    drop = MiniPlayEngine.RollLoot(sNow, gameKey, GameEngine.rng, true, optsTbl.forceTier)
+                    local tierBonus = optsTbl.tierBonus or (optsTbl.bonus) or 0
+                    if tierBonus ~= 0 then
+                        MiniPlayEngine.BoostDropTier(drop, tierBonus)
+                    end
+                    if optsTbl.minTier and MiniPlayEngine.TIER_ORDER[drop.tier] and MiniPlayEngine.TIER_ORDER[optsTbl.minTier] then
+                        if MiniPlayEngine.TIER_ORDER[drop.tier] < MiniPlayEngine.TIER_ORDER[optsTbl.minTier] then
+                            local delta = MiniPlayEngine.TIER_ORDER[optsTbl.minTier] - MiniPlayEngine.TIER_ORDER[drop.tier]
+                            MiniPlayEngine.BoostDropTier(drop, delta)
+                        end
+                    end
+                    local yMul = optsTbl.yieldMul or 1.0
+                    if yMul ~= 1.0 and drop.amount then
+                        if drop.unitLabel == "元" then
+                            drop.amount = math.max(1, math.floor(drop.amount * yMul + 0.5))
+                        else
+                            drop.amount = math.floor(drop.amount * yMul * 10 + 0.5) / 10
+                            if drop.amount < 0.1 then drop.amount = 0.1 end
+                        end
+                        drop.text = (drop.unitLabel == "元")
+                            and string.format("+¥%d", math.floor(drop.amount + 0.5))
+                            or string.format("+%.1f万", drop.amount)
                     end
                 end
-                local yMul = optsTbl.yieldMul or 1.0
-                if yMul ~= 1.0 and drop.amount then
-                    drop.amount = math.floor(drop.amount * yMul * 10 + 0.5) / 10
-                    if drop.amount < 0.1 then drop.amount = 0.1 end
-                    drop.text = (drop.unitLabel == "元")
-                        and string.format("+¥%d", math.floor(drop.amount + 0.5))
-                        or string.format("+%.1f万", drop.amount)
+
+                -- 局末结算保底校准：手操打得再差也必严格高于同耗时自动挂机收益
+                if optsTbl.isRoundEnd then
+                    local baseAuto = MiniPlayEngine.CalcAutoRoundBaseline(sNow, gameKey)
+                    local floorTotal = baseAuto * 1.28
+                    local already = sess_.roundEarned or 0
+                    if already + (drop.amount or 0) < floorTotal then
+                        local topUp = math.max(drop.amount or 0, floorTotal - already)
+                        if drop.unitLabel == "元" then
+                            drop.amount = math.max(1, math.floor(topUp + 0.5))
+                            drop.text = string.format("+¥%d", drop.amount)
+                        else
+                            drop.amount = math.max(0.2, math.floor(topUp * 10 + 0.5) / 10)
+                            drop.text = string.format("+%.1f万", drop.amount)
+                        end
+                        if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) < 2 then
+                            local bm = MiniPlayEngine.TIER_META.blue
+                            drop.tier = "blue"
+                            drop.tierLabel = bm.label
+                            drop.color = bm.color
+                        end
+                    end
+                    sess_.roundEarned = 0
+                else
+                    sess_.roundEarned = (sess_.roundEarned or 0) + (drop.amount or 0)
                 end
+
                 MiniPlayEngine.ApplyDrop(sNow, gameKey, drop, 0)
                 if optsTbl.advanceBoostOrder and gameKey == "boost" then
                     local boostWin = MiniPlayEngine.FindActiveBoostWindow(sNow)
@@ -1116,6 +1183,50 @@ function PcMiniPlayStage.Open(gameKey, opts)
                 sess_.roundsDone = (sess_.roundsDone or 0) + 1
                 if (MiniPlayEngine.TIER_ORDER[drop.tier] or 1) > (MiniPlayEngine.TIER_ORDER[sess_.bestTier] or 1) then
                     sess_.bestTier = drop.tier
+                end
+
+                -- 与实操动作绑定的实时飞币特效 + 分级爆装音效 + 大额惊喜提示
+                if not optsTbl.silent and ((drop.amount or 0) > 0 or drop.tier == "gold" or drop.tier == "red") then
+                    local cw, ch = 320, 264
+                    if canvas_ then
+                        local l = canvas_:GetAbsoluteLayout()
+                        if l and l.w > 8 then cw, ch = l.w, l.h end
+                    end
+                    local fxRatioX = optsTbl.fxX or 0.5
+                    local fxRatioY = optsTbl.fxY or 0.45
+                    local ox = max(14, min(cw - 14, cw * fxRatioX))
+                    local oy = max(14, min(ch - 14, ch * fxRatioY))
+                    local tx = cw * 0.16
+                    local ty = manualEmbedded_ and (ch - 4) or 6
+                    spawnCoinParticles(ox, oy, drop.tier, tx, ty)
+
+                    local isBigTier = (drop.tier == "red" or drop.tier == "gold")
+                    if isBigTier or (animT_ - lastFxAudioT_ >= 0.08) then
+                        lastFxAudioT_ = animT_
+                        if drop.tier == "red" then
+                            Audio.Play("wb_mythic")
+                        elseif drop.tier == "gold" then
+                            Audio.Play("wb_bigdrop")
+                        elseif drop.tier == "purple" then
+                            Audio.Play("wb_cash")
+                        else
+                            Audio.Play("wb_coin")
+                        end
+                    end
+
+                    if isBigTier then
+                        shakeT_ = (drop.tier == "red") and 0.28 or 0.16
+                        actionBannerT_ = 1.45
+                        actionBannerCol_ = drop.color or { 255, 214, 72 }
+                        actionBannerText_ = string.format("%s %s!", drop.name or "爆出极品", drop.text or "")
+                        if drop.unitLabel == "元" and (drop.amount or 0) >= 24 and State.runtime and State.runtime.cashFxQueue then
+                            State.runtime.cashFxQueue[#State.runtime.cashFxQueue + 1] = {
+                                amount = math.floor(drop.amount + 0.5),
+                                label = string.format("%s %s", drop.name or "暴赚", drop.text or ""),
+                            }
+                        end
+                    end
+                    syncInteractiveTally(MiniPlayEngine.GetConfig(gameKey))
                 end
                 return drop.tier, drop
             end
@@ -1237,7 +1348,7 @@ function PcMiniPlayStage.GetArcadeControlIds()
     return out
 end
 
-local function syncInteractiveTally(cfg)
+syncInteractiveTally = function(cfg)
     if not cfg or not refs.tallyLbl then return end
     local tallyStr = (cfg.unitLabel == "元")
         and string.format("本场 +¥%d", floor(displayYield_ + 0.5))
@@ -1254,6 +1365,7 @@ function PcMiniPlayStage.Tick(dt)
     if shakeT_ > 0 then shakeT_ = max(0, shakeT_ - step) end
     if revealT_ > 0 then revealT_ = max(0, revealT_ - step) end
     if hitFlashT_ > 0 then hitFlashT_ = max(0, hitFlashT_ - step) end
+    if actionBannerT_ > 0 then actionBannerT_ = max(0, actionBannerT_ - step) end
 
     -- 现实挂机保护：60 秒无操作自动切回挂机
     if manualEmbedded_ then

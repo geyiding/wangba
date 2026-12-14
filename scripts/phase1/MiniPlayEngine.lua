@@ -196,7 +196,7 @@ MiniPlayEngine.CONFIG = {
         critText = "魔力清屏!",
         currency = "cash",
         unitLabel = "元",
-        cta = "智能快消",
+        cta = "提示可消",
         entryTag = "点屏三消 ▶",
         cdText = "刷新下张急单",
         baseUnit = 6.5,
@@ -210,7 +210,7 @@ MiniPlayEngine.CONFIG = {
         critText = "三球齐发!",
         currency = "cash",
         unitLabel = "元",
-        cta = "磁能弹射",
+        cta = "发射弹珠",
         entryTag = "点屏弹珠 ▶",
         cdText = "重铸下一堵墙",
         baseUnit = 6.5,
@@ -446,34 +446,46 @@ local SHOW_LOOT_POOLS = {
         },
     },
     tetris = {
-        gray = { { name = "军需零件柜", icon = "Textures/ui_hd/icons/cash.png", quip = "稳稳消一行" } },
-        blue = { { name = "双消货箱赏", icon = "Textures/ui_hd/icons/cover_tetris.png", quip = "双连发货!" } },
+        gray   = { { name = "军需零件柜", icon = "Textures/ui_hd/icons/cash.png", quip = "稳稳消一行" } },
+        blue   = { { name = "双消货箱赏", icon = "Textures/ui_hd/icons/cover_tetris.png", quip = "双连发货!" } },
         purple = { { name = "三连满仓金", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "手速起飞!!" } },
+        gold   = { { name = "四连Tetris神箱", icon = "Textures/ui_hd/icons/cover_tetris.png", quip = "满仓封神!!" } },
+        red    = { { name = "金库至尊大红单", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "老板翻倍追赏!" } },
     },
     siege = {
-        gray = { { name = "破木箱小赏", icon = "Textures/ui_hd/icons/cash.png", quip = "准度不错!" } },
-        blue = { { name = "堡垒连锁崩", icon = "Textures/ui_hd/icons/cover_siege.png", quip = "一炮掀翻天!" } },
+        gray   = { { name = "破木箱小赏", icon = "Textures/ui_hd/icons/cash.png", quip = "准度不错!" } },
+        blue   = { { name = "堡垒连锁崩", icon = "Textures/ui_hd/icons/cover_siege.png", quip = "一炮掀翻天!" } },
         purple = { { name = "金库宝箱礼", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "满地掉金币!" } },
+        gold   = { { name = "首杀双倍金箱", icon = "Textures/ui_hd/icons/cover_siege.png", quip = "神箭破双城!" } },
+        red    = { { name = "王冠国库全毁", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "三关绝世重赏!" } },
     },
     miner = {
-        gray = { { name = "原矿小金粒", icon = "Textures/ui_hd/icons/cash.png", quip = "稳钩进账" } },
-        blue = { { name = "足金大金块", icon = "Textures/ui_hd/icons/cover_miner.png", quip = "沉甸甸真香!" } },
+        gray   = { { name = "原矿小金粒", icon = "Textures/ui_hd/icons/cash.png", quip = "稳钩进账" } },
+        blue   = { { name = "足金大金块", icon = "Textures/ui_hd/icons/cover_miner.png", quip = "沉甸甸真香!" } },
         purple = { { name = "地心巨钻矿", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "老板拍案叫绝!" } },
+        gold   = { { name = "连钻狂潮大赏", icon = "Textures/ui_hd/icons/cover_miner.png", quip = "双钻满舱!!" } },
+        red    = { { name = "千年纯金矿脉", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "矿王暴富回城!" } },
     },
     merge = {
-        gray = { { name = "青铜钱合银", icon = "Textures/ui_hd/icons/cash.png", quip = "顺手合成!" } },
-        blue = { { name = "翡翠大金砖", icon = "Textures/ui_hd/icons/cover_merge.png", quip = "连环升阶!" } },
-        purple = { { name = "玉玺冲击赏", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "单价狂飙!!" } },
+        gray   = { { name = "青铜钱合银", icon = "Textures/ui_hd/icons/cash.png", quip = "顺手合成!" } },
+        blue   = { { name = "翡翠大金砖", icon = "Textures/ui_hd/icons/cover_merge.png", quip = "连环升阶!" } },
+        purple = { { name = "蓝钻进阶赏", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "单价狂飙!!" } },
+        gold   = { { name = "金凤冠降世", icon = "Textures/ui_hd/icons/cover_merge.png", quip = "金光满罐!!" } },
+        red    = { { name = "传国玉玺暴富", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "终极神宝出世!" } },
     },
     match3 = {
-        gray = { { name = "三消甜品单", icon = "Textures/ui_hd/icons/cash.png", quip = "轻松稳推" } },
-        blue = { { name = "四消宝石爆", icon = "Textures/ui_hd/icons/cover_match3.png", quip = "连锁炸场!" } },
+        gray   = { { name = "三消甜品单", icon = "Textures/ui_hd/icons/cash.png", quip = "轻松稳推" } },
+        blue   = { { name = "四消条纹爆", icon = "Textures/ui_hd/icons/cover_match3.png", quip = "连锁炸场!" } },
         purple = { { name = "魔力鸟清屏", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "省榜急单稳!" } },
+        gold   = { { name = "全屏彩虹连爆", icon = "Textures/ui_hd/icons/cover_match3.png", quip = "富婆拍桌加赏!" } },
+        red    = { { name = "榜首双冠重赏", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "当场打满大单!" } },
     },
     brick = {
-        gray = { { name = "破晶小红包", icon = "Textures/ui_hd/icons/cash.png", quip = "连击不断!" } },
-        blue = { { name = "分裂三球阵", icon = "Textures/ui_hd/icons/cover_brick.png", quip = "满屏轰砖!" } },
-        purple = { { name = "暗黑红箱爆", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "金币滚滚来!" } },
+        gray   = { { name = "破晶小红包", icon = "Textures/ui_hd/icons/cash.png", quip = "连击不断!" } },
+        blue   = { { name = "分裂三球阵", icon = "Textures/ui_hd/icons/cover_brick.png", quip = "满屏轰砖!" } },
+        purple = { { name = "绯红宝箱爆", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "金币滚滚来!" } },
+        gold   = { { name = "烈焰贯通金墙", icon = "Textures/ui_hd/icons/cover_brick.png", quip = "一串到底太爽!" } },
+        red    = { { name = "霓虹全破满贯", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "两关无伤爆金!" } },
     },
 }
 
@@ -603,27 +615,79 @@ function MiniPlayEngine.CreateSession(gameKey, rng)
     return sess
 end
 
+--- 计算同熟练度/座位/图鉴下「自动挂机 1 轮」的预期基准收益，用于手操兜底校验（手操保底必高于挂机）
+function MiniPlayEngine.CalcAutoRoundBaseline(s, gameKey)
+    local cfg = MiniPlayEngine.GetConfig(gameKey)
+    local p1 = s and s.p1
+    local sk = (p1 and p1.skill and p1.skill[gameKey]) or 5
+    local colMul = 1.0 + ((Skills and Skills.WorkYieldMul and s and Skills.WorkYieldMul(s)) and (Skills.WorkYieldMul(s) - 1.0) or 0)
+    local skMul = 1.0 + math.max(0, sk - 5) * 0.010
+    if cfg.currency == "gold" then
+        return math.max(8.0, 9.5 * skMul * colMul)
+    elseif cfg.currency == "raid" then
+        return math.max(3.5, 4.2 * skMul * colMul)
+    elseif cfg.currency == "private" then
+        return math.max(4.5, 5.5 * skMul * colMul)
+    elseif gameKey == "account" then
+        return math.max(38, math.floor(38 * skMul * colMul + 0.5))
+    elseif gameKey == "companion" or gameKey == "boost" then
+        return math.max(24, math.floor(24 * skMul * colMul + 0.5))
+    end
+    -- 6 款经典现金小游戏：挂机每轮约 ¥23~32，手操最低保底高于此值
+    return math.max(24, math.floor((23 + sk * 0.28) * colMul + 0.5))
+end
+
+--- 直接构造按实操表现结算的现金/小档掉落卡（随熟练度平滑放大，用于连消/合成/抓矿/破砖即时爆金）
+function MiniPlayEngine.BuildDirectDrop(s, gameKey, opts)
+    local cfg = MiniPlayEngine.GetConfig(gameKey)
+    local o = opts or {}
+    local tier = (MiniPlayEngine.TIER_META[o.tier or "blue"] and (o.tier or "blue")) or "blue"
+    local meta = MiniPlayEngine.TIER_META[tier]
+    local sk = (s and s.p1 and s.p1.skill and s.p1.skill[gameKey]) or 5
+    local skillMul = 1.0 + math.max(0, sk - 5) * 0.006
+    local amt = math.max(1, math.floor((tonumber(o.directCash) or 2) * skillMul + 0.5))
+    local pool = (LOOT_POOLS[gameKey] and LOOT_POOLS[gameKey][tier]) or (LOOT_POOLS[gameKey] and LOOT_POOLS[gameKey].blue) or LOOT_POOLS.gold[tier]
+    local item = pool and pool[1] or { name = cfg.title or "手操赏金", icon = "Textures/ui_hd/icons/cash.png" }
+    return {
+        tier = tier,
+        tierLabel = meta.label,
+        color = meta.color,
+        name = o.fxLabel or item.name,
+        icon = o.fxIcon or item.icon,
+        amount = amt,
+        fans = o.fans or 0,
+        winBonus = o.winBonus or 0,
+        unitLabel = "元",
+        text = string.format("+¥%d", amt),
+    }
+end
+
 ---@param manual? boolean 亲自上手结算：乘手操收益系数（旧的无脑点屏模式不传）
-function MiniPlayEngine.RollLoot(s, gameKey, rng, manual)
+---@param forceTier? string 可选强制指定掉落档位（与实操爆出的极品/大红视觉严格绑定）
+function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
     local cfg = MiniPlayEngine.GetConfig(gameKey)
 
-    local tiers = { "gray", "blue", "purple", "gold", "red" }
-    local weights = {}
-    local totalW = 0
-    for i, tk in ipairs(tiers) do
-        local w = MiniPlayEngine.TIER_META[tk].weight
-        weights[i] = w
-        totalW = totalW + w
-    end
-
-    local roll = randFloat(rng, 0, totalW)
     local pickedTier = "gray"
-    local acc = 0
-    for i, tk in ipairs(tiers) do
-        acc = acc + weights[i]
-        if roll <= acc then
-            pickedTier = tk
-            break
+    if forceTier and MiniPlayEngine.TIER_META[forceTier] then
+        pickedTier = forceTier
+    else
+        local tiers = { "gray", "blue", "purple", "gold", "red" }
+        local weights = {}
+        local totalW = 0
+        for i, tk in ipairs(tiers) do
+            local w = MiniPlayEngine.TIER_META[tk].weight
+            weights[i] = w
+            totalW = totalW + w
+        end
+
+        local roll = randFloat(rng, 0, totalW)
+        local acc = 0
+        for i, tk in ipairs(tiers) do
+            acc = acc + weights[i]
+            if roll <= acc then
+                pickedTier = tk
+                break
+            end
         end
     end
 

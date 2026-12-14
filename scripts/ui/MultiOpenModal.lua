@@ -5,6 +5,7 @@
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
+local State = require("core/State")
 local Audio = require("core/AudioService")
 local Work = require("phase1/Work")
 local Games = require("config/Games")
@@ -28,8 +29,8 @@ local refs = {
     rows = nil,
 }
 
--- 各游戏 maxSame 最大为 3，行数按真实上限建，避免弹窗里出现空行
-local MAX_CHOICES = 3
+-- 各游戏 maxSame 最大为 5（梦幻东游支持 1~5 开），行数按真实上限建，不用时隐藏
+local MAX_CHOICES = 5
 
 --- 计算当前可开的数量范围：返回 minOpen, maxOpen, g, blockReason
 local function computeRange(s, key, extraOpts)
@@ -53,16 +54,21 @@ end
 
 local function buildOptionRow(idx, count, maxOpen, g)
     local lbl = UI.Label {
-        text = "", fontSize = 15, fontWeight = "bold", color = UITheme.C.text,
+        text = "", fontSize = 14, fontWeight = "normal", color = UITheme.C.text,
         width = "100%", textAlign = "center", whiteSpace = "nowrap",
         pointerEvents = "none",
     }
     local bg = UITheme.NineSlice { preset = "cell" }
-    local panel
-    panel = UI.Panel {
-        width = "100%", height = 44, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+    local row
+    local panel = UI.Panel {
+        width = "100%", height = 42, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         alignItems = "center", justifyContent = "center",
         onClick = function()
+            if row and row._disabled then
+                Audio.Play("wb_click")
+                State.Toast(row._hint or "现金不足")
+                return
+            end
             Audio.Play("wb_click")
             local cb = onConfirmCb_
             MultiOpenModal.Close()
@@ -70,7 +76,8 @@ local function buildOptionRow(idx, count, maxOpen, g)
         end,
         children = { bg, lbl },
     }
-    return { panel = panel, lbl = lbl, bg = bg, count = count }
+    row = { panel = panel, lbl = lbl, bg = bg, count = count, _disabled = false, _hint = nil }
+    return row
 end
 
 function MultiOpenModal.Build()
@@ -108,7 +115,7 @@ function MultiOpenModal.Build()
         justifyContent = "center", alignItems = "center",
         children = {
             UI.Panel {
-                width = "78%", maxWidth = 300, padding = 16, gap = 10,
+                width = "86%", maxWidth = 400, padding = 16, gap = 10,
                 flexDirection = "column", alignItems = "center",
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = {
@@ -140,25 +147,47 @@ function MultiOpenModal.TryOpen(s, key, extraOpts, onConfirm)
     onConfirmCb_ = onConfirm
     refs.title:SetText(string.format("《%s》开几个？", g.short or g.name or "游戏"))
 
-    -- 只显示本次真正能开的档位，其余整行隐藏（不占布局空间）
+    local isAccount = (key == "account")
+    local owned = (s and s.p1 and s.p1.accountTeams) or 0
+    local curTotal = Work.CountWindows(s, key)
     local rows = refs.rows
     local shown = math.min(maxOpen, MAX_CHOICES)
     for i = 1, MAX_CHOICES do
         local r = rows[i]
         if i <= shown then
             r.panel:SetVisible(true)
-            local tag = (i == 1 and "单开 · 最稳")
-                or (i == shown and string.format("%d开 · 效率拉满", i))
-                or string.format("%d开", i)
+            r._disabled = false
+            r._hint = nil
+            local tag
+            local isGold = (i == shown)
+            if isAccount then
+                local needNew = math.max(0, (curTotal + i) - owned)
+                local batchCost = (needNew > 0) and select(1, Work.GetAccountBuyCost(s, needNew)) or 0
+                if needNew == 0 then
+                    tag = string.format("%d开 · 已购免费", i)
+                else
+                    tag = string.format("%d开 · %s%d号 ¥%d", i, owned > 0 and "补" or "买", needNew, batchCost)
+                end
+                if batchCost > (s and s.cash or 0) then
+                    r._disabled = true
+                    r._hint = string.format("%d开需 ¥%d，现金不足", i, batchCost)
+                    isGold = false
+                end
+            else
+                tag = (i == 1 and "单开 · 最稳")
+                    or (i == shown and string.format("%d开 · 效率拉满", i))
+                    or string.format("%d开", i)
+            end
             r.lbl:SetText(tag)
-            r.lbl:SetFontColor(i == shown and UITheme.C.gold or UITheme.C.text)
+            r.lbl:SetFontColor(r._disabled and UITheme.C.textDim or (isGold and UITheme.C.gold or UITheme.C.text))
         else
             r.panel:SetVisible(false)
         end
     end
 
-    local curTotal = Work.CountWindows(s, key)
-    refs.sub:SetText(string.format("已开 %d 个 · 本次最多再开 %d 个", curTotal, maxOpen))
+    refs.sub:SetText(isAccount
+        and string.format("已开 %d · 已有 %d 号 · 再开最多 %d 窗", curTotal, owned, maxOpen)
+        or string.format("已开 %d 个 · 本次最多再开 %d 个", curTotal, maxOpen))
 
     isOpen_ = true
     overlay_:SetVisible(true)

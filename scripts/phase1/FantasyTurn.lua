@@ -228,17 +228,17 @@ function FantasyTurn.ExecuteCommand(cmdIdx)
     end
     if not anyAlive then
         if S.phase == "wave1" then
-            if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.68 }) end
+            if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.68, fxX = 0.28, fxY = 0.46 }) end
             S.phase = "wave2"
             spawnWave(2)
         elseif S.phase == "wave2" then
-            if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.82 }) end
+            if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.82, fxX = 0.28, fxY = 0.46 }) end
             S.phase = "wave3"
             spawnWave(3)
             S.achieveTxt = "千年鬼王携150神兵现身!"
             S.achieveT = 2.4
         else
-            if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.96, tierBonus = 1 }) end
+            if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.96, tierBonus = 1, fxX = 0.28, fxY = 0.46 }) end
             S.phase = "forge"
             S.forgeCd = 0
             initForge()
@@ -306,11 +306,24 @@ function FantasyTurn.AppraiseSlot(idx)
         if fs.item and fs.item.tier == "red" then bestBonus = max(bestBonus, 2)
         elseif fs.item and fs.item.tier == "gold" then bestBonus = max(bestBonus, 1) end
     end
-    if allDone then
-        S.phase = "done"
-        if S.onSettle then
-            S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 1.15, tierBonus = bestBonus })
-        end
+    if allDone then S.phase = "done" end
+    if S.onSettle then
+        local vx, vy = S.view.x or 0, S.view.y or 0
+        local vw, vh = max(1, S.view.w or 320), max(1, S.view.h or 264)
+        local itemMul = (item.tier == "red" and 0.95)
+            or (item.tier == "gold" and 0.72)
+            or (item.tier == "purple" and 0.46)
+            or 0.26
+        S.onSettle({
+            chargeEn = allDone and STEP_EN_COST or 0,
+            forceTier = item.tier,
+            yieldMul = itemMul,
+            tierBonus = allDone and bestBonus or 0,
+            fxX = (cx + cw * 0.5 - vx) / vw,
+            fxY = (cy + ch * 0.4 - vy) / vh,
+            fxLabel = item.name,
+            isRoundEnd = allDone,
+        })
     end
     if S.onRefresh then S.onRefresh() end
     return true

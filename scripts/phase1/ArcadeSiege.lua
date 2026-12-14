@@ -306,6 +306,39 @@ local function fireProjectile()
     return true
 end
 
+local function onBlockDestroyed(b)
+    if not b then return end
+    b.alive = false
+    S.score = S.score + b.score
+    if b.target then
+        S.targetsBroken = S.targetsBroken + 1
+        if b.kind == "chest" then S.chestsBroken = S.chestsBroken + 1 end
+    end
+    local payCash, payTier, payName
+    if b.kind == "chest" then payCash, payTier, payName = 20, "gold", "黄金宝箱"
+    elseif b.kind == "goblin" then payCash, payTier, payName = 10, "purple", "击飞守卫"
+    elseif b.kind == "tnt" then payCash, payTier, payName = 6, "blue", "引爆TNT"
+    elseif b.kind == "glass" then payCash, payTier, payName = 1, "gray", "碎冰赏金"
+    else payCash, payTier, payName = 2, "gray", "破墙碎块" end
+
+    local shownAmt = payCash
+    if S.onSettle then
+        local _, drop = S.onSettle({
+            chargeEn = 0,
+            directCash = payCash,
+            tier = payTier,
+            fxLabel = payName,
+            fxX = max(0.08, min(0.92, b.x / AW)),
+            fxY = max(0.08, min(0.92, b.y / AH)),
+        })
+        if drop then
+            S.lastPayout = drop
+            shownAmt = floor((drop.amount or 0) + 0.5)
+        end
+    end
+    addFloat(shownAmt, b.target and "crit" or "heal", max(18, min(AW - 18, b.x)), max(28, min(GROUND_Y - 12, b.y - 8)))
+end
+
 local function detonateAt(cx, cy, radius, dmg, isFire)
     spawnVfx(isFire and "fire" or "burst", cx, cy, radius * 1.9, isFire and { 255, 132, 48 } or { 255, 212, 72 })
     local chainedTnt = {}
@@ -325,13 +358,7 @@ local function detonateAt(cx, cy, radius, dmg, isFire)
                 b.vy = b.vy + ny * imp - 45
                 b.angVel = b.angVel + nx * 3.4
                 if b.hp <= 0 then
-                    b.alive = false
-                    S.score = S.score + b.score
-                    if b.target then
-                        S.targetsBroken = S.targetsBroken + 1
-                        if b.kind == "chest" then S.chestsBroken = S.chestsBroken + 1 end
-                    end
-                    addFloat(b.score, b.target and "crit" or "heal", b.x, b.y - 8)
+                    onBlockDestroyed(b)
                     if b.explosive then
                         chainedTnt[#chainedTnt + 1] = { x = b.x, y = b.y }
                     end
@@ -523,12 +550,16 @@ local function settleStageReward(clearedAll)
             S.score = S.score + 120
         end
     end
-    local yMul = min(2.6, (0.45 + S.targetsBroken * 0.25 + S.chestsBroken * 0.16) * bonusMult)
+    local isFinalStage = (S.stage >= TOTAL_STAGES)
+    local yMul = min(2.4, (0.38 + S.targetsBroken * 0.16 + S.chestsBroken * 0.12) * bonusMult)
     if S.onSettle then
         local _, drop = S.onSettle({
-            chargeEn = STEP_EN_COST,
+            chargeEn = isFinalStage and STEP_EN_COST or 1,
             yieldMul = yMul,
             minTier = (bonusMult >= 1.6 and "gold") or (clearedAll and "purple") or "blue",
+            isRoundEnd = isFinalStage,
+            fxX = 0.68,
+            fxY = 0.65,
         })
         if drop then S.lastPayout = drop end
     end
@@ -545,9 +576,7 @@ local function stepBlockPhysics(sub)
 
             -- 出界销毁
             if b.x > AW + 40 or b.x < -30 then
-                b.alive = false
-                S.score = S.score + b.score
-                if b.target then S.targetsBroken = S.targetsBroken + 1 end
+                onBlockDestroyed(b)
             elseif b.y + b.h * 0.5 >= GROUND_Y - 0.01 then
                 local impact = b.vy
                 if impact > 75 then
@@ -567,9 +596,7 @@ local function stepBlockPhysics(sub)
                     if abs(b.angVel) > 1.2 then b.hp = b.hp - 0.35 * sub * 10 end
                 end
                 if b.hp <= 0 then
-                    b.alive = false
-                    S.score = S.score + b.score
-                    if b.target then S.targetsBroken = S.targetsBroken + 1 end
+                    onBlockDestroyed(b)
                     if b.explosive then detonateAt(b.x, b.y, 68, 2.8, true) end
                 end
             end
@@ -600,13 +627,7 @@ local function stepBlockPhysics(sub)
                                 bot.hp = bot.hp - crush
                                 top.hp = top.hp - crush * 0.32
                                 if bot.hp <= 0 then
-                                    bot.alive = false
-                                    S.score = S.score + bot.score
-                                    if bot.target then
-                                        S.targetsBroken = S.targetsBroken + 1
-                                        if bot.kind == "chest" then S.chestsBroken = S.chestsBroken + 1 end
-                                    end
-                                    addFloat(bot.score, "crit", bot.x, bot.y - 6)
+                                    onBlockDestroyed(bot)
                                     if bot.explosive then detonateAt(bot.x, bot.y, 68, 2.8, true) end
                                 end
                             end

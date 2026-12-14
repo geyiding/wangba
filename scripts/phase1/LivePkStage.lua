@@ -199,7 +199,8 @@ function LivePkStage.PickTalent(idx)
         S.roundIdx = S.roundIdx + 1
         S.performCd = 2.5
         S.hotChoice = (S.hotChoice % 3) + 1
-        if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.68 }) end
+        local fxX = (sx + sw * 0.5 - (S.view.x or 0)) / max(1, S.view.w or 320)
+        if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.68, fxX = fxX, fxY = 0.65 }) end
         Audio.Play("wb_cash")
     else
         S.phase = "sprint_pk"
@@ -207,7 +208,8 @@ function LivePkStage.PickTalent(idx)
         S.rocketCd = 0
         S.rivalBurstT = 2.2
         S.rocketBannerT = 2.6
-        if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.80 }) end
+        local fxX = (sx + sw * 0.5 - (S.view.x or 0)) / max(1, S.view.w or 320)
+        if S.onSettle then S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = 0.80, fxX = fxX, fxY = 0.65 }) end
         spawnGiftOrb(true)
         spawnGiftOrb(true)
         Audio.Play("wb_bigdrop")
@@ -343,7 +345,14 @@ function LivePkStage.Tick(dt)
                 S.rocketBannerT = 0
                 local won = S.ourScore >= S.rivalScore
                 if S.onSettle then
-                    S.onSettle({ chargeEn = STEP_EN_COST, yieldMul = won and 1.25 or 0.78, tierBonus = won and 1 or 0 })
+                    S.onSettle({
+                        chargeEn = STEP_EN_COST,
+                        yieldMul = won and 1.25 or 0.78,
+                        tierBonus = won and 1 or 0,
+                        fxX = 0.5,
+                        fxY = 0.42,
+                        isRoundEnd = true,
+                    })
                 end
                 Audio.Play("wb_mythic")
                 if S.onRefresh then S.onRefresh() end

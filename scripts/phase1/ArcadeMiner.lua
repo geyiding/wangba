@@ -214,6 +214,16 @@ local function triggerTntBlast(cx, cy)
             table.remove(S.items, i)
         end
     end
+    if S.onSettle then
+        S.onSettle({
+            chargeEn = 0,
+            directCash = 8,
+            tier = "blue",
+            fxLabel = "TNT爆破",
+            fxX = cx / AW,
+            fxY = cy / AH,
+        })
+    end
     S.bannerText = "TNT 炸药桶引爆 · 顽石全清空!"
     S.bannerT = 1.6
     Audio.Play("wb_crit")
@@ -222,11 +232,15 @@ end
 local function settleWaveReward(won)
     if S.onSettle then
         local ratio = min(1.5, S.score / max(1, S.quota))
-        local yMul = min(2.40, (0.65 + ratio * 0.72) * (won and 1.25 or 0.90))
+        local isFinal = (S.wave >= #QUOTAS)
+        local yMul = min(2.20, (0.45 + ratio * 0.55) * (won and 1.25 or 0.90))
         local _, drop = S.onSettle({
             chargeEn = STEP_EN_COST,
             yieldMul = yMul,
             minTier = (won and ratio >= 1.15 and "gold") or (won and "purple") or "blue",
+            isRoundEnd = isFinal,
+            fxX = 0.5,
+            fxY = 0.35,
         })
         if drop then S.lastPayout = drop end
     end
@@ -300,8 +314,33 @@ function ArcadeMiner.Tick(dt)
         if S.ropeLen <= 22 then
             if S.grabbed then
                 S.score = S.score + S.grabbed.val
+                local gKind = S.grabbed.kind
+                local payCash, payTier, payName
+                if gKind == "diamond" then payCash, payTier, payName = 34, "gold", "巨型青钻"
+                elseif gKind == "bag" then payCash, payTier, payName = 14, "purple", "神秘宝袋"
+                elseif gKind == "gold" then
+                    if (S.grabbed.val or 0) >= 300 then payCash, payTier, payName = 16, "purple", "特大金块"
+                    else payCash, payTier, payName = 9, "blue", "足金矿块" end
+                else
+                    payCash, payTier, payName = 1, "gray", "碎石矿渣"
+                end
+                local shownAmt = payCash
+                if S.onSettle then
+                    local _, drop = S.onSettle({
+                        chargeEn = 0,
+                        directCash = payCash,
+                        tier = payTier,
+                        fxLabel = payName,
+                        fxX = PIVOT_X / AW,
+                        fxY = (PIVOT_Y + 8) / AH,
+                    })
+                    if drop then
+                        S.lastPayout = drop
+                        shownAmt = floor((drop.amount or 0) + 0.5)
+                    end
+                end
                 if S.floatPool then
-                    S.floatPool:Spawn(S.grabbed.val >= 300 and "crit" or "heal", S.grabbed.val, PIVOT_X + 26, PIVOT_Y + 6, {
+                    S.floatPool:Spawn(S.grabbed.val >= 300 and "crit" or "heal", shownAmt, PIVOT_X + 26, PIVOT_Y + 6, {
                         prefix = "",
                         sign = true,
                         suffix = "",

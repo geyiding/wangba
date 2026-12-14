@@ -1761,10 +1761,12 @@ function PcDesktopModal.Build(getStateFn, actions)
                 if sNow and selectedKey_ then
                     local g = Games.Get(selectedKey_)
                     if g and g.multiMode == "multi" then
-                        local popped = MultiOpenModal.TryOpen(sNow, selectedKey_, nil, function(count)
+                        local startKey = selectedKey_
+                        local popped = MultiOpenModal.TryOpen(sNow, startKey, nil, function(count)
                             local opened = 0
                             for i = 1, count do
-                                if fn(selectedKey_) then
+                                local opts = (startKey == "account") and { keepDiscount = (i < count) } or nil
+                                if fn(startKey, opts) then
                                     opened = opened + 1
                                 else
                                     break
@@ -2504,8 +2506,8 @@ function PcDesktopModal.Refresh()
             elseif selectedKey_ == "gold" then
                 refs.skillScalingLbl:SetText(string.format("熟练+%d%% · 60分/轮", floor(skVal * 0.65)))
             elseif selectedKey_ == "account" then
-                local accCost = Work.GetAccountBuyCost(s)
-                refs.skillScalingLbl:SetText(string.format("号组 %d/2 · ¥%d · 90分", p1.accountTeams or 0, accCost))
+                local accCost = Work.GetAccountBuyCost(s, 1)
+                refs.skillScalingLbl:SetText(string.format("已购 %d/5 号 · ¥%d/号 · 90分", p1.accountTeams or 0, accCost))
             elseif selectedKey_ == "private" then
                 refs.skillScalingLbl:SetText(string.format("赞助¥800 · %s", (p1.privateInvest or 0) > 0 and "已进服" or "未进服"))
             elseif g.category == "arcade" then
@@ -2557,7 +2559,7 @@ function PcDesktopModal.Refresh()
             refs.startBtnLbl:SetFontColor(UITheme.C.darkText)
         elseif selectedKey_ == "account" and Work.CountWindows(s, "account") >= (p1.accountTeams or 0) then
             refs.startBtnIcon:SetKind("play"); refs.startBtnIcon:SetVisible(true)
-            refs.startBtnLbl:SetText(string.format("买号开刷 · ¥%d", Work.GetAccountBuyCost(s)))
+            refs.startBtnLbl:SetText(string.format("买号开刷 · ¥%d/号", Work.GetAccountBuyCost(s, 1)))
             refs.startBtnLbl:SetFontColor(UITheme.C.darkText)
         elseif selectedKey_ == "private" and (p1.privateInvest or 0) == 0 then
             refs.startBtnIcon:SetKind("play"); refs.startBtnIcon:SetVisible(true)

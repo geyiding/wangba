@@ -81,6 +81,9 @@ local function rollSpawnTier()
     else return 4 end
 end
 
+local MERGE_CASH = { [2] = 2, [3] = 4, [4] = 8, [5] = 16, [6] = 34, [7] = 72, [8] = 168 }
+local MERGE_TIER = { [2] = "gray", [3] = "blue", [4] = "blue", [5] = "purple", [6] = "gold", [7] = "gold", [8] = "red" }
+
 local function finishRound(reasonText)
     if S.phase == "done" then return end
     S.phase = "done"
@@ -89,7 +92,7 @@ local function finishRound(reasonText)
 
     if not S.settled and S.onSettle then
         S.settled = true
-        local yMul = min(2.60, 0.72 + S.merges * 0.065 + (S.maxTier - 1) * 0.24)
+        local yMul = min(2.40, 0.45 + S.merges * 0.04 + (S.maxTier - 1) * 0.16)
         local minTier = (S.maxTier >= 7 and "red")
             or (S.maxTier >= 6 and "gold")
             or (S.maxTier >= 4 and "purple")
@@ -98,6 +101,9 @@ local function finishRound(reasonText)
             chargeEn = STEP_EN_COST,
             yieldMul = yMul,
             minTier = minTier,
+            isRoundEnd = true,
+            fxX = 0.35,
+            fxY = 0.55,
         })
         if drop then S.lastPayout = drop end
     end
@@ -374,16 +380,31 @@ function ArcadeMerge.Tick(dt)
                 S.vfxList[#S.vfxList + 1] = {
                     x = mp.x, y = mp.y, t = 0, dur = 0.36, sz = tInfo.r * 2.4,
                 }
+                local paidAmt = tInfo.pts
+                if S.onSettle then
+                    local _, drop = S.onSettle({
+                        chargeEn = 0,
+                        directCash = MERGE_CASH[mp.tier] or 2,
+                        tier = MERGE_TIER[mp.tier] or "blue",
+                        fxLabel = tInfo.name,
+                        fxX = mp.x / AW,
+                        fxY = mp.y / AH,
+                    })
+                    if drop then
+                        S.lastPayout = drop
+                        paidAmt = floor((drop.amount or 0) + 0.5)
+                    end
+                end
                 if S.floatPool then
-                    S.floatPool:Spawn(mp.tier >= 5 and "crit" or "heal", tInfo.pts, mp.x, mp.y - 8, {
+                    S.floatPool:Spawn(mp.tier >= 5 and "crit" or "heal", paidAmt, mp.x, mp.y - 8, {
                         prefix = "",
                         sign = true,
                         suffix = "",
-                        height = mp.tier >= 5 and 24 or 20,
+                        height = mp.tier >= 6 and 26 or 21,
                     })
                 end
                 if mp.tier >= 6 then
-                    S.bannerText = string.format("合成【%s】! +%d分", tInfo.name, tInfo.pts)
+                    S.bannerText = string.format("合成【%s】! +¥%d", tInfo.name, paidAmt)
                     S.bannerT = 1.8
                 end
                 Audio.Play(mp.tier >= 5 and "wb_crit" or "wb_click")

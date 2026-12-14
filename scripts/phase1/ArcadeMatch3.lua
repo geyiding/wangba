@@ -240,15 +240,18 @@ function ArcadeMatch3.GetControls()
     }
 end
 
-local function settleStageReward(won)
+local function settleStageReward(won, isFinalEnd)
     S.settledStages = S.settledStages + 1
     local ratio = min(1.5, S.score / max(1, S.quota))
-    local yMul = min(2.4, (0.65 + ratio * 0.72 + S.birdsUsed * 0.14) * (won and 1.25 or 0.90))
+    local yMul = min(2.2, (0.45 + ratio * 0.52 + S.birdsUsed * 0.12) * (won and 1.25 or 0.90))
     if S.onSettle then
         local _, drop = S.onSettle({
             chargeEn = STEP_EN_COST,
             yieldMul = yMul,
             minTier = (won and S.birdsUsed >= 1 and "gold") or (won and "purple") or "blue",
+            isRoundEnd = isFinalEnd == true,
+            fxX = 0.36,
+            fxY = 0.50,
         })
         if drop then S.lastPayout = drop end
     end
@@ -340,7 +343,9 @@ local function resolveMatchedRuns(matched, runs, pivotR, pivotC)
         spawnGemVfx(pos.r, pos.c, "burst")
         S.board[pos.r][pos.c] = nil
     end
+    local maxRunLen = 3
     for _, run in ipairs(runs) do
+        maxRunLen = max(maxRunLen, run.len or 3)
         local mid = run.cells[floor(#run.cells * 0.5) + 1] or run.cells[1]
         if run.len >= 5 then
             S.board[mid.r][mid.c] = { color = BIRD_ID, stripe = nil, fallDy = 0 }
@@ -355,7 +360,22 @@ local function resolveMatchedRuns(matched, runs, pivotR, pivotC)
     S.combo = S.combo + 1
     local pts = count * 35 * max(1, S.combo)
     S.score = S.score + pts
-    addFloat(pts, S.combo >= 2 and "crit" or "heal", centerR, centerC)
+    local directCash = (maxRunLen >= 5 and 28) or (maxRunLen == 4 and 12) or max(2, floor(count * 0.9 * S.combo))
+    local directTier = (maxRunLen >= 5 and "gold") or ((maxRunLen == 4 or S.combo >= 2) and "purple") or "blue"
+    local shownAmt = directCash
+    if S.onSettle then
+        local bx, by, _, _, cellSz = boardLayout(S.view.x, S.view.y, S.view.w, S.view.h)
+        local _, drop = S.onSettle({
+            chargeEn = 0,
+            directCash = directCash,
+            tier = directTier,
+            fxLabel = (maxRunLen >= 5 and "五消魔力鸟") or (maxRunLen == 4 and "四消爆行") or "宝石连消",
+            fxX = (bx - S.view.x + (centerC - 0.5) * cellSz) / max(1, S.view.w),
+            fxY = (by - S.view.y + (centerR - 0.5) * cellSz) / max(1, S.view.h),
+        })
+        if drop then S.lastPayout = drop; shownAmt = floor((drop.amount or 0) + 0.5) end
+    end
+    addFloat(shownAmt, S.combo >= 2 and "crit" or "heal", centerR, centerC)
     Audio.Play(S.combo >= 2 and "wb_crit" or "wb_click")
     collapseAndRefill()
     S.phase = "cascade"
@@ -380,8 +400,22 @@ local function triggerMagicBird(birdR, birdC, targetColor)
     end
     local pts = (cleared + 1) * 70
     S.score = S.score + pts
-    addFloat(pts, "crit", birdR, birdC)
-    S.bannerText = string.format("魔力鸟全屏清 %d 枚! +%d分", cleared, pts)
+    local birdCash = 34 + cleared * 2
+    local shownAmt = birdCash
+    if S.onSettle then
+        local bx, by, _, _, cellSz = boardLayout(S.view.x, S.view.y, S.view.w, S.view.h)
+        local _, drop = S.onSettle({
+            chargeEn = 0,
+            directCash = birdCash,
+            tier = "red",
+            fxLabel = "魔力鸟清屏",
+            fxX = (bx - S.view.x + (birdC - 0.5) * cellSz) / max(1, S.view.w),
+            fxY = (by - S.view.y + (birdR - 0.5) * cellSz) / max(1, S.view.h),
+        })
+        if drop then S.lastPayout = drop; shownAmt = floor((drop.amount or 0) + 0.5) end
+    end
+    addFloat(shownAmt, "crit", birdR, birdC)
+    S.bannerText = string.format("魔力鸟全屏清 %d 枚! +¥%d", cleared, shownAmt)
     S.bannerT = 1.8
     Audio.Play("wb_crit")
     collapseAndRefill()
@@ -596,8 +630,9 @@ function ArcadeMatch3.Tick(dt)
                 resolveMatchedRuns(matched, runs)
             else
                 if S.score >= S.quota then
-                    settleStageReward(true)
-                    if S.stage < #QUOTAS then
+                    local isLast = (S.stage >= #QUOTAS)
+                    settleStageReward(true, isLast)
+                    if not isLast then
                         S.phase = "stage_clear"
                         S.stageWaitT = 1.05
                         S.bannerText = "第1关达标! 进入第2关急单!"
@@ -609,7 +644,7 @@ function ArcadeMatch3.Tick(dt)
                     end
                     notifyRefresh()
                 elseif S.movesLeft <= 0 then
-                    settleStageReward(false)
+                    settleStageReward(false, true)
                     S.phase = "done"
                     S.bannerText = "步数用尽 · 结算本局"
                     S.bannerT = 2.6

@@ -111,12 +111,15 @@ end
 local function settleRound(won)
     if not S.settled and S.onSettle then
         S.settled = true
-        local yMul = min(2.50, 0.85 + S.bricksBroken * 0.025 + S.redBroken * 0.14 + (won and 0.45 or 0))
+        local yMul = min(2.20, 0.50 + S.bricksBroken * 0.015 + S.redBroken * 0.12 + (won and 0.40 or 0))
         local minTier = (won and S.redBroken >= 2) and "gold" or (S.bricksBroken >= 18 and "purple" or "blue")
         local _, drop = S.onSettle({
             chargeEn = STEP_EN_COST,
             yieldMul = yMul,
             minTier = minTier,
+            isRoundEnd = true,
+            fxX = 0.5,
+            fxY = 0.45,
         })
         if drop then S.lastPayout = drop end
     end
@@ -377,11 +380,29 @@ function ArcadeBrick.Tick(dt)
                             x = bx + bw * 0.5, y = by + bh * 0.5, vy = 102, kind = dropKind,
                         }
                     end
+                    local payCash = (br.spr == 5 and 15) or (br.spr == 4 and 4) or 1
+                    local payTier = (br.spr == 5 and "gold") or (br.spr == 4 and "blue") or "gray"
+                    local payName = (br.spr == 5 and "绯红宝箱") or (br.spr == 4 and "金块砖") or "晶石碎片"
+                    local shownAmt = payCash
+                    if S.onSettle then
+                        local _, drop = S.onSettle({
+                            chargeEn = 0,
+                            directCash = payCash,
+                            tier = payTier,
+                            fxLabel = payName,
+                            fxX = (bx + bw * 0.5) / AW,
+                            fxY = (by + bh * 0.5) / AH,
+                        })
+                        if drop then
+                            S.lastPayout = drop
+                            shownAmt = floor((drop.amount or 0) + 0.5)
+                        end
+                    end
                     S.vfxList[#S.vfxList + 1] = {
                         kind = "burst", x = bx + bw * 0.5, y = by + bh * 0.5, t = 0, dur = 0.34, sz = 36,
                     }
                     if S.floatPool then
-                        S.floatPool:Spawn(br.spr >= 4 and "crit" or "heal", pts, bx + bw * 0.5, by, {
+                        S.floatPool:Spawn(br.spr >= 4 and "crit" or "heal", shownAmt, bx + bw * 0.5, by, {
                             prefix = "",
                             sign = true,
                             suffix = "",

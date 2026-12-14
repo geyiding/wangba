@@ -498,6 +498,8 @@ function RaidScavenge.BeginScan(st)
         chargeEn = SPOT_EN_COST,
         tierBonus = spotTierBonus,
         yieldMul = yieldMul,
+        fxX = 0.5,
+        fxY = 0.48,
     }) or nil
     if not tier then
         st.phase = "idle"
@@ -674,7 +676,14 @@ function RaidScavenge.ShootPatrol(slotIdx)
         local bName = "战利品"
         local bTier = "blue"
         if S.onSettle then
-            local tOut, dropOut = S.onSettle({ chargeEn = 0, tierBonus = 2, yieldMul = 0.85, minTier = "blue" })
+            local tOut, dropOut = S.onSettle({
+                chargeEn = 0,
+                tierBonus = 2,
+                yieldMul = 0.85,
+                minTier = "blue",
+                fxX = sl.rx or 0.5,
+                fxY = sl.ry or 0.48,
+            })
             if tOut then bTier = tOut end
             if dropOut and dropOut.name then bName = dropOut.name end
         end
@@ -717,7 +726,14 @@ local function finishExtractSuccess()
     st.flashCol = { 110, 245, 165 }
     local bonusMul = 0.35 + (#S.safeBox * 0.22) + (S.spotsCleared * 0.18)
     if S.onSettle then
-        S.onSettle({ chargeEn = 0, tierBonus = min(3, S.spotsCleared), yieldMul = bonusMul })
+        S.onSettle({
+            chargeEn = 0,
+            tierBonus = min(3, S.spotsCleared),
+            yieldMul = bonusMul,
+            fxX = 0.5,
+            fxY = 0.42,
+            isRoundEnd = true,
+        })
     end
     S.safeBox = {}
     Audio.Play("wb_mythic")
@@ -971,7 +987,7 @@ function RaidScavenge.Tick(dt)
                         S.phase = "failed"
                         S.extract = { timer = 0, dur = 1, settled = true }
                         if #S.safeBox > 0 and S.onSettle then
-                            S.onSettle({ chargeEn = 0, tierBonus = 1, yieldMul = 0.25 * #S.safeBox })
+                            S.onSettle({ chargeEn = 0, tierBonus = 1, yieldMul = 0.25 * #S.safeBox, fxX = 0.5, fxY = 0.5, isRoundEnd = true })
                             S.safeBox = {}
                         end
                         RaidScavenge._refresh()
@@ -1024,6 +1040,17 @@ function RaidScavenge.Tick(dt)
                 S.bagCount = S.bagCount + 1
                 local ix, iy, iw, ih = RaidScavenge.ItemRect(st, it, view.x, view.y, view.w, view.h)
                 spawnSparks(ix + iw * 0.5, iy + ih * 0.5, it.tier)
+                if S.onSettle and (it.tier == "red" or it.tier == "gold" or it.tier == "purple") then
+                    local vw, vh = max(1, view.w or 320), max(1, view.h or 264)
+                    S.onSettle({
+                        chargeEn = 0,
+                        forceTier = it.tier,
+                        yieldMul = (it.tier == "red" and 0.58) or (it.tier == "gold" and 0.36) or 0.20,
+                        fxX = (ix + iw * 0.5 - view.x) / vw,
+                        fxY = (iy + ih * 0.5 - view.y) / vh,
+                        fxLabel = it.name,
+                    })
+                end
                 if it.tier == "red" or it.tier == "gold" then
                     S.findBanner = {
                         text = (it.tier == "red")

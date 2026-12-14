@@ -1686,6 +1686,180 @@ LiveEvents.POOL = {
             },
         },
     },
+    tetris = {
+        {
+            id = "tet_rush", gameKey = "tetris", title = "四连清仓加急单",
+            icon = "Textures/ui_hd/icons/cover_tetris.png",
+            body = "仓库爆满，老板悬赏三分钟内清仓！",
+            choices = {
+                { label = "3精连消赶单", enCost = 3, fx = { cash = 26, skill = 2, mo = 3 }, outcome = "四连清仓拿下加赏！+¥26。" },
+                { label = "稳步码货", cost = 0, fx = { cash = 12, mo = 1 }, outcome = "安稳交差进账 +¥12。" },
+            },
+        },
+        {
+            id = "tet_vip", gameKey = "tetris", title = "贵重货柜调箱",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "老板花 ¥10 买了整排清仓卡，顺手赚？",
+            choices = {
+                { label = "¥10买卡翻倍", cost = 10, fx = { cash = 28, skill = 2, mo = 4 }, outcome = "一波清空货柜！净赚 +¥18。" },
+                { label = "纯手动整理", cost = 0, fx = { cash = 13, skill = 1 }, outcome = "省成本稳赚 +¥13。" },
+            },
+        },
+        {
+            id = "tet_chain", gameKey = "tetris", title = "消行赛榜单冲刺",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "水友约战方块消行榜，赢了包红包！",
+            choices = {
+                { label = "3精冲榜首", enCost = 3, fx = { cash = 24, skill = 3, mo = 4 }, outcome = "手速碾压夺冠！+¥24。" },
+                { label = "稳打自己单", cost = 0, fx = { cash = 11 }, outcome = "不凑热闹稳收 +¥11。" },
+            },
+        },
+    },
+    siege = {
+        {
+            id = "siege_bounty", gameKey = "siege", title = "金库首杀悬赏",
+            icon = "Textures/ui_hd/icons/cover_siege.png",
+            body = "金主加悬赏：少弹拆光城楼给加钱！",
+            choices = {
+                { label = "3精瞄爆TNT", enCost = 3, fx = { cash = 28, skill = 2, mo = 4 }, outcome = "一弹轰塌全城！+¥28。" },
+                { label = "稳炸普通箱", cost = 0, fx = { cash = 12, mo = 1 }, outcome = "拆光箱子进账 +¥12。" },
+            },
+        },
+        {
+            id = "siege_phoenix", gameKey = "siege", title = "借用烈焰火弹",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "花 ¥8 租一发特级凤凰弹轰重石堡？",
+            choices = {
+                { label = "¥8租弹轰穿", cost = 8, fx = { cash = 26, skill = 2, mo = 3 }, outcome = "连穿双堡爆满金！+¥26。" },
+                { label = "用普通弹拆", cost = 0, fx = { cash = 12 }, outcome = "稳扎稳打收 +¥12。" },
+            },
+        },
+        {
+            id = "siege_vault", gameKey = "siege", title = "秘密金库加关",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "刷出隐藏双宝箱关卡，打不打？",
+            choices = {
+                { label = "3精全破宝箱", enCost = 3, fx = { cash = 25, skill = 3, mo = 3 }, outcome = "双宝箱碎金四溅！+¥25。" },
+                { label = "见好就收", cost = 0, fx = { cash = 11, mo = 1 }, outcome = "稳拿低保 +¥11。" },
+            },
+        },
+    },
+    miner = {
+        {
+            id = "miner_vein", gameKey = "miner", title = "深矿双钻露头",
+            icon = "Textures/ui_hd/icons/cover_miner.png",
+            body = "矿底闪出两颗巨型青钻，老板追赏！",
+            choices = {
+                { label = "3精连钩青钻", enCost = 3, fx = { cash = 27, skill = 2, mo = 4 }, outcome = "双钻入袋秒结 +¥27！" },
+                { label = "先捞近处金", cost = 0, fx = { cash = 12, mo = 1 }, outcome = "稳钩金块收 +¥12。" },
+            },
+        },
+        {
+            id = "miner_tnt", gameKey = "miner", title = "补买随身炸药",
+            icon = "Textures/ui_hd/icons/cash.png",
+            body = "矿道口 ¥8 甩卖生力水与炸药包，买吗？",
+            choices = {
+                { label = "¥8清石挖宝", cost = 8, fx = { cash = 24, skill = 2, mo = 3 }, outcome = "清掉顽石拽出大金！+¥24。" },
+                { label = "纯凭准度钩", cost = 0, fx = { cash = 12, skill = 1 }, outcome = "绕石勾金稳赚 +¥12。" },
+            },
+        },
+        {
+            id = "miner_rush", gameKey = "miner", title = "矿车加急装车",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "工头喊着赶最后班车，凑指标加奖金！",
+            choices = {
+                { label = "3精冲刺交矿", enCost = 3, fx = { cash = 24, skill = 3, mo = 3 }, outcome = "提前凑齐指标！+¥24。" },
+                { label = "按节奏掘金", cost = 0, fx = { cash = 11 }, outcome = "按常规进度收 +¥11。" },
+            },
+        },
+    },
+    merge = {
+        {
+            id = "merge_seal", gameKey = "merge", title = "金凤冠冲刺单",
+            icon = "Textures/ui_hd/icons/cover_merge.png",
+            body = "老板紧盯屏幕，合出大金冠立刻加赏！",
+            choices = {
+                { label = "3精连合冲阶", enCost = 3, fx = { cash = 28, skill = 2, mo = 4 }, outcome = "金冠落位满堂喝彩！+¥28。" },
+                { label = "稳稳铺铜钱", cost = 0, fx = { cash = 12, mo = 1 }, outcome = "稳扎稳打合宝 +¥12。" },
+            },
+        },
+        {
+            id = "merge_shake", gameKey = "merge", title = "古玩摊挑宝胚",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "花 ¥10 直接换一枚高阶红宝石入罐？",
+            choices = {
+                { label = "¥10换红宝石", cost = 10, fx = { cash = 27, skill = 2, mo = 3 }, outcome = "落罐连合成蓝钻！+¥27。" },
+                { label = "从低阶攒起", cost = 0, fx = { cash = 12 }, outcome = "靠自己叠满稳赚 +¥12。" },
+            },
+        },
+        {
+            id = "merge_rush", gameKey = "merge", title = "战力单倒计时",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "罐子快见顶了，再挤合一波能涨大赏！",
+            choices = {
+                { label = "3精找缝连合", enCost = 3, fx = { cash = 25, skill = 3, mo = 3 }, outcome = "惊险连环消空罐！+¥25。" },
+                { label = "保守收罐", cost = 0, fx = { cash = 11 }, outcome = "稳妥结单收 +¥11。" },
+            },
+        },
+    },
+    match3 = {
+        {
+            id = "match3_bird", gameKey = "match3", title = "魔力鸟冲榜单",
+            icon = "Textures/ui_hd/icons/cover_match3.png",
+            body = "富婆急单剩最后几步，合鸟就能冲省榜！",
+            choices = {
+                { label = "3精拼五消鸟", enCost = 3, fx = { cash = 29, skill = 2, mo = 4 }, outcome = "魔力鸟清屏冲榜！+¥29。" },
+                { label = "稳刷普通连消", cost = 0, fx = { cash = 13, mo = 1 }, outcome = "稳过指标收 +¥13。" },
+            },
+        },
+        {
+            id = "match3_hammer", gameKey = "match3", title = "道具刷新特惠",
+            icon = "Textures/ui_hd/icons/cash.png",
+            body = "商城限时 ¥9 买一把点消小锤，用不用？",
+            choices = {
+                { label = "¥9买锤救场", cost = 9, fx = { cash = 26, skill = 2, mo = 3 }, outcome = "敲碎关键格爆连消！+¥26。" },
+                { label = "手动洗牌过", cost = 0, fx = { cash = 12, skill = 1 }, outcome = "手眼并用稳过 +¥12。" },
+            },
+        },
+        {
+            id = "match3_streak", gameKey = "match3", title = "闺蜜追加订单",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "富婆看你手感火热，喊闺蜜一起下单！",
+            choices = {
+                { label = "3精双单齐清", enCost = 3, fx = { cash = 25, skill = 3, mo = 4 }, outcome = "连下两单口碑炸裂！+¥25。" },
+                { label = "先交好这单", cost = 0, fx = { cash = 11 }, outcome = "稳稳拿钱 +¥11。" },
+            },
+        },
+    },
+    brick = {
+        {
+            id = "brick_multi", gameKey = "brick", title = "红箱三球连锁",
+            icon = "Textures/ui_hd/icons/cover_brick.png",
+            body = "正中央红箱松动了，接胶囊直接爆屏！",
+            choices = {
+                { label = "3精抢接三球", enCost = 3, fx = { cash = 28, skill = 2, mo = 4 }, outcome = "三球齐飞清光金砖！+¥28。" },
+                { label = "单球稳接稳打", cost = 0, fx = { cash = 12, mo = 1 }, outcome = "不漏球稳赢 +¥12。" },
+            },
+        },
+        {
+            id = "brick_fire", gameKey = "brick", title = "充能贯穿火球",
+            icon = "Textures/ui_hd/icons/mat_chest.png",
+            body = "花 ¥8 给弹珠充上 6 秒贯穿烈焰，值不值？",
+            choices = {
+                { label = "¥8充烈焰球", cost = 8, fx = { cash = 25, skill = 2, mo = 3 }, outcome = "直穿硬砖一排爆！+¥25。" },
+                { label = "靠走位慢磨", cost = 0, fx = { cash = 12 }, outcome = "稳稳控板过关 +¥12。" },
+            },
+        },
+        {
+            id = "brick_clear", gameKey = "brick", title = "二层金壁加奖",
+            icon = "Textures/ui_hd/pc/pc_coin_pile.png",
+            body = "快清盘了！不掉命通关还有额外赏钱！",
+            choices = {
+                { label = "3精极限保球", enCost = 3, fx = { cash = 24, skill = 3, mo = 3 }, outcome = "无伤清盘领满分赏！+¥24。" },
+                { label = "正常破壁收工", cost = 0, fx = { cash = 11 }, outcome = "顺利清砖收 +¥11。" },
+            },
+        },
+    },
 }
 
 local function ensureRhythm(s)
