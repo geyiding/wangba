@@ -1,8 +1,8 @@
 {
   "$schema": "../schemas/project.schema.json",
-  "project_id": "m_b81h",
+  "project_id": "m_vnuh",
   "author": {
-    "id": "675344608",
+    "id": "1534563900",
     "name": "geyiding"
   },
   "entry": "main.lua",
@@ -14,9 +14,9 @@
     "screen_orientation": "portrait",
     "collection_type": "simulation",
     "app_platforms": "1,2",
-    "app_id": 1115199,
-    "developer_id": 381865,
-    "miniapp_id": "tapmca6ee3gtfgvwsj"
+    "app_id": 1164675,
+    "developer_id": 393565,
+    "miniapp_id": "tapmcdfgppxrpgtrem"
   },
   "assets": {
     "icon": "",
@@ -31,16 +31,5 @@
   },
   "metadata": {
     "updated_at": "2026-12-11T07:19:53.993Z"
-  },
-  "test_qrcode": {
-    "url": "https://img-tc.tapimg.com/market/images/Fme-cOMdUuRPPq8_84piaiRzLl21.png",
-    "generated_at": "2026-12-11T07:19:53.993Z",
-    "pending_upload": null,
-    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmca6ee3gtfgvwsj&type=develop&version_id=788088",
-    "mode": "develop",
-    "game_version": "1.0.1",
-    "map_version": "2",
-    "version_id": "788088",
-    "miniapp_id": "tapmca6ee3gtfgvwsj"
   }
 }
