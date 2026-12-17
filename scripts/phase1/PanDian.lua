@@ -251,6 +251,23 @@ local function enterPhase2AsManager(s)
         }
         p2.reputation = math.min(4.8, (p2.reputation or 3.2) + 0.15)
     end
+    -- 1c. 女友莉莉相伴祝贺（恋爱中转入二阶段额外口碑加成）
+    local gf = s.p1 and s.p1.girlfriend
+    if gf and not gf.brokenUp then
+        p2.lilyPartner = true
+        if (gf.trust or 0) >= 70 then
+            p2.reputation = math.min(4.8, (p2.reputation or 3.2) + 0.15)
+            for _, st in ipairs(p2.staff or {}) do
+                st.morale = math.min(100, (st.morale or 80) + 8)
+            end
+            State.AddLog(s, "莉莉一路相伴，帮你打理店铺氛围（口碑+0.15）")
+        else
+            p2.reputation = math.min(4.8, (p2.reputation or 3.2) + 0.08)
+            State.AddLog(s, "莉莉笑着祝贺你入主极速网吧（口碑+0.08）")
+        end
+        local okGf, gfMod = pcall(require, "phase1/Girlfriend")
+        if okGf and gfMod and gfMod.OnPhase2 then gfMod.OnPhase2(s) end
+    end
     -- 2. 挂壁经历解锁搬砖党之家路线
     if (s.p1 and s.p1.regularBonus) or ((s.day or 1) >= 6) then
         p2.policyBrickFriendly = true

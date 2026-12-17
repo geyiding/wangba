@@ -1,6 +1,6 @@
 -- ============================================================================
 -- SleepCutsceneOverlay: 每日休息全屏渐变过场动画（入睡 -> 1.0秒平滑淡入淡出转场 -> 晨起回网吧）
---   * 覆盖全部 4 处休息点：网吧趴着睡 / 青旅床位 / 洗浴中心 / 城中村单间
+--   * 覆盖全部休息点：网吧趴着睡 / 青旅床位 / 快捷酒店 / 城中村单间 / 莉莉那
 --   * zIndex = 96，完全遮盖底屏并暂停世界演进，过场结束后淡出切回网吧
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -43,15 +43,15 @@ local SCENES = {
         morningImg = "Textures/ui_hd/sleep/sleep_hostel_morning.png",
         nightText = "拉上暖黄床帘，在干净被窝里踏实睡去",
         morningText = "晨光洒进宿舍冲了热水澡，精神抖擞",
-        defaultRec = "精力回满 100 · 卫生 +40",
+        defaultRec = "精力回满 100 · 5h速睡 · 卫生 +40",
     },
-    bath = {
-        place = "汤泉洗浴中心",
-        nightImg = "Textures/ui_hd/sleep/sleep_bath_night.png",
-        morningImg = "Textures/ui_hd/sleep/sleep_bath_morning.png",
-        nightText = "搓澡放松后窝进宽大躺椅，一觉到天亮",
-        morningText = "神清气爽喝杯热茶，浑身疲劳一扫而空",
-        defaultRec = "精力回满 100 · 饱腹卫生全面恢复",
+    hotel = {
+        place = "安心快捷酒店",
+        nightImg = "Textures/ui_hd/sleep/sleep_hotel_night.png",
+        morningImg = "Textures/ui_hd/sleep/sleep_hotel_morning.png",
+        nightText = "洗完热水澡钻进软床，一夜速睡回血",
+        morningText = "享用完热乎酒店早餐，精神百倍出门",
+        defaultRec = "精力回满 100 · 5h速睡 · 早餐吃饱卫生满",
     },
     home = {
         place = "城中村温暖单间",
@@ -60,6 +60,22 @@ local SCENES = {
         nightText = "关上出租屋台灯，终于有了安稳落脚地",
         morningText = "阳光照进自家阳台，斗志满满出门冲刺",
         defaultRec = "精力回满 100 · 卫生满格心情大涨",
+    },
+    lily = {
+        place = "莉莉的温馨小屋",
+        nightImg = "Textures/ui_hd/lily/cg_sleep.png",
+        morningImg = "Textures/ui_hd/lily/cg_sleep_morning.png",
+        nightText = "窝在一起聊完天，相拥安稳入睡",
+        morningText = "清晨暖阳洒进被窝，她笑着道声早安",
+        defaultRec = "精力回满 100 · 10h陪伴 · 卫生+60 心情+16 好感+3",
+    },
+    home_lily = {
+        place = "城中村二人小窝",
+        nightImg = "Textures/ui_hd/lily/cg_sleep.png",
+        morningImg = "Textures/ui_hd/lily/cg_sleep_morning.png",
+        nightText = "关掉小窝台灯，有她在身边格外踏实",
+        morningText = "一起在晨光里醒来，新一天满血出发",
+        defaultRec = "精力回满 100 · 卫生满 心情+18 好感+2",
     },
 }
 
@@ -305,16 +321,19 @@ function SleepCutsceneOverlay.Build()
 end
 
 function SleepCutsceneOverlay.Play(optId, extraInfo, onFinish)
+    if optId == "bath" then optId = "hotel" end
     optId_ = SCENES[optId] and optId or "seat"
     local sc = SCENES[optId_]
     local opt = SleepCfg.Get(optId_)
     if type(extraInfo) == "string" and extraInfo ~= "" then
         recoveryTxt_ = extraInfo
     elseif opt then
-        if optId_ == "bath" then
-            recoveryTxt_ = "精力回满100 · 自助吃饱+卫生满"
+        if optId_ == "lily" or optId_ == "home_lily" then
+            recoveryTxt_ = sc.defaultRec
+        elseif optId_ == "hotel" then
+            recoveryTxt_ = "精力回满100 · 5h速睡 · 吃饱+卫生满"
         elseif optId_ == "hostel" then
-            recoveryTxt_ = "精力回满100 · 卫生+40 心情+4"
+            recoveryTxt_ = "精力回满100 · 5h速睡 · 卫生+40 心情+4"
         elseif optId_ == "home" then
             recoveryTxt_ = "精力回满100 · 卫生满 心情+12"
         else

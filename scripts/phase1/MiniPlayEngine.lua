@@ -25,6 +25,16 @@ local function getDailyLucky()
     return dailyLuckyMod_ or nil
 end
 
+local needsMod_ = nil
+local function getNeeds()
+    if needsMod_ == false then return nil end
+    if not needsMod_ then
+        local ok, m = pcall(require, "phase1/Needs")
+        needsMod_ = (ok and m) or false
+    end
+    return needsMod_ or nil
+end
+
 MiniPlayEngine.COOLDOWN_SEC = 5.0
 
 -- 亲自上手的收益系数：实测校准为挂机时薪的约 3 倍（精力消耗约 5 倍），手操是「拿精力换时薪」
@@ -632,19 +642,23 @@ function MiniPlayEngine.CalcAutoRoundBaseline(s, gameKey)
     local sk = (p1 and p1.skill and p1.skill[gameKey]) or 5
     local colMul = 1.0 + ((Skills and Skills.WorkYieldMul and s and Skills.WorkYieldMul(s)) and (Skills.WorkYieldMul(s) - 1.0) or 0)
     local skMul = 1.0 + math.max(0, sk - 5) * 0.010
+    local nd = getNeeds()
+    local paceMul = (nd and nd.PACE_YIELD_MUL) or (1.0 / 1.5)
+    local moodMul = (nd and nd.GetMoodBonusMul and s) and nd.GetMoodBonusMul(s) or 1.0
+    local ym = paceMul * moodMul
     if cfg.currency == "gold" then
-        return math.max(8.0, 9.5 * skMul * colMul)
+        return math.max(5.0, 9.5 * skMul * colMul * ym)
     elseif cfg.currency == "raid" then
-        return math.max(3.5, 4.2 * skMul * colMul)
+        return math.max(2.2, 4.2 * skMul * colMul * ym)
     elseif cfg.currency == "private" then
-        return math.max(4.5, 5.5 * skMul * colMul)
+        return math.max(3.0, 5.5 * skMul * colMul * ym)
     elseif gameKey == "account" then
-        return math.max(38, math.floor(38 * skMul * colMul + 0.5))
+        return math.max(25, math.floor(38 * skMul * colMul * ym + 0.5))
     elseif gameKey == "companion" or gameKey == "boost" then
-        return math.max(24, math.floor(24 * skMul * colMul + 0.5))
+        return math.max(16, math.floor(24 * skMul * colMul * ym + 0.5))
     end
-    -- 6 款经典现金小游戏：挂机每轮约 ¥23~32，手操最低保底高于此值
-    return math.max(24, math.floor((23 + sk * 0.28) * colMul + 0.5))
+    -- 6 款经典现金小游戏：挂机每轮按 1.5x 耐用度折算，手操最低保底高于此值
+    return math.max(16, math.floor((23 + sk * 0.28) * colMul * ym + 0.5))
 end
 
 --- 直接构造按实操表现结算的现金/小档掉落卡（随熟练度平滑放大，用于连消/合成/抓矿/破砖即时爆金）
@@ -657,7 +671,10 @@ function MiniPlayEngine.BuildDirectDrop(s, gameKey, opts)
     local skillMul = 1.0 + math.max(0, sk - 5) * 0.006
     local dl = getDailyLucky()
     local dailyYield = (dl and s) and dl.GetGameYieldMul(s, gameKey, "arcade") or 1.0
-    local amt = math.max(1, math.floor((tonumber(o.directCash) or 2) * skillMul * dailyYield + 0.5))
+    local nd = getNeeds()
+    local paceMul = (nd and nd.PACE_YIELD_MUL) or (1.0 / 1.5)
+    local moodMul = (nd and nd.GetMoodBonusMul and s) and nd.GetMoodBonusMul(s) or 1.0
+    local amt = math.max(1, math.floor((tonumber(o.directCash) or 2) * skillMul * dailyYield * paceMul * moodMul + 0.5))
     local pool = (LOOT_POOLS[gameKey] and LOOT_POOLS[gameKey][tier]) or (LOOT_POOLS[gameKey] and LOOT_POOLS[gameKey].blue) or LOOT_POOLS.gold[tier]
     local item = pool and pool[1] or { name = cfg.title or "手操赏金", icon = "Textures/ui_hd/icons/cash.png" }
     return {
@@ -727,6 +744,10 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
     if dlY and s then
         rawAmt = rawAmt * dlY.GetGameYieldMul(s, gameKey, (cfg.currency == "cash" and gameKey ~= "account") and "arcade" or "mmo")
     end
+    local nd = getNeeds()
+    local paceMul = (nd and nd.PACE_YIELD_MUL) or (1.0 / 1.5)
+    local moodMul = (nd and nd.GetMoodBonusMul and s) and nd.GetMoodBonusMul(s) or 1.0
+    rawAmt = rawAmt * paceMul * moodMul
 
     local amount, fans, winBonus, valText
     if gameKey == "boost" then
@@ -818,7 +839,7 @@ function MiniPlayEngine.ApplyDrop(s, gameKey, drop, enCost)
     end
 
     if p1.st then
-        p1.st.en = State.Clamp((p1.st.en or 0) - (enCost or 3))
+        p1.st.en = State.Clamp((p1.st.en or 0) - (enCost or 2))
     end
     if p1.skill then
         p1.skill[gameKey] = math.min(100, (p1.skill[gameKey] or 5) + 0.4)

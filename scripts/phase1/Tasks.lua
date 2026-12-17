@@ -249,6 +249,19 @@ Tasks.DAILY_POOL = {
         reward = { xp = 28, lwTrust = 4 },
         rewardText = "+28历练·老王+4情",
     },
+    {
+        id = "d_lily_2", bucket = "stamina",
+        name = "陪莉莉2次", desc = "回应莉莉 2 次日常小需求",
+        icon = "Textures/ui_hd/lily/lily_avatar.png",
+        target = 2, get = function(s) return dStat(s, "lilyDone") end,
+        cond = function(s)
+            local gf = s and s.p1 and s.p1.girlfriend
+            return (s.day or 1) >= 2 and gf ~= nil and (not gf.brokenUp)
+        end,
+        goRoute = "lily",
+        reward = { xp = 24, fame = 2 },
+        rewardText = "+24历练·名气+2",
+    },
 }
 
 local DAILY_MAP = {}

@@ -23,6 +23,9 @@ local NpcStories = require("phase1/NpcStories")
 local QQBus = require("phase1/QQBus")
 local LifeFriends = require("phase1/LifeFriends")
 local ShortVideo = require("phase1/ShortVideo")
+local Girlfriend = require("phase1/Girlfriend")
+local GirlfriendData = require("config/GirlfriendData")
+local GirlfriendView = require("ui/GirlfriendView")
 local OrderGroup = require("phase1/OrderGroup")
 local Games = require("config/Games")
 local PhoneApps = require("ui/PhoneApps")
@@ -50,7 +53,7 @@ local callbacksRef = {}
 local overlay_ = nil
 local isOpen_ = false
 local activeApp_ = "home" -- "home" | "qq" | "market" | "ledger" | "xianyu" | "tieba" | "shortvideo"
-local viewMode_ = "list" -- "list" | "chat" | "crew_chat" | "patron_chat" | "life_chat" | "group" | "videocall"
+local viewMode_ = "list" -- "list" | "chat" | "crew_chat" | "patron_chat" | "life_chat" | "girlfriend" | "group" | "videocall"
 local listTab_ = "friends" -- "friends" | "requests"
 local selectedNpcId_ = "mom"
 local selectedCrewId_ = nil
@@ -70,6 +73,7 @@ local esportsAppApi_ = nil
 local shortVideoApi_ = nil
 local groupChatApi_ = nil
 local rpGroupApi_ = nil
+local girlfriendApi_ = nil
 
 local vcActive_ = false
 local vcElapsed_ = 0
@@ -101,6 +105,10 @@ local refs = {
     patronChatView = nil,
     lifeChatView = nil,
     videoView = nil,
+    lilyEntryHdr = nil,
+    lilyEntryDot = nil,
+    lilyEntryAvatar = nil,
+    lilyEntryTag = nil,
     tabFriendsBtn = nil,
     tabReqBtn = nil,
     tabReqDot = nil,
@@ -782,6 +790,43 @@ function PhoneModal.Build(getStateFn, callbacks)
             width = "100%", paddingHorizontal = 4, paddingTop = 4, paddingBottom = 1, whiteSpace = "nowrap", overflow = "hidden",
         }
     end
+
+    -- 分组 -1（特别关心置顶）：女友莉莉
+    refs.lilyEntryHdr = makeGroupHdr("▼ 特别关心 (1)", UITheme.PL.pink)
+    friendNodes[#friendNodes + 1] = refs.lilyEntryHdr
+    refs.lilyEntryDot = UITheme.RedDot { right = -3, top = -3 }
+    refs.lilyEntryAvatar = PhoneAvatar { src = GirlfriendData.AVATAR, width = 40, height = 40, urgent = false }
+    refs.lilyEntryTag = UI.Label { text = "恋爱中", fontSize = 11, fontWeight = "bold", color = UITheme.PL.pink, whiteSpace = "nowrap", flexShrink = 0 }
+    local lilyEntryRow = UI.Panel {
+        width = "100%", height = 52, paddingHorizontal = 10, paddingVertical = 4, gap = 9,
+        flexDirection = "row", alignItems = "center", flexShrink = 0,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "light_card_pink" },
+            UI.Panel {
+                width = 40, height = 40, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible", flexShrink = 0,
+                children = {
+                    refs.lilyEntryAvatar,
+                    refs.lilyEntryDot,
+                },
+            },
+            UI.Label {
+                text = "莉莉 · 女友", fontSize = 13, fontWeight = "bold", color = UITheme.PL.text,
+                flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+            },
+            refs.lilyEntryTag,
+        },
+        onClick = function()
+            Audio.Play("wb_click")
+            local s = stateRef and stateRef()
+            if s then Girlfriend.MarkRead(s) end
+            viewMode_ = "girlfriend"
+            if girlfriendApi_ and girlfriendApi_.openChat then girlfriendApi_.openChat() end
+            PhoneModal.Refresh()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+        end,
+    }
+    friendNodes[#friendNodes + 1] = lilyEntryRow
 
     -- 分组 0（置顶）：群聊（派单群 / 红包群）
     refs.activeGroupHdr = makeGroupHdr("▼ 群聊 (1)", UITheme.PL.blue)
@@ -2352,6 +2397,15 @@ function PhoneModal.Build(getStateFn, callbacks)
         getRng = callbacksRef.getRng,
     })
 
+    girlfriendApi_ = GirlfriendView.Build(stateRef, {
+        onBack = function() viewMode_ = "list"; PhoneModal.Refresh() end,
+        onAction = function()
+            if callbacksRef.onAction then callbacksRef.onAction() end
+            PhoneModal.Refresh()
+        end,
+        getRng = callbacksRef.getRng,
+    })
+
     refs.qqRootView = UI.Panel {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, flexDirection = "column",
         children = {
@@ -2360,6 +2414,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             refs.crewChatView,
             refs.patronChatView,
             refs.lifeChatView,
+            girlfriendApi_.view,
             groupChatApi_.view,
             rpGroupApi_.view,
             refs.videoView,
@@ -2469,6 +2524,12 @@ function PhoneModal.Update(dt)
     if activeApp_ == "qq" and viewMode_ == "redpacket_group" then
         if rpGroupApi_ and rpGroupApi_.tickLive then
             rpGroupApi_.tickLive(dt)
+        end
+        return
+    end
+    if activeApp_ == "qq" and viewMode_ == "girlfriend" then
+        if girlfriendApi_ and girlfriendApi_.tickLive then
+            girlfriendApi_.tickLive(dt)
         end
         return
     end
@@ -2661,7 +2722,17 @@ function PhoneModal.Open(npcId, listTab)
     local pbBoss = npcId and PrivateBoss.GetBoss(s, npcId) or nil
     local lifeCfg = npcId and LifeFriends.Get(npcId) or nil
     local isPatronId = npcId and (npcId == "suwanqing" or (Crew.GetRosterPerson and Crew.GetRosterPerson(npcId) ~= nil)) or false
-    if crewMember then
+    if npcId == "lily" then
+        Girlfriend.MarkRead(s)
+        viewMode_ = "girlfriend"
+        if girlfriendApi_ then
+            if listTab == "album" and girlfriendApi_.openAlbum then
+                girlfriendApi_.openAlbum()
+            elseif girlfriendApi_.openChat then
+                girlfriendApi_.openChat()
+            end
+        end
+    elseif crewMember then
         selectedCrewId_ = crewMember.id
         QQBus.MarkCrewRead(s, crewMember.id)
         viewMode_ = "crew_chat"
@@ -2801,6 +2872,7 @@ function PhoneModal.HasAlert(s)
     if OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then return true end
     if RedPacketGroup and RedPacketGroup.HasAlert and RedPacketGroup.HasAlert(s) then return true end
     if QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then return true end
+    if Girlfriend and Girlfriend.HasUnread and Girlfriend.HasUnread(s) then return true end
     if LifeFriends and LifeFriends.HasUnread and LifeFriends.HasUnread(s) then return true end
     if PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then return true end
     for _, st in pairs(s.npcs or {}) do
@@ -3196,6 +3268,7 @@ function PhoneModal.Refresh()
     local isCrewChat = (viewMode_ == "crew_chat")
     local isPatronChat = (viewMode_ == "patron_chat")
     local isLifeChat = (viewMode_ == "life_chat")
+    local isGirlfriend = (viewMode_ == "girlfriend")
     local isGroup = (viewMode_ == "group")
     local isRpGroup = (viewMode_ == "redpacket_group")
     local isVideo = (viewMode_ == "videocall")
@@ -3204,12 +3277,17 @@ function PhoneModal.Refresh()
     setVis(refs.crewChatView, isCrewChat)
     setVis(refs.patronChatView, isPatronChat)
     setVis(refs.lifeChatView, isLifeChat)
+    if girlfriendApi_ and girlfriendApi_.view then setVis(girlfriendApi_.view, isGirlfriend) end
     if groupChatApi_ and groupChatApi_.view then setVis(groupChatApi_.view, isGroup) end
     if rpGroupApi_ and rpGroupApi_.view then setVis(rpGroupApi_.view, isRpGroup) end
     setVis(refs.videoView, isVideo)
 
     if isVideo then
         refreshVideoCallView(s)
+        return
+    end
+    if isGirlfriend then
+        if girlfriendApi_ and girlfriendApi_.refresh then girlfriendApi_.refresh() end
         return
     end
     if isGroup then
@@ -3236,6 +3314,24 @@ function PhoneModal.Refresh()
     if isList then
         local friendCount = 1
         local reqCount = 0
+
+        local gf = Girlfriend.Ensure(s)
+        local gfUnread = Girlfriend.HasUnread(s)
+        if refs.lilyEntryDot then refs.lilyEntryDot:SetVisible(gfUnread) end
+        if refs.lilyEntryAvatar then refs.lilyEntryAvatar:SetSource(GirlfriendData.AVATAR, 1.0, false, gfUnread) end
+        if refs.lilyEntryTag and gf then
+            if gf.brokenUp then
+                refs.lilyEntryTag:SetText("可复合")
+                refs.lilyEntryTag:SetFontColor(UITheme.PL.amber)
+            elseif gf.activeReq then
+                refs.lilyEntryTag:SetText(gf.activeReq.short or "发来消息")
+                refs.lilyEntryTag:SetFontColor(UITheme.PL.red)
+            else
+                local pct = Girlfriend.GetBonusPct(s)
+                refs.lilyEntryTag:SetText(pct > 0 and string.format("+%d%%", pct) or "恋爱中")
+                refs.lilyEntryTag:SetFontColor(UITheme.PL.pink)
+            end
+        end
 
         local openGroupCnt = OrderGroup.CountOpenOffers(s)
         local groupUnread = OrderGroup.HasUnread(s)

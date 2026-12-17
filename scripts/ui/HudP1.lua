@@ -160,7 +160,7 @@ function HudP1.Build(actions)
     local statRows = {}
     for i, sd in ipairs(statDefs) do
         local bar = SmoothBar { flexGrow = 1, flexBasis = 0, minWidth = 0, height = 7, color = sd.col }
-        local num = UI.Label { text = "60", fontSize = 11, fontWeight = "bold", color = UITheme.C.text, width = 24, textAlign = "right", whiteSpace = "nowrap" }
+        local num = UI.Label { text = "60", fontSize = 11, fontWeight = "bold", color = UITheme.C.text, width = 32, textAlign = "right", whiteSpace = "nowrap" }
         statBars[sd.key] = { bar = bar, num = num, col = sd.col }
         statRows[i] = UI.Row {
             width = "100%", height = 16, alignItems = "center", gap = 4,
@@ -467,6 +467,15 @@ function HudP1.Refresh()
             sb.bar:SetProgress(v / 100, (v >= 60) and UITheme.C.gold or sb.col)
             sb.num:SetText(tostring(v))
             sb.num:SetFontColor((v >= 60) and UITheme.C.gold or UITheme.C.text)
+        elseif sd == "mo" and Needs.IsMoodFrozen and Needs.IsMoodFrozen(s) then
+            sb.bar:SetProgress(v / 100, UITheme.C.textDim)
+            sb.num:SetText("定格")
+            sb.num:SetFontColor(UITheme.C.textDim)
+        elseif sd == "mo" and Needs.GetMoodBonusMul and Needs.GetMoodBonusMul(s) >= 1.25 then
+            local pinkCol = UITheme.C.neonPink
+            sb.bar:SetProgress(v / 100, pinkCol)
+            sb.num:SetText(tostring(v))
+            sb.num:SetFontColor(pinkCol)
         else
             sb.bar:SetProgress(v / 100, (v < 25) and UITheme.C.red or sb.col)
             sb.num:SetText(tostring(v))
@@ -549,7 +558,8 @@ function HudP1.Refresh()
         buddyTag = " · 组队" .. Npcs.BUDDIES[p1.activeBuddy].name
     end
     local lagTag = p1.hallLagActive and "(卡顿)" or ""
-    refs.effLbl:SetText((p1.nightPass and "包夜" or ("效率" .. eff .. "%" .. lagTag)) .. buddyTag)
+    local sweetTag = (p1.girlfriend and (not p1.girlfriend.brokenUp) and (p1.girlfriend.todayDone or 0) >= 1) and "(甜)" or ""
+    refs.effLbl:SetText((p1.nightPass and "包夜" or ("效率" .. eff .. "%" .. lagTag .. sweetTag)) .. buddyTag)
     refs.effLbl:SetFontColor(p1.hallLagActive and UITheme.C.red or (p1.nightPass and UITheme.C.green or (eff < 60 and UITheme.C.red or UITheme.C.green)))
 
     if p1.strongDaysLeft > 0 then

@@ -15,6 +15,35 @@ local ManualPlay = require("phase1/ManualPlay")
 local Needs = {}
 local clamp = State.Clamp
 
+local gfMod_ = nil
+local function getGirlfriend()
+    if gfMod_ == false then return nil end
+    if not gfMod_ then
+        local ok, m = pcall(require, "phase1/Girlfriend")
+        gfMod_ = (ok and m) or false
+    end
+    return gfMod_ or nil
+end
+
+-- 拉长单日真实时长与精力耐用度（1.5x），单次产出与消耗同步除以 1.5，整体日产出 1.00x 持平
+Needs.PACE_DURABILITY = 1.5
+Needs.PACE_YIELD_MUL = 1.0 / Needs.PACE_DURABILITY
+
+function Needs.IsMoodFrozen(s)
+    local gf = s and s.p1 and s.p1.girlfriend
+    return gf ~= nil and gf.brokenUp == true
+end
+
+function Needs.GetMoodBonusMul(s)
+    if not s or not s.p1 or not s.p1.st then return 1.0 end
+    if Needs.IsMoodFrozen(s) then return 1.0 end
+    local mo = clamp(s.p1.st.mo or 50)
+    local moBonus = (mo / 100.0) * 0.25
+    local done = (s.p1.girlfriend and s.p1.girlfriend.todayDone) or 0
+    local sweetAdd = (done >= 3 and 0.20) or (done >= 2 and 0.15) or (done >= 1 and 0.10) or 0
+    return math.min(1.45, 1.0 + moBonus + sweetAdd)
+end
+
 function Needs.IsThreeStatFrozen(s)
     local ab = s and s.p1 and s.p1.adBuffs
     return ab ~= nil and (ab.needFreezeDays or 0) > 0
@@ -48,8 +77,8 @@ function Needs.Efficiency(s)
     local p1 = s.p1
     local st = p1.st
     local enMul = Needs.EnergyTier(st.en or 0)
-    local sub = 0.85 + 0.15 * (0.55 * (st.fu or 50) + 0.45 * (st.mo or 50)) / 100.0
-    local e = enMul * sub
+    local sub = 0.85 + 0.15 * ((st.fu or 50) / 100.0)
+    local e = enMul * sub * Needs.GetMoodBonusMul(s)
     if (st.he or 80) < 30 then e = e * 0.75 end
     if (st.hy or 50) < 25 then e = e * 0.92 end
     if (p1.chronic and p1.chronic.cervical or 0) >= 60 then e = e * 0.92 end
@@ -66,7 +95,7 @@ function Needs.Efficiency(s)
     if tEff > 0 then
         e = e * (1.0 + tEff)
     end
-    return math.max(0.20, math.min(1.30, e))
+    return math.max(0.20, math.min(1.85, e))
 end
 
 function Needs.GetSeatCostFactor(s)
@@ -106,7 +135,7 @@ function Needs.ApplyFx(s, fx)
         s.p1.seenLowHungerAlert = true
         State.runtime.pendingLowHungerAlert = true
     end
-    if fx.mo and (not frozen or fx.mo > 0) then st.mo = clamp(st.mo + fx.mo) end
+    if fx.mo and (not frozen or fx.mo > 0) and (not Needs.IsMoodFrozen(s)) then st.mo = clamp(st.mo + fx.mo) end
     if fx.he then st.he = clamp(st.he + fx.he) end
     if fx.hy and (not frozen or fx.hy > 0) then st.hy = clamp(st.hy + fx.hy) end
     if fx.cash then s.cash = math.max(0, s.cash + fx.cash) end
@@ -333,8 +362,14 @@ function Needs.RentRoom(s)
     s.p1.hasHome = true
     s.p1.rentDueDay = s.day + 30
     Audio.Play("wb_upgrade")
-    State.Toast("租下城中村单间！解锁安心睡觉与免丢物")
-    State.AddLog(s, "租下城中村单间（月租¥600）")
+    local gfMod = getGirlfriend()
+    local withLily = gfMod and gfMod.OnRentedRoom and gfMod.OnRentedRoom(s)
+    if withLily then
+        State.Toast("租下单间！莉莉开心得发来消息")
+    else
+        State.Toast("租下城中村单间！解锁安心睡觉与免丢物")
+        State.AddLog(s, "租下城中村单间（月租¥600）")
+    end
     State.Bump(s)
     return true
 end
@@ -375,6 +410,14 @@ function Needs.Sleep(s, optId, rng)
         State.Toast("需先在「出门」租下城中村单间")
         return false
     end
+    if opt.id == "lily" then
+        local gfMod = getGirlfriend()
+        local okL, _, hintL = gfMod and gfMod.CanSleepTogether and gfMod.CanSleepTogether(s)
+        if not okL then
+            State.Toast(hintL or "暂无法去莉莉那过夜")
+            return false
+        end
+    end
     if opt.cost > 0 then
         if s.cash < opt.cost then
             State.Toast("余额不足 ¥" .. opt.cost)
@@ -401,7 +444,7 @@ function Needs.Sleep(s, optId, rng)
     if opt.hyDelta and opt.hyDelta ~= 0 then
         st.hy = (opt.hyDelta >= 100) and 100 or clamp(st.hy + opt.hyDelta)
     end
-    if opt.moDelta then st.mo = clamp(st.mo + opt.moDelta) end
+    if opt.moDelta and not Needs.IsMoodFrozen(s) then st.mo = clamp(st.mo + opt.moDelta) end
     if opt.fuDelta and opt.fuDelta ~= 0 then
         st.fu = (opt.fuDelta >= 100) and 100 or clamp(st.fu + opt.fuDelta)
     end
@@ -413,20 +456,28 @@ function Needs.Sleep(s, optId, rng)
         if rng and rng:Next() < seat.theftProb then
             if rng:Next() < 0.45 and s.p1.phoneLostDays == 0 then
                 s.p1.phoneLostDays = 1
-                st.mo = clamp(st.mo - 18)
+                if not Needs.IsMoodFrozen(s) then st.mo = clamp(st.mo - 18) end
                 State.Toast("趴桌睡着手机被顺走！（1天禁平台出金）")
                 State.AddLog(s, "大厅趴睡丢了手机，一天无法平台结算")
             else
                 local stolen = math.floor(math.min(s.cash, 15 + rng:Next() * 45))
                 if stolen > 0 then
                     s.cash = s.cash - stolen
-                    st.mo = clamp(st.mo - 12)
+                    if not Needs.IsMoodFrozen(s) then st.mo = clamp(st.mo - 12) end
                     State.Toast(string.format("睡迷糊了被顺走 ¥%d！", stolen))
                     State.AddLog(s, string.format("趴睡被顺走 ¥%d", stolen))
                 end
             end
         end
     end
+
+    local sceneId = opt.id
+    local gfMod = getGirlfriend()
+    if gfMod and gfMod.OnSlept then
+        local ov = gfMod.OnSlept(s, opt.id)
+        if ov then sceneId = ov end
+    end
+    State.runtime.lastSleepScene = sceneId
 
     Audio.Play("wb_click")
     State.Toast(opt.name .. "休息中…")
@@ -443,7 +494,7 @@ function Needs.StepSlice(s, rng)
     -- 1) 上网卡按半小时计费（仅当刷卡上机中且非离店睡眠、非包夜时段时扣卡；绝不扣现金）
     local offSiteSleep = p1.sleeping and (p1.sleepKind ~= "seat")
     if p1.pcOnline and not offSiteSleep and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
-        local fee = (seat.price * Needs.GetSeatCostFactor(s)) * 0.5
+        local fee = (seat.price * Needs.GetSeatCostFactor(s)) * 0.5 * Needs.PACE_YIELD_MUL
         if fee <= 0 then
             -- 今日免网费特权或早报全免日生效
             p1.pcSessionCost = p1.pcSessionCost or 0
@@ -480,7 +531,7 @@ function Needs.StepSlice(s, rng)
         local totalSlices = math.max(8, (opt.hours or 6) * 2)
         local gain = (opt.enGain or 100) / totalSlices
         st.en = clamp(st.en + gain)
-        if not frozen and p1.sleepKind ~= "bath" then
+        if not frozen and not (opt and opt.fuDelta and opt.fuDelta >= 100) then
             st.fu = clamp(st.fu - 1.0)
         end
         p1.continuousSitSlices = 0
@@ -490,7 +541,7 @@ function Needs.StepSlice(s, rng)
             if opt.fuDelta and opt.fuDelta >= 100 then st.fu = 100 end
             local exHe, exMo = Skills.RestBonus(s)
             if exHe > 0 then st.he = clamp(st.he + exHe) end
-            if exMo > 0 then st.mo = clamp(st.mo + exMo) end
+            if exMo > 0 and not Needs.IsMoodFrozen(s) then st.mo = clamp(st.mo + exMo) end
             p1.sleeping = false
             p1.sleepKind = nil
             p1.mustRest = false
@@ -521,14 +572,14 @@ function Needs.StepSlice(s, rng)
             if p1.activity == "boost" and wm == 3 then mul = mul * 1.15 end
             if p1.activity == "companion" and wm == 3 then mul = mul * 1.18 end
         end
-        local enDrain = 2.6 * mul * Skills.EnDrainMul(s)
+        local enDrain = 2.6 * mul * Skills.EnDrainMul(s) * Needs.PACE_YIELD_MUL
         if (st.fu or 0) < 20 then
             enDrain = enDrain * 2.0
         end
         st.en = clamp(st.en - enDrain)
         if not frozen then
-            st.fu = clamp(st.fu - (night and 2.8 or 2.4) * Skills.HungerDrainMul(s))
-            st.hy = clamp(st.hy - ((p1.deskTrash or 0) >= 3 and 1.2 or 0.8) * Skills.HygieneDrainMul(s))
+            st.fu = clamp(st.fu - (night and 2.8 or 2.4) * Skills.HungerDrainMul(s) * Needs.PACE_YIELD_MUL)
+            st.hy = clamp(st.hy - ((p1.deskTrash or 0) >= 3 and 1.2 or 0.8) * Skills.HygieneDrainMul(s) * Needs.PACE_YIELD_MUL)
         end
         if (st.fu or 0) < 20 and (not p1.seenLowHungerAlert) and (not p1.sleeping) then
             p1.seenLowHungerAlert = true
@@ -536,24 +587,27 @@ function Needs.StepSlice(s, rng)
         end
         p1.continuousSitSlices = (p1.continuousSitSlices or 0) + 1
 
-        if not p1.gear.headset and seat.moodPerHour ~= 0 then
-            local moDelta = seat.moodPerHour * 0.5
-            if p1.bgmPlaying and moDelta < 0 then
-                moDelta = moDelta * 0.65
+        if not Needs.IsMoodFrozen(s) then
+            if not p1.gear.headset and seat.moodPerHour ~= 0 then
+                local moDelta = seat.moodPerHour * 0.5 * Needs.PACE_YIELD_MUL
+                if p1.bgmPlaying and moDelta < 0 then
+                    moDelta = moDelta * 0.65
+                end
+                if moDelta < 0 then
+                    moDelta = moDelta * Skills.HallNoiseMul(s) * (pb and pb.moodSaveMul or 1.0)
+                end
+                if not frozen or moDelta > 0 then
+                    st.mo = clamp(st.mo + moDelta)
+                end
+            elseif seat.moodPerHour > 0 then
+                st.mo = clamp(st.mo + seat.moodPerHour * 0.5 * Needs.PACE_YIELD_MUL)
             end
-            if moDelta < 0 then
-                moDelta = moDelta * Skills.HallNoiseMul(s) * (pb and pb.moodSaveMul or 1.0)
-            end
-            if not frozen or moDelta > 0 then
-                st.mo = clamp(st.mo + moDelta)
-            end
-        elseif seat.moodPerHour > 0 then
-            st.mo = clamp(st.mo + seat.moodPerHour * 0.5)
         end
 
         -- 专属营养师（买断）：清醒时三项任一低于阈值即自动送餐、不走读条；精力与红牛不在此服务内
+        local moodNeedFood = (not Needs.IsMoodFrozen(s)) and (st.mo < Needs.NUTRITIONIST_THRESHOLD)
         if p1.gear.nutritionist
-            and (st.fu < Needs.NUTRITIONIST_THRESHOLD or st.mo < Needs.NUTRITIONIST_THRESHOLD or st.hy < Needs.NUTRITIONIST_THRESHOLD) then
+            and (st.fu < Needs.NUTRITIONIST_THRESHOLD or moodNeedFood or st.hy < Needs.NUTRITIONIST_THRESHOLD) then
             local fu0, mo0, hy0 = st.fu, st.mo, st.hy
             Needs.ApplyFx(s, { fu = 100, mo = 100, hy = 100 })
             p1.ateAt = s.day * 1440 + s.minute
@@ -572,11 +626,11 @@ function Needs.StepSlice(s, rng)
         end
 
         if Clock.IsLateNight(s.minute) then
-            st.he = clamp(st.he - 0.5 * Skills.LateNightHealthMul(s))
-            p1.chronic.insomnia = clamp(p1.chronic.insomnia + 0.5)
+            st.he = clamp(st.he - 0.5 * Skills.LateNightHealthMul(s) * Needs.PACE_YIELD_MUL)
+            p1.chronic.insomnia = clamp(p1.chronic.insomnia + 0.5 * Needs.PACE_YIELD_MUL)
         end
         if st.fu < 15 or st.en < 12 then
-            st.he = clamp(st.he - 0.6)
+            st.he = clamp(st.he - 0.6 * Needs.PACE_YIELD_MUL)
         end
         local cervGain = p1.gear.chairPad and 0.25 or 0.45
         if p1.continuousSitSlices >= 8 then

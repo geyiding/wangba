@@ -19,7 +19,7 @@ local function getDailyLucky()
     return dailyLuckyMod_ or nil
 end
 
-ManualPlay.MANUAL_EN_COST = 3
+ManualPlay.MANUAL_EN_COST = 2
 ManualPlay.MANUAL_IDLE_SEC = 90
 
 -- 全部 12 款游戏均有专属原作级手操玩法
@@ -144,7 +144,8 @@ function ManualPlay.CanAfford(s)
 end
 
 function ManualPlay.ChargeEnergyStep(s, cost, silent, allowGrace)
-    local need = cost or ManualPlay.MANUAL_EN_COST
+    if cost == 0 then return true end
+    local need = (cost ~= nil) and math.max(1, math.floor(cost / 1.5 + 0.5)) or ManualPlay.MANUAL_EN_COST
     if need <= 0 then return true end
     local dl = getDailyLucky()
     local dMods = (dl and s) and dl.GetModifiers(s) or nil

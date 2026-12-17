@@ -1,0 +1,671 @@
+-- ============================================================================
+-- GirlfriendView: 手机 QQ 女友「莉莉」专属聊天室 & 纯图收藏相册（3×2定高分页）
+--   * 聊天流展示：文字气泡 + 点击放大自拍缩略图 + Q版萌系表情包 + 甜蜜CG留档
+--   * 固定高底栏（0px 高度跳变）：随状态切换「回应小需求 / 日常聊两句 / 复合挽回」
+--   * 严格复用 UITheme 正式贴图控件体系（NineSlice + UITheme.Button），零框中框
+-- ============================================================================
+local UI = require("urhox-libs/UI")
+local UITheme = require("ui/UITheme")
+local State = require("core/State")
+local Audio = require("core/AudioService")
+local Data = require("config/GirlfriendData")
+local Girlfriend = require("phase1/Girlfriend")
+local SweetSceneOverlay = require("ui/SweetSceneOverlay")
+
+local GirlfriendView = {}
+
+local MAX_CHAT_SLOTS = 14
+local ALBUM_PAGE_SIZE = 6
+
+local function setVis(w, vis)
+    if not w then return end
+    local show = not not vis
+    if w.SetVisible then w:SetVisible(show) end
+    if w.SetStyle then w:SetStyle({ display = show and "flex" or "none" }) end
+end
+
+-- 右侧我方蓝底气泡背景（独立自定义 NanoVG 绘制，避免纯色 block 判定）
+local MeBubbleBg = UI.Widget:Extend("LilyMeBubbleBgV1")
+function MeBubbleBg:Init(props)
+    props = props or {}
+    props.position = "absolute"
+    props.left = 0
+    props.top = 0
+    props.width = "100%"
+    props.height = "100%"
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+end
+function MeBubbleBg:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 4 or l.h <= 4 then return end
+    nvgSave(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, l.x, l.y, l.w, l.h, 11)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, l.x, l.y, l.x, l.y + l.h,
+        nvgRGBA(66, 158, 252, 255), nvgRGBA(36, 128, 240, 255)))
+    nvgFill(nvg)
+    nvgRestore(nvg)
+end
+
+-- 带右下角轻量放大角标的可点击图片画布
+local PhotoImgWidget = UI.Widget:Extend("LilyPhotoImgWidgetV1")
+function PhotoImgWidget:Init(props)
+    props = props or {}
+    self._src = props.src or ""
+    self._zoomBadge = (props.zoomBadge ~= false)
+    self._radius = props.radius or 10
+    self._fit = props.fit or "cover"
+    props.src = nil
+    props.zoomBadge = nil
+    props.radius = nil
+    props.fit = nil
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+end
+function PhotoImgWidget:SetSource(src, fit)
+    self._src = src or ""
+    if fit then self._fit = fit end
+end
+function PhotoImgWidget:Render(nvg)
+    if not self._src or self._src == "" then return end
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 6 or l.h <= 6 then return end
+    UITheme.DrawImageRounded(nvg, self._src, l.x, l.y, l.w, l.h, self._radius, 1.0, self._fit)
+    if self._zoomBadge then
+        local cx = l.x + l.w - 13
+        local cy = l.y + l.h - 13
+        nvgSave(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, 9)
+        nvgFillColor(nvg, nvgRGBA(18, 24, 38, 175))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx - 1, cy - 1, 3.8)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 240))
+        nvgStrokeWidth(nvg, 1.3)
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx + 1.8, cy + 1.8)
+        nvgLineTo(nvg, cx + 4.4, cy + 4.4)
+        nvgStroke(nvg)
+        nvgRestore(nvg)
+    end
+end
+
+-- 相册九宫格单个方格（格内0文字，锁定态置灰并居中画精致小锁）
+local AlbumCellWidget = UI.Widget:Extend("LilyAlbumCellWidgetV1")
+function AlbumCellWidget:Init(props)
+    props = props or {}
+    self._src = ""
+    self._unlocked = false
+    props.pointerEvents = "none"
+    UI.Widget.Init(self, props)
+end
+function AlbumCellWidget:SetData(src, unlocked)
+    self._src = src or ""
+    self._unlocked = (unlocked == true)
+end
+function AlbumCellWidget:Render(nvg)
+    if not self._src or self._src == "" then return end
+    local l = self:GetAbsoluteLayout()
+    if not l or l.w <= 8 or l.h <= 8 then return end
+    local side = math.floor(math.min(l.w, l.h) * 0.88)
+    local ix = l.x + (l.w - side) * 0.5
+    local iy = l.y + (l.h - side) * 0.5
+    UITheme.DrawImageRounded(nvg, self._src, ix, iy, side, side, 9, self._unlocked and 1.0 or 0.28, "cover")
+    if not self._unlocked then
+        local cx = l.x + l.w * 0.5
+        local cy = l.y + l.h * 0.5
+        nvgSave(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, 13)
+        nvgFillColor(nvg, nvgRGBA(24, 32, 48, 196))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgArc(nvg, cx, cy - 2, 4.2, math.pi, 0, NVG_CW)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 230))
+        nvgStrokeWidth(nvg, 1.5)
+        nvgStroke(nvg)
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, cx - 5.5, cy - 1.5, 11, 8.5, 2)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 230))
+        nvgFill(nvg)
+        nvgRestore(nvg)
+    end
+end
+
+function GirlfriendView.Build(stateRef, callbacks)
+    local cb = callbacks or {}
+    local subTab_ = "chat" -- "chat" | "album"
+    local albumPage_ = 1
+    local lastLogTail_ = nil
+    local pendingScroll_ = 0
+
+    local refs = {
+        subLbl = nil,
+        bonusLbl = nil,
+        tabBtn = nil,
+        chatScroll = nil,
+        slots = {},
+        albumView = nil,
+        albumCells = {},
+        albumInfoLbl = nil,
+        albumPageLbl = nil,
+        btnPrevPage = nil,
+        btnNextPage = nil,
+        dockHintLbl = nil,
+        reqBtnRow = nil,
+        btnAccept = nil,
+        btnDecline = nil,
+        idleBtnRow = nil,
+        btnChat = nil,
+        btnAlbum = nil,
+        reconcileBtnRow = nil,
+        reconcileBtns = {},
+    }
+
+    local function notifyAction()
+        if cb.onAction then cb.onAction() end
+    end
+
+    local function refresh()
+        local s = stateRef and stateRef()
+        if not s or not s.p1 then return end
+        local gf = Girlfriend.Ensure(s)
+        if not gf then return end
+
+        local isChat = (subTab_ == "chat")
+        setVis(refs.chatScroll, isChat)
+        setVis(refs.albumView, not isChat)
+        if refs.tabBtn then
+            refs.tabBtn:SetLabel(isChat and "相册" or "聊天")
+        end
+
+        if gf.brokenUp then
+            refs.subLbl:SetText(string.format("分手 · 修复%d/30", gf.repair or 0))
+            refs.subLbl:SetFontColor(UITheme.PL.amber)
+            refs.bonusLbl:SetText("心情定格")
+            refs.bonusLbl:SetFontColor(UITheme.PL.textDim)
+        else
+            refs.subLbl:SetText(string.format("好感%d · 恋爱中", math.floor(gf.trust or 55)))
+            refs.subLbl:SetFontColor(UITheme.PL.pink)
+            refs.bonusLbl:SetText(string.format("搬砖+%d%%", Girlfriend.GetBonusPct(s)))
+            refs.bonusLbl:SetFontColor(UITheme.PL.pink)
+        end
+
+        if isChat then
+            local logs = gf.logs or {}
+            local startIdx = math.max(1, #logs - MAX_CHAT_SLOTS + 1)
+            for si = 1, MAX_CHAT_SLOTS do
+                local slot = refs.slots[si]
+                local msg = logs[startIdx + si - 1]
+                if msg then
+                    setVis(slot.row, true)
+                    local isMe = (msg.from == "me")
+                    local isSys = (msg.from == "sys")
+                    slot._img = msg.img or msg.sticker or ""
+                    slot._cap = msg.cap or ""
+                    if isSys then
+                        slot.row:SetStyle({ justifyContent = "center" })
+                        setVis(slot.npcBox, false)
+                        setVis(slot.meBox, false)
+                        setVis(slot.photoBox, false)
+                        setVis(slot.sysBox, true)
+                        slot.sysLbl:SetText(msg.text or "")
+                    elseif msg.img or msg.sticker then
+                        slot.row:SetStyle({ justifyContent = "flex-start" })
+                        setVis(slot.npcBox, false)
+                        setVis(slot.meBox, false)
+                        setVis(slot.sysBox, false)
+                        setVis(slot.photoBox, true)
+                        local isSt = (msg.sticker ~= nil)
+                        local pw = isSt and 104 or (msg.isCg and 126 or 168)
+                        local ph = isSt and 104 or (msg.isCg and 204 or 168)
+                        slot.photoBox:SetStyle({ width = pw, height = ph })
+                        slot.photoWidget:SetSource(slot._img, isSt and "contain" or "cover")
+                    elseif isMe then
+                        slot.row:SetStyle({ justifyContent = "flex-end" })
+                        setVis(slot.npcBox, false)
+                        setVis(slot.meBox, true)
+                        setVis(slot.photoBox, false)
+                        setVis(slot.sysBox, false)
+                        slot.meLbl:SetText(msg.text or "")
+                    else
+                        slot.row:SetStyle({ justifyContent = "flex-start" })
+                        setVis(slot.npcBox, true)
+                        setVis(slot.meBox, false)
+                        setVis(slot.photoBox, false)
+                        setVis(slot.sysBox, false)
+                        slot.npcLbl:SetText(msg.text or "")
+                    end
+                else
+                    setVis(slot.row, false)
+                end
+            end
+            local tail = logs[#logs]
+            if tail ~= lastLogTail_ then
+                lastLogTail_ = tail
+                pendingScroll_ = 4
+                if refs.chatScroll and refs.chatScroll.UpdateContentSize then refs.chatScroll:UpdateContentSize() end
+                if refs.chatScroll and refs.chatScroll.ScrollToBottom then refs.chatScroll:ScrollToBottom() end
+            end
+        else
+            local entries = Girlfriend.GetAlbumEntries(s)
+            local totalPages = math.max(1, math.ceil(#entries / ALBUM_PAGE_SIZE))
+            if albumPage_ < 1 then albumPage_ = 1 elseif albumPage_ > totalPages then albumPage_ = totalPages end
+            local unlockedCount = 0
+            for _, e in ipairs(entries) do
+                if e.unlocked then unlockedCount = unlockedCount + 1 end
+            end
+            if refs.albumInfoLbl then
+                refs.albumInfoLbl:SetText(string.format("已收藏 %d/%d", unlockedCount, #entries))
+            end
+            if refs.albumPageLbl then
+                refs.albumPageLbl:SetText(string.format("%d/%d", albumPage_, totalPages))
+            end
+            if refs.btnPrevPage then
+                refs.btnPrevPage:SetBtnDisabled(albumPage_ <= 1)
+                refs.btnPrevPage:SetDisabledHint(albumPage_ <= 1 and "已经是第一页" or nil)
+            end
+            if refs.btnNextPage then
+                refs.btnNextPage:SetBtnDisabled(albumPage_ >= totalPages)
+                refs.btnNextPage:SetDisabledHint(albumPage_ >= totalPages and "已经是最后一页" or nil)
+            end
+
+            local offset = (albumPage_ - 1) * ALBUM_PAGE_SIZE
+            for i = 1, ALBUM_PAGE_SIZE do
+                local cell = refs.albumCells[i]
+                local item = entries[offset + i]
+                if item then
+                    cell._item = item
+                    cell.widget:SetData(item.img, item.unlocked)
+                    cell.bg:SetVisible(true)
+                    cell.widget:SetVisible(true)
+                else
+                    cell._item = nil
+                    cell.widget:SetData("", false)
+                    cell.bg:SetVisible(false)
+                    cell.widget:SetVisible(false)
+                end
+            end
+        end
+
+        -- 固定底栏：严格三态互斥且零高度跳变
+        local hasReq = (not gf.brokenUp) and (gf.activeReq ~= nil)
+        local isBreak = (gf.brokenUp == true)
+        setVis(refs.reqBtnRow, hasReq)
+        setVis(refs.idleBtnRow, (not hasReq) and (not isBreak))
+        setVis(refs.reconcileBtnRow, isBreak)
+
+        if hasReq then
+            local req = gf.activeReq
+            refs.dockHintLbl:SetText(string.format("%s · 需%d精", req.short or "等你陪她", req.enCost or 6))
+            refs.dockHintLbl:SetFontColor(UITheme.PL.pink)
+        elseif isBreak then
+            local left = math.max(0, Data.RECONCILE_DAILY_LIMIT - (gf.todayReconcile or 0))
+            refs.dockHintLbl:SetText(string.format("修复%d/30 · 今日余%d次 · 12~18精", gf.repair or 0, left))
+            refs.dockHintLbl:SetFontColor(UITheme.PL.amber)
+            local en = (s.p1.st and s.p1.st.en) or 0
+            local cash = s.cash or 0
+            for idx, rBtn in ipairs(refs.reconcileBtns) do
+                local cfg = Data.RECONCILE[idx]
+                local ok = left > 0 and en >= cfg.enCost and cash >= (cfg.cashCost or 0)
+                rBtn:SetBtnDisabled(not ok)
+                if not ok then
+                    local hint = (left <= 0) and "今日挽回次数已用完"
+                        or ((en < cfg.enCost) and string.format("需%d点精力", cfg.enCost)
+                        or string.format("现金不足¥%d", cfg.cashCost or 0))
+                    rBtn:SetDisabledHint(hint)
+                else
+                    rBtn:SetDisabledHint(nil)
+                end
+            end
+        else
+            local chatLeft = math.max(0, Data.CHAT_DAILY_LIMIT - (gf.todayChat or 0))
+            refs.dockHintLbl:SetText(string.format("今日已陪%d/3 · 可聊%d次", gf.todayDone or 0, chatLeft))
+            refs.dockHintLbl:SetFontColor(UITheme.PL.textSub)
+            if refs.btnChat then
+                refs.btnChat:SetBtnDisabled(chatLeft <= 0)
+                refs.btnChat:SetDisabledHint(chatLeft <= 0 and "今天已聊过，等她找你" or nil)
+            end
+        end
+    end
+
+    -- 顶栏（固定 50px）
+    local backBtn = UITheme.Button {
+        variant = "light_slate", text = "返回", width = 50, height = 28, paddingHorizontal = 5, fontSize = 12,
+        onClick = function()
+            Audio.Play("wb_click")
+            if subTab_ ~= "chat" then
+                subTab_ = "chat"
+                refresh()
+            elseif cb.onBack then
+                cb.onBack()
+            end
+        end,
+    }
+    local topAvatar = PhotoImgWidget { src = Data.AVATAR, width = 34, height = 34, radius = 17, zoomBadge = false, flexShrink = 0 }
+    local nameLbl = UI.Label {
+        text = Data.NAME, fontSize = 14, color = UITheme.PL.text, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.subLbl = UI.Label {
+        text = "好感55 · 恋爱中", fontSize = 11, color = UITheme.PL.pink, whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.bonusLbl = UI.Label {
+        text = "搬砖+15%", fontSize = 11, color = UITheme.PL.pink, whiteSpace = "nowrap",
+    }
+    local bonusPill = UI.Panel {
+        paddingHorizontal = 5, paddingVertical = 2, borderWidth = 0, backgroundColor = UITheme.C.transparent, flexShrink = 0,
+        children = {
+            UITheme.NineSlice { preset = "light_pill" },
+            refs.bonusLbl,
+        },
+    }
+    refs.tabBtn = UITheme.Button {
+        variant = "light_pink", text = "相册", width = 50, height = 28, paddingHorizontal = 5, fontSize = 12,
+        onClick = function()
+            Audio.Play("wb_click")
+            subTab_ = (subTab_ == "chat") and "album" or "chat"
+            refresh()
+        end,
+    }
+
+    local headerBar = UI.Panel {
+        width = "100%", height = 50, paddingHorizontal = 6, flexShrink = 0,
+        flexDirection = "row", alignItems = "center", gap = 5,
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "light_card_pink" },
+            backBtn,
+            topAvatar,
+            UI.Column {
+                flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 1,
+                children = { nameLbl, refs.subLbl },
+            },
+            bonusPill,
+            refs.tabBtn,
+        },
+    }
+
+    -- 聊天区池（14 个复槽）
+    local slotNodes = {}
+    for si = 1, MAX_CHAT_SLOTS do
+        local slot = {}
+        local npcLbl = UI.Label {
+            text = "", fontSize = 12, color = UITheme.PL.text, width = "100%", whiteSpace = "normal", lineHeight = 1.32,
+        }
+        local npcBox = UI.Panel {
+            width = "82%", maxWidth = "82%", flexShrink = 0, paddingHorizontal = 10, paddingVertical = 7,
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "light_card" },
+                npcLbl,
+            },
+        }
+        local meLbl = UI.Label {
+            text = "", fontSize = 12, color = UITheme.PL.white, width = "100%", whiteSpace = "normal", lineHeight = 1.32,
+        }
+        local meBox = UI.Panel {
+            width = "82%", maxWidth = "82%", flexShrink = 0, paddingHorizontal = 10, paddingVertical = 7,
+            borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                MeBubbleBg {},
+                meLbl,
+            },
+        }
+        local photoW = PhotoImgWidget { src = Data.AVATAR, width = "100%", height = "100%", radius = 10, zoomBadge = true }
+        local photoBox = UI.Panel {
+            width = 160, height = 160, padding = 3, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "light_card" },
+                photoW,
+            },
+            onClick = function()
+                if slot._img and slot._img ~= "" then
+                    Audio.Play("wb_click")
+                    SweetSceneOverlay.OpenPhoto(slot._img, slot._cap or "")
+                end
+            end,
+        }
+        local sysLbl = UI.Label {
+            text = "", fontSize = 10.5, color = UITheme.PL.textSub, whiteSpace = "nowrap",
+        }
+        local sysBox = UI.Panel {
+            paddingHorizontal = 10, paddingVertical = 3, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+            children = {
+                UITheme.NineSlice { preset = "light_pill" },
+                sysLbl,
+            },
+        }
+        local row = UI.Row {
+            width = "100%", flexShrink = 0, justifyContent = "flex-start",
+            children = { npcBox, meBox, photoBox, sysBox },
+        }
+        row:SetVisible(false)
+        slot.row = row
+        slot.npcBox = npcBox
+        slot.npcLbl = npcLbl
+        slot.meBox = meBox
+        slot.meLbl = meLbl
+        slot.photoBox = photoBox
+        slot.photoWidget = photoW
+        slot.sysBox = sysBox
+        slot.sysLbl = sysLbl
+        refs.slots[si] = slot
+        slotNodes[si] = row
+    end
+
+    refs.chatScroll = UI.ScrollView {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0,
+        scrollY = true, contentPadding = 6,
+        children = {
+            UI.Column { width = "100%", gap = 8, children = slotNodes },
+        },
+    }
+
+    -- 相册视图（固定高 3×2 纯图网格 + 分页栏）
+    local albumRows = {}
+    for r = 1, 2 do
+        local rowCells = {}
+        for c = 1, 3 do
+            local idx = (r - 1) * 3 + c
+            local bg = UITheme.NineSlice { preset = "light_card" }
+            local cw = AlbumCellWidget { width = "100%", height = "100%" }
+            local cellObj = { widget = cw, bg = bg, _item = nil }
+            local panel = UI.Panel {
+                width = 92, height = 92, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+                justifyContent = "center", alignItems = "center",
+                children = { bg, cw },
+                onClick = function()
+                    local it = cellObj._item
+                    if not it then return end
+                    Audio.Play("wb_click")
+                    if not it.unlocked then
+                        State.Toast("待解锁：" .. (it.title or "甜蜜回忆"))
+                    elseif it.kind == "cg" then
+                        SweetSceneOverlay.Play(it.img, it.title, it.cap, "相册重温")
+                    else
+                        SweetSceneOverlay.OpenPhoto(it.img, it.cap)
+                    end
+                end,
+            }
+            refs.albumCells[idx] = cellObj
+            rowCells[c] = panel
+        end
+        albumRows[r] = UI.Row { width = "100%", justifyContent = "space-around", alignItems = "center", children = rowCells }
+    end
+
+    refs.albumInfoLbl = UI.Label {
+        text = "已收藏 1/13", fontSize = 11.5, color = UITheme.PL.pink, whiteSpace = "nowrap",
+    }
+    refs.albumPageLbl = UI.Label {
+        text = "1/3", fontSize = 12, color = UITheme.PL.text, whiteSpace = "nowrap",
+    }
+    refs.btnPrevPage = UITheme.Button {
+        variant = "light_slate", text = "上页", width = 62, height = 30, fontSize = 12,
+        onClick = function()
+            Audio.Play("wb_click")
+            albumPage_ = math.max(1, albumPage_ - 1)
+            refresh()
+        end,
+    }
+    refs.btnNextPage = UITheme.Button {
+        variant = "light_slate", text = "下页", width = 62, height = 30, fontSize = 12,
+        onClick = function()
+            Audio.Play("wb_click")
+            albumPage_ = albumPage_ + 1
+            refresh()
+        end,
+    }
+
+    refs.albumView = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0,
+        paddingHorizontal = 4, paddingVertical = 6, justifyContent = "space-between",
+        children = {
+            UI.Row {
+                width = "100%", justifyContent = "space-between", alignItems = "center", paddingHorizontal = 4,
+                children = {
+                    UI.Label { text = "独家甜蜜相册", fontSize = 12.5, color = UITheme.PL.text, whiteSpace = "nowrap" },
+                    refs.albumInfoLbl,
+                },
+            },
+            UI.Column { width = "100%", height = 200, justifyContent = "space-between", children = albumRows },
+            UI.Row {
+                width = "100%", justifyContent = "center", alignItems = "center", gap = 14,
+                children = { refs.btnPrevPage, refs.albumPageLbl, refs.btnNextPage },
+            },
+        },
+    }
+    setVis(refs.albumView, false)
+
+    -- 底部固定高操作坞（82px，零高度跳变）
+    refs.dockHintLbl = UI.Label {
+        text = "今日已陪 0/3 · 可聊 2次", fontSize = 11.5, color = UITheme.PL.textSub,
+        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+    }
+    refs.btnAccept = UITheme.Button {
+        variant = "light_pink", text = "去陪她", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if not s then return end
+            local ok, res = Girlfriend.RespondRequest(s, true, cb.getRng and cb.getRng())
+            if ok and res and res.cg then
+                local rwd = string.format("好感+%d 心情+%d", res.trustGain or 5, res.moodGain or 15)
+                SweetSceneOverlay.Play(res.cg.img, res.cg.title, res.cg.cap, rwd)
+            end
+            refresh()
+            notifyAction()
+        end,
+    }
+    refs.btnDecline = UITheme.Button {
+        variant = "light_slate", text = "先忙会", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if not s then return end
+            Girlfriend.RespondRequest(s, false, cb.getRng and cb.getRng(), false)
+            refresh()
+            notifyAction()
+        end,
+    }
+    refs.reqBtnRow = UI.Row {
+        width = "100%", height = 36, gap = 8, flexShrink = 0,
+        children = { refs.btnAccept, refs.btnDecline },
+    }
+
+    refs.btnChat = UITheme.Button {
+        variant = "light_pink", text = "聊两句", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
+        onClick = function()
+            local s = stateRef and stateRef()
+            if not s then return end
+            Girlfriend.DoCasualChat(s, cb.getRng and cb.getRng())
+            subTab_ = "chat"
+            refresh()
+            notifyAction()
+        end,
+    }
+    refs.btnAlbum = UITheme.Button {
+        variant = "light_slate", text = "看相册", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
+        onClick = function()
+            Audio.Play("wb_click")
+            subTab_ = "album"
+            refresh()
+        end,
+    }
+    refs.idleBtnRow = UI.Row {
+        width = "100%", height = 36, gap = 8, flexShrink = 0,
+        children = { refs.btnChat, refs.btnAlbum },
+    }
+
+    local recVariants = { "light_pink", "light_blue", "light_green" }
+    for idx, rCfg in ipairs(Data.RECONCILE) do
+        local rBtn = UITheme.Button {
+            variant = recVariants[idx] or "light_pink",
+            text = rCfg.label,
+            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13,
+            onClick = function()
+                local s = stateRef and stateRef()
+                if not s then return end
+                local ok, res = Girlfriend.DoReconcile(s, rCfg.id, cb.getRng and cb.getRng())
+                if ok and res and res.reunited and res.cg then
+                    SweetSceneOverlay.Play(res.cg.img, res.cg.title, res.cg.cap, "心情已解冻")
+                end
+                subTab_ = "chat"
+                refresh()
+                notifyAction()
+            end,
+        }
+        refs.reconcileBtns[idx] = rBtn
+    end
+    refs.reconcileBtnRow = UI.Row {
+        width = "100%", height = 36, gap = 6, flexShrink = 0,
+        children = refs.reconcileBtns,
+    }
+
+    local bottomDock = UI.Panel {
+        width = "100%", height = 82, paddingHorizontal = 10, paddingVertical = 8, flexShrink = 0,
+        flexDirection = "column", justifyContent = "space-between",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
+        children = {
+            UITheme.NineSlice { preset = "light_card" },
+            refs.dockHintLbl,
+            refs.reqBtnRow,
+            refs.idleBtnRow,
+            refs.reconcileBtnRow,
+        },
+    }
+
+    local view = UI.Column {
+        width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, gap = 6, paddingBottom = 2,
+        children = {
+            headerBar,
+            refs.chatScroll,
+            refs.albumView,
+            bottomDock,
+        },
+    }
+
+    return {
+        view = view,
+        refresh = refresh,
+        openChat = function()
+            subTab_ = "chat"
+            lastLogTail_ = nil
+            pendingScroll_ = 4
+            refresh()
+        end,
+        openAlbum = function()
+            subTab_ = "album"
+            refresh()
+        end,
+        tickLive = function()
+            if subTab_ == "chat" and pendingScroll_ > 0 and refs.chatScroll then
+                pendingScroll_ = pendingScroll_ - 1
+                if refs.chatScroll.UpdateContentSize then refs.chatScroll:UpdateContentSize() end
+                if refs.chatScroll.ScrollToBottom then refs.chatScroll:ScrollToBottom() end
+            end
+        end,
+    }
+end
+
+return GirlfriendView

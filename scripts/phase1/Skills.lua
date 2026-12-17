@@ -182,6 +182,8 @@ Skills.MILESTONES = {
     { id = "m_sniper_profit", name = "顶级号贩子", desc = "抢注转手累计净赚 ¥800",       rewardPts = 4, target = 800,   get = function(s) return math.floor(statVal(s, "sniperProfit")) end },
     { id = "m_auction_5",  name = "版本材料倒爷", desc = "拍卖行盈利出货完成 5 笔",     rewardPts = 2, target = 5,     get = function(s) return statVal(s, "auctionWins") end },
     { id = "m_auction_profit", name = "跨服黑市大户", desc = "拍卖倒爷累计净赚 ¥1,200",   rewardPts = 5, target = 1200,  get = function(s) return math.floor(statVal(s, "auctionProfit")) end },
+    { id = "m_lily_5",         name = "贴心好男友",   desc = "累计回应莉莉 5 次日常需求",   rewardPts = 2, target = 5,     get = function(s) return (s.p1 and s.p1.girlfriend and s.p1.girlfriend.totalDone) or 0 end },
+    { id = "m_lily_album",     name = "满册甜回忆",   desc = "收藏 8 张莉莉自拍或甜蜜CG",   rewardPts = 3, target = 8,     get = function(s) return (s.p1 and s.p1.girlfriend and s.p1.girlfriend.album and #s.p1.girlfriend.album) or 0 end },
 }
 
 local MILESTONE_MAP = {}

@@ -28,6 +28,7 @@ local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
 local LifeFriends = require("phase1/LifeFriends")
 local ShortVideo = require("phase1/ShortVideo")
+local Girlfriend = require("phase1/Girlfriend")
 local Tasks = require("phase1/Tasks")
 local CafeSim = require("phase2/CafeSim")
 local CafeMystery = require("phase2/CafeMystery")
@@ -58,6 +59,7 @@ local BossOpsModal = require("ui/BossOpsModal")
 local RivalWarModal = require("ui/RivalWarModal")
 local EsportsMatchModal = require("ui/EsportsMatchModal")
 local EsportsBattleModal = require("ui/EsportsBattleModal")
+local SweetSceneOverlay = require("ui/SweetSceneOverlay")
 local SleepCutsceneOverlay = require("ui/SleepCutsceneOverlay")
 local PanDianGoalModal = require("ui/PanDianGoalModal")
 local TutorialGuide = require("ui/TutorialGuide")
@@ -76,7 +78,7 @@ local DailyMorningModal = require("ui/DailyMorningModal")
 local ModalRouter = require("ui/ModalRouter")
 
 local CONFIG = {
-    Title = "网吧搬砖模拟器",
+    Title = "我要买下这个网吧",
     DesignW = 390,
     DesignH = 680,
 }
@@ -121,6 +123,7 @@ local function SyncScreens()
         RivalWarModal.Close()
         EsportsMatchModal.Close()
         EsportsBattleModal.Close()
+        SweetSceneOverlay.Close()
         SleepCutsceneOverlay.Close()
         PanDianGoalModal.Close()
         LeaderboardModal.Close()
@@ -150,6 +153,7 @@ local function SyncScreens()
             ConsumeModal.CancelSilent()
             DialogChatModal.Close()
             EsportsBattleModal.Close()
+            SweetSceneOverlay.Close()
             SleepCutsceneOverlay.Close()
             PanDianGoalModal.Close()
         else
@@ -188,6 +192,7 @@ local MODAL_GUARDS = {
     function() return RivalWarModal.IsOpen() end,
     function() return EsportsMatchModal.IsOpen() end,
     function() return EsportsBattleModal.IsOpen() end,
+    function() return SweetSceneOverlay.IsOpen() end,
     function() return SleepCutsceneOverlay.IsOpen() end,
     function() return PanDianGoalModal.IsOpen() end,
     function() return ConsumeModal.IsOpen() end,
@@ -602,7 +607,9 @@ local function BuildRootUI()
         end,
         onSleep = function(optId)
             if GameEngine.RestAndAdvance(optId) then
-                SleepCutsceneOverlay.Play(optId, nil, RefreshAllHud)
+                local sceneId = State.runtime.lastSleepScene or optId
+                State.runtime.lastSleepScene = nil
+                SleepCutsceneOverlay.Play(sceneId, nil, RefreshAllHud)
             end
             RefreshAllHud()
         end,
@@ -823,6 +830,7 @@ local function BuildRootUI()
             RivalWarModal.Close()
             EsportsMatchModal.Close()
             EsportsBattleModal.Close()
+            SweetSceneOverlay.Close()
             SleepCutsceneOverlay.Close()
             PanDianGoalModal.Close()
             LeaderboardModal.Close()
@@ -859,6 +867,7 @@ local function BuildRootUI()
             RivalWarModal.Close()
             EsportsMatchModal.Close()
             EsportsBattleModal.Close()
+            SweetSceneOverlay.Close()
             SleepCutsceneOverlay.Close()
             PanDianGoalModal.Close()
             LeaderboardModal.Close()
@@ -931,6 +940,7 @@ local function BuildRootUI()
     rootChildren[#rootChildren + 1] = LootDropOverlay.Build()
     rootChildren[#rootChildren + 1] = CashFxOverlay.Build(function() HudP1.PulseCash() end)
     rootChildren[#rootChildren + 1] = AdService.BuildOverlay()
+    rootChildren[#rootChildren + 1] = SweetSceneOverlay.Build()
     rootChildren[#rootChildren + 1] = SleepCutsceneOverlay.Build()
 
     return UI.Panel {
@@ -1084,6 +1094,10 @@ function Start()
         LifeFriends = LifeFriends,
         ShortVideo = ShortVideo,
         EsportsBattleModal = EsportsBattleModal,
+        Needs = Needs,
+        Girlfriend = Girlfriend,
+        GirlfriendData = require("config/GirlfriendData"),
+        SweetSceneOverlay = SweetSceneOverlay,
         SleepCutsceneOverlay = SleepCutsceneOverlay,
         PanDianGoalModal = PanDianGoalModal,
         LeaderboardService = LeaderboardService,
@@ -1135,12 +1149,12 @@ function HandleUpdate(eventType, eventData)
     local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or phoneBlocking
         or CrewModal.IsOpen() or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
         or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
-        or EsportsBattleModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
+        or EsportsBattleModal.IsOpen() or SweetSceneOverlay.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
         or LeaderboardModal.IsOpen() or DailyMorningModal.IsOpen() or WorkModeGuideModal.IsOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen() or AdService.IsShowing()
+        or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen() or AdService.IsShowing() or SweetSceneOverlay.IsOpen()
         or (PcDesktopModal.HasInlineLiveEvent and PcDesktopModal.HasInlineLiveEvent())
         or (pcOpen and not pcLive and not (PhoneModal.IsOpen() and hasRunningWins))
         or (PhoneModal.IsOpen() and not hasRunningWins)
@@ -1162,6 +1176,7 @@ function HandleUpdate(eventType, eventData)
     PhoneModal.Update(dt)
     EsportsBattleModal.Update(dt)
     SleepCutsceneOverlay.Update(dt)
+    SweetSceneOverlay.Update(dt)
     AdService.Update(dt)
     LeaderboardService.Tick(dt)
     HudP1.Update(dt)
@@ -1230,7 +1245,7 @@ function HandleUpdate(eventType, eventData)
     end
     CornerPopupOverlay.Update(dt, modalBlocksPopup)
 
-    local canModalInterrupt = not NarrativeModals.IsOpen() and not SleepCutsceneOverlay.IsOpen()
+    local canModalInterrupt = not NarrativeModals.IsOpen() and not SleepCutsceneOverlay.IsOpen() and not SweetSceneOverlay.IsOpen()
         and not PanDianGoalModal.IsOpen() and not EsportsBattleModal.IsOpen()
         and not AdService.IsShowing() and not InteractiveAlertModal.IsOpen()
         and not SystemModals.IsOpen() and not ModalGrid.IsOpen()
@@ -1367,6 +1382,28 @@ function HandleUpdate(eventType, eventData)
                 duration = 16,
                 onOpen = function()
                     ReceptionModal.OpenNightShiftEntry()
+                    RefreshAllHud()
+                end,
+            }, modalBlocksPopup)
+        end
+    end
+    if rt.pendingLilyNotice then
+        local ln = rt.pendingLilyNotice
+        rt.pendingLilyNotice = nil
+        if sNow and not Girlfriend.IsMoodFrozen(sNow) then
+            CornerPopupOverlay.Enqueue({
+                kind = "lily",
+                priority = 4,
+                dedupeKey = "lily_msg",
+                tag = "特别关心 · 莉莉",
+                icon = "Textures/ui_hd/lily/lily_avatar.png",
+                title = ln.title or "莉莉发来消息",
+                sub = ln.sub or "等你陪她聊两句",
+                openLabel = "去看消息",
+                closeLabel = "稍后回",
+                duration = 15,
+                onOpen = function()
+                    PhoneModal.Open("lily")
                     RefreshAllHud()
                 end,
             }, modalBlocksPopup)

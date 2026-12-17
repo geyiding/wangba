@@ -37,6 +37,7 @@ local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
 local LifeFriends = require("phase1/LifeFriends")
 local ShortVideo = require("phase1/ShortVideo")
+local Girlfriend = require("phase1/Girlfriend")
 local Tasks = require("phase1/Tasks")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
@@ -92,6 +93,7 @@ function GameEngine.StartNewGame(originId)
     IdSniper.RefreshDaily(s, GameEngine.rng, true)
     AuctionFlip.Ensure(s, GameEngine.rng)
     LifeFriends.Ensure(s)
+    Girlfriend.Ensure(s)
     ShortVideo.Ensure(s, GameEngine.rng)
     DailyLucky.OnMorning(s, GameEngine.rng)
     Tasks.Ensure(s)
@@ -112,6 +114,7 @@ function GameEngine.LoadStateIntoPlay(loadedState)
         IdSniper.Ensure(loadedState, GameEngine.rng)
         AuctionFlip.Ensure(loadedState, GameEngine.rng)
         LifeFriends.Ensure(loadedState)
+        Girlfriend.Ensure(loadedState)
         ShortVideo.Ensure(loadedState, GameEngine.rng)
         Tasks.Ensure(loadedState)
     end
@@ -1041,6 +1044,7 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
             end
             Studio.SettleDaily(s, GameEngine.rng)
             Crew.OnNewDay(s, GameEngine.rng)
+            Girlfriend.OnNewDay(s, GameEngine.rng)
             if GameEngine.TickLoanDaily then GameEngine.TickLoanDaily(s) end
             PanDian.OnDayPassed(s, 0, GameEngine.rng)
             PanDian.TickDailyValuation(s, GameEngine.rng)
@@ -1087,6 +1091,7 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         Market.ProcessDuePayouts(s)
         if GameEngine.TickBoostDispatch then GameEngine.TickBoostDispatch(s) end
         PrivateBoss.TickMinute(s, GameEngine.rng)
+        Girlfriend.TickMinute(s, GameEngine.rng)
         Crew.TickMinute(s, GameEngine.rng)
         EsportsApp.TickMinute(s, GameEngine.rng)
         if allowRandomEvents then
@@ -2182,7 +2187,7 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
         if not GameEngine.IsTimeFlowing(s) then
             return nil
         end
-        local speed = s.p1.sleeping and 60 or (2 * (s.speedMul or 1))
+        local speed = s.p1.sleeping and 60 or ((2.0 / Needs.PACE_DURABILITY) * (s.speedMul or 1))
         clockAccum = clockAccum + cdt * speed
         while clockAccum >= 1 do
             clockAccum = clockAccum - 1

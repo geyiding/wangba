@@ -261,7 +261,7 @@ function Work.CanOpenWindow(s, key, extraOpts)
         return false, string.format("电脑最多同时开 %d 个游戏窗口", maxWin)
     end
 
-    if g.key == "companion" and (st.mo or 0) < (g.minMood or 45) then
+    if g.key == "companion" and (not Needs.IsMoodFrozen(s)) and (st.mo or 0) < (g.minMood or 45) then
         return false, string.format("陪玩需心情≥%d才能开麦（当前%d）", g.minMood or 45, math.floor(st.mo or 0))
     end
 
@@ -357,7 +357,7 @@ function Work.GoldPerHour(s)
     local cycleMul = Clock.GetCycle(s.day).goldMul or 1.0
     local boomMul = Market.GetGameBoom(s, "gold")
     local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
-    local wan = 11.4 * skillFactor * seat.eff * eff * dualMul * rigMul * gearMul * cycleMul * boomMul * Skills.WorkYieldMul(s) * colMul
+    local wan = 11.4 * skillFactor * seat.eff * eff * dualMul * rigMul * gearMul * cycleMul * boomMul * Skills.WorkYieldMul(s) * colMul * Needs.PACE_YIELD_MUL
     return wan * Market.GetPrice(s, "gold"), wan
 end
 
@@ -530,7 +530,7 @@ function Work.OpenWindow(s, key, extraOpts)
             OrderGroup.OnOrderClaimedByPlayer(s, ord)
         end
     elseif key == "companion" then
-        if p1.st.mo < (g.minMood or 45) then
+        if (not Needs.IsMoodFrozen(s)) and p1.st.mo < (g.minMood or 45) then
             State.Toast("心情太差 (<45) 接不了语音陪玩单")
             return false
         end
@@ -1117,7 +1117,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             end
             if rng:Next() < winRate then
                 local rawPay = rew + math.floor((p1.skill.boost or 5) * 0.28)
-                rawPay = math.floor(rawPay * Skills.BoostPayMul(s) * boomMul * rigMul + 0.5)
+                rawPay = math.floor(rawPay * Skills.BoostPayMul(s) * boomMul * rigMul * Needs.PACE_YIELD_MUL * Needs.GetMoodBonusMul(s) + 0.5)
                 if tier == "whale" or tier == "gamble" or (p1.phoneBuffs and p1.phoneBuffs.feijieBoostOrder) then
                     rawPay = math.floor(rawPay * Skills.BossOrderMul(s) + 0.5)
                 end
@@ -1213,7 +1213,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
 
     elseif act == "companion" then
         -- 特色4：比心连麦——0粉冷启动几乎无收益，靠心情与开麦攒粉丝后循序渐进迎来打赏暴涨！
-        if p1.st.mo < 30 then
+        if (not Needs.IsMoodFrozen(s)) and p1.st.mo < 30 then
             stopThis()
             State.Toast("心情跌破30，声音太丧无法继续语音连麦")
             logFn("心情见底嗓子哑了，暂停连麦接单")
@@ -1222,7 +1222,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         gainSkill(p1, "companion", 0.85, s)
         checkSkillFameMilestone(s, "companion")
         local fans = p1.companionFans or 0
-        local moodFactor = math.max(0, ((p1.st.mo or 50) - 40) / 60.0)
+        local effMo = Needs.IsMoodFrozen(s) and 50 or (p1.st.mo or 50)
+        local moodFactor = math.max(0, (effMo - 40) / 60.0)
         local bossBuff = (p1.phoneBuffs and (p1.phoneBuffs.bossladySlices or 0) > 0)
         local haogeBuff = (p1.phoneBuffs and (p1.phoneBuffs.haogeSlices or 0) > 0)
 
@@ -1249,7 +1250,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local basePay, tip = 0, 0
         local haogeRocket = false
         local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
-        local compCashMul = boomMul * rigMul * (1.0 + (pb.compBonus or 0)) * colMul
+        local compCashMul = boomMul * rigMul * (1.0 + (pb.compBonus or 0)) * colMul * Needs.PACE_YIELD_MUL * Needs.GetMoodBonusMul(s)
         if fans < 100 then
             basePay = (rng:Next() < (0.35 * roundMul)) and math.floor(2 * roundMul * compCashMul + 0.5) or 0
             if rng:Next() < ((0.06 + moodFactor * 0.04) * roundMul) then
@@ -1327,7 +1328,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local subMul = ((sameActCount or 1) >= 2 and win and firstPrivWin and win ~= firstPrivWin) and 0.85 or 1.0
         local skBonus = 1 + (p1.skill.private or 0) * 0.003
         local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
-        local wan = (11 + rng:Next() * 8) * roundMul * skBonus * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * subMul * colMul
+        local wan = (11 + rng:Next() * 8) * roundMul * skBonus * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * subMul * colMul * Needs.PACE_YIELD_MUL
         gainSkill(p1, "private", 0.80, s)
         checkSkillFameMilestone(s, "private")
         Market.AddCurrency(s, "private", wan)
@@ -1362,7 +1363,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         -- 特色6：梦幻按开买号——每开 ¥1,160（五开合计 ¥5,800），日常稳产 + 低频高值极品神装(2.5%/轮 · ¥960~2,040)
         local sk = p1.skill.account or 5
         local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
-        local basePay = (12.5 + sk * 0.11) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul
+        local basePay = (12.5 + sk * 0.11) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul * Needs.PACE_YIELD_MUL
         local cashPay = math.floor(basePay + 0.5)
         gainSkill(p1, "account", 0.90, s)
         checkSkillFameMilestone(s, "account")
@@ -1371,7 +1372,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local luckyDrop = rng:Next() < rareChance
         local rareBonus = 0
         if luckyDrop then
-            rareBonus = math.floor((960 + rng:Next() * 1080) * colMul + 0.5)
+            rareBonus = math.floor((960 + rng:Next() * 1080) * colMul * Needs.PACE_YIELD_MUL + 0.5)
             local rarePool = {
                 { name = "130级无级别限制武器", icon = "Textures/ui_hd/market/mkt_cbg_blade_god.png" },
                 { name = "高级必杀兽诀",       icon = "Textures/ui_hd/market/mkt_dnf_mythic.png" },
@@ -1421,7 +1422,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local ag = Games.Get(act)
         local sk = p1.skill[act] or 5
         local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
-        local basePay = (11.5 + sk * 0.14) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul
+        local basePay = (11.5 + sk * 0.14) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul * Needs.PACE_YIELD_MUL
         local cashPay = math.max(2, math.floor(basePay + 0.5))
         gainSkill(p1, act, 0.95, s)
         checkSkillFameMilestone(s, act)
@@ -1429,7 +1430,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
 
         local bonusCash = 0
         if rng:Next() < 0.12 then
-            bonusCash = math.floor(16 + rng:Next() * 18 + 0.5)
+            bonusCash = math.floor((16 + rng:Next() * 18) * Needs.PACE_YIELD_MUL + 0.5)
         end
         local totalCash = cashPay + bonusCash
         s.cash = s.cash + totalCash

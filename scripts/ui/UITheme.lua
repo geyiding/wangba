@@ -39,6 +39,7 @@ UITheme.PL = {
     green         = { 20, 144, 84, 255 },
     red           = { 210, 50, 62, 255 },
     pink          = { 184, 56, 132, 255 },
+    pinkSoft      = { 255, 236, 244, 255 },
     white         = { 255, 255, 255, 255 },
     divider       = { 202, 214, 232, 185 },
     chatBg        = { 232, 240, 252, 255 },
@@ -61,6 +62,7 @@ UITheme.VARIANTS = {
     light_slate = { line = { 176, 196, 224 }, tint = { 255, 255, 255 }, glow = { 210, 226, 248 }, text = { 32, 46, 70, 255 } },
     light_blue  = { line = { 108, 178, 255 }, tint = { 36, 132, 246 },  glow = { 56, 152, 255 },  text = { 255, 255, 255, 255 } },
     light_green = { line = { 94, 206, 146 },  tint = { 30, 166, 98 },   glow = { 46, 186, 114 },  text = { 255, 255, 255, 255 } },
+    light_pink  = { line = { 248, 152, 188 }, tint = { 236, 86, 146 },  glow = { 244, 118, 172 }, text = { 255, 255, 255, 255 } },
 }
 
 function UITheme.ButtonTextColor(variant)
@@ -140,13 +142,14 @@ local PRESET_TO_BTN_VARIANT = {
     btn_light_slate = "light_slate",
     btn_light_blue  = "light_blue",
     btn_light_green = "light_green",
+    btn_light_pink  = "light_pink",
 }
 
 local function drawGlassButton(nvg, x, y, w, h, variant, opt, op)
     local v = UITheme.VARIANTS[variant or "gold"] or UITheme.VARIANTS.gold
     local isGold = (variant == "gold" or variant == "primary")
     local isDark = (variant == "slate" or variant == "dark")
-    local isLightSurface = (variant == "light_slate" or variant == "light_blue" or variant == "light_green")
+    local isLightSurface = (variant == "light_slate" or variant == "light_blue" or variant == "light_green" or variant == "light_pink")
     local r = math.min(10, h * 0.28)
     local yOff = opt.pressed and 1.2 or 0
     local by = y + yOff
@@ -174,6 +177,10 @@ local function drawGlassButton(nvg, x, y, w, h, variant, opt, op)
             nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
                 nvgRGBA(48, 148, 255, clampAlpha(255, op)),
                 nvgRGBA(24, 112, 232, clampAlpha(255, op))))
+        elseif variant == "light_pink" then
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
+                nvgRGBA(246, 108, 162, clampAlpha(255, op)),
+                nvgRGBA(224, 68, 132, clampAlpha(255, op))))
         else
             nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by, x, by + bh,
                 nvgRGBA(40, 180, 108, clampAlpha(255, op)),
@@ -332,18 +339,24 @@ function UITheme.DrawGlass(nvg, presetName, x, y, w, h, opt)
         return
     end
 
-    if presetName == "light_card" or presetName == "light_card_sel" then
+    if presetName == "light_card" or presetName == "light_card_sel" or presetName == "light_card_pink" then
         local isSel = (presetName == "light_card_sel")
+        local isPink = (presetName == "light_card_pink")
         local r = math.min(12, h * 0.22)
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, x, y + 1.5, w, h, r)
         nvgFillPaint(nvg, nvgBoxGradient(nvg, x, y, w, h, r, 7,
-            nvgRGBA(40, 72, 124, clampAlpha(34, op)), nvgRGBA(40, 72, 124, 0)))
+            isPink and nvgRGBA(190, 68, 128, clampAlpha(30, op)) or nvgRGBA(40, 72, 124, clampAlpha(34, op)),
+            nvgRGBA(40, 72, 124, 0)))
         nvgFill(nvg)
 
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, x, y, w, h, r)
-        if isSel then
+        if isPink then
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+                nvgRGBA(255, 248, 251, clampAlpha(255, op)),
+                nvgRGBA(255, 234, 243, clampAlpha(255, op))))
+        elseif isSel then
             nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
                 nvgRGBA(255, 253, 244, clampAlpha(255, op)),
                 nvgRGBA(255, 246, 222, clampAlpha(255, op))))
@@ -354,8 +367,10 @@ function UITheme.DrawGlass(nvg, presetName, x, y, w, h, opt)
 
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, x + 0.5, y + 0.5, w - 1, h - 1, r)
-        nvgStrokeColor(nvg, isSel and nvgRGBA(232, 162, 32, clampAlpha(248, op)) or nvgRGBA(186, 204, 230, clampAlpha(245, op)))
-        nvgStrokeWidth(nvg, isSel and 1.5 or 1.2)
+        nvgStrokeColor(nvg,
+            isPink and nvgRGBA(242, 170, 198, clampAlpha(248, op))
+            or (isSel and nvgRGBA(232, 162, 32, clampAlpha(248, op)) or nvgRGBA(186, 204, 230, clampAlpha(245, op))))
+        nvgStrokeWidth(nvg, (isSel or isPink) and 1.4 or 1.2)
         nvgStroke(nvg)
         return
     end
@@ -1161,11 +1176,12 @@ local function variantToPreset(v)
     if v == "light_slate" then return "btn_light_slate" end
     if v == "light_blue" then return "btn_light_blue" end
     if v == "light_green" then return "btn_light_green" end
+    if v == "light_pink" then return "btn_light_pink" end
     return "btn_slate"
 end
 
 local function isLightVariant(v)
-    return v == "light_slate" or v == "light_blue" or v == "light_green"
+    return v == "light_slate" or v == "light_blue" or v == "light_green" or v == "light_pink"
 end
 
 function UITheme.Button(opts)

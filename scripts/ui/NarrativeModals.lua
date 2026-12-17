@@ -17,6 +17,7 @@ local Studio = require("phase1/Studio")
 local PanDian = require("phase1/PanDian")
 local NpcStories = require("phase1/NpcStories")
 local Needs = require("phase1/Needs")
+local Girlfriend = require("phase1/Girlfriend")
 local Market = require("phase1/Market")
 local CafeSim = require("phase2/CafeSim")
 local Expansion = require("phase2/Expansion")
@@ -122,6 +123,8 @@ function RestChoiceCard:Init(props)
     self._title = props.title or ""
     self._price = props.price or "免费"
     self._tag = props.tag or ""
+    self._lockTag = "现金不足"
+    self._badge = ""
     self._isFree = props.isFree == true
     self._selected = false
     self._disabled = false
@@ -133,6 +136,8 @@ function RestChoiceCard:SetCardData(d)
     self._title = d.title or ""
     self._price = d.price or ""
     self._tag = d.tag or ""
+    self._lockTag = d.lockTag or "现金不足"
+    self._badge = d.badge or ""
     self._isFree = d.isFree == true
     self._selected = d.selected == true
     self._disabled = d.disabled == true
@@ -164,7 +169,7 @@ function RestChoiceCard:Render(nvg)
     nvgRoundedRect(nvg, l.x + 1, l.y + 1, l.w - 2, l.h - 2, r)
     if self._selected then
         nvgStrokeWidth(nvg, 2.3)
-        nvgStrokeColor(nvg, nvgRGBA(255, 212, 86, 250))
+        nvgStrokeColor(nvg, (self._badge ~= "" and nvgRGBA(248, 126, 176, 252)) or nvgRGBA(255, 212, 86, 250))
     elseif self._disabled then
         nvgStrokeWidth(nvg, 1.0)
         nvgStrokeColor(nvg, nvgRGBA(135, 145, 165, 90))
@@ -190,14 +195,25 @@ function RestChoiceCard:Render(nvg)
         nvgStroke(nvg)
     elseif self._disabled then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, l.x + 6, l.y + 6, 48, 16, 8)
+        nvgRoundedRect(nvg, l.x + 6, l.y + 6, 58, 16, 8)
         nvgFillColor(nvg, nvgRGBA(168, 38, 46, 224))
         nvgFill(nvg)
         nvgFontFace(nvg, UITheme.fontFace or "sans")
         nvgFontSize(nvg, 9.5)
         nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
         nvgFillColor(nvg, nvgRGBA(255, 232, 232, 255))
-        nvgText(nvg, l.x + 30, l.y + 14, "现金不足", nil)
+        nvgText(nvg, l.x + 35, l.y + 14, self._lockTag, nil)
+    end
+    if (not self._disabled) and self._badge ~= "" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x + 6, l.y + 6, 36, 16, 8)
+        nvgFillColor(nvg, nvgRGBA(232, 78, 138, 228))
+        nvgFill(nvg)
+        nvgFontFace(nvg, UITheme.fontFace or "sans")
+        nvgFontSize(nvg, 9.5)
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+        nvgFillColor(nvg, nvgRGBA(255, 246, 250, 255))
+        nvgText(nvg, l.x + 24, l.y + 14, self._badge, nil)
     end
 
     -- 底部渠道名、价签、核心增益徽章
@@ -217,7 +233,7 @@ function RestChoiceCard:Render(nvg)
     nvgText(nvg, cx, l.y + l.h - 29, self._price, nil)
 
     if self._tag ~= "" then
-        local pw = math.min(l.w - 10, 74)
+        local pw = math.min(l.w - 8, 86)
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, cx - pw * 0.5, l.y + l.h - 19, pw, 14, 7)
         nvgFillColor(nvg, nvgRGBA(28, 42, 68, 205))
@@ -412,6 +428,8 @@ function RestChoiceCard:Init(props)
     self._title = props.title or ""
     self._price = props.price or "免费"
     self._tag = props.tag or ""
+    self._lockTag = "现金不足"
+    self._badge = ""
     self._isFree = props.isFree == true
     self._selected = false
     self._disabled = false
@@ -423,6 +441,8 @@ function RestChoiceCard:SetCardData(d)
     self._title = d.title or ""
     self._price = d.price or ""
     self._tag = d.tag or ""
+    self._lockTag = d.lockTag or "现金不足"
+    self._badge = d.badge or ""
     self._isFree = d.isFree == true
     self._selected = d.selected == true
     self._disabled = d.disabled == true
@@ -454,7 +474,7 @@ function RestChoiceCard:Render(nvg)
     nvgRoundedRect(nvg, l.x + 1, l.y + 1, l.w - 2, l.h - 2, r)
     if self._selected then
         nvgStrokeWidth(nvg, 2.3)
-        nvgStrokeColor(nvg, nvgRGBA(255, 212, 86, 250))
+        nvgStrokeColor(nvg, (self._badge ~= "" and nvgRGBA(248, 126, 176, 252)) or nvgRGBA(255, 212, 86, 250))
     elseif self._disabled then
         nvgStrokeWidth(nvg, 1.0)
         nvgStrokeColor(nvg, nvgRGBA(135, 145, 165, 90))
@@ -480,14 +500,25 @@ function RestChoiceCard:Render(nvg)
         nvgStroke(nvg)
     elseif self._disabled then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, l.x + 6, l.y + 6, 48, 16, 8)
+        nvgRoundedRect(nvg, l.x + 6, l.y + 6, 58, 16, 8)
         nvgFillColor(nvg, nvgRGBA(168, 38, 46, 224))
         nvgFill(nvg)
         nvgFontFace(nvg, UITheme.fontFace or "sans")
         nvgFontSize(nvg, 9.5)
         nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
         nvgFillColor(nvg, nvgRGBA(255, 232, 232, 255))
-        nvgText(nvg, l.x + 30, l.y + 14, "现金不足", nil)
+        nvgText(nvg, l.x + 35, l.y + 14, self._lockTag, nil)
+    end
+    if (not self._disabled) and self._badge ~= "" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, l.x + 6, l.y + 6, 36, 16, 8)
+        nvgFillColor(nvg, nvgRGBA(232, 78, 138, 228))
+        nvgFill(nvg)
+        nvgFontFace(nvg, UITheme.fontFace or "sans")
+        nvgFontSize(nvg, 9.5)
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
+        nvgFillColor(nvg, nvgRGBA(255, 246, 250, 255))
+        nvgText(nvg, l.x + 24, l.y + 14, self._badge, nil)
     end
 
     -- 底部渠道名、价签、核心增益徽章
@@ -507,7 +538,7 @@ function RestChoiceCard:Render(nvg)
     nvgText(nvg, cx, l.y + l.h - 29, self._price, nil)
 
     if self._tag ~= "" then
-        local pw = math.min(l.w - 10, 74)
+        local pw = math.min(l.w - 8, 86)
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, cx - pw * 0.5, l.y + l.h - 19, pw, 14, 7)
         nvgFillColor(nvg, nvgRGBA(28, 42, 68, 205))
@@ -529,8 +560,11 @@ function NarrativeModals.BuildAll(onActionRefresh)
         local prewarm = {
             "Textures/ui_hd/sleep/sleep_seat_night.png",
             "Textures/ui_hd/sleep/sleep_hostel_night.png",
-            "Textures/ui_hd/sleep/sleep_bath_night.png",
+            "Textures/ui_hd/sleep/sleep_hotel_night.png",
             "Textures/ui_hd/sleep/sleep_home_night.png",
+            "Textures/ui_hd/lily/cg_sleep.png",
+            "Textures/ui_hd/lily/cg_sleep_morning.png",
+            "Textures/ui_hd/lily/selfie_08.png",
             "Textures/ui_hd/icons/nav_sleep.png",
             "Textures/ui_hd/icons/gold.png",
         }
@@ -1144,7 +1178,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
         { key = "fu", name = "饱腹", icon = "Textures/ui_hd/icons/stat_fu.png",
           desc = "饥饿程度，过低持续掉健康甚至饿晕。" },
         { key = "mo", name = "心情", icon = "Textures/ui_hd/icons/stat_mo.png",
-          desc = "心态状态，过低无法接陪玩且减收。" },
+          desc = "恋爱享搬砖加成，分手后心情定格。" },
         { key = "he", name = "健康", icon = "Textures/ui_hd/icons/stat_he.png",
           desc = "身体底子，过低效率大跌需看病花钱。" },
         { key = "hy", name = "卫生", icon = "Textures/ui_hd/icons/stat_hy.png",
@@ -1160,7 +1194,8 @@ function NarrativeModals.BuildAll(onActionRefresh)
         local bar = CycleLedgerWidget.StatGaugeBar {
             statKey = gm.key, value = 0.68, flexGrow = 1, flexBasis = 0, height = 10,
         }
-        statRefs.rows[gm.key] = { lbl = vLbl, bar = bar }
+        local dLbl = UI.Label { text = gm.desc, fontSize = 11.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        statRefs.rows[gm.key] = { lbl = vLbl, maxLbl = maxLbl, bar = bar, descLbl = dLbl }
         statListBody[#statListBody + 1] = UI.Row {
             width = "100%", height = 50, gap = 10, alignItems = "center",
             children = {
@@ -1179,7 +1214,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
                                 },
                             },
                         },
-                        UI.Label { text = gm.desc, fontSize = 11.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" },
+                        dLbl,
                     },
                 },
             },
@@ -1301,14 +1336,24 @@ function NarrativeModals.BuildAll(onActionRefresh)
 
     restRefs.selectedId = "seat"
     restRefs.hasCoins = false
+    restRefs.use4 = false
     restRefs.cardMeta = {}
-    restRefs.cards = {}
+    restRefs.cards3 = {}
+    restRefs.cards4 = {}
     restRefs.confirmBtn = UITheme.Button {
         text = "去休息", width = "100%", height = 42, fontSize = 14, paddingHorizontal = 12,
         variant = "gold",
         onClick = function()
             local sel = restRefs.selectedId or "seat"
             local s = GameEngine.state
+            local selMeta = nil
+            for _, m in ipairs(restRefs.cardMeta or {}) do
+                if m.id == sel then selMeta = m; break end
+            end
+            if selMeta and selMeta.disabled then
+                State.Toast(selMeta.lockHint or (restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，请选网吧趴睡"))
+                return
+            end
             local opt = SleepCfg.Get(sel)
             local dis = s and ((opt.cost or 0) > 0 and (s.cash or 0) < opt.cost)
             if dis then
@@ -1316,8 +1361,10 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 return
             end
             if GameEngine.RestAndAdvance(sel) then
+                local sceneId = State.runtime.lastSleepScene or sel
+                State.runtime.lastSleepScene = nil
                 closeAll()
-                SleepCutsceneOverlay.Play(sel, nil, function()
+                SleepCutsceneOverlay.Play(sceneId, nil, function()
                     if onActionRefresh then onActionRefresh() end
                 end)
                 if onActionRefresh then onActionRefresh() end
@@ -1327,19 +1374,28 @@ function NarrativeModals.BuildAll(onActionRefresh)
 
     local function syncRestConfirmUi()
         local sel = restRefs.selectedId or "seat"
-        for i = 1, 3 do
+        local activeCards = restRefs.use4 and restRefs.cards4 or restRefs.cards3
+        for i = 1, #restRefs.cardMeta do
             local meta = restRefs.cardMeta[i]
-            local card = restRefs.cards[i]
+            local card = activeCards[i]
             if meta and card then
                 meta.selected = (meta.id == sel)
                 card:SetCardData(meta)
                 if meta.selected and restRefs.confirmBtn then
-                    local shortAction = (meta.id == "bath" and "去洗浴")
-                        or (meta.id == "hostel" and "住青旅")
-                        or (meta.id == "home" and "回单间")
-                        or "趴睡"
-                    restRefs.confirmBtn:SetLabel(string.format("%s·%s", shortAction, meta.price))
-                    restRefs.confirmBtn:SetVariant(meta.id == "bath" and "gold" or (meta.id == "hostel" and "cyan" or "slate"))
+                    if meta.id == "lily" then
+                        restRefs.confirmBtn:SetLabel("陪莉莉·免费")
+                        restRefs.confirmBtn:SetVariant("light_pink")
+                    elseif meta.id == "home" and meta.isLilyHome then
+                        restRefs.confirmBtn:SetLabel("陪莉莉·免费")
+                        restRefs.confirmBtn:SetVariant("light_pink")
+                    else
+                        local shortAction = (meta.id == "hotel" and "住酒店")
+                            or (meta.id == "hostel" and "住青旅")
+                            or (meta.id == "home" and "回单间")
+                            or "趴睡"
+                        restRefs.confirmBtn:SetLabel(string.format("%s·%s", shortAction, meta.price))
+                        restRefs.confirmBtn:SetVariant(meta.id == "hotel" and "gold" or (meta.id == "hostel" and "cyan" or "slate"))
+                    end
                     restRefs.confirmBtn:SetBtnDisabled(meta.disabled == true)
                 end
             end
@@ -1347,16 +1403,15 @@ function NarrativeModals.BuildAll(onActionRefresh)
     end
     restRefs.syncConfirmUi = syncRestConfirmUi
 
-    for idx = 1, 3 do
-        local slotIdx = idx
-        local card = RestChoiceCard {
-            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 178,
+    local function makeRestCard(slotIdx, h)
+        return RestChoiceCard {
+            flexGrow = 1, flexBasis = 0, minWidth = 0, height = h,
             onClick = function()
                 local meta = restRefs.cardMeta[slotIdx]
                 if not meta then return end
                 if meta.disabled then
                     Audio.Play("wb_click")
-                    State.Toast(restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴睡")
+                    State.Toast(meta.lockHint or (restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴睡"))
                     return
                 end
                 Audio.Play("wb_click")
@@ -1364,8 +1419,22 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 syncRestConfirmUi()
             end,
         }
-        restRefs.cards[idx] = card
     end
+    for idx = 1, 3 do
+        restRefs.cards3[idx] = makeRestCard(idx, 178)
+    end
+    for idx = 1, 4 do
+        restRefs.cards4[idx] = makeRestCard(idx, 128)
+    end
+    restRefs.row3 = UI.Row { width = "100%", height = 178, gap = 8, flexShrink = 0, children = restRefs.cards3 }
+    restRefs.grid4 = UI.Column {
+        width = "100%", height = 264, gap = 8, flexShrink = 0,
+        children = {
+            UI.Row { width = "100%", height = 128, gap = 8, children = { restRefs.cards4[1], restRefs.cards4[2] } },
+            UI.Row { width = "100%", height = 128, gap = 8, children = { restRefs.cards4[3], restRefs.cards4[4] } },
+        },
+    }
+    setVis(restRefs.grid4, false)
 
     local restCard = UI.Panel {
         width = "92%", maxWidth = 440, padding = 14, gap = 10, flexDirection = "column", flexShrink = 0,
@@ -1383,7 +1452,8 @@ function NarrativeModals.BuildAll(onActionRefresh)
             },
             restRefs.kpiStrip,
             sellBar,
-            UI.Row { width = "100%", height = 178, gap = 8, flexShrink = 0, children = restRefs.cards },
+            restRefs.row3,
+            restRefs.grid4,
             restRefs.confirmBtn,
         },
     }
@@ -1899,16 +1969,34 @@ function NarrativeModals.OpenStatGuide()
     for k, row in pairs(statRefs.rows or {}) do
         local raw = (k == "fm") and State.GetFame(s) or (st[k] or 0)
         local v = math.max(0, math.min(100, math.floor(raw + 0.5)))
-        if row.lbl then
-            row.lbl:SetText(tostring(v))
-            if k == "fm" then
-                row.lbl:SetFontColor(v >= 60 and UITheme.C.gold or UITheme.C.cyan)
-            elseif v < 25 then
-                row.lbl:SetFontColor(UITheme.C.red)
-            elseif v < 50 then
-                row.lbl:SetFontColor(UITheme.C.amber)
-            else
-                row.lbl:SetFontColor(UITheme.C.green)
+        if k == "mo" and Needs.IsMoodFrozen(s) then
+            if row.lbl then
+                row.lbl:SetText("定格")
+                row.lbl:SetFontColor(UITheme.C.textDim)
+            end
+            if row.maxLbl then row.maxLbl:SetVisible(false) end
+            if row.descLbl then row.descLbl:SetText("已定格（无惩罚），QQ复合后重新生效。") end
+        else
+            if row.maxLbl then row.maxLbl:SetVisible(true) end
+            if row.lbl then
+                if k == "mo" then
+                    local pct = math.max(0, math.floor((Needs.GetMoodBonusMul(s) - 1.0) * 100 + 0.5))
+                    row.lbl:SetText(tostring(v))
+                    row.lbl:SetFontColor(pct >= 25 and UITheme.C.neonPink or (v < 50 and UITheme.C.amber or UITheme.C.green))
+                    if row.descLbl then row.descLbl:SetText(string.format("恋爱加成：搬砖+%d%%（最高+45%%）。", pct)) end
+                elseif k == "fm" then
+                    row.lbl:SetText(tostring(v))
+                    row.lbl:SetFontColor(v >= 60 and UITheme.C.gold or UITheme.C.cyan)
+                elseif v < 25 then
+                    row.lbl:SetText(tostring(v))
+                    row.lbl:SetFontColor(UITheme.C.red)
+                elseif v < 50 then
+                    row.lbl:SetText(tostring(v))
+                    row.lbl:SetFontColor(UITheme.C.amber)
+                else
+                    row.lbl:SetText(tostring(v))
+                    row.lbl:SetFontColor(UITheme.C.green)
+                end
             end
         end
         if row.bar and row.bar.SetValue then
@@ -2005,7 +2093,10 @@ function NarrativeModals.OpenRestPrompt()
 
     local slot1Opt = p1.hasHome and SleepCfg.Get("home") or SleepCfg.Get("seat")
     local slot2Opt = SleepCfg.Get("hostel")
-    local slot3Opt = SleepCfg.Get("bath")
+    local slot3Opt = SleepCfg.Get("hotel")
+    local lilyOpt  = SleepCfg.Get("lily")
+    local gf = Girlfriend.Ensure(s)
+    local dating = (gf ~= nil and not gf.brokenUp)
 
     local function buildMeta(opt, imgPath, shortTitle, tagTxt, accentCol)
         local cost = opt.cost or 0
@@ -2018,26 +2109,63 @@ function NarrativeModals.OpenRestPrompt()
             price = isFree and "免费" or ("¥" .. tostring(cost)),
             isFree = isFree,
             tag = tagTxt,
+            lockTag = "现金不足",
+            badge = "",
             disabled = dis,
             selected = false,
             accent = accentCol,
         }
     end
 
-    restRefs.cardMeta = {
-        p1.hasHome
-            and buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_home_night.png", "租房单间", "卫生满·心情+", { 112, 224, 175 })
-            or  buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴睡", "6h回满", { 145, 175, 215 }),
-        buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "卫生+40", { 96, 205, 255 }),
-        buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_bath_night.png", "洗浴中心", "吃饱·卫生满", { 248, 202, 92 }),
-    }
+    if p1.hasHome then
+        local homeCard = dating
+            and buildMeta(slot1Opt, "Textures/ui_hd/lily/cg_sleep.png", "回单间陪莉莉", "7h·情+2·心+18", { 244, 122, 174 })
+            or  buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_home_night.png", "租房单间", "7h·卫生满", { 112, 224, 175 })
+        if dating then
+            homeCard.badge = "双人"
+            homeCard.isLilyHome = true
+        end
+        restRefs.cardMeta = {
+            homeCard,
+            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
+            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.png", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
+        }
+    elseif dating then
+        local okL, lockTagL, lockHintL = Girlfriend.CanSleepTogether(s)
+        local costL = lilyOpt.cost or 0
+        local lilyCard = buildMeta(lilyOpt, "Textures/ui_hd/lily/cg_sleep.png", "去莉莉那", "10h·情+3·心+16", { 244, 122, 174 })
+        lilyCard.disabled = (not okL) or (cashNow < costL)
+        lilyCard.lockTag = (not okL) and (lockTagL or "未解锁") or "现金不足"
+        lilyCard.lockHint = (not okL) and lockHintL or (hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴睡")
+        lilyCard.badge = "甜蜜"
+        restRefs.cardMeta = {
+            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴睡", "6h回满", { 145, 175, 215 }),
+            lilyCard,
+            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
+            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.png", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
+        }
+    else
+        restRefs.cardMeta = {
+            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴睡", "6h回满", { 145, 175, 215 }),
+            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
+            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.png", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
+        }
+    end
 
-    -- 默认自动选中当前现金可负担的最高舒适度档位
+    restRefs.use4 = (#restRefs.cardMeta == 4)
+    setVis(restRefs.row3, not restRefs.use4)
+    setVis(restRefs.grid4, restRefs.use4)
+
+    -- 默认自动选中（已租单间 > 莉莉解锁 > 酒店 > 青旅 > 趴睡）
+    local cardById = {}
+    for _, m in ipairs(restRefs.cardMeta) do cardById[m.id] = m end
     if p1.hasHome then
         restRefs.selectedId = "home"
-    elseif not restRefs.cardMeta[3].disabled then
-        restRefs.selectedId = "bath"
-    elseif not restRefs.cardMeta[2].disabled then
+    elseif cardById.lily and not cardById.lily.disabled then
+        restRefs.selectedId = "lily"
+    elseif cardById.hotel and not cardById.hotel.disabled then
+        restRefs.selectedId = "hotel"
+    elseif cardById.hostel and not cardById.hostel.disabled then
         restRefs.selectedId = "hostel"
     else
         restRefs.selectedId = "seat"

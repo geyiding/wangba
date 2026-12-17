@@ -11,6 +11,7 @@ local Games = require("config/Games")
 local SleepCfg = require("config/Sleep")
 local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
+local Girlfriend = require("phase1/Girlfriend")
 local NightShift = require("phase1/NightShift")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
@@ -40,8 +41,10 @@ local RECEPTION_ART = {
     -- 过夜休息（4项）
     seat           = "Textures/ui_hd/reception/rcp_sleep_seat.png",
     hostel         = "Textures/ui_hd/reception/rcp_sleep_hostel.png",
-    bath           = "Textures/ui_hd/reception/rcp_sleep_bath.png",
+    hotel          = "Textures/ui_hd/reception/rcp_sleep_hotel.png",
     home           = "Textures/ui_hd/reception/rcp_sleep_home.png",
+    lily           = "Textures/ui_hd/lily/selfie_08.png",
+    home_lily      = "Textures/ui_hd/lily/cg_sleep.png",
     -- 晚晴 / 顶班（8项）
     sq_chat        = "Textures/ui_hd/reception/rcp_sq_chat.png",
     sq_gift        = "Textures/ui_hd/reception/rcp_sq_gift.png",
@@ -200,20 +203,54 @@ local function buildTabItems(s)
         return out
     elseif curTab_ == 3 then
         local out = {}
+        local gf = Girlfriend.Ensure(s)
+        local dating = (gf ~= nil and not gf.brokenUp)
         for _, opt in ipairs(SleepCfg.OPTIONS) do
-            local locked = (opt.id == "home" and not p1.hasHome) or (s.chapter < (opt.minCh or 0))
-            local num = opt.id == "home" and (p1.hasHome and "已租" or "未租") or (opt.cost > 0 and ("¥" .. opt.cost) or "免费")
-            out[#out + 1] = {
-                kind = "sleep",
-                key = opt.id,
-                icon = RECEPTION_ART[opt.id] or opt.icon,
-                name = opt.name,
-                num = num,
-                fx = "精力回满(100) · " .. opt.hours .. "小时",
-                desc = opt.desc,
-                action = locked and "暂未解锁" or "去休息",
-                disabled = locked or (opt.cost > 0 and s.cash < opt.cost),
-            }
+            if opt.id == "lily" then
+                if dating and not p1.hasHome then
+                    local okL, lockTagL, lockHintL = Girlfriend.CanSleepTogether(s)
+                    local cost = opt.cost or 0
+                    out[#out + 1] = {
+                        kind = "sleep",
+                        key = opt.id,
+                        icon = RECEPTION_ART.lily or opt.icon,
+                        cover = true,
+                        name = opt.name,
+                        num = okL and (cost > 0 and ("¥" .. cost) or "免费") or (lockTagL or "未解锁"),
+                        fx = "回满·" .. (opt.hours or 10) .. "h陪伴·情+3",
+                        desc = (not okL and lockHintL) and (lockHintL .. "。" .. opt.desc) or opt.desc,
+                        action = (not okL) and (lockTagL or "暂未解锁") or "去陪她",
+                        disabled = (not okL) or (cost > 0 and s.cash < cost),
+                    }
+                end
+            elseif opt.id == "home" and p1.hasHome and dating then
+                out[#out + 1] = {
+                    kind = "sleep",
+                    key = opt.id,
+                    icon = RECEPTION_ART.home_lily or RECEPTION_ART.home or opt.icon,
+                    cover = true,
+                    name = "回单间陪莉莉",
+                    num = "免费",
+                    fx = "回满·7h·心+18·情+2",
+                    desc = "免费回出租屋和莉莉休息，解锁甜蜜过场。",
+                    action = "去休息",
+                    disabled = false,
+                }
+            else
+                local locked = (opt.id == "home" and not p1.hasHome) or (s.chapter < (opt.minCh or 0))
+                local num = opt.id == "home" and (p1.hasHome and "已租" or "未租") or (opt.cost > 0 and ("¥" .. opt.cost) or "免费")
+                out[#out + 1] = {
+                    kind = "sleep",
+                    key = opt.id,
+                    icon = RECEPTION_ART[opt.id] or opt.icon,
+                    name = opt.name,
+                    num = num,
+                    fx = "精力回满(100) · " .. opt.hours .. "小时",
+                    desc = opt.desc,
+                    action = locked and "暂未解锁" or "去休息",
+                    disabled = locked or (opt.cost > 0 and s.cash < opt.cost),
+                }
+            end
         end
         return out
     else

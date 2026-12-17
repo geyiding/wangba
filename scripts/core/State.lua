@@ -646,6 +646,7 @@ function State.Migrate(raw)
     merge(base, raw)
     base.version = State.VERSION
     if base.p1 then
+        if base.p1.sleepKind == "bath" then base.p1.sleepKind = "hotel" end
         base.p1.wallets = base.p1.wallets or { gold = 0, raid = 0, private = 0 }
         base.p1.seenTips = base.p1.seenTips or {}
         local wSum = (base.p1.wallets.gold or 0) + (base.p1.wallets.raid or 0) + (base.p1.wallets.private or 0)
@@ -867,6 +868,45 @@ function State.Migrate(raw)
             tk.totalDailyDone = math.max(0, math.floor(tonumber(tk.totalDailyDone) or 0))
         end
         base.p1.clinicDay = math.max(0, math.floor(tonumber(base.p1.clinicDay) or 0))
+        if type(base.p1.girlfriend) ~= "table" then
+            base.p1.girlfriend = {
+                trust = 55,
+                brokenUp = false,
+                frozenMood = nil,
+                repair = 0,
+                day = base.day or 1,
+                todayDone = 0,
+                todaySpawned = 0,
+                todayReconcile = 0,
+                todayChat = 0,
+                firedSlots = {},
+                activeReq = nil,
+                unread = false,
+                logs = {
+                    { from = "npc", text = "刚买好双倍波波，记得早点下机" },
+                    { from = "npc", img = "Textures/ui_hd/lily/selfie_01.png", cap = "双倍珍珠奶茶到账啦" },
+                },
+                album = { "selfie_01" },
+                totalDone = 0,
+                reqCursor = 0,
+            }
+        else
+            local gf = base.p1.girlfriend
+            gf.trust = math.max(0, math.min(100, tonumber(gf.trust) or 55))
+            gf.brokenUp = (gf.brokenUp == true)
+            gf.frozenMood = gf.brokenUp and math.floor(tonumber(gf.frozenMood) or (base.p1.st and base.p1.st.mo) or 50) or nil
+            gf.repair = math.max(0, math.min(30, math.floor(tonumber(gf.repair) or 0)))
+            gf.day = math.max(1, math.floor(tonumber(gf.day) or (base.day or 1)))
+            gf.todayDone = math.max(0, math.floor(tonumber(gf.todayDone) or 0))
+            gf.todaySpawned = math.max(0, math.floor(tonumber(gf.todaySpawned) or 0))
+            gf.todayReconcile = math.max(0, math.floor(tonumber(gf.todayReconcile) or 0))
+            gf.todayChat = math.max(0, math.floor(tonumber(gf.todayChat) or 0))
+            gf.firedSlots = gf.firedSlots or {}
+            gf.logs = gf.logs or {}
+            gf.album = gf.album or { "selfie_01" }
+            gf.totalDone = math.max(0, math.floor(tonumber(gf.totalDone) or 0))
+            gf.reqCursor = math.max(0, math.floor(tonumber(gf.reqCursor) or 0))
+        end
         if type(base.collection) ~= "table" then
             base.collection = { items = {}, claimedSets = {}, trophyUnlocked = false }
         else
@@ -1576,6 +1616,9 @@ end
 
 function State.Bump(s)
     if not s then return end
+    if s.phase == 1 and s.p1 and s.p1.st and s.p1.girlfriend and s.p1.girlfriend.brokenUp then
+        s.p1.st.mo = s.p1.girlfriend.frozenMood or 50
+    end
     if s.phase == 1 and s.p1 and s.p1.st and s.p1.tasks then
         local tk = State.AddDailyStat(s, "_touch", 0) and s.p1.tasks or s.p1.tasks
         local curEn = tonumber(s.p1.st.en) or 0
@@ -1657,6 +1700,8 @@ function State.ClearRuntime()
     State.runtime.clearRpDropPopup = false
     State.runtime.pendingFeijiePrivNotice = nil
     State.runtime.pendingEsportsNotice = nil
+    State.runtime.pendingLilyNotice = nil
+    State.runtime.lastSleepScene = nil
     State.runtime.pendingOfflineReport = nil
     State.runtime.sceneFlash = nil
     State.runtime.openBossMystery = false

@@ -20,6 +20,7 @@ local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
 local LifeFriends = require("phase1/LifeFriends")
+local Girlfriend = require("phase1/Girlfriend")
 local Skills = require("phase1/Skills")
 local Audio = require("core/AudioService")
 local MarketDeskApp = require("ui/MarketDeskApp")
@@ -370,6 +371,7 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         if OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then hasQq = true end
         if not hasQq and QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then hasQq = true end
         if not hasQq and LifeFriends and LifeFriends.HasUnread and LifeFriends.HasUnread(s) then hasQq = true end
+        if not hasQq and Girlfriend and Girlfriend.HasUnread and Girlfriend.HasUnread(s) then hasQq = true end
         if not hasQq and PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then hasQq = true end
         if not hasQq then
             for _, st in pairs(s.npcs or {}) do

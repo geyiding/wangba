@@ -388,6 +388,16 @@ function NpcStories.BuildEpilogue(s)
         lines[#lines + 1] = "• 妈妈：留着阳台灯，总念叨你顾好身体。"
     end
 
+    -- 6. 莉莉
+    local gf = s.p1 and s.p1.girlfriend
+    if gf and not gf.brokenUp and (gf.trust or 0) >= 80 then
+        lines[#lines + 1] = "• 莉莉：陪你从网吧走来，成了店里老板娘。"
+    elseif gf and not gf.brokenUp then
+        lines[#lines + 1] = "• 莉莉：总爱挽着你巡店，吧台常备两杯奶茶。"
+    else
+        lines[#lines + 1] = "• 莉莉：各自奔赴新生活，偶尔朋友圈点个赞。"
+    end
+
     return "\n\n" .. table.concat(lines, "\n")
 end
 
