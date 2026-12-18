@@ -267,7 +267,7 @@ function TitleScreen.Build(callbacks)
         },
     }
     local heroStage = UI.Panel {
-        width = "100%", height = 124, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        width = "100%", height = 210, flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             IntroHeroStage { position = "absolute", left = 0, top = 0, width = "100%", height = "100%" },
             UI.Row {
