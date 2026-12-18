@@ -48,10 +48,10 @@
     "long": "网吧搬砖模拟器"
   },
   "metadata": {
-    "updated_at": "2026-12-15T01:55:03.012Z"
+    "updated_at": "2026-12-18T12:49:56.059Z"
   },
   "dc_publish_sync": {
-    "synced": false,
+    "synced": true,
     "dcVersion": "V-20261215",
     "dcStatus": "INIT",
     "baseFields": {
@@ -70,9 +70,7 @@
         "https://img-tc.tapimg.com/market/images/FgJDMqezwARU78aXx_yrM43jItK7.png"
       ]
     },
-    "pending": {
-      "icon_url": "https://img.tapimg.com/market/images/ef4719159691d7db73760cadfc67eac4.png"
-    },
+    "pending": {},
     "baseGameplayDemoVideoId": 6252674
   },
   "test_qrcode": {
