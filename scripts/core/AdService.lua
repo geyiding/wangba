@@ -21,6 +21,7 @@ AdService.PLACEMENTS = {
 }
 
 local overlay_ = nil
+---@type table<string, any>
 local refs = {}
 local session_ = nil
 local mockAutoComplete_ = false
