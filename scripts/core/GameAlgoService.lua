@@ -139,14 +139,6 @@ function GameAlgoService.GlobalPoint(point, payload)
     return GameAlgoService.Milestone(GameAlgoService.MILESTONE_GLOBAL, point, payload)
 end
 
--- 首次获得搬砖现金收入（本进程只尝试一次，SDK 侧再做跨会话持久去重）
-local firstIncomeChecked_ = false
-function GameAlgoService.MarkFirstIncome(amount)
-    if firstIncomeChecked_ then return false end
-    firstIncomeChecked_ = true
-    return GameAlgoService.NewUserPoint(GameAlgoService.POINTS.FIRST_INCOME, { amount = tonumber(amount) or 0 })
-end
-
 -- 标准关卡/尝试起止：生成稳定尝试 ID（不依赖 os.time，headless 安全）
 local attemptSeq_ = 0
 local attemptRngSeeded_ = false
