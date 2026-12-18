@@ -29,7 +29,6 @@ local APP_VERSION_DEFAULT_ = "1.0.3"
 local EXPERIMENT_INTEGRATION_VERSION_ = 1
 
 local initialized_ = false
-local userId_ = nil
 
 -- 里程碑类型与节点（必须与 Report Pack 顶层 milestones[].points 逐字一致）
 GameAlgoService.MILESTONE_NEW_USER = "new_user"
@@ -69,7 +68,9 @@ end
 
 local function resolveAppVersion()
     local ok, ver = pcall(function()
-        if type(GetProjectVersion) == "function" then return GetProjectVersion() end
+        local g = rawget(_G, "GetProjectVersion")
+        if type(g) == "function" then return g() end
+        return nil
     end)
     if ok and type(ver) == "string" and ver ~= "" then return ver end
     return APP_VERSION_DEFAULT_
@@ -153,12 +154,12 @@ local function createAttemptId()
     if not attemptRngSeeded_ then
         attemptRngSeeded_ = true
         local okT, ts = pcall(function()
-            if Time and type(Time.GetTimeSinceEpochMs) == "function" then return Time:GetTimeSinceEpochMs() end
-            if Time and tonumber(Time.systemTime) then return math.floor(tonumber(Time.systemTime) * 1000) end
+            local t = rawget(_G, "Time")
+            if t and type(t.GetTimeSinceEpochMs) == "function" then return t:GetTimeSinceEpochMs() end
             return os.time()
         end)
         local addr = tonumber((tostring({}):match("0x(%x+)") or "0"), 16) or 0
-        pcall(math.randomseed, ((okT and tonumber(ts)) or 0) + addr)
+        pcall(math.randomseed, math.floor(((okT and tonumber(ts)) or 0) + addr))
     end
     attemptSeq_ = attemptSeq_ + 1
     local function r4() return string.format("%04x", math.random(0, 65535)) end
@@ -228,14 +229,6 @@ function GameAlgoService.Flush(cb)
     safeCall(GameAlgo.Flush, cb)
 end
 
-function GameAlgoService.UserId()
-    if userId_ then return userId_ end
-    local ok, data = pcall(function() return GameAlgo.Snapshot() end)
-    if ok and type(data) == "table" then
-        local uid = data.userId or (data.identity and data.identity.userId)
-        if uid then userId_ = uid end
-    end
-    return userId_
-end
+
 
 return GameAlgoService
