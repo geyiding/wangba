@@ -1,7 +1,8 @@
 -- ============================================================================
--- AdService: 激励视频广告服务（视觉优先大图弹窗 + 一处集中替换 SDK）
---   * 弹窗严格图大字少：128x128 无框主角大图 + 1行短标题 + 1行短回报 + 双按钮
---   * 自接 SDK 时只需替换 ShowRewardAd 内的 TODO(SDK) 区块
+-- AdService: 激励视频广告服务（视觉优先大图弹窗 + 统一 SDK 入口）
+--   * 弹窗：128x128 无框主角大图 + 1行短标题 + 1行短回报 + 双按钮
+--   * 玩家点击「看广告领」后调用 sdk:ShowRewardVideoAd(callback)
+--   * 仅以 result.success == true 发放奖励；提前关闭/加载失败/超时均不发奖并恢复按钮
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
@@ -21,10 +22,9 @@ AdService.PLACEMENTS = {
 
 local overlay_ = nil
 local refs = {}
-local inFlight_ = nil
+local session_ = nil
 local mockAutoComplete_ = false
-local elapsed_ = 0
-local TIMEOUT_SEC = 15
+local TIMEOUT_SEC = 120
 
 -- 无框通透主视觉舞台（128x128 居中主图 + 柔金背光，绝不套小框）
 local AdHeroStage = UI.Widget:Extend("AdHeroStageV1")
@@ -54,58 +54,128 @@ function AdHeroStage:Render(nvg)
     UITheme.DrawImageFit(nvg, self._src, l.x + 6, l.y + 6, l.w - 12, l.h - 12, 1.0, "contain")
 end
 
+local function setConfirmBusy(busy)
+    local btn = refs.confirmBtn
+    if not btn then return end
+    if btn.SetBtnDisabled then btn:SetBtnDisabled(busy == true) end
+    if btn.SetLabel then btn:SetLabel(busy and "广告加载中..." or "看广告领") end
+end
+
 function AdService.SetMockAutoComplete(flag)
     mockAutoComplete_ = (flag == true)
 end
 
 function AdService.IsShowing()
-    return inFlight_ ~= nil and overlay_ ~= nil and overlay_:IsVisible()
+    return session_ ~= nil and overlay_ ~= nil and overlay_:IsVisible()
 end
 
 function AdService.IsInFlight()
-    return inFlight_ ~= nil
+    return session_ ~= nil
 end
 
 function AdService.Cancel(notifyUser)
-    local cur = inFlight_
+    local cur = session_
     if not cur then
         if overlay_ then overlay_:SetVisible(false) end
+        setConfirmBusy(false)
         return
     end
-    inFlight_ = nil
+    cur.cancelled = true
+    session_ = nil
+    setConfirmBusy(false)
     if overlay_ then overlay_:SetVisible(false) end
     if notifyUser then State.Toast("已取消观看") end
-    if type(cur.onCancel) == "function" then
-        pcall(cur.onCancel)
-    end
-end
-
-function AdService.CompleteMock()
-    local cur = inFlight_
-    if not cur then return end
-    inFlight_ = nil
-    if overlay_ then overlay_:SetVisible(false) end
-    Audio.Play("wb_bigdrop")
-    if type(cur.onReward) == "function" then
-        cur.onReward(true)
-    end
+    if type(cur.onCancel) == "function" then pcall(cur.onCancel) end
 end
 
 function AdService.Update(dt)
-    if not inFlight_ then return end
-    elapsed_ = elapsed_ + (dt or 0)
-    if elapsed_ - (inFlight_.startedAt or 0) >= TIMEOUT_SEC then
-        inFlight_ = nil
+    local cur = session_
+    if not cur or cur.phase ~= "requesting" then return end
+    cur.waited = (cur.waited or 0) + (dt or 0)
+    if cur.waited >= TIMEOUT_SEC then
+        if type(cur.onTimeout) == "function" then cur.onTimeout() end
+    end
+end
+
+local function requestRewardAd(cur)
+    if session_ ~= cur or cur.cancelled then return end
+    if cur.phase == "requesting" then return end
+
+    if mockAutoComplete_ then
+        session_ = nil
+        setConfirmBusy(false)
         if overlay_ then overlay_:SetVisible(false) end
-        State.Toast("加载超时，请重试")
+        Audio.Play("wb_bigdrop")
+        if type(cur.onReward) == "function" then cur.onReward(true) end
+        return
+    end
+
+    local sdkLib = sdk
+    if not sdkLib or type(sdkLib.ShowRewardVideoAd) ~= "function" then
+        print("[AdService] sdk:ShowRewardVideoAd unavailable")
+        State.Toast("当前环境暂不支持激励广告，请稍后重试")
+        return
+    end
+
+    cur.phase = "requesting"
+    cur.waited = 0
+    setConfirmBusy(true)
+
+    local done = false
+    local callbackFired = false
+    local function finish(result)
+        if done then return end
+        done = true
+        if session_ ~= cur or cur.cancelled then return end
+        cur.onTimeout = nil
+
+        if result and result.success == true then
+            session_ = nil
+            setConfirmBusy(false)
+            if overlay_ then overlay_:SetVisible(false) end
+            Audio.Play("wb_bigdrop")
+            if type(cur.onReward) == "function" then cur.onReward(true) end
+            return
+        end
+
+        print("[AdService] reward ad failed key=" .. tostring(cur.key)
+            .. " code=" .. tostring(result and result.code)
+            .. " msg=" .. tostring(result and result.msg))
+        cur.phase = "confirm"
+        setConfirmBusy(false)
+        if result and result.msg == "embed manual close" then
+            State.Toast("需完整观看广告才能领取奖励")
+        elseif result and result.msg == "广告响应超时，请稍后重试" then
+            State.Toast(result.msg)
+        else
+            State.Toast("广告暂不可用，请稍后重试")
+        end
+    end
+
+    cur.onTimeout = function()
+        finish({ success = false, code = -1, msg = "广告响应超时，请稍后重试" })
+    end
+
+    local callOk, accepted = pcall(function()
+        return sdkLib:ShowRewardVideoAd(function(result)
+            callbackFired = true
+            finish(result)
+        end)
+    end)
+    if not callOk then
+        print("[AdService] ShowRewardVideoAd call error: " .. tostring(accepted))
+        accepted = false
+    end
+    if accepted == false and not callbackFired then
+        finish({ success = false, code = -1, msg = "广告暂不可用，请稍后重试" })
     end
 end
 
 -- ============================================================================
--- 统一激励视频入口（含防连点 + 15秒看门狗）
+-- 统一激励视频入口（含防连点 + 看门狗 + 一次性发奖）
 -- ============================================================================
 function AdService.ShowRewardAd(placementKey, rewardDesc, onReward, onCancel)
-    if inFlight_ then
+    if session_ then
         State.Toast("加载中，请稍候")
         return false
     end
@@ -125,27 +195,21 @@ function AdService.ShowRewardAd(placementKey, rewardDesc, onReward, onCancel)
         return true
     end
 
-    -- ------------------------------------------------------------------------
-    -- TODO(SDK): 接入真广告时，将下方代码替换为你的 SDK 回调即可：
-    --   inFlight_ = { key = placementKey, startedAt = elapsed_, onCancel = onCancel }
-    --   sdk:ShowRewardVideoAd(function(granted)
-    --       inFlight_ = nil
-    --       if granted then if onReward then onReward(true) end
-    --       else State.Toast("未看完奖励未发"); if onCancel then onCancel() end end
-    --   end)
-    --   return true
-    -- ------------------------------------------------------------------------
-    inFlight_ = {
+    session_ = {
         key = placementKey,
         meta = meta,
         rewardDesc = shownReward,
         onReward = onReward,
         onCancel = onCancel,
-        startedAt = elapsed_,
+        phase = "confirm",
+        waited = 0,
+        cancelled = false,
     }
+    setConfirmBusy(false)
     if not overlay_ then
-        AdService.CompleteMock()
-        return true
+        session_ = nil
+        State.Toast("广告弹窗尚未就绪，请稍后重试")
+        return false
     end
     if refs.heroStage then refs.heroStage:SetArt(meta.art) end
     if refs.titleLbl then refs.titleLbl:SetText(meta.title) end
@@ -167,6 +231,17 @@ function AdService.BuildOverlay()
         text = "领取奖励", fontSize = 13, fontWeight = "normal", color = UITheme.C.cyan,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
+    refs.cancelBtn = UITheme.Button {
+        text = "取消", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 12.5,
+        onClick = function() Audio.Play("wb_click"); AdService.Cancel(true) end,
+    }
+    refs.confirmBtn = UITheme.Button {
+        text = "看广告领", variant = "gold", flexGrow = 1.4, flexBasis = 0, height = 38, fontSize = 13,
+        onClick = function()
+            local cur = session_
+            if cur then requestRewardAd(cur) end
+        end,
+    }
 
     local card = UI.Panel {
         width = "78%", maxWidth = 286, paddingHorizontal = 16, paddingVertical = 14, gap = 8,
@@ -179,16 +254,7 @@ function AdService.BuildOverlay()
             refs.rewardLbl,
             UI.Row {
                 width = "100%", height = 38, gap = 10, paddingTop = 4,
-                children = {
-                    UITheme.Button {
-                        text = "取消", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 12.5,
-                        onClick = function() Audio.Play("wb_click"); AdService.Cancel(true) end,
-                    },
-                    UITheme.Button {
-                        text = "看广告领", variant = "gold", flexGrow = 1.4, flexBasis = 0, height = 38, fontSize = 13,
-                        onClick = function() AdService.CompleteMock() end,
-                    },
-                },
+                children = { refs.cancelBtn, refs.confirmBtn },
             },
         },
     }
