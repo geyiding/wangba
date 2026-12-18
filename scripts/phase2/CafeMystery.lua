@@ -125,10 +125,13 @@ CafeMystery.CASES = {
 
 function CafeMystery.Generate(s, rng)
     if not s or not s.p2 then return nil end
+    if (s.p2.mysteryDay or 0) == (s.day or 1) then
+        return nil
+    end
     local pool = CafeMystery.CASES
     local idx = 1
-    if rng and rng.Range then
-        idx = rng:Range(1, #pool)
+    if rng and rng.Int then
+        idx = rng:Int(1, #pool)
     else
         idx = ((s.day or 1) + (s.p2.cafeDay or 1)) % #pool + 1
     end
@@ -148,6 +151,7 @@ function CafeMystery.Generate(s, rng)
         failed = false,
         accusedIdx = nil,
     }
+    s.p2.mysteryDay = s.day or 1
     s.p2.mystery = m
     State.Bump(s)
     return m
@@ -187,8 +191,9 @@ function CafeMystery.Accuse(s, idx)
     else
         m.failed = true
         local culprit = m.suspects and m.suspects[m.culpritIdx]
-        local comp = math.min(s.cash or 0, 120)
+        local comp = math.min(math.max(0, s.cash or 0), 120)
         s.cash = (s.cash or 0) - comp
+        p2.mysteryDay = s.day or 1
         p2.reputation = math.max(1.0, (p2.reputation or 3.0) - 0.04)
         Audio.Play("wb_alert")
         State.Toast("指认出错，真凶是「" .. (culprit and culprit.name or "他") .. "」")

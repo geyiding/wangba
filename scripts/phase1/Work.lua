@@ -15,6 +15,7 @@ local OrderGroup = require("phase1/OrderGroup")
 local Collection = require("phase1/Collection")
 local ItemMarket = require("phase1/ItemMarket")
 local ManualPlay = require("phase1/ManualPlay")
+local CornerAds = require("phase1/CornerAds")
 local Audio = require("core/AudioService")
 
 local Work = {}
@@ -886,7 +887,9 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
     local boomTag = (boomMul >= 1.12 or boomMul <= 0.86) and string.format("[行情%.2fx]", boomMul) or ""
     local dlCtx = getDailyLucky()
     local dlMods = dlCtx and dlCtx.GetModifiers(s) or nil
-    local dailyYieldMul = dlCtx and dlCtx.GetGameYieldMul(s, act, Games.Get(act).category) or 1.0
+    local adYieldMul = CornerAds.GetYieldMul(s)
+    local adDropMul = CornerAds.GetDropRateMul(s)
+    local dailyYieldMul = (dlCtx and dlCtx.GetGameYieldMul(s, act, Games.Get(act).category) or 1.0) * adYieldMul
     boomMul = boomMul * dailyYieldMul
     local pb = Browser.GetPeripheralBonuses(s)
     if hasSquad and activeBuddyId and Npcs.BuddyMatchesGame(activeBuddyId, act) then
@@ -968,13 +971,9 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local tierCfg = tiers[reqTierIdx] or tiers[1] or {
             id = 1, name = "裸跑", cost = 0, baseWinRate = 0.70, baseRedProb = 0.01, redMul = 8, baseYieldMul = 0.95, failLoseLoot = false,
         }
-        local ab = State.EnsureAdBuffs(s)
-        local adRaidFree = ab and (ab.raidDoubleRounds or 0) > 0
         local entryCost = math.floor((tierCfg.cost or 0) * math.min(1.0, roundMul / 2.0) + 0.5)
         if entryCost > 0 then
-            if adRaidFree then
-                entryCost = 0
-            elseif (s.cash or 0) >= entryCost then
+            if (s.cash or 0) >= entryCost then
                 s.cash = s.cash - entryCost
                 State.RecordExpense(s, entryCost, "raid", tierCfg.name .. "入场票")
             else
@@ -997,18 +996,18 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local goldCashH = select(1, Work.GoldPerHour(s)) or 18
         local raidPrice = math.max(0.5, Market.GetPrice(s, "raid"))
         local skillRaidMul = 0.85 + (sk / 100.0) * 0.30
-        local adTag = adRaidFree and "[赞助免票]" or ""
 
         if rng:Next() < winRate then
             local targetCash = goldCashH * 2.45 * (roundMul / 2.0) * (tierCfg.baseYieldMul or 1.0)
-                * skillRaidMul * buddyMul * (0.88 + rng:Next() * 0.24) * dailyYieldMul
+                * skillRaidMul * buddyMul * (winEffMul or 1.0) * (0.88 + rng:Next() * 0.24) * dailyYieldMul
             local baseWan = targetCash / raidPrice
             Skills.AddStat(s, "roundsDone", 1)
 
-            local bigRedChance = math.min(0.16,
+            local bigRedChance = math.min(0.32,
                 (tierCfg.baseRedProb or 0.01)
                 * (1.0 + sk * 0.004 + buddyBigRedBonus * 3.0 + (kshenBuff and 0.25 or 0) + ((dlMods and dlMods.dropLuck) or 0) * 1.2)
-                * math.max(0.5, math.min(1.5, roundMul * 0.7)))
+                * math.max(0.5, math.min(1.5, roundMul * 0.7))
+                * adDropMul)
             local bigRed = rng:Next() < bigRedChance
             if bigRed then
                 local redIcons = {
@@ -1038,8 +1037,8 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 Audio.Play("wb_mythic")
                 State.Float("★摸出大红!", "amber")
                 State.Toast(string.format("摸出大红【%s】入袋!", itemName))
-                State.AddLog(s, string.format("[%s]摸出实体大红【%s】估值¥%d + %.1f万撤离金 %s",
-                    tierCfg.name or "摸金", itemName, redVal, baseWan, adTag))
+                State.AddLog(s, string.format("[%s]摸出实体大红【%s】估值¥%d + %.1f万撤离金",
+                    tierCfg.name or "摸金", itemName, redVal, baseWan))
                 State.PushSurpriseCard({
                     header = (colRes and colRes.isNew) and "绝世大红" or "摸金出大红",
                     name = itemName,
@@ -1051,15 +1050,15 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 })
                 setPendingVisualDrop(win, "red", itemName, string.format("估值¥%d", redVal),
                     itemIcon, "大红已装入藏品袋!")
-                logFn(string.format("★[%s]摸出大红【%s】估值¥%d + %.1f万！%s %s",
-                    tierCfg.name or "摸金", itemName, redVal, baseWan, buddyTag, adTag))
+                logFn(string.format("★[%s]摸出大红【%s】估值¥%d + %.1f万！%s",
+                    tierCfg.name or "摸金", itemName, redVal, baseWan, buddyTag))
             else
                 Audio.Play("wb_cash")
                 State.Float(string.format("+%.1f万摸金币", baseWan), "amber")
                 setPendingVisualDrop(win, "purple", "摸金撤离战利盒", string.format("+%.1f万", baseWan),
                     "Textures/ui_hd/market/mkt_raid_goldbar.png", "成功摸金撤离!")
-                logFn(string.format("[%s]搜刮撤离 +%.1f万(熟%.0f) %s %s",
-                    tierCfg.name or "摸金", baseWan, p1.skill.raid, buddyTag, adTag))
+                logFn(string.format("[%s]搜刮撤离 +%.1f万(熟%.0f) %s",
+                    tierCfg.name or "摸金", baseWan, p1.skill.raid, buddyTag))
             end
             if buddyMatched then
                 local baseG = baseWan / buddyMul
@@ -1075,9 +1074,6 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             State.Float("撤离失败", "red")
             State.Toast(tierCfg.failLoseLoot and "满配全损成盒，本轮无收益" or "撤离失败，本轮无收益")
             logFn(string.format("[%s]撤离遇伏！熟练度+%.1f", tierCfg.name or "摸金", p1.skill.raid - sk))
-        end
-        if adRaidFree and ab then
-            ab.raidDoubleRounds = math.max(0, (ab.raidDoubleRounds or 0) - 1)
         end
 
     elseif act == "boost" then
@@ -1097,7 +1093,6 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 logFn(string.format("QQ代练连打中 剩%d分钟交单 %s", left * 30, buddyTag))
             else
                 logFn("本单局内打满，交由订单中心结算")
-                stopThis()
             end
         elseif left > 0 then
             logFn(string.format("巅峰上分连打中 剩%d分钟交单 %s", left * 30, buddyTag))
@@ -1153,19 +1148,19 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 State.AddLog(s, string.format("《农药》%s 完单！退押¥%d 赚¥%d", orderTitle, dep, pay))
                 pushFeijieLog(string.format("结单成功【%s】：退押¥%d + 佣金¥%d = 到账¥%d", orderTitle, dep, pay, total))
                 if tier == "gamble" then
-                    p1.st.mo = State.Clamp(p1.st.mo + 14)
+                    if not Needs.IsMoodFrozen(s) then p1.st.mo = State.Clamp(p1.st.mo + 14) end
                     Audio.Play("wb_bigdrop")
                     State.Float("硬单大胜 +¥" .. pay, "gold")
                     State.Toast("包赔硬单大胜 +¥" .. pay)
                     logFn(string.format("包赔硬单上分！退押¥%d 赚¥%d%s %s", dep, pay, feijieExtra, buddyTag))
                 elseif tier == "whale" then
-                    p1.st.mo = State.Clamp(p1.st.mo + 9)
+                    if not Needs.IsMoodFrozen(s) then p1.st.mo = State.Clamp(p1.st.mo + 9) end
                     Audio.Play("wb_cash")
                     State.Float("大老板结账 +¥" .. pay, "gold")
                     State.Toast("大老板结账 +¥" .. pay)
                     logFn(string.format("大老板结账 +¥%d%s %s", pay, feijieExtra, buddyTag))
                 else
-                    p1.st.mo = State.Clamp(p1.st.mo + 6)
+                    if not Needs.IsMoodFrozen(s) then p1.st.mo = State.Clamp(p1.st.mo + 6) end
                     Audio.Play("wb_cash")
                     State.Float("完单+¥" .. pay, "amber")
                     State.Toast("完单净赚 +¥" .. pay)
@@ -1195,13 +1190,13 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 pushFeijieLog(string.format("结单失败【%s】：未达标，押金¥%d 已赔付不退", orderTitle, dep))
                 State.AddFame(s, tier == "gamble" and -5 or -3)
                 if tier == "gamble" then
-                    p1.st.mo = State.Clamp(p1.st.mo - 18)
+                    if not Needs.IsMoodFrozen(s) then p1.st.mo = State.Clamp(p1.st.mo - 18) end
                     Audio.Play("wb_alert")
                     State.Float("罚没押金 -¥" .. dep, "red")
                     State.Toast("硬单翻车赔押 -¥" .. dep)
                     logFn(string.format("硬单翻车！罚没押金 -¥%d", dep))
                 else
-                    p1.st.mo = State.Clamp(p1.st.mo - 12)
+                    if not Needs.IsMoodFrozen(s) then p1.st.mo = State.Clamp(p1.st.mo - 12) end
                     Audio.Play("wb_alert")
                     State.Float("掉星扣押", "red")
                     State.Toast("翻车赔押 -¥" .. dep)
@@ -1320,7 +1315,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
 
     elseif act == "private" then
-        -- 特色5：一刀999·贪玩私服——赞助¥800进服高爆元宝支持双开，开服第2天起随时跑路
+        -- 特色5：一刀999·贪玩怀旧服——入驻¥800进服高爆元宝支持双开，开服第2天起随时跑路
         local firstPrivWin = nil
         for _, w0 in ipairs(p1.windows or {}) do
             if w0.key == "private" then firstPrivWin = w0; break end
@@ -1355,7 +1350,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             p1.st.mo = State.Clamp(p1.st.mo - 25)
             Audio.Play("wb_alert")
             State.Toast("坏了！《一刀999》关服跑路，元宝全打水漂！")
-            State.AddLog(s, "《一刀999·贪玩》私服突然关服跑路，被上了一课")
+            State.AddLog(s, "《一刀999·贪玩》怀旧服突然关服跑路，被上了一课")
             logFn("服务器断开连接！黑心GM连夜卷款跑路！")
         end
 
@@ -1368,7 +1363,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         gainSkill(p1, "account", 0.90, s)
         checkSkillFameMilestone(s, "account")
 
-        local rareChance = 0.025 * math.min(1.0, roundMul / 2.0)
+        local rareChance = math.min(0.12, 0.025 * math.min(1.0, roundMul / 2.0) * adDropMul)
         local luckyDrop = rng:Next() < rareChance
         local rareBonus = 0
         if luckyDrop then

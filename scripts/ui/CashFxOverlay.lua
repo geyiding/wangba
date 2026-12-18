@@ -20,6 +20,7 @@ local activeBanners_ = {}
 local pulseCb_ = nil
 local shakeTime_ = 0
 local shakeAmp_ = 0
+local lastShakeWasZero_ = true
 
 local MAX_BANNERS = 4
 
@@ -232,6 +233,7 @@ function CashFxOverlay.Clear()
     activeBanners_ = {}
     shakeTime_ = 0
     shakeAmp_ = 0
+    lastShakeWasZero_ = false
     if State.runtime then State.runtime.cashFxQueue = {} end
     for i = 1, MAX_BANNERS do
         local b = banners_[i]
@@ -250,8 +252,10 @@ function CashFxOverlay.Update(dt, targetX, targetY, hourlyRef)
             local sx = math.sin(shakeTime_ * 68) * shakeAmp_ * (shakeTime_ / 0.42)
             local sy = math.cos(shakeTime_ * 54) * shakeAmp_ * (shakeTime_ / 0.42)
             overlay_:SetStyle({ left = sx, top = sy })
-        else
+            lastShakeWasZero_ = false
+        elseif not lastShakeWasZero_ then
             overlay_:SetStyle({ left = 0, top = 0 })
+            lastShakeWasZero_ = true
         end
     end
     local q = State.runtime and State.runtime.cashFxQueue

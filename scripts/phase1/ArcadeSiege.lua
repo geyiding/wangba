@@ -630,6 +630,10 @@ local function stepBlockPhysics(sub)
                                     onBlockDestroyed(bot)
                                     if bot.explosive then detonateAt(bot.x, bot.y, 68, 2.8, true) end
                                 end
+                                if top.hp <= 0 then
+                                    onBlockDestroyed(top)
+                                    if top.explosive then detonateAt(top.x, top.y, 68, 2.8, true) end
+                                end
                             end
                             top.vy = bot.vy * 0.25
                             -- 偏心失衡：跨双柱的宽横梁不自倾；仅单体悬空重心越界才滑落
@@ -654,6 +658,14 @@ local function stepBlockPhysics(sub)
                                 local sideDmg = (relVx - 65) * 0.012
                                 a.hp = a.hp - sideDmg
                                 b.hp = b.hp - sideDmg
+                                if a.hp <= 0 then
+                                    onBlockDestroyed(a)
+                                    if a.explosive then detonateAt(a.x, a.y, 68, 2.8, true) end
+                                end
+                                if b.hp <= 0 then
+                                    onBlockDestroyed(b)
+                                    if b.explosive then detonateAt(b.x, b.y, 68, 2.8, true) end
+                                end
                             end
                             -- 被侧面撞到高柱上端时产生旋转倾倒力矩
                             if abs(a.vx) > 35 and b.h > b.w then
@@ -895,8 +907,8 @@ function ArcadeSiege.Render(nvg, x, y, w, h, t)
 
     -- 4. 爆炸/火焰序列帧
     for _, vf in ipairs(S.vfxList) do
-        local f = max(1, min(6, 1 + floor((vf.t / vf.dur) * 6)))
-        SpriteSheet.DrawGridIcon(nvg, vf.kind == "fire" and VFX_FIRE or VFX_BURST, f, 3, 2,
+        local fi = max(0, min(15, floor((vf.t / vf.dur) * 15)))
+        SpriteSheet.DrawAdditiveFrame(nvg, vf.kind == "fire" and VFX_FIRE or VFX_BURST, fi, 4, 4,
             sx(vf.x) - vf.sz * 0.5 * scX, sy(vf.y) - vf.sz * 0.5 * scY, vf.sz * scX, vf.sz * scY)
     end
 

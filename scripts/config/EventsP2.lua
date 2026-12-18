@@ -128,7 +128,16 @@ local CORE = {
         cond = function(s) return s.p2.expansion.esportsTeam end,
         body = "全市网咖联赛开报！极速战队整装待发。",
         choices = {
-            { label = "投入 ¥1,500 全力打一轮", cost = 1500, fx = { playTourney = true }, toast = "出征城市赛！" },
+            {
+                label = "缴报名费出战一轮",
+                cond = function(s)
+                    local Expansion = require("phase2/Expansion")
+                    local tier = Expansion.GetTournamentTier(s)
+                    return Expansion.CanPlayTournamentToday(s) and (s.cash or 0) >= (tier.fee or 1500)
+                end,
+                fx = { playTourney = true },
+                toast = "出征城市赛！",
+            },
             { label = "继续闭门特训备战", fx = { rep = 0.03 }, toast = "稳扎稳打" },
         },
     },
@@ -184,7 +193,7 @@ local FLAVORS = {
 
 for _, f in ipairs(FLAVORS) do
     local id, title, body, cashDelta, repDelta, optA, optB = table.unpack(f)
-    local cashB = cashDelta > 0 and math.floor(cashDelta * 0.8 + 40) or (cashDelta < 0 and math.floor(cashDelta * 1.2 - 20) or 60)
+    local cashB = cashDelta > 0 and math.floor(cashDelta * 0.8 + 40) or (cashDelta < 0 and math.floor(cashDelta * 1.2 - 20) or 0)
     local repB = math.min(0.12, math.floor((repDelta + 0.02) * 100 + 0.5) / 100)
     CORE[#CORE + 1] = {
         id = id, title = title, portrait = "portraits/avatar_p2.png", minDay = 1, cd = 14,

@@ -33,6 +33,8 @@ local DailyLucky = require("phase1/DailyLucky")
 local PrivateBoss = require("phase1/PrivateBoss")
 local NightShift = require("phase1/NightShift")
 local IdSniper = require("phase1/IdSniper")
+local Collection = require("phase1/Collection")
+local NpcStories = require("phase1/NpcStories")
 local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
 local LifeFriends = require("phase1/LifeFriends")
@@ -123,7 +125,12 @@ function GameEngine.LoadStateIntoPlay(loadedState)
     end
     GameEngine.mode = "playing"
     State.ClearRuntime()
-    GameEngine.ComputeOfflineEarnings(loadedState, os.time())
+    local nowSec = os.time()
+    if common and common.get_server_time then
+        local st = common.get_server_time()
+        if type(st) == "number" and st > 0 then nowSec = math.floor(st) end
+    end
+    GameEngine.ComputeOfflineEarnings(loadedState, nowSec)
     clockAccum, sliceCounter, p2HourAccum = 0, 0, 0
     SaveService.ResetTimers()
     State.Bump(loadedState)
@@ -303,6 +310,10 @@ function GameEngine.ResolveEventChoice(choiceIdx)
         State.runtime.activeEvent = nil
         return nil
     end
+    if ch.cond and not ch.cond(s) then
+        State.Toast("当前不满足该选项条件")
+        return nil
+    end
     if ch.cost and ch.cost > 0 then
         if s.cash < ch.cost then
             State.Toast("现金不够 ¥" .. ch.cost)
@@ -332,7 +343,26 @@ function GameEngine.ResolveEventChoice(choiceIdx)
             s.p1.chronic.stomach = math.max(0, (s.p1.chronic.stomach or 0) - fx.chronicHeal)
         end
         if fx.dropStaff and #s.p2.staff > 0 then
-            table.remove(s.p2.staff, #s.p2.staff)
+            local dropped = table.remove(s.p2.staff, #s.p2.staff)
+            if dropped then
+                if dropped.id == "suwanqing_mgr" then s.p2.suwanqingRetained = false end
+                if dropped.id == "xiaoliu_mgr" then s.p2.xiaoliuManager = false end
+            end
+        end
+        if fx.morale and s.p2.staff then
+            for _, st in ipairs(s.p2.staff) do
+                st.morale = math.max(10, math.min(100, (st.morale or 80) + fx.morale))
+            end
+        end
+        if fx.fineRisk and fx.fineRisk > 0 then
+            local roll = GameEngine.rng and GameEngine.rng:Next() or 0.5
+            if roll < fx.fineRisk then
+                local fine = 380
+                s.cash = s.cash - fine
+                s.p2.reputation = math.max(1.0, (s.p2.reputation or 3.0) - 0.12)
+                State.AddLog(s, string.format("违规接待遭巡查处罚 -¥%d · 口碑-0.12★", fine))
+                State.Toast(string.format("巡查突检翻车！罚款 -¥%d · 口碑-0.12★", fine))
+            end
         end
         if fx.playTourney then
             Expansion.PlayTournament(s, GameEngine.rng, SaveService.prefs)
@@ -430,7 +460,7 @@ function GameEngine.BootPc(seatKey)
     if seatKey and Seats.DATA[seatKey] and p1.seat ~= seatKey then
         p1.seat = seatKey
         p1.nightPass = false
-        if not Seats.Get(seatKey).dualAllowed then p1.dualOpen = false end
+        if not Seats.Get(seatKey).dualAllowed and not p1.customRig then p1.dualOpen = false end
     end
     local seat = Seats.Get(p1.seat)
     if (p1.cardBalance or 0) < 1 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
@@ -494,7 +524,7 @@ function GameEngine.SwitchSeatDirect(targetKey)
     end
     p1.seat = targetKey
     p1.nightPass = false
-    if not dstSeat.dualAllowed then p1.dualOpen = false end
+    if not dstSeat.dualAllowed and not p1.customRig then p1.dualOpen = false end
     if not dstSeat.lagProne then p1.hallLagActive = false end
     Audio.Play("wb_click")
     State.Toast(string.format("已切换至【%s】（¥%d/h），可点击「刷卡上机」开机", dstSeat.name, dstSeat.price))
@@ -629,6 +659,7 @@ end
 function GameEngine.RestAndAdvance(optId)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return false end
+    local prevCycle = (s.p1 and s.p1.cycleIndex) or 1
     if not Needs.Sleep(s, optId, GameEngine.rng) then
         return false
     end
@@ -644,7 +675,11 @@ function GameEngine.RestAndAdvance(optId)
         State.runtime.pendingMorningNotice = { day = s.day or 1 }
     end
     Crew.OnNewCycle(s, GameEngine.rng)
-    RedPacketGroup.OnEnergyCycleEnd(s)
+    if (s.p1.cycleIndex or 1) == prevCycle then
+        s.p1.cycleIndex = prevCycle + 1
+        RedPacketGroup.OnEnergyCycleEnd(s)
+        Browser.RefreshOffers(s, GameEngine.rng, false, false)
+    end
     LiveEvents.RefreshFlips(s, GameEngine.rng, true)
     State.RecordAssetSnapshot(s)
     SaveService.MarkDirty(s, true)
@@ -703,6 +738,15 @@ function GameEngine.ReplyQqMessage(msgId, choiceIdx)
     return true
 end
 
+local function scaleTrust(s, delta)
+    local d = delta or 0
+    if d <= 0 or not s or not s.dailyLucky then return d end
+    local mods = DailyLucky.GetModifiers(s)
+    local tMul = (mods and mods.trustMul) or 1.0
+    if tMul == 1.0 then return d end
+    return math.max(1, math.floor(d * tMul + 0.5))
+end
+
 local function checkSuWanqingMilestones(s, sq, prevT)
     if not sq then return end
     local curT = sq.trust or 18
@@ -746,8 +790,15 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
             State.Toast("今天聊过啦，有事喊我拿泡面")
             return false
         end
-        local delta = customDelta and math.max(1, math.min(3, math.floor(customDelta * 0.5 + 0.5))) or 2
-        local fx = customFx or { mo = 4 }
+        local chatNode = (not customDelta) and NpcStories.PickDailyChat(s, "suwanqing") or nil
+        local pickedChoice = (chatNode and chatNode.choices and chatNode.choices[1]) or nil
+        local rawDelta = customDelta and math.max(1, math.min(3, math.floor(customDelta * 0.5 + 0.5)))
+            or (pickedChoice and pickedChoice.trustDelta) or 2
+        local delta = scaleTrust(s, rawDelta)
+        local fx = customFx or (pickedChoice and pickedChoice.fx) or { mo = 4 }
+        if chatNode and chatNode.nodeId and pickedChoice then
+            NpcStories.ApplyChoice(s, "suwanqing", chatNode.nodeId, { storyFlag = pickedChoice.storyFlag, flagVal = pickedChoice.flagVal })
+        end
         sq.chattedDay = s.day
         sq.dailyActions = (sq.dailyActions or 0) + 1
         sq.trust = State.Clamp(prevT + delta, 0, 100)
@@ -833,6 +884,10 @@ function GameEngine.InteractSuWanqing(action, customDelta, customFx)
             State.Toast("今天收银扫码系统已经检修顺滑啦")
             return false
         end
+        if ((p1.st and p1.st.en) or 0) < 6 then
+            State.Toast("精力不足 6，先歇会再修收银")
+            return false
+        end
         sq.posDay = s.day
         sq.dailyActions = (sq.dailyActions or 0) + 1
         GameEngine.AdvanceMinutes(15)
@@ -897,15 +952,25 @@ function GameEngine.InteractBuddy(buddyId, action, customDelta, customFx)
             State.Toast(cfg.name .. "正在紧盯屏幕打本呢，先别老打扰他啦")
             return false
         end
-        local delta = customDelta or 4
-        local fx = customFx or { mo = 4 }
+        local chatNode = (not customDelta) and NpcStories.PickDailyChat(s, buddyId) or nil
+        local pickedChoice = (chatNode and chatNode.choices and chatNode.choices[1]) or nil
+        local rawDelta = customDelta or (pickedChoice and pickedChoice.trustDelta) or 4
+        local delta = scaleTrust(s, rawDelta)
+        local fx = customFx or (pickedChoice and pickedChoice.fx) or { mo = 4 }
+        if chatNode and chatNode.nodeId and pickedChoice then
+            NpcStories.ApplyChoice(s, buddyId, chatNode.nodeId, { storyFlag = pickedChoice.storyFlag, flagVal = pickedChoice.flagVal })
+        end
         bd.chattedDay = s.day
         bd.trust = State.Clamp((bd.trust or 5) + delta, 0, 100)
         Needs.ApplyFx(s, fx)
         State.AddDailyStat(s, "npcChats", 1)
         Audio.Play("wb_click")
         State.Float(cfg.name .. "好感+" .. tostring(delta), "cyan")
-        State.Toast(string.format("与%s交流了一波游戏心得（好感+%d）", cfg.name, delta))
+        if pickedChoice and pickedChoice.reply then
+            State.Toast(string.format("%s：%s（好感+%d）", cfg.name, pickedChoice.reply, delta))
+        else
+            State.Toast(string.format("与%s交流了一波游戏心得（好感+%d）", cfg.name, delta))
+        end
         if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
         return true
@@ -922,12 +987,13 @@ function GameEngine.InteractBuddy(buddyId, action, customDelta, customFx)
         s.cash = s.cash - cost
         State.RecordExpense(s, cost, "social")
         bd.treatedDay = s.day
-        bd.trust = State.Clamp((bd.trust or 5) + 8, 0, 100)
+        local treatGain = scaleTrust(s, 8)
+        bd.trust = State.Clamp((bd.trust or 5) + treatGain, 0, 100)
         Needs.ApplyFx(s, cfg.treatBonusFx or { mo = 4 })
         State.AddDailyStat(s, "npcTreats", 1)
         Audio.Play("wb_eat")
-        State.Float(cfg.name .. "好感+8", "amber")
-        State.Toast(cfg.treatName .. "，交情更铁了（好感+8）")
+        State.Float(cfg.name .. "好感+" .. tostring(treatGain), "amber")
+        State.Toast(cfg.treatName .. "，交情更铁了（好感+" .. tostring(treatGain) .. "）")
         if GameEngine.CheckFriendUnlocks then GameEngine.CheckFriendUnlocks(s) end
         State.Bump(s)
         return true
@@ -940,7 +1006,12 @@ function GameEngine.InteractBuddy(buddyId, action, customDelta, customFx)
         p1.activeBuddy = buddyId
         p1.buddySlicesLeft = 6
         p1.buddyBonusEarned = 0
-        bd.trust = State.Clamp((bd.trust or 5) + 2, 0, 100)
+        local trustAdded = false
+        if bd.squadDay ~= s.day then
+            bd.squadDay = s.day
+            bd.trust = State.Clamp((bd.trust or 5) + 2, 0, 100)
+            trustAdded = true
+        end
         Audio.Play("wb_bigdrop")
 
         -- 清晰反馈组队对应游戏、持续时长与实时加成状态
@@ -974,10 +1045,17 @@ function GameEngine.InteractBuddy(buddyId, action, customDelta, customFx)
             s.cash = s.cash - bd.debt
             local paid = bd.debt
             bd.debt = 0
-            bd.trust = State.Clamp((bd.trust or 15) + 8, 0, 100)
+            local trustGain = 0
+            if bd.repaidTrustDay ~= s.day then
+                bd.repaidTrustDay = s.day
+                bd.trust = State.Clamp((bd.trust or 15) + 8, 0, 100)
+                trustGain = 8
+            end
             Audio.Play("wb_cash")
-            State.Float("还钱 信用+8", "green")
-            State.Toast("把借" .. cfg.name .. "的 ¥" .. paid .. " 连本带谢还上了（好感+8）")
+            State.Float(trustGain > 0 and "还钱 信用+8" or ("还清 ¥" .. paid), "green")
+            State.Toast(trustGain > 0
+                and ("把借" .. cfg.name .. "的 ¥" .. paid .. " 连本带谢还上了（好感+8）")
+                or ("已把借" .. cfg.name .. "的 ¥" .. paid .. " 还清了"))
             State.Bump(s)
             return true
         end
@@ -1003,6 +1081,13 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
     if allowRandomEvents == nil then allowRandomEvents = true end
     for _ = 1, mins do
         s.minute = s.minute + 1
+        if not s.p1.sleeping and s.p1.adBuffs and (s.p1.adBuffs.doubleYieldMins or 0) > 0 then
+            s.p1.adBuffs.doubleYieldMins = s.p1.adBuffs.doubleYieldMins - 1
+            if s.p1.adBuffs.doubleYieldMins <= 0 then
+                s.p1.adBuffs.doubleYieldMins = 0
+                State.Toast("双倍爆金通道已结束")
+            end
+        end
         if s.p1.pcOnline and not (s.p1.sleeping and s.p1.sleepKind ~= "seat") then
             s.p1.pcSessionMinutes = (s.p1.pcSessionMinutes or 0) + 1
             if s.p1.activity or (s.p1.windows and #s.p1.windows > 0) then
@@ -1011,11 +1096,14 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         end
         if s.minute % 60 == 0 then
             Studio.TickHour(s, GameEngine.rng)
+            Collection.CheckStoryMilestones(s)
         end
         if s.minute >= 1440 then
             s.minute = 0
             s.day = s.day + 1
-            s.p1.askedNight = false
+            if s.p1.dailyLedger and (s.p1.dailyLedger.day or 0) ~= s.day then
+                State.RolloverDailyLedger(s)
+            end
             if s.p1.bankFrozenDays > 0 then s.p1.bankFrozenDays = s.p1.bankFrozenDays - 1 end
             if s.p1.phoneLostDays > 0 then s.p1.phoneLostDays = s.p1.phoneLostDays - 1 end
             if s.p1.banWaveDays > 0 then s.p1.banWaveDays = s.p1.banWaveDays - 1 end
@@ -1055,6 +1143,7 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
         end
         if s.minute == 8 * 60 then
             s.p1.nightPass = false
+            s.p1.askedNight = false
             Market.RollDailyPrice(s, GameEngine.rng)
             ItemMarket.RollDaily(s)
             Browser.OnNewDay(s, GameEngine.rng)
@@ -1149,7 +1238,7 @@ function GameEngine.SellGold(channel, currencyKey)
 end
 
 -- ---------------------------------------------------------------------------
--- 微信聊天记录、分进度加好友解锁 & 豹哥高利贷借还体系
+-- 微信聊天记录、分进度加好友解锁 & 豹哥应急借还体系
 -- ---------------------------------------------------------------------------
 function GameEngine.AppendPhoneLog(s, nid, from, text)
     if not s or not s.p1 or not nid or not text then return end
@@ -1305,7 +1394,7 @@ function GameEngine.BorrowLoan(tierId)
     if not s or s.phase ~= 1 or not s.p1 then return false end
     local stBaoge = s.npcs and s.npcs.baoge
     if not stBaoge or not stBaoge.added then
-        State.Toast("需要先添加豹哥为微信好友才好开口借钱")
+        State.Toast("需要先添加豹哥为QQ好友才好开口借钱")
         return false
     end
     local loan = s.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
@@ -1374,14 +1463,21 @@ function GameEngine.RepayLoan(amount)
         end
         GameEngine.AppendPhoneLog(s, "baoge", "npc", "「收到，账清了！小伙子真讲究，以后手头紧再喊哥。」")
         Audio.Play("wb_bigdrop")
-        State.Float("还清高利贷! 心情+6", "green")
+        State.Float("还清周转借款! 心情+6", "green")
         State.Toast(string.format("成功结清豹哥全部欠款 ¥%d，无债一身轻！", pay))
-        State.AddLog(s, string.format("还清豹哥高利贷 ¥%d", pay))
+        State.AddLog(s, string.format("还清豹哥周转借款 ¥%d", pay))
     else
+        local clearedOverdue = false
+        if (loan.overdueDays or 0) > 0 and pay >= math.min(loan.totalOwed + pay, math.max(100, math.floor((loan.totalOwed + pay) * 0.35))) then
+            loan.overdueDays = 0
+            clearedOverdue = true
+        end
         GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「¥%d 收到，账上还剩 ¥%d，抓紧搬砖早点结清！」", pay, loan.totalOwed))
         Audio.Play("wb_cash")
         State.Float(string.format("还款 -¥%d", pay), "cyan")
-        State.Toast(string.format("已向豹哥还款 ¥%d，剩余欠款 ¥%d", pay, loan.totalOwed))
+        State.Toast(clearedOverdue
+            and string.format("已向豹哥还款 ¥%d（逾期已消），剩余 ¥%d", pay, loan.totalOwed)
+            or string.format("已向豹哥还款 ¥%d，剩余欠款 ¥%d", pay, loan.totalOwed))
     end
     SaveService.MarkDirty(s, true)
     State.Bump(s)
@@ -1701,29 +1797,6 @@ function GameEngine.ActivateNeedFreezeAd()
     return true
 end
 
-function GameEngine.ActivateRaidDoubleAd()
-    local s = GameEngine.state
-    if not s or not s.p1 then return false end
-    local ab = State.EnsureAdBuffs(s)
-    local dNow = s.day or 1
-    if (ab.raidSupplyDay or 0) ~= dNow then
-        ab.raidSupplyDay = dNow
-        ab.raidSupplyCount = 0
-    end
-    if (ab.raidSupplyCount or 0) >= 3 then
-        State.Toast("今日八宝粥装备赞助已达 3/3 次上限")
-        return false
-    end
-    ab.raidSupplyCount = (ab.raidSupplyCount or 0) + 1
-    ab.raidDoubleRounds = 4
-    SaveService.MarkDirty(s)
-    State.Bump(s)
-    Audio.Play("wb_upgrade")
-    State.Float("八宝粥赞助 +25%", "amber")
-    State.Toast(string.format("广告奖励：八宝粥装备赞助 +25%%产出（4轮，今日 %d/3）", ab.raidSupplyCount))
-    return true
-end
-
 function GameEngine.ClaimDailySummaryAdBonus(snapDay, snapIncome)
     local s = GameEngine.state
     if not s or not s.p1 then return { ok = false, reason = "状态异常" } end
@@ -1907,9 +1980,19 @@ function GameEngine.TickLoanDaily(s)
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 12)
         s.p1.st.he = State.Clamp((s.p1.st.he or 80) - 4)
         if s.npcs and s.npcs.baoge then s.npcs.baoge.unread = true end
-        GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「逾期%d天了！强扣 ¥%d，还欠 ¥%d 别等我上门！」", loan.overdueDays, seize, loan.totalOwed))
-        State.AddLog(s, string.format("高利贷逾期第%d天！扣款¥%d，欠款滚到¥%d", loan.overdueDays, seize, loan.totalOwed))
-        State.Toast(string.format("豹哥催收！强扣 ¥%d，欠款 ¥%d", seize, loan.totalOwed))
+        if loan.totalOwed <= 0 then
+            loan.totalOwed = 0
+            loan.principal = 0
+            loan.overdueDays = 0
+            loan.dueDay = 0
+            GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「强扣 ¥%d 把账平了，下次准时点！」", seize))
+            State.AddLog(s, string.format("周转借款强扣 ¥%d 后结清", seize))
+            State.Toast(string.format("豹哥强扣 ¥%d，欠款已全部结清", seize))
+        else
+            GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「逾期%d天了！强扣 ¥%d，还欠 ¥%d 别等我上门！」", loan.overdueDays, seize, loan.totalOwed))
+            State.AddLog(s, string.format("周转借款逾期第%d天！扣款¥%d，欠款滚到¥%d", loan.overdueDays, seize, loan.totalOwed))
+            State.Toast(string.format("豹哥催收！强扣 ¥%d，欠款 ¥%d", seize, loan.totalOwed))
+        end
     else
         if ((loan.dueDay or 999) - (s.day or 1)) <= 1 and s.npcs and s.npcs.baoge then
             s.npcs.baoge.unread = true
@@ -1989,30 +2072,29 @@ end
 
 function GameEngine.RedeemCode(rawCode)
     local s = GameEngine.state
+    if not s then
+        return false, "请先进入游戏后再兑换"
+    end
     local cfg, key = RedeemCodes.Find(rawCode)
     if not cfg then
         return false, "兑换码无效或已过期"
     end
-    local used = (s and s.redeemedCodes) or {}
-    if used[key] then
+    s.redeemedCodes = s.redeemedCodes or {}
+    if s.redeemedCodes[key] then
         return false, "该兑换码已领取过"
     end
-    used[key] = true
-    if s then
-        s.redeemedCodes = s.redeemedCodes or {}
-        s.redeemedCodes[key] = true
-        if cfg.cash then
-            s.cash = s.cash + cfg.cash
-            if s.phase == 1 then State.RecordIncome(s, cfg.cash, "other") end
-        end
-        if cfg.gold and s.phase == 1 then Market.AddCurrency(s, "gold", cfg.gold) end
-        if cfg.st and s.phase == 1 then Needs.ApplyFx(s, cfg.st) end
-        if cfg.reputation and s.phase == 2 then
-            s.p2.reputation = math.min(5.0, s.p2.reputation + cfg.reputation)
-        end
-        SaveService.SaveLocal(s)
-        State.Bump(s)
+    s.redeemedCodes[key] = true
+    if cfg.cash then
+        s.cash = s.cash + cfg.cash
+        if s.phase == 1 then State.RecordIncome(s, cfg.cash, "other") end
     end
+    if cfg.gold and s.phase == 1 then Market.AddCurrency(s, "gold", cfg.gold) end
+    if cfg.st and s.phase == 1 then Needs.ApplyFx(s, cfg.st) end
+    if cfg.reputation and s.phase == 2 then
+        s.p2.reputation = math.min(5.0, s.p2.reputation + cfg.reputation)
+    end
+    SaveService.SaveLocal(s)
+    State.Bump(s)
     Audio.Play("wb_bigdrop")
     return true, cfg.title .. "：" .. cfg.desc
 end
@@ -2020,13 +2102,14 @@ end
 -- ---------------------------------------------------------------------------
 -- 帧循环推进 (dt 已钳制 <= 0.05)
 -- ---------------------------------------------------------------------------
-function GameEngine.CalcPassiveHourlyRate(s)
+function GameEngine.CalcPassiveHourlyRate(s, includeStudio)
     if not s then return 0 end
+    if includeStudio == nil then includeStudio = true end
     if s.phase == 2 then
         return math.max(0, State.EstimateP2DailyNet(s) / 24.0)
     end
     local studioRate = 0
-    if s.studio and s.studio.unlocked then
+    if includeStudio and s.studio and s.studio.unlocked then
         studioRate = Studio.CalcHourlyRate(s)
     end
     local crewRate = 0
@@ -2045,14 +2128,15 @@ end
 
 function GameEngine.TickRealTimeIdlePool(s, dt)
     if not s or s.phase ~= 1 or not s.p1 then return 0 end
-    local rate = GameEngine.CalcPassiveHourlyRate(s)
+    -- 工作室小时收入由 Studio.TickHour 进 vaultCash，实时挂机池仅计算未进工作室的小弟收益，避免重复发钱
+    local rate = GameEngine.CalcPassiveHourlyRate(s, false)
     if rate <= 0 then return 0 end
     local cdt = math.max(0, tonumber(dt) or 0)
     if cdt <= 0 then return 0 end
     local cap = math.max(0, rate * 8.0)
     local cur = s.p1.idlePool or 0
     if cur >= cap then return 0 end
-    local gain = (rate / 60.0) * cdt
+    local gain = (rate / 3600.0) * cdt
     local nextPool = math.min(cap, cur + gain)
     local added = nextPool - cur
     s.p1.idlePool = nextPool
@@ -2183,10 +2267,10 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
         if allowRandomEvents and rt.pendingDeskAlert then
             return "desk_alert"
         end
-        GameEngine.TickRealTimeIdlePool(s, cdt)
         if not GameEngine.IsTimeFlowing(s) then
             return nil
         end
+        GameEngine.TickRealTimeIdlePool(s, cdt)
         local speed = s.p1.sleeping and 60 or ((2.0 / Needs.PACE_DURABILITY) * (s.speedMul or 1))
         clockAccum = clockAccum + cdt * speed
         while clockAccum >= 1 do

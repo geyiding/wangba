@@ -110,7 +110,9 @@ end
 
 function Needs.GetNightCost(s, seat)
     if not seat then return 0 end
-    return math.max(1, math.floor((seat.night or 18) * Needs.GetSeatCostFactor(s)))
+    local raw = (seat.night or 18) * Needs.GetSeatCostFactor(s)
+    if raw <= 0 then return 0 end
+    return math.max(1, math.floor(raw))
 end
 
 function Needs.FormatFx(fx)
@@ -140,7 +142,17 @@ function Needs.ApplyFx(s, fx)
     if fx.hy and (not frozen or fx.hy > 0) then st.hy = clamp(st.hy + fx.hy) end
     if fx.cash then s.cash = math.max(0, s.cash + fx.cash) end
     if fx.cardBalance then s.p1.cardBalance = math.max(0, (s.p1.cardBalance or 0) + fx.cardBalance) end
-    if fx.gold then s.p1.gold = math.max(0, s.p1.gold + fx.gold) end
+    if fx.gold and fx.gold ~= 0 then
+        local okM, Market = pcall(require, "phase1/Market")
+        if okM and Market and Market.AddCurrency then
+            Market.AddCurrency(s, "gold", fx.gold)
+        else
+            s.p1.gold = math.max(0, (s.p1.gold or 0) + fx.gold)
+        end
+    end
+    if fx.fame and fx.fame ~= 0 then
+        State.AddFame(s, fx.fame)
+    end
     if fx.cervical then s.p1.chronic.cervical = clamp(s.p1.chronic.cervical + fx.cervical) end
     if fx.stomach then s.p1.chronic.stomach = clamp(s.p1.chronic.stomach + fx.stomach) end
     if fx.insomnia then s.p1.chronic.insomnia = clamp(s.p1.chronic.insomnia + fx.insomnia) end
@@ -339,6 +351,8 @@ function Needs.BuyCustomRig(s)
     State.RecordExpense(s, cost, "rig")
     s.p1.customRig = true
     s.p1.hallLagActive = false
+    local okCol, Collection = pcall(require, "phase1/Collection")
+    if okCol and Collection and Collection.Record then Collection.Record(s, "st_custom_rig", Needs.CUSTOM_RIG_COST) end
     State.runtime.sceneFlash = { t = 1.0, kind = "rig" }
     Audio.Play("wb_upgrade")
     State.Float("自配主力机 +30%产出!", "gold")
@@ -390,6 +404,15 @@ function Needs.VisitClinic(s, advanceMinutesFn)
     State.RecordExpense(s, cost, "other")
     s.p1.clinicDay = curDay
     s.p1.clinicCount = (s.p1.clinicCount or 0) + 1
+    ManualPlay.ClearExhaustedGrace()
+    ManualPlay.ForceCloseIfActive()
+    clearAllWork(s.p1)
+    if s.p1.pcOnline then
+        s.p1.pcOnline = false
+        s.p1.pcSessionMinutes = 0
+        s.p1.pcSessionCost = 0
+        s.p1.nightPass = false
+    end
     Needs.ApplyFx(s, { he = 22, hy = 15, mo = 10, cervical = -20, stomach = -20, insomnia = -20 })
     if advanceMinutesFn then advanceMinutesFn(60) end
     Audio.Play("wb_eat")
@@ -572,7 +595,10 @@ function Needs.StepSlice(s, rng)
             if p1.activity == "boost" and wm == 3 then mul = mul * 1.15 end
             if p1.activity == "companion" and wm == 3 then mul = mul * 1.18 end
         end
-        local enDrain = 2.6 * mul * Skills.EnDrainMul(s) * Needs.PACE_YIELD_MUL
+        local okDl, dlMod = pcall(require, "phase1/DailyLucky")
+        local dlMods = (okDl and dlMod and s.dailyLucky) and dlMod.GetModifiers(s) or nil
+        local dlEnMul = (dlMods and dlMods.enCostMul) or 1.0
+        local enDrain = 2.6 * mul * Skills.EnDrainMul(s) * Needs.PACE_YIELD_MUL * dlEnMul
         if (st.fu or 0) < 20 then
             enDrain = enDrain * 2.0
         end

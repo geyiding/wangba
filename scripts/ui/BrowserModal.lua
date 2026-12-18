@@ -12,7 +12,6 @@ local Work = require("phase1/Work")
 local Browser = require("phase1/Browser")
 local PrivateBoss = require("phase1/PrivateBoss")
 local InteractiveAlertModal = require("ui/InteractiveAlertModal")
-local AdService = require("core/AdService")
 local Audio = require("core/AudioService")
 
 local BrowserModal = {}
@@ -382,7 +381,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         flexShrink = 0, textAlign = "right", whiteSpace = "nowrap",
     }
     refs.subRightBtn = UITheme.Button {
-        text = "换一批 ¥5", variant = "cyan", width = 76, height = 24, fontSize = 10, paddingHorizontal = 4, flexShrink = 0,
+        text = "换一批 ¥5", variant = "cyan", width = 84, height = 24, fontSize = 10, paddingHorizontal = 4, flexShrink = 0,
         onClick = function()
             local s = stateRef and stateRef()
             if not s then return end
@@ -489,7 +488,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         }
         local stL = UI.Label { text = "待查", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.amber, whiteSpace = "nowrap", flexShrink = 0 }
         local bodyL = UI.Label {
-            text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 34,
+            text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", minHeight = 34,
             lineHeight = 1.25, whiteSpace = "normal", overflow = "hidden",
         }
         local card = UI.Panel {
@@ -529,7 +528,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
     }
     refs.tbPostMetricsLbl = UI.Label {
         text = "发帖每45分按名气引流，老板加QQ报价。",
-        fontSize = 9.5, color = UITheme.C.textSub, width = "100%", height = 24, whiteSpace = "normal", lineHeight = 1.22, overflow = "hidden",
+        fontSize = 9.5, color = UITheme.C.textSub, width = "100%", minHeight = 24, whiteSpace = "normal", lineHeight = 1.22, overflow = "hidden",
     }
     refs.tbPostTimerLbl = UI.Label {
         text = "选定游戏与档位后即可发帖", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan,
@@ -575,7 +574,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
     local tbGameSec = UI.Column {
         width = "100%", height = 84, flexShrink = 0, gap = 3,
         children = {
-            UI.Label { text = "1. 选接单游戏（熟练越高引客越快）", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan, height = 14, whiteSpace = "nowrap" },
+            UI.Label { text = "1. 选接单游戏（熟练越高引客越快）", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.cyan, height = 16, whiteSpace = "nowrap" },
             tbGameRows[1],
             tbGameRows[2],
         },
@@ -605,7 +604,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
     local tbStyleSec = UI.Column {
         width = "100%", height = 70, flexShrink = 0, gap = 3,
         children = {
-            UI.Label { text = "2. 选帖子档位（定时每45分判定一次）", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold, height = 14, whiteSpace = "nowrap" },
+            UI.Label { text = "2. 选帖子档位（定时每45分判定一次）", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold, height = 16, whiteSpace = "nowrap" },
             UI.Row { width = "100%", height = 52, gap = 5, children = tbStyleNodes },
         },
     }
@@ -646,7 +645,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         whiteSpace = "nowrap", flexShrink = 0,
     }
     refs.detDesc = UI.Label {
-        text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 34,
+        text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", minHeight = 34,
         lineHeight = 1.24, whiteSpace = "normal", overflow = "hidden",
     }
     refs.detStat = UI.Label {
@@ -690,19 +689,9 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         onClick = function()
             local s = stateRef and stateRef()
             if not s then return end
-            local _, _, remToday, adUsed, adMax = Browser.GetDailyBuyQuota(s)
+            local _, _, remToday = Browser.GetDailyBuyQuota(s)
             if remToday <= 0 then
-                if adUsed < adMax then
-                    AdService.ShowRewardAd("xianyu_quota", "今日咸鱼淘货上限 +1 次", function(ok)
-                        if ok then
-                            Browser.GrantAdBuyQuota(s)
-                            notifyDirty()
-                            BrowserModal.Refresh()
-                        end
-                    end)
-                else
-                    State.Toast("今日咸鱼淘货次数已用完")
-                end
+                State.Toast("今日咸鱼淘货次数已用完")
                 return
             end
             if not selectedKey_ then return end
@@ -1346,21 +1335,15 @@ function BrowserModal.Refresh()
                 refs.btnProbe:SetLabel(o.probed and "已盘道" or "盘道 2精")
             end
 
-            local usedToday, capToday, remToday, adUsed, adMax = Browser.GetDailyBuyQuota(s)
+            local usedToday, capToday, remToday = Browser.GetDailyBuyQuota(s)
             local refLeft = math.max(0, Browser.DAILY_REFRESH_LIMIT - (br.refreshToday or 0))
             refs.btnProbe:SetBtnDisabled(o.closed or o.probed or ((p1.st and p1.st.en) or 0) < 2)
             refs.btnCut15:SetBtnDisabled(o.closed or o.haggled)
             refs.btnCut32:SetBtnDisabled(o.closed or o.haggled)
             if remToday <= 0 then
-                if adUsed < adMax then
-                    refs.btnBuy:SetLabel("广告加1次")
-                    refs.btnBuy:SetVariant("gold")
-                    refs.btnBuy:SetBtnDisabled(false)
-                else
-                    refs.btnBuy:SetLabel("今日已满")
-                    refs.btnBuy:SetVariant("slate")
-                    refs.btnBuy:SetBtnDisabled(true)
-                end
+                refs.btnBuy:SetLabel("今日已满")
+                refs.btnBuy:SetVariant("slate")
+                refs.btnBuy:SetBtnDisabled(true)
             else
                 local needBuyEn = Browser.GetBuyEnergyCost(payP)
                 refs.btnBuy:SetLabel(o.closed and "已关闭" or ("拍下 ¥" .. payP))
@@ -1370,7 +1353,7 @@ function BrowserModal.Refresh()
             refs.btnRefreshBottom:SetLabel(refLeft > 0 and ("换一批(" .. refLeft .. ")") or "刷新已满")
             refs.btnRefreshBottom:SetBtnDisabled(refLeft <= 0 or (s.cash or 0) < Browser.REFRESH_COST or ((p1.st and p1.st.en) or 0) < Browser.EN_COST.refresh)
         else
-            local _, _, remToday, adUsed, adMax = Browser.GetDailyBuyQuota(s)
+            local _, _, remToday = Browser.GetDailyBuyQuota(s)
             local refLeft = math.max(0, Browser.DAILY_REFRESH_LIMIT - (br.refreshToday or 0))
             refs.detImg:SetSource("Textures/ui_hd/gear/gear_keyboard.png", 0.25)
             refs.detBadge:SetText("空货架")
@@ -1381,14 +1364,9 @@ function BrowserModal.Refresh()
             refs.btnProbe:SetBtnDisabled(true)
             refs.btnCut15:SetBtnDisabled(true)
             refs.btnCut32:SetBtnDisabled(true)
-            if remToday <= 0 and adUsed < adMax then
-                refs.btnBuy:SetLabel("广告加1次")
-                refs.btnBuy:SetVariant("gold")
-                refs.btnBuy:SetBtnDisabled(false)
-            else
-                refs.btnBuy:SetLabel(remToday <= 0 and "今日已满" or "暂无可拍")
-                refs.btnBuy:SetBtnDisabled(true)
-            end
+            refs.btnBuy:SetLabel(remToday <= 0 and "今日已满" or "暂无可拍")
+            refs.btnBuy:SetVariant("slate")
+            refs.btnBuy:SetBtnDisabled(true)
             refs.btnRefreshBottom:SetLabel(refLeft > 0 and ("换一批(" .. refLeft .. ")") or "刷新已满")
             refs.btnRefreshBottom:SetBtnDisabled(refLeft <= 0 or (s.cash or 0) < Browser.REFRESH_COST or ((p1.st and p1.st.en) or 0) < Browser.EN_COST.refresh)
         end

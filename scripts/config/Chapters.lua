@@ -32,8 +32,8 @@ Chapters.LIST = {
         goalText = "攒钱配主机或组团队，备战大额盘股",
         subGoals = {
             { id = "c2_rig",  label = "自配主力机(¥2600)", check = function(s) return s.p1 and s.p1.customRig == true end },
-            { id = "c2_crew", label = "结识并招满2名老友", check = function(s) return s.p1 and s.p1.crew and #(s.p1.crew.hired or {}) >= 2 end },
-            { id = "c2_fame", label = "名气达到 25+",      check = function(s) return (s.p1 and s.p1.fame or 0) >= 25 end },
+            { id = "c2_crew", label = "结识并招满2名老友", check = function(s) return s.p1 and s.p1.crew and #(s.p1.crew.members or {}) >= 2 end },
+            { id = "c2_fame", label = "名气达到 25+",      check = function(s) return ((s.p1 and s.p1.st and s.p1.st.fm) or (s.p1 and s.p1.crew and s.p1.crew.rep) or 0) >= 25 end },
         },
         nextChapter = 3,
     },
@@ -87,7 +87,7 @@ Chapters.LIST = {
         id = 8, phase = 2, code = "老板篇", title = "商业版图",
         goalText = "冲击连锁、口碑王或电竞战队结局",
         subGoals = {
-            { id = "c8_br",   label = "扩张分店或建战队", check = function(s) return s.p2 and (((s.p2.branches or 0) >= 1) or (s.p2.tournamentsWon or 0) >= 1) end },
+            { id = "c8_br",   label = "扩张分店或建战队", check = function(s) local ex = s.p2 and s.p2.expansion; return ex ~= nil and ((ex.branches or 1) >= 2 or (ex.teamWins or 0) >= 1 or ex.esportsTeam == true) end },
             { id = "c8_end",  label = "达成任一传奇结局", check = function(s) return s.ended == true end },
         },
         nextChapter = nil,

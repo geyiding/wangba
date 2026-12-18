@@ -5,6 +5,15 @@ local M = {}
 
 M.entries = {
     {
+        date = "2026-12-18",
+        title = "全章稳定性打磨与体验优化",
+        items = {
+            "修复代练接单、红包群与结局触发异常",
+            "优化平板横屏居中适配，修复层级遮挡",
+            "完善二阶段员工、图鉴与数值结算体验",
+        },
+    },
+    {
         date = "2026-12-17",
         title = "女友莉莉上线 · 过夜联动与节奏优化",
         items = {
@@ -28,9 +37,9 @@ M.entries = {
         date = "2026-12-05",
         title = "24位高辨识度常客 · 大图签约看板",
         items = {
-            "新增五大激励广告占位点与大佬红包群",
-            "五维5天免掉护体 · 八宝粥装备赞助+25%",
-            "每日总结领50%加班费 · 飞姐青睐5天私发",
+            "新增大佬庆功红包群与多档日常助力福利",
+            "新增贴心护体与效率增益体验",
+            "新增每日总结加餐与飞姐优先私发肥单",
             "六款电脑小游戏实装透明角色与动画",
         },
     },
@@ -62,7 +71,7 @@ M.entries = {
         date = "2026-12-04",
         title = "右下角弹窗攻防与随机事件",
         items = {
-            "广告与警报右下角轻提醒，支持查木马与假域名",
+            "提醒弹窗右下角轻提醒，支持排查异常处理与假域名",
         },
     },
     {
@@ -139,7 +148,9 @@ end
 function M.HasUnread(state, prefs)
     local lid = M.LatestId()
     if lid == "" then return false end
-    local seen = (state and state.seenUpdateNoteId) or (prefs and prefs.seenUpdateNoteId) or ""
+    local sSeen = (state and type(state.seenUpdateNoteId) == "string" and state.seenUpdateNoteId ~= "") and state.seenUpdateNoteId or nil
+    local pSeen = (prefs and type(prefs.seenUpdateNoteId) == "string" and prefs.seenUpdateNoteId ~= "") and prefs.seenUpdateNoteId or nil
+    local seen = sSeen or pSeen or ""
     return seen ~= lid
 end
 

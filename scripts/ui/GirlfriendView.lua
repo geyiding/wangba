@@ -300,7 +300,24 @@ function GirlfriendView.Build(stateRef, callbacks)
 
         if hasReq then
             local req = gf.activeReq
-            refs.dockHintLbl:SetText(string.format("%s · 需%d精", req.short or "等你陪她", req.enCost or 6))
+            local reqDef = Girlfriend.FindRequest and Girlfriend.FindRequest(req.id) or nil
+            local isSleepInv = (reqDef and reqDef.isSleepInvite == true)
+            local enCost = (reqDef and reqDef.enCost ~= nil) and reqDef.enCost or (req.enCost or 6)
+            local enGain = (reqDef and reqDef.enGain ~= nil) and reqDef.enGain or (req.enGain or 0)
+            local shortTxt = req.short or "等你陪她"
+            if refs.btnAccept then
+                refs.btnAccept:SetLabel(isSleepInv and "去陪她睡" or "去陪她")
+            end
+            if isSleepInv then
+                local hrs = (s.p1 and s.p1.hasHome) and 7 or 10
+                refs.dockHintLbl:SetText(string.format("免费直睡%dh回满 · 睡至次日", hrs))
+            elseif enCost <= 0 and enGain > 0 then
+                refs.dockHintLbl:SetText(string.format("%s · 免精 回%d精", shortTxt, enGain))
+            elseif enCost <= 0 then
+                refs.dockHintLbl:SetText(string.format("%s · 免精", shortTxt))
+            else
+                refs.dockHintLbl:SetText(string.format("%s · 需%d精", shortTxt, enCost))
+            end
             refs.dockHintLbl:SetFontColor(UITheme.PL.pink)
         elseif isBreak then
             local left = math.max(0, Data.RECONCILE_DAILY_LIMIT - (gf.todayReconcile or 0))
@@ -550,6 +567,11 @@ function GirlfriendView.Build(stateRef, callbacks)
             local s = stateRef and stateRef()
             if not s then return end
             local ok, res = Girlfriend.RespondRequest(s, true, cb.getRng and cb.getRng())
+            if ok and res and res.triggerSleep and cb.onSleep then
+                refresh()
+                cb.onSleep(res.triggerSleep)
+                return
+            end
             if ok and res and res.cg then
                 local rwd = string.format("好感+%d 心情+%d", res.trustGain or 5, res.moodGain or 15)
                 SweetSceneOverlay.Play(res.cg.img, res.cg.title, res.cg.cap, rwd)

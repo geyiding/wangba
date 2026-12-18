@@ -24,15 +24,20 @@ local K_SMOKE, K_RAIN, K_SPLASH = 1, 2, 3
 local SceneView = UI.Widget:Extend("SceneView")
 
 -- 像素图像缓存（强制 NVG_IMAGE_NEAREST=32 保持锐利像素）
-local pixImgs, pixFailed = {}, {}
+local pixImgs, pixRetries = {}, {}
 local function loadPixImage(nvg, path)
     if pixImgs[path] then return pixImgs[path] end
-    if pixFailed[path] then return nil end
-    local h = nvgCreateImage(nvg, path, NVG_IMAGE_NEAREST or 32)
-    if not h or h <= 0 then
-        pixFailed[path] = true
+    local r = pixRetries[path] or 0
+    if r > 0 and (r % 180) ~= 0 then
+        pixRetries[path] = r + 1
         return nil
     end
+    local h = nvgCreateImage(nvg, path, NVG_IMAGE_NEAREST or 32)
+    if not h or h <= 0 then
+        pixRetries[path] = r + 1
+        return nil
+    end
+    pixRetries[path] = nil
     pixImgs[path] = h
     return h
 end
@@ -67,10 +72,14 @@ function SceneView:Init(props)
     local onOpenRec = props.onOpenReception
     local onOpenSoc = props.onOpenSocial
     local onOpenWork = props.onOpenWork
+    local onOpenMystery = props.onOpenMystery
+    local onOpenP2Zone = props.onOpenP2Zone
     local onSelectZone = props.onSelectZone
     props.onOpenReception = nil
     props.onOpenSocial = nil
     props.onOpenWork = nil
+    props.onOpenMystery = nil
+    props.onOpenP2Zone = nil
     props.onSelectZone = nil
     props.onClick = function(widget, event) widget:HandleTap(event.x, event.y) end
     props.onPanMove = function(event, widget) widget:Pan(event.deltaY or 0) end
@@ -78,6 +87,8 @@ function SceneView:Init(props)
     self.onOpenReception = onOpenRec
     self.onOpenSocial = onOpenSoc
     self.onOpenWork = onOpenWork
+    self.onOpenMystery = onOpenMystery
+    self.onOpenP2Zone = onOpenP2Zone
     self.onSelectZone = onSelectZone
     self.plaqueRects = {}
 
@@ -108,13 +119,14 @@ function SceneView:Init(props)
 
     -- 预先统计可替换客人的座位列表，方便二阶段按占用率动态展示客人
     self.guestInsts = {}
+    local guestOrder = 0
     for idx, e in ipairs(Art.inst) do
         if type(e.t) == "string" and e.t:sub(1, 5) == "char_" and e.t ~= "char_player" and not e.slot then
-            self.guestInsts[idx] = #self.guestInsts + 1
+            guestOrder = guestOrder + 1
+            self.guestInsts[idx] = guestOrder
         end
     end
-    self.totalGuestsSlots = 0
-    for _ in pairs(self.guestInsts) do self.totalGuestsSlots = self.totalGuestsSlots + 1 end
+    self.totalGuestsSlots = guestOrder
 end
 
 function SceneView:Emit(kind, x, y, vx, vy, life)
@@ -152,6 +164,10 @@ function SceneView:HandleTap(x, y)
     -- 1. 优先响应高透玻璃铭牌点击（前台 / 包厢区 / 大厅区 / 电竞区 -> 直接切换区域上机）
     for _, pr in ipairs(self.plaqueRects or {}) do
         if x >= pr.x - 10 and x <= pr.x + pr.w + 10 and y >= pr.y - 10 and y <= pr.y + pr.h + 10 then
+            if s.phase == 2 then
+                if self.onOpenP2Zone then self.onOpenP2Zone(pr.key) end
+                return
+            end
             if pr.key == "frontdesk" then
                 if self.onOpenReception then self.onOpenReception(1) end
                 return

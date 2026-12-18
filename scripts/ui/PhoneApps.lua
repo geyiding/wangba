@@ -16,6 +16,7 @@ local Crew = require("phase1/Crew")
 local PrivateBoss = require("phase1/PrivateBoss")
 local QQBus = require("phase1/QQBus")
 local OrderGroup = require("phase1/OrderGroup")
+local RedPacketGroup = require("phase1/RedPacketGroup")
 local IdSniper = require("phase1/IdSniper")
 local AuctionFlip = require("phase1/AuctionFlip")
 local EsportsApp = require("phase1/EsportsApp")
@@ -373,6 +374,7 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         if not hasQq and LifeFriends and LifeFriends.HasUnread and LifeFriends.HasUnread(s) then hasQq = true end
         if not hasQq and Girlfriend and Girlfriend.HasUnread and Girlfriend.HasUnread(s) then hasQq = true end
         if not hasQq and PrivateBoss and PrivateBoss.HasAlert and PrivateBoss.HasAlert(s) then hasQq = true end
+        if not hasQq and RedPacketGroup and RedPacketGroup.HasAlert and RedPacketGroup.HasAlert(s) then hasQq = true end
         if not hasQq then
             for _, st in pairs(s.npcs or {}) do
                 if (st.added and st.unread) or ((not st.added) and st.requestPending) then
@@ -827,7 +829,7 @@ function PhoneApps.BuildSniperApp(getStateFn, callbacks)
         text = "", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     sr.detDesc = UI.Label {
-        text = "", fontSize = 10, color = UITheme.PL.textSub, width = "100%", height = 28, whiteSpace = "normal",
+        text = "", fontSize = 10, color = UITheme.PL.textSub, width = "100%", minHeight = 28, whiteSpace = "normal",
     }
 
     sr.btnLeft = UITheme.Button {
@@ -1038,7 +1040,7 @@ function PhoneApps.BuildAuctionApp(getStateFn, callbacks)
     ar.detName = UI.Label { text = "", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     ar.detPrice = UI.Label { text = "", fontSize = 12, fontWeight = "bold", color = UITheme.PL.gold, whiteSpace = "nowrap" }
     ar.detHold = UI.Label { text = "", fontSize = 10, color = UITheme.PL.blue, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    ar.detRumor = UI.Label { text = "", fontSize = 10, color = UITheme.PL.textSub, width = "100%", height = 40, whiteSpace = "normal" }
+    ar.detRumor = UI.Label { text = "", fontSize = 10, color = UITheme.PL.textSub, width = "100%", minHeight = 40, whiteSpace = "normal" }
 
     local function doBuy(qty)
         local s = getStateFn and getStateFn()

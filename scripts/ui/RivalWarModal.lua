@@ -31,7 +31,7 @@ function RivalWarModal.Build(onDirty)
     refs.statusLbl = UI.Label { text = "价格战: 无 · 水军: 无", fontSize = 11, color = UITheme.C.cyan, width = "100%" }
 
     local closeBtn = UITheme.Button {
-        text = "×", variant = "slate", width = 30, height = 28, fontSize = 15,
+        text = "×", variant = "slate", width = 36, height = 30, fontSize = 15, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); RivalWarModal.Close() end,
     }
 
@@ -78,9 +78,10 @@ function RivalWarModal.Build(onDirty)
                 notifyDirty(); RivalWarModal.Refresh()
             end,
         }
-        local fxL = UI.Label { text = act.desc, fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 26, textAlign = "center", whiteSpace = "normal", overflow = "hidden" }
+        local fxL = UI.Label { text = act.desc, fontSize = 10, color = UITheme.C.textSub, width = "100%", minHeight = 26, textAlign = "center", whiteSpace = "normal", overflow = "hidden" }
         refs.cards[idx] = { cfg = act, btn = btn, fxL = fxL }
-        rows[rowIdx][#rows[rowIdx] + 1] = UI.Panel {
+        local rList = rows[rowIdx]
+        rList[#rList + 1] = UI.Panel {
             flexGrow = 1, flexBasis = 0, height = 148, padding = 7, gap = 4,
             flexDirection = "column", alignItems = "center", justifyContent = "space-between",
             borderWidth = 0, backgroundColor = UITheme.C.transparent,
@@ -122,16 +123,22 @@ function RivalWarModal.Refresh()
     local s = GameEngine.state
     if not s or s.phase ~= 2 or not overlay_ then return end
     local snap = Competitor.GetSnapshot(s)
+    local comp = (s.p2 and s.p2.competitor) or {}
+    local actedToday = ((comp.actionDay or 0) == (s.day or 1))
     if snap.acquired then
-        refs.threatLbl:SetText("✓ 已吞并 · 日分红 ¥2,200")
-        refs.threatLbl:SetFontColor(UITheme.C.green)
-        refs.statusLbl:SetText("星耀馆已改为极速分店")
+        if refs.threatLbl then
+            refs.threatLbl:SetText("✓ 已吞并 · 日分红 ¥2,200")
+            refs.threatLbl:SetFontColor(UITheme.C.green)
+        end
+        if refs.statusLbl then refs.statusLbl:SetText("星耀馆已改为极速分店") end
     else
-        refs.threatLbl:SetText(string.format("威胁 %d/100 · 击退 %d/3 次", snap.threat, snap.countered))
-        refs.threatLbl:SetFontColor(snap.threat <= 25 and UITheme.C.green or UITheme.C.gold)
+        if refs.threatLbl then
+            refs.threatLbl:SetText(string.format("威胁 %d/100 · 击退 %d/3 次", snap.threat, snap.countered))
+            refs.threatLbl:SetFontColor(snap.threat <= 25 and UITheme.C.green or UITheme.C.gold)
+        end
         local pw = snap.priceWarDays > 0 and ("价格战" .. snap.priceWarDays .. "天") or "无价格战"
         local rv = snap.reviewAttackDays > 0 and ("水军" .. snap.reviewAttackDays .. "天") or "无水军"
-        refs.statusLbl:SetText(pw .. " · " .. rv)
+        if refs.statusLbl then refs.statusLbl:SetText(pw .. " · " .. rv) end
     end
 
     for _, card in ipairs(refs.cards) do
@@ -140,12 +147,14 @@ function RivalWarModal.Refresh()
             card.btn:SetLabel("已吞并")
             card.btn:SetBtnDisabled(true)
         elseif c.id == "acquire_rival" then
-            local okCond = snap.threat <= (c.reqThreatMax or 25) and snap.countered >= (c.reqCounterMin or 3)
-            card.btn:SetLabel(okCond and "收购 ¥6.8万" or "威胁>25")
+            local okThreat = snap.threat <= (c.reqThreatMax or 25)
+            local okCounter = snap.countered >= (c.reqCounterMin or 3)
+            local okCond = okThreat and okCounter
+            card.btn:SetLabel(okCond and "收购 ¥6.8万" or (not okCounter and "击退不足" or "威胁>25"))
             card.btn:SetBtnDisabled((not okCond) or (s.cash or 0) < c.cost)
         else
-            card.btn:SetLabel("出招 " .. UITheme.FormatCash(c.cost))
-            card.btn:SetBtnDisabled((s.cash or 0) < c.cost)
+            card.btn:SetLabel(actedToday and "今日已出招" or ("出招 " .. UITheme.FormatCash(c.cost)))
+            card.btn:SetBtnDisabled(actedToday or (s.cash or 0) < c.cost)
         end
     end
 end

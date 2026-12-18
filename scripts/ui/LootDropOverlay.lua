@@ -36,6 +36,14 @@ local queue_ = {}
 local ripples_ = {}
 local targetX_, targetY_ = nil, nil
 local suppressed_ = false
+local lastPointerMode_ = nil
+
+local function setOverlayPointerMode(mode)
+    if overlay_ and lastPointerMode_ ~= mode then
+        lastPointerMode_ = mode
+        overlay_:SetStyle({ pointerEvents = mode })
+    end
+end
 
 local function clamp01(v)
     if v < 0 then return 0 end
@@ -106,7 +114,7 @@ function LootDropOverlay.SetSuppressed(flag)
     suppressed_ = (flag == true)
     if overlay_ and suppressed_ then
         overlay_:SetVisible(false)
-        overlay_:SetStyle({ pointerEvents = "none" })
+        setOverlayPointerMode("none")
     end
 end
 
@@ -197,7 +205,7 @@ function LootDropOverlay.Update(dt, tx, ty)
     if suppressed_ then
         if overlay_ then
             overlay_:SetVisible(false)
-            overlay_:SetStyle({ pointerEvents = "none" })
+            setOverlayPointerMode("none")
         end
         return
     end
@@ -249,7 +257,7 @@ function LootDropOverlay.Update(dt, tx, ty)
         local isAct = LootDropOverlay.IsActive() and not suppressed_
         overlay_:SetVisible(isAct)
         local canSkip = isAct and active_ ~= nil and (active_.tierLevel or 1) >= 2
-        overlay_:SetStyle({ pointerEvents = canSkip and "auto" or "none" })
+        setOverlayPointerMode(canSkip and "auto" or "none")
     end
 end
 
@@ -471,8 +479,8 @@ function LootDropCanvas:Render(nvg)
     if alpha <= 0.02 then return end
 
     -- 3档天价大红开场全屏绯金冲击光环 + 爆裂星火
-    if tl >= 3 and not isFlying then
-        local ringP = clamp01(t / 0.55)
+    if tl >= 3 and not isFlying and rt >= 0 then
+        local ringP = clamp01(rt / 0.55)
         if ringP < 1.0 then
             nvgBeginPath(nvg)
             nvgCircle(nvg, startCx, startCy, 50 + 185 * ringP)

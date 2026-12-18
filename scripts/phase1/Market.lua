@@ -1117,9 +1117,16 @@ function Market.SpotSell(s, curKey, wanAmount)
     s.p1.gold = (w.gold or 0) + (w.raid or 0) + (w.private or 0)
     s.p1.lifetimeGoldSold = (s.p1.lifetimeGoldSold or 0) + wan
 
+    local soldBought = math.min(wan, prevBought)
+    local soldFarmed = math.max(0, wan - soldBought)
+    local farmedIncome = (wan > 0) and (net * (soldFarmed / wan)) or 0
+    local boughtGross = (wan > 0) and (net * (soldBought / wan)) or 0
+    local boughtProfit = math.max(0, boughtGross - soldBought * (avg > 0 and avg or price))
+    local recordAmt = math.floor((farmedIncome + boughtProfit) * 10 + 0.5) / 10
+
     s.cash = (s.cash or 0) + net
-    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + net
-    State.RecordIncome(s, net, "sell")
+    s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + recordAmt
+    State.RecordIncome(s, recordAmt, "sell")
     if live then
         if hadAvg then
             live.pnlDay = math.floor(((live.pnlDay or 0) + pnl) * 10 + 0.5) / 10
@@ -1165,43 +1172,56 @@ function Market.SpotSell(s, curKey, wanAmount)
 end
 
 function Market.CalcSpotSellAll(s)
-    if not s or not s.p1 then return 0, 0 end
+    if not s or not s.p1 then return 0, 0, 0 end
     Market.SyncGold(s)
-    local totalNet, totalWan = 0, 0
+    local m = ensureMarketTables(s)
+    local totalNet, totalWan, earnedNet = 0, 0, 0
     for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
         local bal = Market.GetWallet(s, k)
         if bal >= 0.5 then
             local net = Market.GetSpotSellQuote(s, k, bal)
             totalNet = totalNet + (net or 0)
             totalWan = totalWan + bal
+            local bgt = math.min(bal, (m.boughtWan and m.boughtWan[k]) or 0)
+            local frm = math.max(0, bal - bgt)
+            if bal > 0 then
+                earnedNet = earnedNet + (net or 0) * (frm / bal)
+            end
         end
     end
-    return totalNet, totalWan
+    return totalNet, totalWan, earnedNet
 end
 
 function Market.SpotSellAll(s)
-    if not s or not s.p1 then return false, 0 end
+    if not s or not s.p1 then return false, 0, 0 end
     Market.SyncGold(s)
-    local soldAny, soldKinds, totalCash = false, 0, 0
+    local m = ensureMarketTables(s)
+    local soldAny, soldKinds, totalCash, earnedCash = false, 0, 0, 0
     for _, k in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
         local bal = Market.GetWallet(s, k)
         if bal >= 0.5 then
+            local bgt = math.min(bal, (m.boughtWan and m.boughtWan[k]) or 0)
+            local frm = math.max(0, bal - bgt)
             local ok, info = Market.SpotSell(s, k, bal)
             if ok then
                 soldAny = true
                 soldKinds = soldKinds + 1
-                totalCash = totalCash + ((info and info.net) or 0)
+                local n = (info and info.net) or 0
+                totalCash = totalCash + n
+                if bal > 0 then
+                    earnedCash = earnedCash + n * (frm / bal)
+                end
             end
         end
     end
     if not soldAny then
         State.Toast("各币种均不足 0.5 万，暂无法现价出金")
-        return false, 0
+        return false, 0, 0
     end
     if soldKinds >= 2 then
         State.Toast(string.format("现价出金全部秒到 +¥%.1f", totalCash))
     end
-    return true, totalCash
+    return true, totalCash, earnedCash
 end
 
 function Market.ProcessDuePayouts(s)

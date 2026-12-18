@@ -92,7 +92,7 @@ function State.New(originCfg, ngPlusMeta)
             },
             mustRest = false,       -- 精力耗尽必须休息回满标记
             seenLowHungerAlert = false, -- 首次饱腹<20精力双扣弹窗标记
-            loan = {                -- 豹哥高利贷借款账本
+            loan = {                -- 豹哥应急借款账本
                 principal = 0,
                 totalOwed = 0,
                 dailyRate = 0.12,
@@ -380,12 +380,19 @@ function State.New(originCfg, ngPlusMeta)
             redbullCount = 0,       -- 今日已购红牛瓶数
             adBuffs = {
                 needFreezeDays = 0,
-                raidDoubleRounds = 0,
                 dailyBonusClaimedDay = 0,
                 dailyBonusLastAmt = 0,
                 dailyBonusLastPct = 0,
                 feijieFavorDays = 0,
                 energyCycleId = 1,
+                doubleYieldMins = 0,
+                airdropPity = 0,
+                airdropSharesWon = 0,
+                cornerAdDay = 0,
+                doubleYieldClaimsToday = 0,
+                premiumSellClaimsToday = 0,
+                airdropClaimsToday = 0,
+                lastCornerAdKey = "",
             },
         },
 
@@ -563,6 +570,14 @@ function State.New(originCfg, ngPlusMeta)
                 lastTourneyDay = 0,
             },
             reportHistory = {},
+            adBuffs = {
+                adDay = 0,
+                influencerActive = false,
+                influencerClaimsToday = 0,
+                rivalCounterClaimsToday = 0,
+                hwBoxClaimsToday = 0,
+                lastP2AdKey = "",
+            },
             daily = {
                 revSeat = 0,
                 revBar = 0,
@@ -780,7 +795,6 @@ function State.Migrate(raw)
         base.p1.browser.intel = base.p1.browser.intel or {}
         base.p1.browser.buyQuotaDay = base.p1.browser.buyQuotaDay or base.day or 1
         base.p1.browser.boughtToday = base.p1.browser.boughtToday or 0
-        base.p1.browser.adExtraBuyToday = base.p1.browser.adExtraBuyToday or 0
         base.p1.browser.refreshToday = base.p1.browser.refreshToday or 0
         base.p1.esports = base.p1.esports or {
             selectedGame = "gold",
@@ -1043,6 +1057,24 @@ function State.Migrate(raw)
             base.p2.upgrades.expand = (ex >= 1) and 2 or 1
         end
         base.p2._upgSchemaV2 = true
+        if type(base.p2.adBuffs) ~= "table" then
+            base.p2.adBuffs = {
+                adDay = 0,
+                influencerActive = false,
+                influencerClaimsToday = 0,
+                rivalCounterClaimsToday = 0,
+                hwBoxClaimsToday = 0,
+                lastP2AdKey = "",
+            }
+        else
+            local ab2 = base.p2.adBuffs
+            ab2.adDay = math.max(0, math.floor(tonumber(ab2.adDay) or 0))
+            ab2.influencerActive = (ab2.influencerActive == true)
+            ab2.influencerClaimsToday = math.max(0, math.floor(tonumber(ab2.influencerClaimsToday) or 0))
+            ab2.rivalCounterClaimsToday = math.max(0, math.floor(tonumber(ab2.rivalCounterClaimsToday) or 0))
+            ab2.hwBoxClaimsToday = math.max(0, math.floor(tonumber(ab2.hwBoxClaimsToday) or 0))
+            ab2.lastP2AdKey = type(ab2.lastP2AdKey) == "string" and ab2.lastP2AdKey or ""
+        end
     end
     if base.pandian then
         local pd = base.pandian
@@ -1562,28 +1594,30 @@ function State.EstimateP2DailyNet(s, override)
         zOpen[override.toggleZone] = not (zOpen[override.toggleZone] ~= false)
     end
 
-    local hallCap = zOpen.hall ~= false and (20 + math.max(0, expLv - 1) * 8) or 0
-    local espCap  = zOpen.esports ~= false and (8 + math.max(0, expLv - 1) * 4) or 0
-    local boothBase = (expLv >= 2) and (2 + (expLv - 2) * 2) or 0
-    local boothCap = zOpen.booth ~= false and (boothBase + (zones.fiveStack and 5 or 0) + (zones.stream and 2 or 0)) or 0
+    local hallCap = zOpen.hall ~= false and ((expLv >= 2) and 34 or 20) or 0
+    local espCap  = zOpen.esports ~= false and ((expLv >= 2) and 14 or 8) or 0
+    local boothBase = ((expLv >= 2) and 4 or 0) + (zones.fiveStack and 5 or 0) + (zones.stream and 2 or 0)
+    local boothCap = zOpen.booth ~= false and boothBase or 0
     local cap = hallCap + espCap + boothCap
 
     local pr = p2.prices or {}
-    local hp = (pr.hall and ((pr.hall.day or 6) * 0.6 + (pr.hall.night or 8) * 0.4)) or 7
-    local ep = (pr.esports and ((pr.esports.day or 12) * 0.6 + (pr.esports.night or 15) * 0.4)) or 13
-    local bp = (pr.booth and ((pr.booth.day or 22) * 0.6 + (pr.booth.night or 28) * 0.4)) or 24
+    local hp = (pr.hall and ((pr.hall.day or 5) * 0.55 + (pr.hall.night or 6) * 0.45)) or 5.5
+    local ep = (pr.esports and ((pr.esports.day or 8) * 0.55 + (pr.esports.night or 10) * 0.45)) or 9.0
+    local bp = (pr.booth and ((pr.booth.day or 14) * 0.55 + (pr.booth.night or 16) * 0.45)) or 15.0
     local wAvgP = (cap > 0) and ((hallCap * hp + espCap * ep + boothCap * bp) / cap) or 0
 
-    local pcMul = 1.0 + math.max(0, (upg.pc or 1) - 1) * 0.08 + (upg.monitor or 0) * 0.04 + (upg.chair or 0) * 0.03
-    local rep = (p2.reputation or 3.2) + (upg.decor or 0) * 0.15 + (upg.ac or 0) * 0.10
-    local staffCnt = #(p2.staff or {}) + (override.hireId and 1 or 0)
-    local occ = math.max(0.28, math.min(0.88, 0.36 + (rep - 3.0) * 0.10 + math.min(0.15, staffCnt * 0.035))) * pcMul
+    local hwScore = (upg.pc or 1) * 0.22 + (upg.monitor or 0) * 0.14 + (upg.chair or 0) * 0.12
+        + (upg.ac or 0) * 0.12 + (upg.net or 0) * 0.14 + (upg.periph or 1) * 0.08
+    local rep = (p2.reputation or 3.2) + (upg.decor or 0) * 0.12 + (upg.ac or 0) * 0.08
+    local repMul = 0.55 + rep * 0.22
+    local occ = math.max(0.25, math.min(0.88, 0.34 * repMul * (0.7 + hwScore * 0.35)))
     local seatedAvg = cap * occ
     local activeHours = 15
 
-    local seatRev = seatedAvg * wAvgP * activeHours
-    local barBoost = (zones.bar and 1.18 or 1.0) + (upg.kitchen or 0) * 0.10
-    local barRev = seatedAvg * 0.24 * 9 * barBoost * activeHours
+    local seatRev = seatedAvg * wAvgP * activeHours * (zones.lounge and 1.12 or 1.0)
+    local barRate = zones.bar and 0.45 or 0.25
+    local barBoost = 1.0 + (upg.kitchen or 0) * 0.08
+    local barRev = seatedAvg * barRate * 7.2 * barBoost * activeHours
 
     local wages = 0
     for _, st in ipairs(p2.staff or {}) do wages = wages + (st.wage or 120) end
@@ -1592,9 +1626,18 @@ function State.EstimateP2DailyNet(s, override)
             if c.id == override.hireId then wages = wages + (c.wage or 120); break end
         end
     end
-    local elecDiscount = math.max(0.65, 1.0 - (upg.diskless or 0) * 0.06)
-    local fixedUpkeep = (950 + cap * 14) * elecDiscount
-    return math.floor((seatRev + barRev - wages - fixedUpkeep) + 0.5)
+    local rent = 320 + (expLv >= 2 and 260 or 0)
+    local failRate = ((upg.pc or 1) == 1) and 0.04 or 0.015
+    if (upg.diskless or 1) >= 2 then failRate = failRate * 0.4 end
+    local repair = math.floor(cap * failRate * 140)
+    local util = math.floor(140 + seatedAvg * 6 + ((upg.ac or 1) >= 2 and 60 or 30))
+    local estNet = seatRev + barRev - wages - rent - repair - util
+    local sharePct = (s.pandian and s.pandian.sharePct) or 100
+    if estNet > 0 and sharePct < 100 then
+        local cutRate = (sharePct > 50) and 0.12 or math.max(0.15, (100 - sharePct) / 100 * 0.38)
+        estNet = estNet * (1 - cutRate)
+    end
+    return math.floor(estNet + 0.5)
 end
 
 function State.EnsureAdBuffs(s)
@@ -1605,13 +1648,36 @@ function State.EnsureAdBuffs(s)
         s.p1.adBuffs = ab
     end
     ab.needFreezeDays = math.max(0, math.floor(ab.needFreezeDays or 0))
-    ab.raidDoubleRounds = math.max(0, math.floor(ab.raidDoubleRounds or 0))
     ab.dailyBonusClaimedDay = math.max(0, math.floor(ab.dailyBonusClaimedDay or 0))
     ab.dailyBonusLastAmt = math.max(0, math.floor(ab.dailyBonusLastAmt or 0))
     ab.dailyBonusLastPct = math.max(0, math.floor(ab.dailyBonusLastPct or 0))
     ab.feijieFavorDays = math.max(0, math.floor(ab.feijieFavorDays or 0))
     ab.energyCycleId = math.max(1, math.floor(ab.energyCycleId or 1))
+    ab.doubleYieldMins = math.max(0, math.floor(ab.doubleYieldMins or 0))
+    ab.airdropPity = math.max(0, math.floor(ab.airdropPity or 0))
+    ab.airdropSharesWon = math.max(0, math.floor(ab.airdropSharesWon or 0))
+    ab.cornerAdDay = math.max(0, math.floor(ab.cornerAdDay or 0))
+    ab.doubleYieldClaimsToday = math.max(0, math.floor(ab.doubleYieldClaimsToday or 0))
+    ab.premiumSellClaimsToday = math.max(0, math.floor(ab.premiumSellClaimsToday or 0))
+    ab.airdropClaimsToday = math.max(0, math.floor(ab.airdropClaimsToday or 0))
+    ab.lastCornerAdKey = type(ab.lastCornerAdKey) == "string" and ab.lastCornerAdKey or ""
     return ab
+end
+
+function State.EnsureP2AdBuffs(s)
+    if not s or not s.p2 then return nil end
+    local ab2 = s.p2.adBuffs
+    if type(ab2) ~= "table" then
+        ab2 = {}
+        s.p2.adBuffs = ab2
+    end
+    ab2.adDay = math.max(0, math.floor(tonumber(ab2.adDay) or 0))
+    ab2.influencerActive = (ab2.influencerActive == true)
+    ab2.influencerClaimsToday = math.max(0, math.floor(tonumber(ab2.influencerClaimsToday) or 0))
+    ab2.rivalCounterClaimsToday = math.max(0, math.floor(tonumber(ab2.rivalCounterClaimsToday) or 0))
+    ab2.hwBoxClaimsToday = math.max(0, math.floor(tonumber(ab2.hwBoxClaimsToday) or 0))
+    ab2.lastP2AdKey = type(ab2.lastP2AdKey) == "string" and ab2.lastP2AdKey or ""
+    return ab2
 end
 
 function State.Bump(s)
@@ -1701,6 +1767,8 @@ function State.ClearRuntime()
     State.runtime.pendingFeijiePrivNotice = nil
     State.runtime.pendingEsportsNotice = nil
     State.runtime.pendingLilyNotice = nil
+    State.runtime.cornerAdCooldown = 45.0
+    State.runtime.pendingCornerAd = nil
     State.runtime.lastSleepScene = nil
     State.runtime.pendingOfflineReport = nil
     State.runtime.sceneFlash = nil
@@ -1756,8 +1824,14 @@ end
 function State.AddFame(s, delta)
     if not s or not s.p1 then return 8 end
     s.p1.st = s.p1.st or { en = 68, fu = 45, mo = 58, he = 80, hy = 50, fm = 8 }
+    local d = delta or 0
+    if d > 0 then
+        local okDl, dl = pcall(require, "phase1/DailyLucky")
+        local fMul = (okDl and dl and s.dailyLucky) and (dl.GetModifiers(s).fameMul or 1.0) or 1.0
+        d = math.max(1, math.floor(d * fMul + 0.5))
+    end
     local cur = (s.p1.st.fm ~= nil) and s.p1.st.fm or ((s.p1.crew and s.p1.crew.rep) or 8)
-    local nextVal = clamp(math.floor(cur + (delta or 0) + 0.5), 0, 100)
+    local nextVal = clamp(math.floor(cur + d + 0.5), 0, 100)
     s.p1.st.fm = nextVal
     if s.p1.crew then s.p1.crew.rep = nextVal end
     return nextVal

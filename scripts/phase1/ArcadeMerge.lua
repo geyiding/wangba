@@ -547,8 +547,8 @@ function ArcadeMerge.Render(nvg, x, y, w, h, t)
     nvgText(nvg, scx, infoY + 26, string.format("余%d投 · %ds", S.dropsLeft, max(0, floor(S.timeLeft + 0.5))), nil)
 
     for _, vf in ipairs(S.vfxList) do
-        local f = max(1, min(6, 1 + floor((vf.t / vf.dur) * 6)))
-        SpriteSheet.DrawGridIcon(nvg, VFX_BURST, f, 3, 2,
+        local fi = max(0, min(15, floor((vf.t / vf.dur) * 15)))
+        SpriteSheet.DrawAdditiveFrame(nvg, VFX_BURST, fi, 4, 4,
             sx(vf.x) - vf.sz * 0.5 * scX, sy(vf.y) - vf.sz * 0.5 * scY, vf.sz * scX, vf.sz * scY)
     end
     if S.floatPool then

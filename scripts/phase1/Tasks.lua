@@ -139,7 +139,9 @@ Tasks.DAILY_POOL = {
         target = 1, get = function(s) return dStat(s, "nightShiftsDone") end,
         cond = function(s)
             local ns = s.p1 and s.p1.nightShift
-            return (s.day or 1) >= 3 and (not ns or (ns.doneDay or 0) ~= (s.day or 1))
+            local sqT = (s.p1 and s.p1.suwanqing and s.p1.suwanqing.trust) or 0
+            local wangT = (s.npcs and s.npcs.laowang and s.npcs.laowang.trust) or 0
+            return (s.day or 1) >= 3 and (sqT >= 35 or wangT >= 35) and (not ns or (ns.doneDay or 0) ~= (s.day or 1))
         end,
         goRoute = "nightshift",
         reward = { xp = 28, sqTrust = 3, lwTrust = 3 },
@@ -485,14 +487,14 @@ function Tasks.ClaimDailyChest(s)
         return false
     end
     if not st.ready then
-        State.Toast(string.format("再领 %d 项日常可开箱", math.max(1, st.req - st.doneCount)))
+        State.Toast(string.format("再领 %d 项日常可领宝箱", math.max(1, st.req - st.doneCount)))
         return false
     end
     tk.chestClaimed = true
     applyRewardBundle(s, Tasks.CHEST_REWARD)
     Audio.Play("wb_bigdrop")
     State.Float("+30历练 +1技能点", "gold")
-    State.Toast("开箱成功：" .. Tasks.CHEST_REWARD.text)
+    State.Toast("开启成功：" .. Tasks.CHEST_REWARD.text)
     State.AddLog(s, "开启每日满勤箱：" .. Tasks.CHEST_REWARD.text)
     State.Bump(s)
     return true
@@ -586,7 +588,11 @@ function Tasks.ClaimTier(s, tierIdx)
     end
 
     if t.qqNpc and t.qqMsg then
-        QQBus.PushNpc(s, t.qqNpc, t.qqMsg)
+        if t.qqNpc == "suwanqing" then
+            QQBus.PushPatron(s, "suwanqing", "苏晚晴", t.qqMsg)
+        else
+            QQBus.PushNpc(s, t.qqNpc, t.qqMsg)
+        end
     end
     State.runtime.chapterBanner = {
         title = "★ 晋升履历：" .. t.title,

@@ -13,6 +13,8 @@ local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
 local Expansion = require("phase2/Expansion")
 local DailyLucky = require("phase1/DailyLucky")
+local CornerAds = require("phase1/CornerAds")
+local CafeSim = require("phase2/CafeSim")
 
 local HudP2 = {}
 local rootPanel
@@ -151,8 +153,8 @@ function HudP2.Build(actions)
     refs.empireLbl = UI.Label { text = "估值 ¥0 · 排行›", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
 
     for i = 1, 3 do
-        local nameL = UI.Label { text = "今日任务", fontSize = 11, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, height = 16, whiteSpace = "nowrap", overflow = "hidden" }
-        local progL = UI.Label { text = "0/1", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan, height = 16, whiteSpace = "nowrap" }
+        local nameL = UI.Label { text = "今日任务", fontSize = 11, color = UITheme.C.textSub, flexGrow = 1, flexBasis = 0, minWidth = 0, height = 18, whiteSpace = "nowrap", overflow = "hidden" }
+        local progL = UI.Label { text = "0/1", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan, height = 18, whiteSpace = "nowrap" }
         taskRows[i] = {
             row = UI.Row { width = "100%", height = 18, alignItems = "center", gap = 4, overflow = "hidden", children = { nameL, progL } },
             nameL = nameL, progL = progL,
@@ -177,7 +179,7 @@ function HudP2.Build(actions)
     refs.checkinDot = btnCheckin.dot
     refs.settingsDot = btnSet.dot
 
-    refs.seatsLbl = UI.Label { text = "0/28", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.seatsLbl = UI.Label { text = "0/28", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.cyan, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
     refs.dayLbl   = UI.Label { text = "营1天 09:00·1x", fontSize = 12, fontWeight = "bold", color = UITheme.C.text, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
     refs.stageBtn = UITheme.Button {
         text = "开门营业", variant = "gold", width = 138, height = 32, fontSize = 13,
@@ -190,6 +192,17 @@ function HudP2.Build(actions)
     local navStf  = makeNavBtn("Textures/ui_hd/icons/nav_staff.png", "员工", false, "green", actions.onStaff)
     local navMkt  = makeNavBtn("Textures/ui_hd/icons/notice.png", "宣传", false, "magenta", actions.onMarketing)
     local navShop = makeNavBtn("Textures/ui_hd/icons/nav_shop.png", "商店", false, "gold", actions.onShop)
+
+    refs.cashBox = UI.Panel {
+        flexGrow = 1, flexBasis = 0, height = 32, paddingHorizontal = 8, gap = 4,
+        flexDirection = "row", alignItems = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        children = {
+            UITheme.NineSlice { preset = "pill" },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 18, height = 18 },
+            refs.cashLbl,
+        },
+    }
 
     rootPanel = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
@@ -219,16 +232,7 @@ function HudP2.Build(actions)
                                     },
                                 },
                             },
-                            UI.Panel {
-                                flexGrow = 1, flexBasis = 0, height = 32, paddingHorizontal = 8, gap = 4,
-                                flexDirection = "row", alignItems = "center",
-                                borderWidth = 0, backgroundColor = UITheme.C.transparent,
-                                children = {
-                                    UITheme.NineSlice { preset = "pill" },
-                                    UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 18, height = 18 },
-                                    refs.cashLbl,
-                                },
-                            },
+                            refs.cashBox,
                         },
                     },
 
@@ -253,7 +257,7 @@ function HudP2.Build(actions)
                                         width = 166, gap = 6, pointerEvents = "box-none",
                                         children = {
                                             UI.Panel {
-                                                flexGrow = 0.85, flexBasis = 0, height = 28, paddingHorizontal = 6, gap = 3,
+                                                flexGrow = 0.78, flexBasis = 0, height = 28, paddingHorizontal = 6, gap = 3,
                                                 flexDirection = "row", alignItems = "center",
                                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                                 children = {
@@ -263,7 +267,7 @@ function HudP2.Build(actions)
                                                 },
                                             },
                                             UI.Panel {
-                                                flexGrow = 1.15, flexBasis = 0, height = 28, paddingHorizontal = 6, gap = 3,
+                                                flexGrow = 1.22, flexBasis = 0, height = 28, paddingHorizontal = 6, gap = 3,
                                                 flexDirection = "row", alignItems = "center",
                                                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                                 children = {
@@ -390,7 +394,9 @@ function HudP2.Refresh()
     end
 
     local d = p2.daily
-    refs.seatsLbl:SetText(string.format("%d/%d", math.floor(d.occNow or 0), math.floor(d.occCap or 28)))
+    local infOn = CornerAds.IsP2InfluencerActive(s)
+    refs.seatsLbl:SetText(string.format(infOn and "%d/%d·爆" or "%d/%d", math.floor(d.occNow or 0), math.floor(d.occCap or 28)))
+    refs.seatsLbl:SetFontColor(infOn and UITheme.C.gold or UITheme.C.cyan)
 
     for i = 1, 3 do
         local t = p2.tasks and p2.tasks[i]
@@ -415,7 +421,7 @@ function HudP2.Refresh()
     if refs.dailyDot then refs.dailyDot:SetVisible(DailyLucky.HasRedDot(s)) end
     local rc = p2.competitor or {}
     if refs.rivalDot then refs.rivalDot:SetVisible(rc.active and (not rc.acquired) and ((rc.priceWarDays or 0) > 0 or (rc.reviewAttackDays or 0) > 0)) end
-    refs.checkinDot:SetVisible(p2.checkinDay ~= s.day)
+    refs.checkinDot:SetVisible(CafeSim.CanClaimCheckinToday(s))
     refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
 
     refs.dayLbl:SetText(string.format("营%d天 %s·%dx", math.floor(p2.cafeDay or 1), Clock.FormatTime(p2.minute), math.floor(s.speedMul or 1)))
@@ -447,6 +453,16 @@ function HudP2.Refresh()
         for i = 1, 5 do bars[i] = bars[#bars - 5 + i] end
     end
     refs.revCard:SetBars(bars)
+end
+
+function HudP2.GetCashTarget()
+    if refs.cashBox and refs.cashBox.GetAbsoluteLayout then
+        local l = refs.cashBox:GetAbsoluteLayout()
+        if l and (l.w or 0) > 0 then
+            return l.x + l.w * 0.5, l.y + l.h * 0.5
+        end
+    end
+    return 216, 28
 end
 
 function HudP2.SetVisible(vis)

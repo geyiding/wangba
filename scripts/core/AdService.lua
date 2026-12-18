@@ -14,10 +14,14 @@ local AdService = {}
 AdService.PLACEMENTS = {
     need_freeze     = { id = "ad_need_freeze",     art = "Textures/ui_hd/icons/nav_sleep.png",          title = "5天护体",   reward = "饱腹·心情·卫生不掉" },
     redpacket_group = { id = "ad_redpacket_group", art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "大佬红包群", reward = "10-20轮现金红包" },
-    raid_drop_2x    = { id = "ad_raid_drop_2x",    art = "Textures/ui_hd/pc/sprites/spr_raid_loot.png", title = "装备赞助",  reward = "八宝粥产出+25% (4轮·日限3次)" },
     daily_bonus     = { id = "ad_daily_bonus",     art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "今日加班费", reward = "领当日收益50% (日限1次)" },
     feijie_favor    = { id = "ad_feijie_favor",    art = "Textures/ui_hd/portraits/npc_feijie.png",     title = "飞姐青睐",  reward = "5天肥单优先私发" },
-    xianyu_quota    = { id = "ad_xianyu_quota",    art = "Textures/ui_hd/phone_apps/app_xianyu.png",    title = "咸鱼加购",  reward = "今日淘货上限 +1 次" },
+    double_yield    = { id = "ad_double_yield",    art = "Textures/ui_hd/alerts/alert_flash_deal.png",  title = "双倍爆金通道", reward = "全游戏产出与大红爆率×2（6小时）" },
+    warehouse_15x   = { id = "ad_warehouse_15x",   art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "神豪1.5倍收金", reward = "仓库存货按1.5倍现结秒到账" },
+    cafe_airdrop    = { id = "ad_cafe_airdrop",    art = "Textures/ui_hd/daily/icon_share_cert.png",   title = "网吧周年空投", reward = "现金+网费，满5次必送1%干股" },
+    p2_influencer    = { id = "ad_p2_influencer",    art = "Textures/ui_hd/icons/notice.png",         title = "网红探店爆场", reward = "今日客流×1.75 · 水吧×1.5 · 口碑+0.15★" },
+    p2_rival_counter = { id = "ad_p2_rival_counter", art = "Textures/ui_hd/icons/game_moba.png",      title = "商战神援反制", reward = "清零价格战/水军差评 · 威胁-15 · 击退+1" },
+    p2_hw_box        = { id = "ad_p2_hw_box",        art = "Textures/ui_hd/gear/gear_box_gpu.png",    title = "白嫖显卡整批", reward = "免¥4500开高阶硬件批（直装升级或折现）" },
 }
 
 ---@type any
@@ -27,7 +31,7 @@ local refs = {}
 ---@type table|nil
 local session_ = nil
 local mockAutoComplete_ = false
-local TIMEOUT_SEC = 120
+local TIMEOUT_SEC = 20
 
 -- 无框通透主视觉舞台（128x128 居中主图 + 柔金背光，绝不套小框）
 local AdHeroStage = UI.Widget:Extend("AdHeroStageV1")
@@ -58,10 +62,16 @@ function AdHeroStage:Render(nvg)
 end
 
 local function setConfirmBusy(busy)
+    local isBusy = (busy == true)
     local btn = refs.confirmBtn
-    if not btn then return end
-    if btn.SetBtnDisabled then btn:SetBtnDisabled(busy == true) end
-    if btn.SetLabel then btn:SetLabel(busy and "广告加载中..." or "看广告领") end
+    if btn then
+        if btn.SetBtnDisabled then btn:SetBtnDisabled(isBusy) end
+        if btn.SetLabel then btn:SetLabel(isBusy and "广告加载中..." or "看广告领") end
+    end
+    local cBtn = refs.cancelBtn
+    if cBtn and cBtn.SetBtnDisabled then
+        cBtn:SetBtnDisabled(isBusy)
+    end
 end
 
 function AdService.SetMockAutoComplete(flag)
@@ -94,7 +104,8 @@ end
 function AdService.Update(dt)
     local cur = session_
     if not cur or cur.phase ~= "requesting" then return end
-    cur.waited = (cur.waited or 0) + (dt or 0)
+    local cdt = math.min(math.max(dt or 0, 0), 0.05)
+    cur.waited = (cur.waited or 0) + cdt
     if cur.waited >= TIMEOUT_SEC then
         if type(cur.onTimeout) == "function" then cur.onTimeout() end
     end
@@ -137,7 +148,7 @@ local function requestRewardAd(cur)
             setConfirmBusy(false)
             if overlay_ then overlay_:SetVisible(false) end
             Audio.Play("wb_bigdrop")
-            if type(cur.onReward) == "function" then cur.onReward(true) end
+            if type(cur.onReward) == "function" then pcall(cur.onReward, true) end
             return
         end
 
@@ -189,7 +200,7 @@ function AdService.ShowRewardAd(placementKey, rewardDesc, onReward, onCancel)
         reward = tostring(rewardDesc or "领取专属奖励"),
     }
     local shownReward = meta.reward
-    if rewardDesc and rewardDesc ~= "" and #rewardDesc <= 36 then
+    if rewardDesc and rewardDesc ~= "" and #rewardDesc <= 120 then
         shownReward = rewardDesc
     end
 
@@ -231,12 +242,15 @@ function AdService.BuildOverlay()
         width = "100%", textAlign = "center", whiteSpace = "nowrap",
     }
     refs.rewardLbl = UI.Label {
-        text = "领取奖励", fontSize = 13, fontWeight = "normal", color = UITheme.C.cyan,
-        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+        text = "领取奖励", fontSize = 12.5, fontWeight = "normal", color = UITheme.C.cyan,
+        width = "100%", textAlign = "center", whiteSpace = "normal",
     }
     refs.cancelBtn = UITheme.Button {
         text = "取消", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 12.5,
-        onClick = function() Audio.Play("wb_click"); AdService.Cancel(true) end,
+        onClick = function()
+            if session_ and session_.phase == "requesting" then return end
+            Audio.Play("wb_click"); AdService.Cancel(true)
+        end,
     }
     refs.confirmBtn = UITheme.Button {
         text = "看广告领", variant = "gold", flexGrow = 1.4, flexBasis = 0, height = 38, fontSize = 13,
@@ -247,7 +261,7 @@ function AdService.BuildOverlay()
     }
 
     local card = UI.Panel {
-        width = "78%", maxWidth = 286, paddingHorizontal = 16, paddingVertical = 14, gap = 8,
+        width = "88%", maxWidth = 340, paddingHorizontal = 16, paddingVertical = 14, gap = 8,
         flexDirection = "column", alignItems = "center", borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
@@ -266,7 +280,10 @@ function AdService.BuildOverlay()
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         zIndex = 95, backgroundColor = UITheme.C.backdropDeep,
         justifyContent = "center", alignItems = "center",
-        onClick = function() Audio.Play("wb_click"); AdService.Cancel(true) end,
+        onClick = function()
+            if session_ and session_.phase == "requesting" then return end
+            Audio.Play("wb_click"); AdService.Cancel(true)
+        end,
         children = { card },
     }
     overlay_:SetVisible(false)

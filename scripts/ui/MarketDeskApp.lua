@@ -121,7 +121,7 @@ function MarketDeskApp.Build(getStateFn, callbacks)
     local coinMeta = {
         { key = "gold",    label = "无色金币" },
         { key = "raid",    label = "摸金哈夫币" },
-        { key = "private", label = "私服元宝" },
+        { key = "private", label = "怀旧元宝" },
     }
     local coinTileNodes = {}
     for idx, cm in ipairs(coinMeta) do

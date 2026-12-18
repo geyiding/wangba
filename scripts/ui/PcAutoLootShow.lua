@@ -395,6 +395,20 @@ function PcAutoLootShow.GetShowState(win, gameKey)
     return shows_[sk]
 end
 
+function PcAutoLootShow.PruneClosedWindows(s)
+    local activeIds = {}
+    if s and s.p1 and s.p1.pc and type(s.p1.pc.windows) == "table" then
+        for _, w in ipairs(s.p1.pc.windows) do
+            if w and w.id then activeIds["w_" .. tostring(w.id)] = true end
+        end
+    end
+    for k, _ in pairs(shows_) do
+        if k:sub(1, 2) == "w_" and not activeIds[k] then
+            shows_[k] = nil
+        end
+    end
+end
+
 function PcAutoLootShow.ResetAll()
     shows_ = {}
     flyingToCoin_ = {}
@@ -502,6 +516,11 @@ function PcAutoLootShow.Tick(dt, s, win, rng, isBackground)
     local sk = getShowKey(win, gk)
     local st = shows_[sk]
     if not st or st.gameKey ~= gk then
+        local cnt = 0
+        for _ in pairs(shows_) do cnt = cnt + 1 end
+        if cnt > 12 then
+            PcAutoLootShow.PruneClosedWindows(s)
+        end
         st = makeShowState(gk)
         shows_[sk] = st
     end

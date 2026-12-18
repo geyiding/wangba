@@ -124,7 +124,7 @@ function Competitor.ExecuteAction(s, actionId)
         c.reviewAttackDays = 0
         p2.authority = math.min(100, (p2.authority or 15) + 18)
         p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.25)
-        p2.expansion.branches = math.min(5, (p2.expansion.branches or 1) + 1)
+        p2.expansion.branches = math.min(99, (p2.expansion.branches or 1) + 1)
         s.achievements.rival_win = true
         Audio.Play("wb_bigdrop")
         State.Toast("成功吞并星耀电竞馆！分店+1且日分红¥2,200")
@@ -133,11 +133,16 @@ function Competitor.ExecuteAction(s, actionId)
         return true
     end
 
+    if (c.actionDay or 0) == (s.day or 1) then
+        State.Toast("今日商战招式已用过，明日再出招反制")
+        return false, "今日已出招"
+    end
     if (s.cash or 0) < cfg.cost then
         State.Toast("行动经费不足 ¥" .. cfg.cost)
         return false, "现金不足"
     end
     s.cash = s.cash - cfg.cost
+    c.actionDay = s.day or 1
     c.active = true
     c.countered = (c.countered or 0) + (cfg.counterAdd or 1)
     c.threat = math.max(5, (c.threat or 45) - (cfg.threatCut or 12))

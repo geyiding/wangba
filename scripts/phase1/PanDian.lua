@@ -368,6 +368,10 @@ function PanDian.BuyShares(s, pct)
     end
 
     PanDian.RecomputeTerms(s)
+    local okCol, Collection = pcall(require, "phase1/Collection")
+    if okCol and Collection and Collection.CheckStoryMilestones then
+        Collection.CheckStoryMilestones(s)
+    end
     State.RecordAssetSnapshot(s)
 
     if promotedBoss and enteredPhase2 then

@@ -1,7 +1,7 @@
 -- ============================================================================
 -- ItemMarket: 跨游戏装备道具交易区（¥68 ~ ¥38,000 八档饰品神装 · 每日 08:00 / 20:00 调价）
 --   * 每日仅游戏内两次调价，杜绝高频壁钟复利刷钱；维持双向佣金点差、大单滑点与限仓限购
---   * 无涉赌违禁词 / 无Emoji / 联动盘口嗅觉(降佣金)、精打细算(扩仓与限额)
+--   * 无违规违禁词 / 无Emoji / 联动盘口嗅觉(降佣金)、精打细算(扩仓与限额)
 -- ============================================================================
 local State = require("core/State")
 local Skills = require("phase1/Skills")
@@ -781,6 +781,11 @@ function ItemMarket.Sell(s, itemId, qty)
         State.Toast("至少出货 1 件")
         return false
     end
+    local sellEn = (ItemMarket.EN_COST and ItemMarket.EN_COST.sell) or 2
+    if ((s.p1.st and s.p1.st.en) or 0) < sellEn then
+        State.Toast(string.format("装备行出货需 %d 精力，先补状态", sellEn))
+        return false
+    end
 
     local px = ItemMarket.GetPrice(s, cfg.id)
     local net, unitSell, slip = ItemMarket.GetSellQuote(s, cfg.id, q)
@@ -795,10 +800,12 @@ function ItemMarket.Sell(s, itemId, qty)
     end
 
     s.cash = (s.cash or 0) + net
-    if s.p1 then
-        s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + net
+    local gain = math.max(0, net - q * (avg > 0 and avg or px))
+    gain = math.floor(gain * 10 + 0.5) / 10
+    if s.p1 and gain > 0 then
+        s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + gain
+        State.RecordIncome(s, gain, "sell")
     end
-    State.RecordIncome(s, net, "sell")
     im.pnlDay = round1((im.pnlDay or 0) + pnl)
     im.tradesDay = (im.tradesDay or 0) + 1
 

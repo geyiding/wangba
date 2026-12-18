@@ -35,7 +35,7 @@ Npcs.DATA = {
         unlockHint = "第3天手头紧(<¥60)或第4天解锁",
         requestFrom = "网吧门口熟人推QQ名片",
         requestMsg = "手头紧加QQ！极速到账，日息12%别逾期。",
-        desc = "高息周转大哥，砍头息+日息12%，慎借！",
+        desc = "应急周转大哥，先扣手续费+日息12%，慎借！",
     },
     bosslady = {
         id = "bosslady", name = "陪玩店老板娘", role = "《暖心》派单中介",
@@ -429,7 +429,7 @@ Npcs.PHONE_CHATS = {
             },
             {
                 text = "一刀999元宝值不值得压仓？",
-                reply = "私服波动大GM随时跑路，赚了赶紧出金别死捂！",
+                reply = "怀旧服波动大随时关服，赚了赶紧出金别死捂！",
                 trustDelta = 4, fx = { mo = 3 },
             },
         },

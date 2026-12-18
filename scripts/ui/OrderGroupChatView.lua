@@ -18,6 +18,8 @@ local MAX_SLOTS = 14
 local function setVis(w, show)
     if not w then return end
     local v = not not show
+    if w._cachedVis == v then return end
+    w._cachedVis = v
     w:SetVisible(v)
     w:SetStyle({ display = v and "flex" or "none" })
 end
@@ -272,7 +274,7 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
     local tickSecAccum = 0
 
     local backBtn = UITheme.Button {
-        text = "◀ 返回", variant = "light_slate", width = 50, height = 26, fontSize = 10.5, paddingHorizontal = 3,
+        text = "◀ 返回", variant = "light_slate", width = 62, height = 26, fontSize = 10.5, paddingHorizontal = 3,
         onClick = function()
             Audio.Play("wb_click")
             if callbacks.onBack then callbacks.onBack() end
@@ -549,16 +551,26 @@ function OrderGroupChatView.Build(getStateFn, callbacks)
         local left = math.max(0, offer.snatchRealSecLeft or total)
         local ratio = math.max(0.02, math.min(1, left / total))
         local secInt = math.max(1, math.ceil(left))
+        local pct = math.floor(ratio * 100 + 0.5)
+        local accentCol = (tier == "lightning") and UITheme.PL.gold or UITheme.PL.blue
         setVis(slot.clockIcon, true)
         setVis(slot.cdTimeLbl, true)
         setVis(slot.barTrack, true)
         setVis(slot.coldHintLbl, false)
-        slot.cdTimeLbl:SetText(string.format("00:%02d", secInt))
-        slot.cdTimeLbl:SetFontColor((tier == "lightning") and UITheme.PL.gold or UITheme.PL.blue)
-        slot.barFill:SetStyle({
-            width = string.format("%d%%", math.floor(ratio * 100 + 0.5)),
-            backgroundColor = (tier == "lightning") and UITheme.PL.gold or UITheme.PL.blue,
-        })
+        if slot._lastSec ~= secInt or slot._lastTier ~= tier then
+            slot._lastSec = secInt
+            slot._lastTier = tier
+            slot.cdTimeLbl:SetText(string.format("00:%02d", secInt))
+            slot.cdTimeLbl:SetFontColor(accentCol)
+        end
+        if slot._lastPct ~= pct or slot._lastFillTier ~= tier then
+            slot._lastPct = pct
+            slot._lastFillTier = tier
+            slot.barFill:SetStyle({
+                width = string.format("%d%%", pct),
+                backgroundColor = accentCol,
+            })
+        end
     end
 
     function api.refresh()

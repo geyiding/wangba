@@ -238,7 +238,7 @@ function TutorialGuide.Build(onChanged)
     }
 
     overlay_ = UI.Panel {
-        position = "absolute", left = 0, top = 0, right = 0, bottom = 0, zIndex = 58,
+        position = "absolute", left = 0, top = 0, right = 0, bottom = 0, zIndex = 62,
         backgroundColor = UITheme.C.backdrop,
         justifyContent = "center", alignItems = "center", paddingTop = 8, paddingBottom = 16,
         onClick = function() end,

@@ -441,9 +441,8 @@ function Crew.OnNewDay(s, rng)
                 vs.returnInDays = rng and rng:Int(3, 6) or 4
                 State.Toast(string.format("流动熟客【%s】换了城市不再常来（%d天后或再重逢）", p.name, vs.returnInDays))
                 State.AddLog(s, p.name .. " 退掉包厢离开了这家网吧")
-                if vs.stayLeft == 1 then
-                    QQBus.PushPatron(s, p.id, p.name, "「事快收尾过两天换城市，有空常联系呀~」")
-                end
+            elseif vs.stayLeft == 1 then
+                QQBus.PushPatron(s, p.id, p.name, "「事快收尾过两天换城市，有空常联系呀~」")
             end
         else
             vs.returnInDays = (vs.returnInDays or 2) - 1
@@ -958,6 +957,28 @@ local function removeAcceptedByUid(cr, uid)
     end
 end
 
+local function cleanupRemovedMember(s, cr, m)
+    if not m then return end
+    if m.activeOrder and cr and cr.acceptedOrders then
+        for _, acc in ipairs(cr.acceptedOrders) do
+            if acc.uid == m.activeOrder.uid then
+                acc.status = "waiting"
+                acc.runner = nil
+                break
+            end
+        end
+        m.activeOrder = nil
+    end
+    local st = s and s.studio
+    if st and st.assignedIds and m.id then
+        for si = #st.assignedIds, 1, -1 do
+            if st.assignedIds[si] == m.id then
+                table.remove(st.assignedIds, si)
+            end
+        end
+    end
+end
+
 function Crew.TickMinute(s, rng)
     local cr = Crew.Ensure(s)
     if not cr then return end
@@ -978,7 +999,11 @@ function Crew.TickMinute(s, rng)
                         hasGame = true; break
                     end
                 end
-                if hasGame then
+                if not hasGame then
+                    ao.status = "waiting"
+                    ao.runner = nil
+                    State.Bump(s)
+                else
                     ao.elapsed = (ao.elapsed or 0) + 1
                     if ao.elapsed >= (ao.duration or 60) then
                         table.remove(cr.acceptedOrders, i)
@@ -990,7 +1015,9 @@ function Crew.TickMinute(s, rng)
                             end
                             Work.SyncLegacyActivity(s)
                         end
-                        local buddyMatched = (s.p1.buddySlicesLeft or 0) > 0
+                        local bId = s.p1.activeBuddy
+                        local bSpec = (bId and Npcs.BUDDIES[bId] and Npcs.BUDDIES[bId].specialtyGames) or nil
+                        local buddyMatched = ((s.p1.buddySlicesLeft or 0) > 0) and (bSpec ~= nil) and (bSpec[ao.gameKey] == true)
                         local winRate = Work.CalcOrderWinRate(s, ao, buddyMatched)
                         local winPct = math.floor(winRate * 100 + 0.5)
                         local won = (not rng) or (rng:Next() < winRate)
@@ -1269,6 +1296,7 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
                 m.morale = math.max(15, (m.morale or 70) - 24)
                 m.totalPaid = (m.totalPaid or 0) + pay
                 if m.loyalty <= 22 and mIdx then
+                    cleanupRemovedMember(s, cr, m)
                     table.remove(cr.members, mIdx)
                     State.Toast(string.format("克扣太狠多拿¥%d，%s摔耳机辞职走了！", kept, po.memberName))
                     State.AddLog(s, po.memberName .. "因被克扣工资愤怒退队")
@@ -1300,20 +1328,27 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
     else
         local loss = po.lossAmt or 20
         if choiceId == "cover" then
-            local pay = math.min(s.cash or 0, loss)
-            s.cash = (s.cash or 0) - pay
-            State.RecordExpense(s, pay, "other")
+            if (s.cash or 0) < loss then
+                State.Toast(string.format("手头现金不足 ¥%d，无法全额兜底赔付！", loss))
+                return false
+            end
+            s.cash = (s.cash or 0) - loss
+            State.RecordExpense(s, loss, "other")
             State.AddFame(s, 3)
             if m then
                 m.loyalty = math.min(100, (m.loyalty or 65) + 12)
                 m.morale = math.min(100, (m.morale or 70) + 14)
             end
             Audio.Play("wb_click")
-            State.Toast(string.format("自己兜底赔老板¥%d，保住名气与兄弟心", pay))
+            State.Toast(string.format("自己兜底赔老板¥%d，保住名气与兄弟心", loss))
             QQBus.PushCrew(s, po.memberId, po.memberName, "「谢谢老板扛了这把！这份情记着，下把打回双倍！」", { silentUnread = true })
         elseif choiceId == "deduct" then
+            local half = math.floor(loss * 0.4)
+            if (s.cash or 0) < half then
+                State.Toast(string.format("手头现金不足 ¥%d，无法支付共担赔偿！", half))
+                return false
+            end
             State.AddFame(s, -2)
-            local half = math.min(s.cash or 0, math.floor(loss * 0.4))
             s.cash = (s.cash or 0) - half
             State.RecordExpense(s, half, "other")
             if m then
@@ -1325,7 +1360,10 @@ function Crew.ResolvePayout(s, payoutUid, choiceId)
             QQBus.PushCrew(s, po.memberId, po.memberName, "「认罚…这次共担亏损，下把一定专注打回来。」")
         elseif choiceId == "fire" then
             State.AddFame(s, -5)
-            if mIdx then table.remove(cr.members, mIdx) end
+            if mIdx then
+                cleanupRemovedMember(s, cr, m)
+                table.remove(cr.members, mIdx)
+            end
             Audio.Play("wb_alert")
             State.Toast(po.memberName .. "已被辞退清理出队")
         end

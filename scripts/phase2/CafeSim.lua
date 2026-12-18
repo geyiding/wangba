@@ -11,6 +11,29 @@ local Audio = require("core/AudioService")
 
 local CafeSim = {}
 
+local P2_HW_COL_MAP = {
+    pc = "p2_4070", ram = "p2_ram", periph = "p2_ram",
+    monitor = "p2_oled", diskless = "p2_nas", chair = "p2_chair_vip", net = "p2_router",
+}
+local P2_HW_ALL_KEYS = { "p2_4070", "p2_ram", "p2_oled", "p2_nas", "p2_chair_vip", "p2_router" }
+
+local function recordP2HardwareCol(s, upgradeKey, val)
+    local okCol, Collection = pcall(require, "phase1/Collection")
+    if not okCol or not Collection or not Collection.Record then return nil end
+    local pref = P2_HW_COL_MAP[upgradeKey] or "p2_4070"
+    local items = s and s.collection and s.collection.items or {}
+    local chosen = pref
+    if items[chosen] and (items[chosen].count or 0) > 0 then
+        for _, k in ipairs(P2_HW_ALL_KEYS) do
+            if not (items[k] and (items[k].count or 0) > 0) then
+                chosen = k
+                break
+            end
+        end
+    end
+    return Collection.Record(s, chosen, val or 1500)
+end
+
 local CASH_BUBBLE_TOPICS = {
     { label = "充卡", toast = "熟客前台充卡 +¥%d" },
     { label = "包夜", toast = "包夜柜台结账 +¥%d" },
@@ -151,6 +174,9 @@ function CafeSim.BuyUpgrade(s, key)
             p2.upgrades[key] = cur + 1
             p2.upgradesDone = (p2.upgradesDone or 0) + 1
             p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.08)
+            if P2_HW_COL_MAP[key] then
+                recordP2HardwareCol(s, key, cost)
+            end
             CafeSim.GainXP(s, 95)
             CafeSim.Capacity(s)
             State.runtime.sceneFlash = { t = 1.0, kind = "upgrade" }
@@ -228,6 +254,13 @@ function CafeSim.FireStaff(s, candId)
     for i, st in ipairs(p2.staff) do
         if st.id == candId then
             table.remove(p2.staff, i)
+            if candId == "suwanqing_mgr" then
+                p2.suwanqingRetained = false
+                if not CafeSim.CanAutoRestock(s) then p2.autoRestock = false end
+            elseif candId == "xiaoliu_mgr" then
+                p2.xiaoliuManager = false
+                if not CafeSim.CanAutoRestock(s) then p2.autoRestock = false end
+            end
             State.Toast("已解聘 " .. st.name)
             State.Bump(s)
             return true
@@ -436,9 +469,7 @@ function CafeSim.OpenHardwareBox(s, boxId, rng)
     }
     if p2.boxInspect then p2.boxInspect[boxId] = nil end
     if drop.tier == "rare" then
-        local colMap = { pc = "p2_4070", ram = "p2_ram", monitor = "p2_oled", diskless = "p2_nas", chair = "p2_chair_vip", net = "p2_router" }
-        local okCol, Collection = pcall(require, "phase1/Collection")
-        local colRes = (okCol and Collection) and Collection.Record(s, colMap[drop.upgradeKey] or "p2_4070", drop.sellCash) or nil
+        local colRes = recordP2HardwareCol(s, drop.upgradeKey, drop.sellCash)
         State.PushSurpriseCard({
             header = "捡漏稀缺硬件",
             name = drop.name,
@@ -455,6 +486,64 @@ function CafeSim.OpenHardwareBox(s, boxId, rng)
     return p2.pendingBox
 end
 
+function CafeSim.GrantFreeHardwareBox(s, boxId, rng)
+    local p2 = s and s.p2
+    if not p2 then return false, nil end
+    local box = nil
+    for _, b in ipairs(P2Data.HARDWARE_BOXES or {}) do
+        if b.id == (boxId or "gpu_box") then box = b; break end
+    end
+    box = box or (P2Data.HARDWARE_BOXES and P2Data.HARDWARE_BOXES[1])
+    if not box then return false, nil end
+
+    local drop = pickWeighted(box.pool, rng, "high")
+    if not drop then return false, nil end
+
+    if p2.pendingBox == nil then
+        p2.pendingBox = {
+            boxId = box.id,
+            boxName = box.name,
+            cost = 0,
+            isFreeAd = true,
+            name = drop.name,
+            tier = drop.tier,
+            sellCash = drop.sellCash,
+            upgradeKey = drop.upgradeKey,
+            upgradeName = drop.upgradeName,
+            icon = drop.icon,
+            desc = drop.desc,
+        }
+        if drop.tier == "rare" then
+            local colRes = recordP2HardwareCol(s, drop.upgradeKey, drop.sellCash)
+            State.PushSurpriseCard({
+                header = "白嫖稀缺硬件",
+                name = drop.name,
+                icon = drop.icon or "Textures/ui_hd/gear/gear_box_gpu.png",
+                tier = "red",
+                estCash = drop.sellCash,
+                isNew = colRes and colRes.isNew or false,
+                subText = "可直装机位或高价折现",
+            })
+        end
+        Audio.Play(drop.tier == "rare" and "wb_bigdrop" or "wb_cash")
+        State.Toast("白嫖拆封「" .. drop.name .. "」！选装机或折现")
+        State.AddLog(s, "批发商赠送高阶显卡批：开出【" .. drop.name .. "】")
+        State.Bump(s)
+        return true, { openedPending = true, drop = drop, box = p2.pendingBox }
+    end
+
+    local cashOut = drop.sellCash or 3350
+    s.cash = (s.cash or 0) + cashOut
+    p2.daily = p2.daily or {}
+    p2.daily.revOther = (p2.daily.revOther or 0) + cashOut
+    Audio.Play("wb_cash")
+    State.TriggerCashFx(cashOut, "免费显卡批直售 +¥" .. cashOut)
+    State.Toast(string.format("机房已有待处置硬件，免费「%s」已直接折现 +¥%d", drop.name, cashOut))
+    State.AddLog(s, string.format("批发商赠送【%s】直接折现 +¥%d", drop.name, cashOut))
+    State.Bump(s)
+    return true, { openedPending = false, soldCash = cashOut, drop = drop }
+end
+
 function CafeSim.ResolveHardwareBox(s, mode)
     local p2 = s and s.p2
     local pb = p2 and p2.pendingBox
@@ -468,9 +557,8 @@ function CafeSim.ResolveHardwareBox(s, mode)
         if upgCfg and curLv < upgCfg.maxLv then
             p2.upgrades[pb.upgradeKey] = curLv + 1
             p2.upgradesDone = (p2.upgradesDone or 0) + 1
-            p2.xp = (p2.xp or 0) + 65
             p2.pendingBox = nil
-            CafeSim.GainXP(s, 45)
+            CafeSim.GainXP(s, 65)
             Audio.Play("wb_upgrade")
             State.Toast(string.format("装机成功！%s升至Lv.%d", pb.upgradeName or upgCfg.name, p2.upgrades[pb.upgradeKey]))
             State.AddLog(s, "批发直装升级：" .. (pb.upgradeName or upgCfg.name))
@@ -529,10 +617,20 @@ function CafeSim.RunMarketing(s, campId)
     return false
 end
 
+function CafeSim.CanClaimCheckinToday(s, dateStr)
+    local p2 = s and s.p2
+    if not p2 then return false end
+    local realDate = dateStr or (os and os.date and os.date("%Y-%m-%d") or "")
+    if (realDate ~= "" and p2.checkinRealDate == realDate) or p2.checkinDay == s.day then
+        return false
+    end
+    return true
+end
+
 function CafeSim.ClaimCheckin(s, dateStr)
     local p2 = s.p2
     local realDate = dateStr or (os and os.date and os.date("%Y-%m-%d") or "")
-    if (realDate ~= "" and p2.checkinRealDate == realDate) or p2.checkinDay == s.day then
+    if not CafeSim.CanClaimCheckinToday(s, realDate) then
         State.Toast("今日签到已领取，明天再来吧")
         return false
     end
@@ -601,7 +699,17 @@ function CafeSim.CollectBubble(s, bubbleId, rng)
                 State.Bump(s)
                 return true, "mystery"
             elseif b.kind == "alert" then
-                if s.cash >= b.fixCost then s.cash = s.cash - b.fixCost end
+                local cost = math.min(math.max(0, s.cash or 0), b.fixCost or 20)
+                if cost > 0 then s.cash = s.cash - cost end
+                local cs = s.p2.daily and s.p2.daily.complaints
+                if cs then
+                    for ci = #cs, 1, -1 do
+                        if cs[ci].title == b.title then
+                            table.remove(cs, ci)
+                            break
+                        end
+                    end
+                end
                 s.p2.reputation = math.min(5.0, s.p2.reputation + 0.03)
                 Audio.Play("wb_click")
                 State.Toast("已妥善处理「" .. b.title .. "」，口碑小涨")
@@ -620,7 +728,16 @@ function CafeSim.ResolveComplaint(s, idx)
     local c = cs[idx]
     if not c then return false end
     table.remove(cs, idx)
-    local cost = math.min(s.cash, c.fixCost or 30)
+    local bs = s.p2.daily and s.p2.daily.bubbles
+    if bs then
+        for bi = #bs, 1, -1 do
+            if bs[bi].kind == "alert" and bs[bi].title == c.title then
+                table.remove(bs, bi)
+                break
+            end
+        end
+    end
+    local cost = math.min(math.max(0, s.cash or 0), c.fixCost or 30)
     s.cash = s.cash - cost
     s.p2.reputation = math.min(5.0, s.p2.reputation + 0.04)
     Audio.Play("wb_click")
@@ -636,11 +753,19 @@ function CafeSim.StepHour(s, rng)
     local cycle = Clock.GetCycle(s.day)
     local hr = (p2.minute // 60) % 24
     local isNight = hr >= 18 or hr < 6
+    local isOvernightHr = hr >= 23 or hr < 6
     local timeWeight = (hr >= 19 and hr <= 23) and 1.25 or ((hr >= 14 and hr < 19) and 0.95 or 0.72)
+    local hasXiaoliu, hasGuard = false, false
+    for _, st in ipairs(p2.staff or {}) do
+        if st.id == "xiaoliu_mgr" then hasXiaoliu = true
+        elseif st.id == "guard_d" then hasGuard = true end
+    end
+    if isNight and hasXiaoliu then timeWeight = timeWeight * 1.10 end
 
     -- 硬件与口碑吸引力
+    local periphLv = (p2.upgrades and p2.upgrades.periph) or 1
     local hwScore = p2.upgrades.pc * 0.22 + p2.upgrades.monitor * 0.14 + p2.upgrades.chair * 0.12
-        + p2.upgrades.ac * 0.12 + p2.upgrades.net * 0.14 + (p2.licensed and 0.25 or 0)
+        + p2.upgrades.ac * 0.12 + p2.upgrades.net * 0.14 + periphLv * 0.08 + (p2.licensed and 0.25 or 0)
     local repMul = 0.55 + (p2.reputation or 3.0) * 0.22
     local promoMul = (p2.promoActive == "promo_night") and 1.18 or 1.0
     local warPenalty = ((p2.competitor or {}).priceWarDays or 0) > 0 and 0.80 or 1.0
@@ -648,14 +773,24 @@ function CafeSim.StepHour(s, rng)
     local dMods = (okDl and dl and s.dailyLucky) and dl.GetModifiers(s) or nil
     local dailyTraffic = (dMods and dMods.p2TrafficMul) or 1.0
     local dailyRev = (dMods and dMods.p2RevMul) or 1.0
+    local ab2 = State.EnsureP2AdBuffs(s)
+    local adTrafficMul = (ab2 and ab2.influencerActive) and 1.75 or 1.0
+    local adBarMul = (ab2 and ab2.influencerActive) and 1.50 or 1.0
 
     -- 定价心理接受度与 3 细分客群需求（价格敏感弹性 + 分区独立收入）
     local hallP = isNight and p2.prices.hall.night or p2.prices.hall.day
     local esP = isNight and p2.prices.esports.night or p2.prices.esports.day
     local boP = isNight and p2.prices.booth.night or p2.prices.booth.day
+    if isOvernightHr then
+        local ovH = math.max(0.65, math.min(1.45, ((p2.prices.hall.overnight or 20) / 20)))
+        local ovE = math.max(0.65, math.min(1.45, ((p2.prices.esports.overnight or 32) / 32)))
+        local ovB = math.max(0.65, math.min(1.45, ((p2.prices.booth.overnight or 50) / 50)))
+        hallP, esP, boP = hallP * ovH, esP * ovE, boP * ovB
+    end
     local hallCap, espCap, boothCap = CafeSim.ZoneCapacities(s)
 
-    local baseDemand = cap * 0.44 * timeWeight * cycle.traffic * repMul * (0.7 + hwScore * 0.35) * promoMul * warPenalty * dailyTraffic
+    local baseDemand = cap * 0.44 * timeWeight * cycle.traffic * repMul * (0.7 + hwScore * 0.35) * promoMul * warPenalty * dailyTraffic * adTrafficMul
+    if isNight and p2.zones and p2.zones.lounge then baseDemand = baseDemand * 1.25 end
     if p2.policyBrickFriendly then baseDemand = baseDemand + 3 end
 
     local function calcAccept(p, maxW)
@@ -664,9 +799,9 @@ function CafeSim.StepHour(s, rng)
         end
         return math.max(0.18, 1.0 - (p - maxW) * 0.14)
     end
-    local maxWHall = 4.8 + (p2.upgrades.pc or 1) * 1.3 + (p2.reputation - 3.0) * 1.2
-    local maxWEsp  = 10.5 + (p2.upgrades.pc or 1) * 1.8 + (p2.upgrades.monitor or 0) * 1.2 + (p2.reputation - 3.0) * 1.6
-    local maxWBo   = 18.0 + (p2.upgrades.pc or 1) * 2.2 + (p2.upgrades.chair or 0) * 1.4 + (p2.reputation - 3.0) * 2.0
+    local maxWHall = 4.8 + (p2.upgrades.pc or 1) * 1.3 + periphLv * 0.45 + (p2.reputation - 3.0) * 1.2
+    local maxWEsp  = 10.5 + (p2.upgrades.pc or 1) * 1.8 + (p2.upgrades.monitor or 0) * 1.2 + periphLv * 0.65 + (p2.reputation - 3.0) * 1.6
+    local maxWBo   = 18.0 + (p2.upgrades.pc or 1) * 2.2 + (p2.upgrades.chair or 0) * 1.4 + periphLv * 0.9 + (p2.reputation - 3.0) * 2.0
 
     local dHall = baseDemand * 0.56 * calcAccept(hallP, maxWHall)
     local dEsp  = baseDemand * 0.30 * calcAccept(esP, maxWEsp)
@@ -697,7 +832,8 @@ function CafeSim.StepHour(s, rng)
     for _, st in ipairs(p2.staff or {}) do
         if (st.skill or 80) < 75 then hasWeakStaff = true; break end
     end
-    if hasWeakStaff and seatIncome > 0 and rng and rng:Next() < 0.08 then
+    local skimChance = hasXiaoliu and 0.008 or 0.08
+    if hasWeakStaff and seatIncome > 0 and rng and rng:Next() < skimChance then
         local skim = math.floor(seatIncome * 0.10)
         if skim > 0 then
             seatIncome = math.max(0, seatIncome - skim)
@@ -721,6 +857,7 @@ function CafeSim.StepHour(s, rng)
     for _, st in ipairs(p2.staff) do
         if st.id == "barista_c" then barRate = barRate + 0.12 end
     end
+    barRate = barRate * adBarMul
     local barSales = 0
     local dNeed = math.floor(seated * barRate * 0.5)
     local dSold = math.min(p2.barStock.drinks or 0, dNeed)
@@ -732,7 +869,8 @@ function CafeSim.StepHour(s, rng)
     p2.barStock.noodles = (p2.barStock.noodles or 0) - nSold
     barSales = barSales + nSold * 8.5
 
-    local mNeed = math.floor(seated * barRate * 0.12)
+    local kitchenMul = 1.0 + ((p2.upgrades and p2.upgrades.kitchen) or 0) * 0.14
+    local mNeed = math.floor(seated * barRate * 0.12 * kitchenMul)
     local mSold = math.min(p2.barStock.meals or 0, mNeed)
     p2.barStock.meals = (p2.barStock.meals or 0) - mSold
     barSales = math.floor((barSales + mSold * 16) * brandMul + 0.5)
@@ -750,7 +888,8 @@ function CafeSim.StepHour(s, rng)
         for _, xb in ipairs(bs) do
             if xb.kind == "mystery" then hasMysteryB = true; break end
         end
-        if r < (p2.upgrades.pc <= 1 and 0.24 or 0.13) then
+        local baseAlertR = (p2.upgrades.pc <= 1 and 0.24 or 0.13) * (hasGuard and 0.35 or 1.0)
+        if r < baseAlertR then
             local topic = rng:Pick(COMPLAINT_TOPICS)
             bs[#bs + 1] = { id = id, x = sp.x, y = sp.y, kind = "alert", title = topic.title, fixCost = topic.fixCost, ttl = 14 }
             p2.daily.complaints[#p2.daily.complaints + 1] = { title = topic.title, fixCost = topic.fixCost, repHit = topic.repHit }
@@ -838,7 +977,14 @@ function CafeSim.FinishDay(s, rng)
     if p2.licensed then repDelta = repDelta + 0.03 end
     if p2.zones.stream then repDelta = repDelta + 0.03 end
     if p2.promoActive == "promo_local" then repDelta = repDelta + 0.08 end
-    if ((p2.competitor or {}).reviewAttackDays or 0) > 0 then repDelta = repDelta - 0.05 end
+    if ((p2.competitor or {}).reviewAttackDays or 0) > 0 then
+        local hasGuardDay = false
+        for _, st in ipairs(p2.staff or {}) do if st.id == "guard_d" then hasGuardDay = true; break end end
+        repDelta = repDelta - (hasGuardDay and 0.02 or 0.05)
+    end
+    for _, st in ipairs(p2.staff or {}) do
+        if st.id == "xiaoliu_mgr" then repDelta = repDelta + 0.02; break end
+    end
     local unresolved = #(d.complaints or {})
     if unresolved > 0 then repDelta = repDelta - unresolved * 0.03 end
     if (d.walkedAway or 0) > 15 then repDelta = repDelta - 0.04 end
@@ -869,6 +1015,8 @@ function CafeSim.FinishDay(s, rng)
     p2.stage = "report"
     p2.cafeDay = (p2.cafeDay or 1) + 1
     s.day = (s.day or 1) + 1
+    local ab2End = State.EnsureP2AdBuffs(s)
+    if ab2End then ab2End.influencerActive = false end
 
     -- 股份制每 5 天分红核算 + 每日网吧估值缓涨 + 每日早报刷新
     local retainedProfit = math.max(0, netProfit - ownerCut)

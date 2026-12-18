@@ -7,6 +7,9 @@ logs/
 logs/.nfs*
 .sce/logs/
 .sce/build/build_steps/__pycache__/
+wangba_save.json*
+wangba_prefs.json*
+/release_assets/
 
 # Temp & swap files
 .tmp/

@@ -1,7 +1,7 @@
 -- ============================================================================
 -- DailyLucky: 极速早报 · 每日风口异象 · 仿真刮刮乐 · 前台锦鲤摇号（08:30 开奖）
 --   * 每天 08:00 自动发布当日风口与免费早报刮刮卡
---   * 全周期保值大奖：1% 极速网吧干股 + 滚雪球头奖池 + 多类全天强力 Buff/道具/精力
+--   * 全周期保值大奖：1% 极速网吧干股 + 滚雪球头奖基金 + 多类全天强力 Buff/道具/精力
 --   * 所有文案严格遵守 <20 字极简短句与零违禁词
 -- ============================================================================
 local State = require("core/State")
@@ -99,12 +99,13 @@ DailyLucky.TRENDS = {
     },
     {
         id = "gold_boom",
+        p2 = true,
         name = "全网金价狂欢",
         short = "全平台出金+18%",
         desc = "今日易金阁与阿彪收金+18%",
         icon = "Textures/ui_hd/daily/icon_buff_gold.png",
         accent = "gold",
-        mods = { sellMul = 1.18 },
+        mods = { sellMul = 1.18, p2RevMul = 1.15 },
     },
     {
         id = "iron_stamina",
@@ -117,15 +118,17 @@ DailyLucky.TRENDS = {
     },
     {
         id = "double_skill",
+        p2 = true,
         name = "顿悟双倍日",
         short = "游戏熟练度×2",
         desc = "今日上机熟练度成长翻倍",
         icon = "Textures/ui_hd/daily/icon_buff_fame.png",
         accent = "cyan",
-        mods = { skillXpMul = 2.0 },
+        mods = { skillXpMul = 2.0, p2TrafficMul = 1.20 },
     },
     {
         id = "cafe_boom",
+        p2 = true,
         name = "全馆免机爆满日",
         short = "今日网费半价·客流↑",
         desc = "一阶段网费5折·二阶段客流+35%",
@@ -192,6 +195,9 @@ local BUFF_POOL_KEYS = {
     "lucky_god", "mmo_frenzy", "arcade_streak", "gold_premium",
     "iron_liver", "skill_double", "fame_surge", "vip_free_net",
 }
+local P2_BUFF_POOL_KEYS = {
+    "lucky_god", "fame_surge", "vip_free_net", "koi_halo", "gold_premium",
+}
 
 local function findTrend(id)
     for _, t in ipairs(DailyLucky.TRENDS) do
@@ -246,7 +252,8 @@ local function buildScratchPrize(s, dl, rng, forceGrand)
 
     local kindRoll = randFloat(rng)
     if kindRoll < 0.56 then
-        local bKey = BUFF_POOL_KEYS[randInt(rng, 1, #BUFF_POOL_KEYS)]
+        local bPool = (s and s.phase == 2) and P2_BUFF_POOL_KEYS or BUFF_POOL_KEYS
+        local bKey = bPool[randInt(rng, 1, #bPool)]
         local bDef = DailyLucky.BUFF_DEFS[bKey]
         local bonusCash = scalePhaseCash(s, randInt(rng, 45, 95), randInt(rng, 320, 680))
         return {
@@ -284,7 +291,7 @@ local function buildScratchPrize(s, dl, rng, forceGrand)
                 cash = cashBonus,
                 enGain = 25,
                 grantDiscount = true,
-                title = "补给特惠盲盒",
+                title = "补给特惠礼袋",
                 short = (cardBonus > 0) and "卡+¥60·买号券·精力+25" or "现金+¥680·精力+25",
                 icon = "Textures/ui_hd/daily/icon_lucky_ticket.png",
             }
@@ -360,7 +367,7 @@ local function buildDrawResult(s, dl, ticket, rng)
             buffId = "koi_halo",
             enGain = 40,
             title = sharesFull and ("独资头奖 ¥" .. (poolCash + 5000)) or ("头奖: 1%干股+¥" .. poolCash),
-            short = sharesFull and "独资特奖+锦鲤全天25%加成" or ("获1%干股+奖池¥" .. poolCash),
+            short = sharesFull and "独资特奖+锦鲤全天25%加成" or ("获1%干股+基金¥" .. poolCash),
             icon = "Textures/ui_hd/daily/icon_share_cert.png",
         }
     elseif matches == 2 then
@@ -399,7 +406,7 @@ local function buildDrawResult(s, dl, ticket, rng)
             cash = bonusCash,
             enGain = 15,
             title = "锦鲤阳光补给奖",
-            short = (bonusCard > 0) and ("卡+¥28 钱+¥38·头奖池暴涨") or ("现金+¥220 精+15·头奖池↑"),
+            short = (bonusCard > 0) and ("卡+¥28 钱+¥38·头奖基金暴涨") or ("现金+¥220 精+15·头奖基金↑"),
             icon = "Textures/ui_hd/daily/icon_buff_energy.png",
         }
     end
@@ -499,10 +506,16 @@ function DailyLucky.OnMorning(s, rng)
     dl.scratchClaimed = false
     dl.scratchedDay = 0
 
-    -- 随机当日风口，不连两天同款
+    -- 随机当日风口，不连两天同款；二阶段仅抽取门店经营/通用风口
+    local isP2 = (s.phase == 2)
     local pool = {}
     for _, t in ipairs(DailyLucky.TRENDS) do
-        if t.id ~= prevTrend then pool[#pool + 1] = t end
+        if (not isP2 or t.p2) and t.id ~= prevTrend then pool[#pool + 1] = t end
+    end
+    if #pool == 0 then
+        for _, t in ipairs(DailyLucky.TRENDS) do
+            if not isP2 or t.p2 then pool[#pool + 1] = t end
+        end
     end
     local picked = pool[randInt(rng, 1, #pool)] or DailyLucky.TRENDS[1]
     dl.trendId = picked.id
@@ -561,6 +574,10 @@ function DailyLucky.PickTicket(s, digits, rng)
     if not dl then return false end
     local curDay = max(1, floor(tonumber(s.day) or 1))
     local nextDay = curDay + 1
+    if dl.pendingTicket and (dl.pendingTicket.forDay or 999999) <= curDay and not dl.todayDraw then
+        dl.todayDraw = buildDrawResult(s, dl, dl.pendingTicket, rng)
+        dl.pendingTicket = nil
+    end
     local d = {}
     for i = 1, 3 do
         local v = digits and tonumber(digits[i])

@@ -559,8 +559,9 @@ function HudP1.Refresh()
     end
     local lagTag = p1.hallLagActive and "(卡顿)" or ""
     local sweetTag = (p1.girlfriend and (not p1.girlfriend.brokenUp) and (p1.girlfriend.todayDone or 0) >= 1) and "(甜)" or ""
-    refs.effLbl:SetText((p1.nightPass and "包夜" or ("效率" .. eff .. "%" .. lagTag .. sweetTag)) .. buddyTag)
-    refs.effLbl:SetFontColor(p1.hallLagActive and UITheme.C.red or (p1.nightPass and UITheme.C.green or (eff < 60 and UITheme.C.red or UITheme.C.green)))
+    local doubleTag = (p1.adBuffs and (p1.adBuffs.doubleYieldMins or 0) > 0) and "·2×" or ""
+    refs.effLbl:SetText((p1.nightPass and "包夜" or ("效率" .. eff .. "%" .. lagTag .. sweetTag .. doubleTag)) .. buddyTag)
+    refs.effLbl:SetFontColor(p1.hallLagActive and UITheme.C.red or (doubleTag ~= "" and UITheme.C.gold or (p1.nightPass and UITheme.C.green or (eff < 60 and UITheme.C.red or UITheme.C.green))))
 
     if p1.strongDaysLeft > 0 then
         refs.actLbl:SetText("强哥工作室打工 剩" .. p1.strongDaysLeft .. "天")

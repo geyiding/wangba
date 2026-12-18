@@ -1,8 +1,8 @@
 -- ============================================================================
--- PhoneModal: 真实智能手机交互 + 微信好友申请解锁 + 真实时间线回复 + 豹哥高利贷 + 视频报平安
+-- PhoneModal: 真实智能手机交互 + 微信好友申请解锁 + 真实时间线回复 + 豹哥应急借款 + 视频报平安
 --   * 1. 分「好友列表」与「新的朋友」双标签页：仅展示已加好友；随游戏进度触发好友申请，支持手动「通过验证」或「扩列」
 --   * 2. 修复消息顺序错乱问题：维护分联系人真实时间线聊天记录 phoneLogs，发出消息立刻在其下方收到真实回复
---   * 3. 放款大哥·豹哥：高砍头息+日息12%应急借钱，支持部分还款/全额结清，逾期强催收
+--   * 3. 放款大哥·豹哥：高额手续费+日息12%应急借钱，支持部分还款/全额结清，逾期强催收
 --   * 4. 全新可解锁行业大佬：榜一大哥豪哥 / 派单飞姐 / 摸金K神 / 五开号商老赵 / 老板娘 / 老李 / 强哥
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -1161,7 +1161,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     -- -----------------------------------------------------------------------
-    -- 2. 真实时间线多气泡对话子界面 + 豹哥高利贷面板 (viewMode_ = "chat")
+    -- 2. 真实时间线多气泡对话子界面 + 豹哥应急借款面板 (viewMode_ = "chat")
     -- -----------------------------------------------------------------------
     refs.chatTitle = UI.Label { text = "老家妈妈", fontSize = 13.5, fontWeight = "bold", color = UITheme.PL.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.chatTrust = UI.Label { text = "好感50", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.green, whiteSpace = "nowrap" }
@@ -1191,10 +1191,10 @@ function PhoneModal.Build(getStateFn, callbacks)
         children = { UI.Column { width = "100%", padding = 6, gap = 6, children = chatSlotRows } },
     }
 
-    -- 豹哥高利贷欠款提示条 / 飞姐派单横幅
+    -- 豹哥应急借款欠款提示条 / 飞姐派单横幅
     refs.loanBannerIcon = UITheme.VectorIcon { kind = "warn", width = 13, height = 13, flexShrink = 0 }
     refs.loanBannerLbl = UI.Label {
-        text = "无欠款 · 砍头息10% 日息12%", fontSize = 10, fontWeight = "bold", color = UITheme.PL.red,
+        text = "无欠款 · 手续费10% 日息12%", fontSize = 10, fontWeight = "bold", color = UITheme.PL.red,
         flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.loanBanner = UI.Panel {
@@ -1630,7 +1630,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 id = "phone_chat_header", width = "100%", height = 28, paddingHorizontal = 2, alignItems = "center", gap = 4, flexShrink = 0,
                 children = {
                     UITheme.Button {
-                        text = "◀ 返回", variant = "light_slate", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
+                        text = "◀ 返回", variant = "light_slate", width = 64, height = 26, fontSize = 10.5, paddingHorizontal = 4,
                         onClick = function() Audio.Play("wb_click"); pickingTopic_ = false; loanPanelOpen_ = false; viewMode_ = "list"; PhoneModal.Refresh() end,
                     },
                     refs.chatTitle,
@@ -1930,7 +1930,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 id = "phone_crew_header", width = "100%", height = 28, paddingHorizontal = 2, alignItems = "center", gap = 4, flexShrink = 0,
                 children = {
                     UITheme.Button {
-                        text = "◀ 返回", variant = "light_slate", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
+                        text = "◀ 返回", variant = "light_slate", width = 64, height = 26, fontSize = 10.5, paddingHorizontal = 4,
                         onClick = function() Audio.Play("wb_click"); viewMode_ = "list"; PhoneModal.Refresh() end,
                     },
                     refs.crewChatTitle,
@@ -2083,7 +2083,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 id = "phone_patron_header", width = "100%", height = 28, paddingHorizontal = 2, alignItems = "center", gap = 4, flexShrink = 0,
                 children = {
                     UITheme.Button {
-                        text = "◀ 返回", variant = "light_slate", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
+                        text = "◀ 返回", variant = "light_slate", width = 64, height = 26, fontSize = 10.5, paddingHorizontal = 4,
                         onClick = function() Audio.Play("wb_click"); viewMode_ = "list"; PhoneModal.Refresh() end,
                     },
                     refs.patronChatTitle,
@@ -2228,7 +2228,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 id = "phone_life_header", width = "100%", height = 28, paddingHorizontal = 2, alignItems = "center", gap = 4, flexShrink = 0,
                 children = {
                     UITheme.Button {
-                        text = "◀ 返回", variant = "light_slate", width = 56, height = 26, fontSize = 10.5, paddingHorizontal = 4,
+                        text = "◀ 返回", variant = "light_slate", width = 64, height = 26, fontSize = 10.5, paddingHorizontal = 4,
                         onClick = function() Audio.Play("wb_click"); viewMode_ = "list"; PhoneModal.Refresh() end,
                     },
                     refs.lifeChatTitle,
@@ -2403,6 +2403,11 @@ function PhoneModal.Build(getStateFn, callbacks)
             if callbacksRef.onAction then callbacksRef.onAction() end
             PhoneModal.Refresh()
         end,
+        onSleep = function(optId)
+            if callbacksRef.onSleep then
+                callbacksRef.onSleep(optId)
+            end
+        end,
         getRng = callbacksRef.getRng,
     })
 
@@ -2422,7 +2427,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     local phoneBody = UI.Panel {
-        width = "95%", maxWidth = 374, height = 632, flexShrink = 0,
+        width = "95%", maxWidth = 374, height = "94%", maxHeight = 632, flexShrink = 0,
         paddingLeft = 10, paddingRight = 10, paddingTop = 32, paddingBottom = 14,
         flexDirection = "column", gap = 4, borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
@@ -3074,29 +3079,35 @@ local function refreshPatronChatView(s)
 
     local logKey = "patron_" .. tostring(selectedPatronId_)
     local logs = (s.p1 and s.p1.phoneLogs and s.p1.phoneLogs[logKey]) or {}
+    local pStartIdx = math.max(1, #logs - MAX_PATRON_CHAT_SLOTS + 1)
     for ci = 1, MAX_PATRON_CHAT_SLOTS do
         local slot = refs.patronChatSlots[ci]
-        local entry = logs[ci]
+        local entry = logs[pStartIdx + ci - 1]
         if slot and entry then
             setVis(slot.row, true)
-            slot.lbl:SetText(entry.text or "")
-            if entry.from == "me" then
-                slot.row:SetStyle({ justifyContent = "flex-end" })
-                slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = UITheme.PL.bubbleMeBg, borderWidth = 0, paddingHorizontal = 9, paddingVertical = 6 })
-                slot.lbl:SetFontColor(UITheme.PL.white)
-                slot.lbl:SetStyle({ textAlign = "left" })
-            elseif entry.from == "sys" then
-                slot.row:SetStyle({ justifyContent = "center" })
-                slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = UITheme.PL.sysPillBg, borderWidth = 0, paddingHorizontal = 8, paddingVertical = 3 })
-                slot.lbl:SetFontColor(UITheme.PL.textSub)
-                slot.lbl:SetStyle({ textAlign = "center" })
-            else
-                slot.row:SetStyle({ justifyContent = "flex-start" })
-                slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = UITheme.PL.bubbleOtherBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder, paddingHorizontal = 9, paddingVertical = 6 })
-                slot.lbl:SetFontColor(UITheme.PL.text)
-                slot.lbl:SetStyle({ textAlign = "left" })
+            local sig = tostring(entry.from) .. "|" .. tostring(entry.text)
+            if slot._sig ~= sig then
+                slot._sig = sig
+                slot.lbl:SetText(entry.text or "")
+                if entry.from == "me" then
+                    slot.row:SetStyle({ justifyContent = "flex-end" })
+                    slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = UITheme.PL.bubbleMeBg, borderWidth = 0, paddingHorizontal = 9, paddingVertical = 6 })
+                    slot.lbl:SetFontColor(UITheme.PL.white)
+                    slot.lbl:SetStyle({ textAlign = "left" })
+                elseif entry.from == "sys" then
+                    slot.row:SetStyle({ justifyContent = "center" })
+                    slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = UITheme.PL.sysPillBg, borderWidth = 0, paddingHorizontal = 8, paddingVertical = 3 })
+                    slot.lbl:SetFontColor(UITheme.PL.textSub)
+                    slot.lbl:SetStyle({ textAlign = "center" })
+                else
+                    slot.row:SetStyle({ justifyContent = "flex-start" })
+                    slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = UITheme.PL.bubbleOtherBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder, paddingHorizontal = 9, paddingVertical = 6 })
+                    slot.lbl:SetFontColor(UITheme.PL.text)
+                    slot.lbl:SetStyle({ textAlign = "left" })
+                end
             end
         elseif slot then
+            slot._sig = nil
             setVis(slot.row, false)
         end
     end
@@ -3120,29 +3131,35 @@ local function refreshLifeChatView(s)
 
     local logKey = "life_" .. tostring(cfg.id)
     local logs = (s.p1 and s.p1.phoneLogs and s.p1.phoneLogs[logKey]) or {}
+    local lStartIdx = math.max(1, #logs - MAX_LIFE_CHAT_SLOTS + 1)
     for ci = 1, MAX_LIFE_CHAT_SLOTS do
         local slot = refs.lifeChatSlots[ci]
-        local entry = logs[ci]
+        local entry = logs[lStartIdx + ci - 1]
         if slot and entry then
             setVis(slot.row, true)
-            slot.lbl:SetText(entry.text or "")
-            if entry.from == "me" then
-                slot.row:SetStyle({ justifyContent = "flex-end" })
-                slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = UITheme.PL.bubbleMeBg, borderWidth = 0, paddingHorizontal = 9, paddingVertical = 6 })
-                slot.lbl:SetFontColor(UITheme.PL.white)
-                slot.lbl:SetStyle({ textAlign = "left" })
-            elseif entry.from == "sys" then
-                slot.row:SetStyle({ justifyContent = "center" })
-                slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = UITheme.PL.sysPillBg, borderWidth = 0, paddingHorizontal = 8, paddingVertical = 3 })
-                slot.lbl:SetFontColor(UITheme.PL.textSub)
-                slot.lbl:SetStyle({ textAlign = "center" })
-            else
-                slot.row:SetStyle({ justifyContent = "flex-start" })
-                slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = UITheme.PL.bubbleOtherBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder, paddingHorizontal = 9, paddingVertical = 6 })
-                slot.lbl:SetFontColor(UITheme.PL.text)
-                slot.lbl:SetStyle({ textAlign = "left" })
+            local sig = tostring(entry.from) .. "|" .. tostring(entry.text)
+            if slot._sig ~= sig then
+                slot._sig = sig
+                slot.lbl:SetText(entry.text or "")
+                if entry.from == "me" then
+                    slot.row:SetStyle({ justifyContent = "flex-end" })
+                    slot.bubble:SetStyle({ width = "90%", maxWidth = "90%", backgroundColor = UITheme.PL.bubbleMeBg, borderWidth = 0, paddingHorizontal = 9, paddingVertical = 6 })
+                    slot.lbl:SetFontColor(UITheme.PL.white)
+                    slot.lbl:SetStyle({ textAlign = "left" })
+                elseif entry.from == "sys" then
+                    slot.row:SetStyle({ justifyContent = "center" })
+                    slot.bubble:SetStyle({ width = "96%", maxWidth = "96%", backgroundColor = UITheme.PL.sysPillBg, borderWidth = 0, paddingHorizontal = 8, paddingVertical = 3 })
+                    slot.lbl:SetFontColor(UITheme.PL.textSub)
+                    slot.lbl:SetStyle({ textAlign = "center" })
+                else
+                    slot.row:SetStyle({ justifyContent = "flex-start" })
+                    slot.bubble:SetStyle({ width = "92%", maxWidth = "92%", backgroundColor = UITheme.PL.bubbleOtherBg, borderWidth = 1, borderColor = UITheme.PL.bubbleBorder, paddingHorizontal = 9, paddingVertical = 6 })
+                    slot.lbl:SetFontColor(UITheme.PL.text)
+                    slot.lbl:SetStyle({ textAlign = "left" })
+                end
             end
         elseif slot then
+            slot._sig = nil
             setVis(slot.row, false)
         end
     end
@@ -3761,7 +3778,7 @@ function PhoneModal.Refresh()
             end
         end
 
-        -- 豹哥高利贷面板 & QQ 限时派单状态条（飞姐 / K神 / 老板娘 / 豪哥）
+        -- 豹哥应急借款面板 & QQ 限时派单状态条（飞姐 / K神 / 老板娘 / 豪哥）
         local isBaoge = (selectedNpcId_ == "baoge")
         local isOrderContact = (selectedNpcId_ == "feijie" or selectedNpcId_ == "kshen" or selectedNpcId_ == "bosslady" or selectedNpcId_ == "haoge")
         local activeOrd = isOrderContact and findOfferForNpc(s, selectedNpcId_) or nil
@@ -3773,7 +3790,7 @@ function PhoneModal.Refresh()
             local owed = math.floor(loan.totalOwed or 0)
             if owed <= 0 then
                 refs.loanBannerIcon:SetVisible(false)
-                refs.loanBannerLbl:SetText("无欠款 · 砍头息10% 日息12%")
+                refs.loanBannerLbl:SetText("无欠款 · 手续费10% 日息12%")
                 refs.loanBannerLbl:SetFontColor(UITheme.PL.gold)
             elseif (loan.overdueDays or 0) > 0 then
                 refs.loanBannerIcon:SetKind("warn")

@@ -17,7 +17,6 @@ local Browser = {}
 Browser.MAX_INV = 12
 Browser.REFRESH_COST = 5
 Browser.DAILY_BUY_BASE = 3
-Browser.DAILY_AD_BUY_MAX = 1
 Browser.DAILY_REFRESH_LIMIT = 3
 Browser.REFURBISH_COST = 8
 Browser.DEEP_REFURB_COST = 25
@@ -702,7 +701,6 @@ function Browser.Ensure(s)
         alertCdSlices = 0,
         buyQuotaDay = s.day or 1,
         boughtToday = 0,
-        adExtraBuyToday = 0,
         refreshToday = 0,
     }
     local br = p1.browser
@@ -714,11 +712,9 @@ function Browser.Ensure(s)
     if (br.buyQuotaDay or 0) ~= curDay then
         br.buyQuotaDay = curDay
         br.boughtToday = 0
-        br.adExtraBuyToday = 0
         br.refreshToday = 0
     end
     br.boughtToday = br.boughtToday or 0
-    br.adExtraBuyToday = br.adExtraBuyToday or 0
     br.refreshToday = br.refreshToday or 0
     return br
 end
@@ -726,26 +722,12 @@ end
 function Browser.GetDailyBuyQuota(s)
     local br = Browser.Ensure(s)
     if not br then
-        return 0, Browser.DAILY_BUY_BASE, Browser.DAILY_BUY_BASE, 0, Browser.DAILY_AD_BUY_MAX
+        return 0, Browser.DAILY_BUY_BASE, Browser.DAILY_BUY_BASE
     end
-    local cap = Browser.DAILY_BUY_BASE + (br.adExtraBuyToday or 0)
+    local cap = Browser.DAILY_BUY_BASE
     local used = br.boughtToday or 0
     local rem = math.max(0, cap - used)
-    return used, cap, rem, (br.adExtraBuyToday or 0), Browser.DAILY_AD_BUY_MAX
-end
-
-function Browser.GrantAdBuyQuota(s)
-    local br = Browser.Ensure(s)
-    if not br then return false, "数据异常" end
-    if (br.adExtraBuyToday or 0) >= Browser.DAILY_AD_BUY_MAX then
-        State.Toast("今日广告加购次数已达上限")
-        return false, "广告上限已满"
-    end
-    br.adExtraBuyToday = (br.adExtraBuyToday or 0) + 1
-    Audio.Play("wb_cash")
-    State.Toast("已解锁今日额外 +1 次咸鱼淘货机会！")
-    State.Bump(s)
-    return true
+    return used, cap, rem
 end
 
 function Browser.GetBuyEnergyCost(price)
@@ -1207,7 +1189,7 @@ function Browser.BuyOffer(s, uid)
     if not br then return false, "数据异常" end
     local _, _, remToday = Browser.GetDailyBuyQuota(s)
     if remToday <= 0 then
-        State.Toast("今日咸鱼淘货已达上限，可看广告加 1 次机会")
+        State.Toast("今日咸鱼淘货次数已用完")
         return false, "日限已满"
     end
     if #br.inventory >= Browser.MAX_INV then
@@ -1339,8 +1321,33 @@ function Browser.UnboxItem(s, uid, rng)
                     inv.shortName = rep.shortName
                     inv.icon = rep.icon
                 end
+                local colId = rep and rep.colId or "xy_kb"
                 local okCol, Collection = pcall(require, "phase1/Collection")
-                local colRes = (okCol and Collection) and Collection.Record(s, (rep and rep.colId) or "xy_kb", inv.marketVal) or nil
+                local colItems = (okCol and s and s.collection and s.collection.items) or {}
+                local function isDiscovered(cid)
+                    return colItems[cid] and (colItems[cid].count or 0) > 0
+                end
+                if inv.id == "box_periph" then
+                    local alts = {
+                        { id = "xy_kb",      name = "限定铝坨坨客制化键盘", shortName = "限定铝坨坨", icon = "Textures/ui_hd/gear/gear_keyboard.png" },
+                        { id = "xy_mouse",   name = "赛事微动无线鼠",       shortName = "竞赛无线鼠", icon = "Textures/ui_hd/gear/gear_mouse.png" },
+                        { id = "xy_headset", name = "网咖降噪大耳麦",       shortName = "降噪大耳麦", icon = "Textures/ui_hd/gear/gear_headset.png" },
+                    }
+                    local uncol = {}
+                    for _, a in ipairs(alts) do if not isDiscovered(a.id) then uncol[#uncol + 1] = a end end
+                    local pool = (#uncol > 0) and uncol or alts
+                    local pick = pool[math.max(1, math.min(#pool, math.floor(randSub * #pool) + 1))]
+                    if pick then
+                        colId = pick.id
+                        inv.name, inv.shortName, inv.icon = pick.name, pick.shortName, pick.icon
+                    end
+                elseif (inv.id == "box_retro" or inv.id == "box_vault" or inv.id == "box_diy") and not isDiscovered("xy_gold_ticket") and (isDiscovered(colId) or randSub < 0.38) then
+                    colId = "xy_gold_ticket"
+                    inv.name = "古董点卡合集"
+                    inv.shortName = "古董点卡"
+                    inv.icon = "Textures/ui_hd/icons/cash.png"
+                end
+                local colRes = (okCol and Collection) and Collection.Record(s, colId, inv.marketVal) or nil
                 State.PushSurpriseCard({
                     header = "咸鱼拆出大漏",
                     name = inv.name,
@@ -1580,11 +1587,16 @@ function Browser.GenerateBids(s, uid, rng)
                 State.Toast("先当场清点成色再上架售卖！")
                 return nil, "未清点"
             end
-            inv.inspected = true
+            if not inv.inspected then
+                State.Toast("请先验机摸清成色再上架出价！")
+                return nil, "未验机"
+            end
             if inv.bids and #inv.bids >= 2 then
                 return inv.bids, nil
             end
-            local mv = inv.marketVal or 100
+            local okDl, dl = pcall(require, "phase1/DailyLucky")
+            local flipMul = (okDl and dl and s and s.dailyLucky) and (dl.GetModifiers(s).flipMul or 1.0) or 1.0
+            local mv = math.floor((inv.marketVal or 100) * flipMul + 0.5)
             local r1 = rng and rng:Next() or 0.5
             local r2 = rng and rng:Next() or 0.5
             local fastPrice = math.max(15, math.floor(mv * (0.88 + r1 * 0.06) + 0.5))
@@ -1631,14 +1643,21 @@ function Browser.AcceptBid(s, uid, bidIdx)
         if inv.uid == uid then
             local bid = inv.bids and inv.bids[bidIdx or 1]
             if not bid then return false, "出价已失效" end
+            local sellEn = (Browser.EN_COST and Browser.EN_COST.sell) or 4
+            if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < sellEn then
+                State.Toast(string.format("咸鱼成交出货需 %d 精力，先补状态", sellEn))
+                return false, "精力不足"
+            end
             local sellPrice = bid.price or inv.marketVal or 100
             local profit = sellPrice - (inv.cost or 0)
             if s.p1 and s.p1.st then
-                s.p1.st.en = State.Clamp((s.p1.st.en or 0) - Browser.EN_COST.sell)
+                s.p1.st.en = State.Clamp((s.p1.st.en or 0) - sellEn)
             end
             s.cash = (s.cash or 0) + sellPrice
             s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + math.max(0, profit)
-            State.RecordIncome(s, sellPrice, "other")
+            if profit > 0 then
+                State.RecordIncome(s, profit, "other")
+            end
             br.profitTotal = (br.profitTotal or 0) + profit
             br.dealsClosed = (br.dealsClosed or 0) + 1
             Skills.AddStat(s, "flipsSold", 1)
@@ -2045,7 +2064,11 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
     if alert.kind == "taskmgr" then
         if actionId == "ignore" then
             s.p1.memLoad = math.min(100, (s.p1.memLoad or 0) + 12)
-            s.p1.hallLagActive = true
+            local okS, SeatsMod = pcall(require, "config/Seats")
+            local curSeat = okS and SeatsMod and SeatsMod.Get and SeatsMod.Get(s.p1.seat) or nil
+            if (not s.p1.customRig) and curSeat and curSeat.lagProne then
+                s.p1.hallLagActive = true
+            end
             Audio.Play("wb_click")
             State.Toast("已忽略后台警告，主机负载略微上升")
             State.Bump(s)
@@ -2069,7 +2092,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Toast("精准结束 Miner_Update.exe！内存释放，效率+6%持续1小时")
             State.Bump(s)
             return {
-                ok = true, badge = "清理成功", title = "精准击杀挖矿木马！",
+                ok = true, badge = "清理成功", title = "精准清理挖矿插件！",
                 detail = string.format("已强行终结 %s（CPU %d%%），后台内存全面释放。", picked.name, picked.cpu or 95),
                 fxText = "心情 +2 · 挂机效率 +6%（持续1小时）",
             }

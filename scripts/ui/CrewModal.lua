@@ -7,6 +7,7 @@
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
+local State = require("core/State")
 local GameEngine = require("core/GameEngine")
 local Crew = require("phase1/Crew")
 local Studio = require("phase1/Studio")
@@ -380,7 +381,7 @@ function CrewModal.Build(getStateFn, callbacks)
     refs.selTag = UI.Label { text = "常驻 · 好感0", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap", flexShrink = 0 }
     refs.selSpec = UI.Label { text = "专精 · 毒奶粉代肝", fontSize = 11, color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.selStats = UI.Label { text = "专86 · 技84 · 素88 · 体100", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.selInfo = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 24, whiteSpace = "normal", lineHeight = 1.24, overflow = "hidden" }
+    refs.selInfo = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", minHeight = 24, whiteSpace = "normal", lineHeight = 1.24, overflow = "hidden" }
 
     refs.btnChat = UITheme.Button {
         text = "聊聊", variant = "slate", flexGrow = 0.8, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 2,

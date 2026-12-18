@@ -79,7 +79,7 @@ NightShift.EVENTS = {
                 powerTag = "整蛊测挂", style = "chill", kind = "repair",
                 baseProb = 0.70, scoreOk = 32, scoreFail = 10, tipOk = 0, tipFail = 0,
                 moOk = 6, moFail = 2, coinBonus = 3.2, fameOk = 0, enCost = 1,
-                msgOk = "卡了之后还在自动走位！实锤外挂秒踢太解压+3.2万。",
+                msgOk = "卡了之后还在自动走位！实锤异常脚本秒踢太解压+3.2万。",
                 msgFail = "结果人家真是纯手速怪，笑完赶紧恢复原网速。",
             },
         },
@@ -216,7 +216,7 @@ NightShift.EVENTS = {
         id = "sneak_usb",
         title = "角落黑影鬼祟插未知U盘疑跑脚本",
         portrait = "portraits/patron_19.png",
-        desc = "监控闪红警！角落35号机端口异常猛涨，疑似装私服插件！",
+        desc = "监控闪红警！角落35号机端口异常猛涨，疑似装恶意插件！",
         choices = {
             {
                 label = "后台直接断电踢机·拉黑入档案",
@@ -224,7 +224,7 @@ NightShift.EVENTS = {
                 baseProb = 0.74, scoreOk = 40, scoreFail = 10, tipOk = 0, tipFail = 0,
                 moOk = 5, moFail = 1, coinBonus = 0, fameOk = 1, enCost = 2,
                 msgOk = "一秒掐断保护全网吧IP不被封！网吧安全卫士非你莫属。",
-                msgFail = "对方拔了U盘就溜，好在没给主板留后门木马。",
+                msgFail = "对方拔了U盘就溜，好在没给主板留后门插件。",
             },
             {
                 label = "过去拍肩私下警告拔掉留面子",
@@ -518,7 +518,7 @@ NightShift.EVENTS = {
         desc = "眼镜大叔摸索半天，说十年前老号找不见了。",
         choices = {
             { label = "帮装经典补丁包配好怀旧分辨", powerTag = "老机调优", style = "favor", kind = "repair", baseProb = 0.78, scoreOk = 38, scoreFail = 14, tipOk = 18, tipFail = 0, moOk = 6, moFail = 2, coinBonus = 0, fameOk = 2, enCost = 2, msgOk = "听到熟悉的登录音乐大叔眼圈都红了！赏 ¥18。", msgFail = "旧服早已合并了，找了相近新服代替。" },
-            { label = "提醒防私服木马别乱下陌生端", powerTag = "安全拦截", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 36, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "拦截三个流氓弹窗包，保住整机安全。", msgFail = "大叔点头记下防骗提示。" },
+            { label = "提醒防恶意插件别乱下陌生端", powerTag = "安全拦截", style = "iron", kind = "audit", baseProb = 0.80, scoreOk = 36, scoreFail = 12, tipOk = 8, tipFail = 0, moOk = 4, moFail = 1, coinBonus = 0, fameOk = 2, enCost = 1, msgOk = "拦截三个流氓弹窗包，保住整机安全。", msgFail = "大叔点头记下防骗提示。" },
             { label = "顺口跟他侃当年沙城攻城八卦", powerTag = "情怀共鸣", style = "chill", kind = "calm", baseProb = 0.76, scoreOk = 34, scoreFail = 12, tipOk = 10, tipFail = 0, moOk = 7, moFail = 2, coinBonus = 2.5, fameOk = 1, enCost = 1, msgOk = "相见恨晚！顺便学会两条老区打金路子。", msgFail = "大叔叹气青春不再，挺感慨。" },
         },
     },
@@ -703,6 +703,33 @@ function NightShift.GetChoiceWinRate(s, choice)
     return prob, tag
 end
 
+local NIGHT_GUEST_MAP = {
+    barefoot_sleep = "ng_sleeper",
+    smelly_takeout = "ng_sleeper",
+    night_24       = "ng_sleeper",
+    dine_dash      = "ng_noodle",
+    serial_1b      = "ng_noodle",
+    serial_3a      = "ng_noodle",
+    serial_3b      = "ng_noodle",
+    minor_id       = "ng_card_lost",
+    serial_1a      = "ng_card_lost",
+    night_17       = "ng_card_lost",
+    night_19       = "ng_card_lost",
+    booth_boss_flex = "ng_boss",
+    streamer_noise = "ng_boss",
+    night_15       = "ng_boss",
+    night_28_ch2   = "ng_boss",
+    couple_fight   = "ng_pair",
+    night_14       = "ng_pair",
+    serial_2a      = "ng_pair",
+    serial_2b      = "ng_pair",
+    script_cheater = "ng_insp",
+    sneak_usb      = "ng_insp",
+    power_trip     = "ng_insp",
+    night_25       = "ng_insp",
+    night_20       = "ng_su",
+}
+
 function NightShift.Start(s, rng)
     local ok, reason = NightShift.CanStart(s)
     if not ok then
@@ -743,6 +770,7 @@ function NightShift.Start(s, rng)
         table.remove(pool, idx)
     end
     local act = {
+        startDay = s.day or 1,
         round = 1,
         maxRounds = 3,
         events = picked,
@@ -759,6 +787,15 @@ function NightShift.Start(s, rng)
         summary = nil,
     }
     ns.active = act
+    if s.p1 then
+        s.p1.windows = {}
+        s.p1.activeWinIdx = 0
+        s.p1.pcOnline = false
+        s.p1.pcSessionMinutes = 0
+        s.p1.pcSessionCost = 0
+        local okW, Work = pcall(require, "phase1/Work")
+        if okW and Work and Work.SyncLegacyActivity then Work.SyncLegacyActivity(s) end
+    end
     -- 上夜班期间直接享受吧台免包夜待遇，并自动阻止 23 点包夜询问弹出
     s.p1.nightPass = true
     s.p1.askedNight = true
@@ -818,6 +855,13 @@ function NightShift.ResolveRound(s, choiceIdx, rng)
     else
         act.round = act.round + 1
     end
+    local ngId = NIGHT_GUEST_MAP[ev.id]
+    if ngId then
+        local okCol, Collection = pcall(require, "phase1/Collection")
+        if okCol and Collection and Collection.Record then
+            Collection.Record(s, ngId, scoreGain + tipGain)
+        end
+    end
     Audio.Play(success and "wb_cash" or "wb_click")
     State.Bump(s)
     return act.lastStep
@@ -856,7 +900,7 @@ function NightShift.Finish(s, advanceMinutesFn, rng)
     local act = ns and ns.active
     if not act then return nil end
 
-    ns.doneDay = s.day or 1
+    ns.doneDay = act.startDay or s.day or 1
     ns.totalDone = (ns.totalDone or 0) + 1
 
     local score = act.score or 0
@@ -897,7 +941,7 @@ function NightShift.Finish(s, advanceMinutesFn, rng)
         end
     end
 
-    ns.doneDay = s.day or 1
+    ns.doneDay = act.startDay or s.day or 1
 
     -- 消耗精力与身体，同时享受行使网管权力带来的解压心情净回血！
     local rawEnDrain = math.max(12, math.floor(22 * Skills.EnDrainMul(s) + 0.5))
@@ -929,6 +973,12 @@ function NightShift.Finish(s, advanceMinutesFn, rng)
     State.RecordIncome(s, cashTotal, "shift", string.format("夜班[%s]+¥%d", authTitle, cashTotal))
     Skills.AddStat(s, "nightShiftsDone", 1)
     State.AddFame(s, (grade == "S" and 2 or 1) + extraFame)
+    if grade == "S" or grade == "A" then
+        local okCol, Collection = pcall(require, "phase1/Collection")
+        if okCol and Collection and Collection.Record then
+            Collection.Record(s, "ng_su", score)
+        end
+    end
 
     local summary = {
         grade = grade,

@@ -343,6 +343,10 @@ end
 
 function DungeonLoot.CastSkill(skillIdx)
     if S.phase ~= "combat" then return false end
+    if S.canAfford and not S.canAfford(ROOM_EN_COST, false) then
+        Audio.Play("wb_alert")
+        return false
+    end
     local sk = SKILLS[skillIdx]
     if not sk then return false end
     if (S.cds[skillIdx] or 0) > 0 then
@@ -485,6 +489,10 @@ end
 
 function DungeonLoot.EnterNextRoom()
     if S.phase ~= "clear_door" then return false end
+    if S.canAfford and not S.canAfford(ROOM_EN_COST, false) then
+        Audio.Play("wb_alert")
+        return false
+    end
     local def = ROOM_DEFS[S.roomIdx] or ROOM_DEFS[1]
     if S.roomIdx ~= 4 and S.onSettle then
         local tOut, dOut = S.onSettle({
@@ -527,11 +535,13 @@ function DungeonLoot.FlipCard(cardIdx)
     if card.row == 1 and S.topPicked then return false end
     if card.row == 2 and S.botPicked then return false end
 
-    card.flipped = true
-    if card.row == 1 then S.topPicked = true else S.botPicked = true end
     local _, rBonus = calcRank(S.combo)
     local charge = (card.row == 2) and 1 or 0
-    local bothDone = S.topPicked and S.botPicked
+    if charge > 0 and S.canAfford and not S.canAfford(charge, false) then
+        Audio.Play("wb_alert")
+        return false
+    end
+    local bothDone = (card.row == 1 and true or S.topPicked) and (card.row == 2 and true or S.botPicked)
     local tier, drop = "purple", nil
     if S.onSettle then
         local colPos = ((cardIdx - 1) % 4)
@@ -544,8 +554,14 @@ function DungeonLoot.FlipCard(cardIdx)
             fxY = card.row == 1 and 0.38 or 0.68,
             isRoundEnd = bothDone,
         })
-        if tOut then tier, drop = tOut, dOut end
+        if not tOut then
+            Audio.Play("wb_alert")
+            return false
+        end
+        tier, drop = tOut, dOut
     end
+    card.flipped = true
+    if card.row == 1 then S.topPicked = true else S.botPicked = true end
     card.tier = tier or "purple"
     card.label = (drop and drop.name) or card.label
     card.amountText = (drop and drop.amount) and string.format("+%.1f万", drop.amount) or "+好货"

@@ -920,7 +920,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
         },
         UI.Label { text = "尽调老王的店（发现问题可压价）：", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%" },
         UI.Column { width = "100%", gap = 6, children = invList },
-    }, { pdRefs.btnFull, pdRefs.btnInst }, false)
+    }, { pdRefs.btnFull, pdRefs.btnInst }, false, 68)
 
     -- E. 二阶段每日营业日报（支持翻看最近 7 天）
     repRefs.body = UI.Label { text = "", fontSize = 13, color = UITheme.C.text, lineHeight = 1.42, width = "100%", whiteSpace = "normal" }
@@ -1061,7 +1061,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 if onActionRefresh then onActionRefresh("title") end
             end,
         },
-    }, true)
+    }, true, 68)
     endRefs.title = endTitle
     built[#built + 1] = endOv
 
@@ -1318,7 +1318,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
             local s = GameEngine.state
             if not s then return end
             if Market.SpotSellAll(s) then
-                Audio.Play("wb_coin")
+                Audio.Play("wb_cash")
                 NarrativeModals.OpenRestPrompt()
                 if onActionRefresh then onActionRefresh() end
             end
@@ -1549,11 +1549,17 @@ function NarrativeModals.OpenEvent(ev)
     evRefs.title:SetText(ev.title or "突发事件")
     evRefs.portrait:SetSource("Textures/" .. (ev.portrait or "ui_hd/portraits/avatar_p1.png"))
     evRefs.body:SetText(ev.body or "")
+    local sNow = GameEngine.state
     for i = 1, 3 do
         local ch = ev.choices and ev.choices[i]
         if ch then
             evRefs.choices[i]:SetVisible(true)
             evRefs.choices[i]:SetLabel(ch.label)
+            if evRefs.choices[i].SetBtnDisabled then
+                local okCond = (not ch.cond) or (sNow ~= nil and ch.cond(sNow) == true)
+                local okCost = (not ch.cost or ch.cost <= 0) or (sNow ~= nil and (sNow.cash or 0) >= ch.cost)
+                evRefs.choices[i]:SetBtnDisabled(not (okCond and okCost))
+            end
         else
             evRefs.choices[i]:SetVisible(false)
         end

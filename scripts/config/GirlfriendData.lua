@@ -72,7 +72,7 @@ GirlfriendData.CGS = {
         id = "reunion",
         title = "街角重逢",
         img = "Textures/ui_hd/lily/cg_reunion.png",
-        cap = "路灯下重新牵手，说好别再赌气",
+        cap = "路灯下重新牵手，说好别再置气",
     },
 }
 
@@ -81,7 +81,7 @@ GirlfriendData.ALBUM_ORDER = {
     { kind = "cg",     id = "dinner",    title = "出租屋热饭", img = "Textures/ui_hd/lily/cg_dinner.png",    cap = "小屋一盏暖灯，两碗热汤面刚刚好" },
     { kind = "cg",     id = "sleep",     title = "安心相依",   img = "Textures/ui_hd/lily/cg_sleep.png",     cap = "忙完一整天，靠在一起安稳睡去" },
     { kind = "cg",     id = "tease",     title = "日常打闹",   img = "Textures/ui_hd/lily/cg_tease.png",     cap = "偷喝半口奶茶，笑着捏住你脸颊" },
-    { kind = "cg",     id = "reunion",   title = "街角重逢",   img = "Textures/ui_hd/lily/cg_reunion.png",   cap = "路灯下重新牵手，说好别再赌气" },
+    { kind = "cg",     id = "reunion",   title = "街角重逢",   img = "Textures/ui_hd/lily/cg_reunion.png",   cap = "路灯下重新牵手，说好别再置气" },
     { kind = "selfie", id = "selfie_01", title = "双倍奶茶",   img = "Textures/ui_hd/lily/selfie_01.png",    cap = "双倍珍珠奶茶到账啦" },
     { kind = "selfie", id = "selfie_02", title = "巷口等你",   img = "Textures/ui_hd/lily/selfie_02.png",    cap = "我在巷口招手等你呢" },
     { kind = "selfie", id = "selfie_03", title = "夜市烤串",   img = "Textures/ui_hd/lily/selfie_03.png",    cap = "夜市烤串刚出炉超香" },
@@ -92,7 +92,7 @@ GirlfriendData.ALBUM_ORDER = {
     { kind = "selfie", id = "selfie_08", title = "晚安自拍",   img = "Textures/ui_hd/lily/selfie_08.png",    cap = "洗漱好躺平等你晚安" },
 }
 
--- 日常 12 项高情感浓度小需求（每次 6~8 精，每日 2~3 件合计约 20 精）
+-- 日常高情感浓度小需求（外出陪玩每次 6~7 精，靠肩充电 0 耗精回精；「一起睡」需好感≥60且仅夜间触发，直接触发真实过夜睡眠至次日）
 GirlfriendData.REQUESTS = {
     {
         id = "req_snack_walk",
@@ -145,10 +145,14 @@ GirlfriendData.REQUESTS = {
         ask = "今天好想粘着你，早点回来一起休息好嘛",
         selfieId = "selfie_08",
         cgId = "sleep",
-        enCost = 8,
-        trustGain = 6,
+        isSleepInvite = true,
+        minTrust = 60,
+        nightOnly = true,
+        enCost = 0,
+        enGain = 0,
+        trustGain = 3,
         trustLoss = 10,
-        moodGain = 18,
+        moodGain = 4,
         acceptMe = "这就收工回来陪你安心睡",
         replyHappy = "终于肯歇了，有你在睡得最香",
         replySad = "那我抱着枕头先睡了，小坏蛋",
@@ -234,8 +238,9 @@ GirlfriendData.REQUESTS = {
         short = "想在你肩上靠三分钟",
         ask = "今天累坏了，过来抱一下充电好不好呀",
         selfieId = "selfie_06",
-        cgId = "sleep",
-        enCost = 7,
+        cgId = "tease",
+        enCost = 0,
+        enGain = 5,
         trustGain = 6,
         trustLoss = 9,
         moodGain = 16,

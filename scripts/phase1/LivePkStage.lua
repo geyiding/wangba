@@ -357,6 +357,15 @@ function LivePkStage.Tick(dt)
                 Audio.Play("sfx_cheer")
                 if S.onRefresh then S.onRefresh() end
             end
+        elseif S.phase == "warm_pk" and S.timeLeft <= 0 then
+            S.phase = "sprint_pk"
+            S.timeLeft = 16.0
+            S.rocketCd = 0
+            S.rivalBurstT = 2.2
+            S.rocketBannerT = 2.6
+            spawnGiftOrb(true)
+            Audio.Play("sfx_cheer")
+            if S.onRefresh then S.onRefresh() end
         end
 
         S.spawnT = S.spawnT - step

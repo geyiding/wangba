@@ -1,7 +1,7 @@
 -- ============================================================================
 -- DailyMorningModal: 极速早报 · 仿真银漆刮刮卡 · 前台锦鲤摇号弹窗
 --   * Tab 1「早报刮刮卡」：今日风口异象 + 估值实时播报 + 仿真银漆手动刮开 + 飞屑金币
---   * Tab 2「锦鲤摇号」：三联鎏金滚筒开奖/自选明日签，特等奖直赠 1% 网吧干股 + 滚雪球奖池
+--   * Tab 2「锦鲤摇号」：三联鎏金滚筒开奖/自选明日签，特等奖直赠 1% 网吧干股 + 滚雪球头奖基金
 --   * 严格定高 492px（双分辨率 360x667 / 390x844 零裁切、零跳变、零裸线方框）
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -770,7 +770,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
         width = "100%", height = 22, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.jackpotSub = UI.Label {
-        text = "每日08:30摇号 · 未中滚入奖池", fontSize = 11.5, color = UITheme.C.white,
+        text = "每日08:30摇号 · 未中滚入头奖基金", fontSize = 11.5, color = UITheme.C.white,
         width = "100%", height = 18, whiteSpace = "nowrap", overflow = "hidden",
     }
     local jackpotBanner = UI.Panel {
@@ -944,11 +944,12 @@ function DailyMorningModal.Open(tabIdx)
 end
 
 function DailyMorningModal.Close()
+    local wasOpen = isOpen_
     isOpen_ = false
     pointerDown_ = false
     drawSpinning_ = false
     if overlay_ then overlay_:SetVisible(false) end
-    if onActionCb_ then onActionCb_() end
+    if wasOpen and onActionCb_ then onActionCb_() end
 end
 
 function DailyMorningModal.IsOpen()
@@ -1109,7 +1110,7 @@ function DailyMorningModal.Refresh()
     -- Tab 2 更新
     local poolCash = floor(dl.jackpotPool or 3000)
     refs.jackpotTitle:SetText(string.format("特奖: 1%%干股 + ¥%d", poolCash))
-    refs.jackpotSub:SetText("每日08:30开奖 · 未中滚入下期奖池")
+    refs.jackpotSub:SetText("每日08:30开奖 · 未中滚入下期基金")
 
     if dl.todayDraw and not dl.todayDraw.claimed then
         refs.lotteryBtnL:SetVisible(false)

@@ -45,7 +45,7 @@ function EsportsMatchModal.Build(onDirty)
     refs.probLbl = UI.Label { text = "预估胜率 55%", fontSize = 11, color = UITheme.C.cyan, width = "100%" }
 
     local closeBtn = UITheme.Button {
-        text = "×", variant = "slate", width = 30, height = 28, fontSize = 15,
+        text = "×", variant = "slate", width = 36, height = 30, fontSize = 15, paddingHorizontal = 0,
         onClick = function()
             if stage_ == "playing" then return end
             Audio.Play("wb_click")
@@ -285,6 +285,13 @@ function EsportsMatchModal.Open()
 end
 
 function EsportsMatchModal.Close()
+    if matchData_ and not matchData_.committed then
+        local s = GameEngine.state
+        if s then
+            Expansion.CommitTournamentResult(s, matchData_, SaveService and SaveService.prefs)
+            notifyDirty()
+        end
+    end
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
 end

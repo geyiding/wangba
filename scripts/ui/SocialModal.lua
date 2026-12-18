@@ -120,7 +120,7 @@ function SocialModal.Build(getStateFn, actions)
         }
         local nameLbl = UI.Label {
             text = cfg.name, fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold,
-            height = 16, whiteSpace = "nowrap",
+            height = 19, whiteSpace = "nowrap",
         }
         local roleLbl = UI.Label {
             text = cfg.role, fontSize = 8.5, color = UITheme.C.textSub,
@@ -137,7 +137,7 @@ function SocialModal.Build(getStateFn, actions)
                 bg,
                 BuddyPortraitBg { src = cfg.portrait },
                 topBadge,
-                UI.Row { width = "100%", height = 16, alignItems = "center", gap = 3, children = { nameLbl, roleLbl } },
+                UI.Row { width = "100%", height = 19, alignItems = "center", gap = 3, children = { nameLbl, roleLbl } },
                 bar,
             },
             onClick = function()
@@ -152,11 +152,11 @@ function SocialModal.Build(getStateFn, actions)
 
     refs.detTitle = UI.Label {
         text = "", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold,
-        height = 17, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
+        height = 19, flexGrow = 1, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.detStatus = UI.Label {
         text = "", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.green,
-        height = 17, whiteSpace = "nowrap",
+        height = 19, whiteSpace = "nowrap",
     }
     refs.detAct = UI.Label {
         text = "", fontSize = 9.5, color = UITheme.C.cyan,
@@ -164,7 +164,7 @@ function SocialModal.Build(getStateFn, actions)
     }
     refs.detDesc = UI.Label {
         text = "", fontSize = 9.5, color = UITheme.C.textSub,
-        width = "100%", height = 28, whiteSpace = "normal",
+        width = "100%", minHeight = 28, whiteSpace = "normal",
     }
 
     refs.btnChat = UITheme.Button {

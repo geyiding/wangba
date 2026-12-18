@@ -23,7 +23,7 @@ local refs = {
     subNote = nil,
     tabBtns = {},
     tabViews = {},
-    -- Tab 1: 硬件盲盒
+    -- Tab 1: 硬件礼盒
     boxPickView = nil,
     boxResultView = nil,
     boxQuotaLbl = nil,
@@ -70,7 +70,7 @@ function BossOpsModal.Build(onDirty)
     refs.subNote = UI.Label { text = "批发降本 · 破案涨誉", fontSize = 11, color = UITheme.C.cyan, width = "100%" }
 
     local closeBtn = UITheme.Button {
-        text = "×", variant = "slate", width = 30, height = 28, fontSize = 15,
+        text = "×", variant = "slate", width = 36, height = 30, fontSize = 15, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); BossOpsModal.Close() end,
     }
 
@@ -202,6 +202,15 @@ function BossOpsModal.Build(onDirty)
     local tab1View = UI.Column { width = "100%", children = { refs.boxPickView, refs.boxResultView } }
 
     -- Tab 2: 奇案排查
+    refs.mysteryGenBtn = UITheme.Button {
+        text = "接手奇案", variant = "gold", width = 148, height = 34, fontSize = 12,
+        onClick = function()
+            local s = GameEngine.state
+            if s then CafeMystery.Generate(s, GameEngine.rng) end
+            notifyDirty(); BossOpsModal.Refresh()
+        end,
+    }
+
     refs.mysEmptyView = UI.Panel {
         width = "100%", height = 262, padding = 10, gap = 10,
         flexDirection = "column", alignItems = "center", justifyContent = "center",
@@ -211,21 +220,14 @@ function BossOpsModal.Build(onDirty)
             UITheme.HDImage { src = "gear/gear_box_vault.png", width = 108, height = 108 },
             UI.Label { text = "店内风平浪静", fontSize = 14, fontWeight = "bold", color = UITheme.C.white },
             UI.Label { text = "接手奇案拿现金与威望", fontSize = 11, color = UITheme.C.textSub },
-            UITheme.Button {
-                text = "接手奇案", variant = "gold", width = 148, height = 34, fontSize = 12,
-                onClick = function()
-                    local s = GameEngine.state
-                    if s then CafeMystery.Generate(s, GameEngine.rng) end
-                    notifyDirty(); BossOpsModal.Refresh()
-                end,
-            },
+            refs.mysteryGenBtn,
         },
     }
 
     refs.mysTitle = UI.Label { text = "奇案", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0 }
     refs.mysProg = UI.Label { text = "线索 1/3", fontSize = 11, color = UITheme.C.cyan }
     refs.clueBtn = UITheme.Button {
-        text = "查线索", variant = "cyan", width = 68, height = 26, fontSize = 11,
+        text = "查线索", variant = "cyan", width = 78, height = 26, fontSize = 11,
         onClick = function()
             local s = GameEngine.state
             if s then CafeMystery.RevealClue(s) end
@@ -243,7 +245,7 @@ function BossOpsModal.Build(onDirty)
         local idx = i
         local av = UITheme.HDImage { src = "portraits/patron_02.png", width = 64, height = 64 }
         local nm = UI.Label { text = "嫌疑人", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
-        local nt = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", height = 26, textAlign = "center", whiteSpace = "normal", overflow = "hidden" }
+        local nt = UI.Label { text = "", fontSize = 10, color = UITheme.C.textSub, width = "100%", minHeight = 26, textAlign = "center", whiteSpace = "normal", overflow = "hidden" }
         local pickBtn = UITheme.Button {
             text = "指认", variant = "gold", width = "100%", height = 26, fontSize = 11,
             onClick = function()
@@ -421,8 +423,13 @@ function BossOpsModal.Refresh()
 
     -- Tab 2
     local m = p2.mystery
+    local mysteryDoneToday = ((p2.mysteryDay or 0) == (s.day or 1))
     refs.mysEmptyView:SetVisible(m == nil)
     refs.mysActiveView:SetVisible(m ~= nil)
+    if refs.mysteryGenBtn then
+        refs.mysteryGenBtn:SetLabel(mysteryDoneToday and "今日奇案已结案" or "接手奇案")
+        refs.mysteryGenBtn:SetBtnDisabled(mysteryDoneToday)
+    end
     if m then
         local rev = m.revealedCount or 1
         refs.mysTitle:SetText(m.title or "奇案")

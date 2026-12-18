@@ -30,6 +30,7 @@ local timeOverrideFn = nil
 local elapsedClock_ = 0
 local lastSubmitAt_ = -999
 local lastSubmitted_ = { val = 0, p2Day = 0, gradDay = 0, weekKey = "", weekVal = 0 }
+local cloudPeak_ = { synced = false, syncing = false, val = 0, p2Day = 0, gradDay = 0, weekKey = "", weekVal = 0 }
 local boardCache_ = {}
 local activeFetch_ = nil
 
@@ -43,6 +44,7 @@ function LeaderboardService.ClearCache()
     boardCache_ = {}
     lastSubmitAt_ = -999
     lastSubmitted_ = { val = 0, p2Day = 0, gradDay = 0, weekKey = "", weekVal = 0 }
+    cloudPeak_ = { synced = false, syncing = false, val = 0, p2Day = 0, gradDay = 0, weekKey = "", weekVal = 0 }
 end
 
 local function getCloud()
@@ -130,8 +132,14 @@ end
 function LeaderboardService.ComputeScores(s)
     local prefs = SaveService and SaveService.prefs
     local lbr = ensurePrefsRecords()
+    local prevVal = lbr and lbr.peakValuation or 0
+    local prevP2 = lbr and lbr.bestPhase2Day or 0
+    local prevGrad = lbr and lbr.bestGraduatedDay or 0
+    local prevWk = lbr and lbr.bestWeekKey or ""
+    local prevWkVal = lbr and lbr.bestWeekVal or 0
+
     local curVal = s and Expansion.SyncValuationRecord(s, prefs) or 0
-    local peakVal = math.max(curVal, (lbr and lbr.peakValuation) or 0)
+    local peakVal = math.max(curVal, prevVal)
     if lbr and peakVal > lbr.peakValuation then lbr.peakValuation = peakVal end
 
     local rec = (s and s.records) or {}
@@ -140,10 +148,10 @@ function LeaderboardService.ComputeScores(s)
         curP2 = math.max(1, math.floor(tonumber(s.day) or 1))
         rec.phase2Day = curP2
     end
-    local bestP2Day = minPos(curP2, lbr and lbr.bestPhase2Day or 0)
+    local bestP2Day = minPos(curP2, prevP2)
     if lbr and bestP2Day > 0 then lbr.bestPhase2Day = bestP2Day end
 
-    local bestGradDay = minPos(rec.graduatedDay or 0, lbr and lbr.bestGraduatedDay or 0)
+    local bestGradDay = minPos(rec.graduatedDay or 0, prevGrad)
     if lbr and bestGradDay > 0 then lbr.bestGraduatedDay = bestGradDay end
 
     local wk = LeaderboardService.GetServerWeekKey()
@@ -161,6 +169,12 @@ function LeaderboardService.ComputeScores(s)
             weekVal = curVal
         end
     end
+
+    local lbrChanged = lbr and (
+        lbr.peakValuation ~= prevVal or lbr.bestPhase2Day ~= prevP2
+        or lbr.bestGraduatedDay ~= prevGrad or lbr.bestWeekKey ~= prevWk
+        or lbr.bestWeekVal ~= prevWkVal
+    ) or false
 
     local sharePct = math.max(0, math.min(100, math.floor((s and s.pandian and s.pandian.sharePct) or (s and s.phase == 2 and 100 or 0))))
     local branches = (s and s.phase == 2 and s.p2 and s.p2.expansion and (s.p2.expansion.branches or 1)) or 0
@@ -184,6 +198,7 @@ function LeaderboardService.ComputeScores(s)
         weekKey = wk,
         weekVal = clampInt(weekVal),
         meta = meta,
+        lbrChanged = lbrChanged,
     }
 end
 
@@ -241,13 +256,73 @@ function LeaderboardService.FormatMetaSub(meta)
     return table.concat(parts, " · ")
 end
 
+local function commitToCloud(sc, onDone)
+    local cc = getCloud()
+    local bs = cc:BatchSet()
+    local wroteAny = false
+    if sc.val > 0 and sc.val >= (cloudPeak_.val or 0) then
+        bs:SetInt("wb_lb_v1_val", sc.val)
+        bs:Set(META_KEY, sc.meta)
+        wroteAny = true
+    end
+    if sc.p2Day > 0 and ((cloudPeak_.p2Day or 0) == 0 or sc.p2Day <= cloudPeak_.p2Day) then
+        bs:SetInt("wb_lb_v1_p2day", sc.p2Day)
+        wroteAny = true
+    end
+    if sc.gradDay > 0 and ((cloudPeak_.gradDay or 0) == 0 or sc.gradDay <= cloudPeak_.gradDay) then
+        bs:SetInt("wb_lb_v1_gradday", sc.gradDay)
+        wroteAny = true
+    end
+    if sc.weekKey and sc.weekVal > 0 and (sc.weekKey ~= cloudPeak_.weekKey or sc.weekVal >= (cloudPeak_.weekVal or 0)) then
+        bs:SetInt("wb_lb_v1_wk_" .. sc.weekKey, sc.weekVal)
+        wroteAny = true
+    end
+    if not wroteAny then
+        if onDone then onDone(true, "cloud_higher") end
+        return true
+    end
+
+    lastSubmitAt_ = elapsedClock_
+    bs:Save("leaderboard sync", {
+        ok = function()
+            lastSubmitted_.val = math.max(lastSubmitted_.val, sc.val)
+            cloudPeak_.val = math.max(cloudPeak_.val or 0, sc.val)
+            if sc.p2Day > 0 then
+                lastSubmitted_.p2Day = minPos(lastSubmitted_.p2Day, sc.p2Day)
+                cloudPeak_.p2Day = minPos(cloudPeak_.p2Day or 0, sc.p2Day)
+            end
+            if sc.gradDay > 0 then
+                lastSubmitted_.gradDay = minPos(lastSubmitted_.gradDay, sc.gradDay)
+                cloudPeak_.gradDay = minPos(cloudPeak_.gradDay or 0, sc.gradDay)
+            end
+            if sc.weekKey then
+                lastSubmitted_.weekKey = sc.weekKey
+                lastSubmitted_.weekVal = math.max(lastSubmitted_.weekVal, sc.weekVal)
+                cloudPeak_.weekKey = sc.weekKey
+                cloudPeak_.weekVal = math.max(cloudPeak_.weekVal or 0, sc.weekVal)
+            end
+            boardCache_ = {}
+            if onDone then onDone(true) end
+        end,
+        error = function(code, reason)
+            if onDone then onDone(false, reason or tostring(code or "error")) end
+        end,
+        timeout = function()
+            if onDone then onDone(false, "timeout") end
+        end,
+    })
+    return true
+end
+
 function LeaderboardService.SubmitProgress(s, force, onDone)
     if not s then
         if onDone then onDone(false, "no_state") end
         return false
     end
     local sc = LeaderboardService.ComputeScores(s)
-    if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
+    if sc.lbrChanged and SaveService and SaveService.SavePrefs then
+        SaveService.SavePrefs()
+    end
 
     if not LeaderboardService.IsCloudAvailable() then
         if onDone then onDone(false, "offline") end
@@ -270,37 +345,53 @@ function LeaderboardService.SubmitProgress(s, force, onDone)
         end
     end
 
-    local cc = getCloud()
-    local bs = cc:BatchSet()
-    if sc.val > 0 then bs:SetInt("wb_lb_v1_val", sc.val) end
-    if sc.p2Day > 0 then bs:SetInt("wb_lb_v1_p2day", sc.p2Day) end
-    if sc.gradDay > 0 then bs:SetInt("wb_lb_v1_gradday", sc.gradDay) end
-    if sc.weekKey and sc.weekVal > 0 then
-        bs:SetInt("wb_lb_v1_wk_" .. sc.weekKey, sc.weekVal)
+    if not cloudPeak_.synced then
+        if cloudPeak_.syncing then
+            if onDone then onDone(true, "syncing_peak") end
+            return true
+        end
+        cloudPeak_.syncing = true
+        local cc = getCloud()
+        local bg = cc:BatchGet():Key("wb_lb_v1_val"):Key("wb_lb_v1_p2day"):Key("wb_lb_v1_gradday")
+        if sc.weekKey then bg:Key("wb_lb_v1_wk_" .. sc.weekKey) end
+        bg:Fetch({
+            ok = function(_, iscores)
+                cloudPeak_.syncing = false
+                cloudPeak_.synced = true
+                local isc = iscores or {}
+                cloudPeak_.val = math.max(cloudPeak_.val or 0, tonumber(isc.wb_lb_v1_val) or 0)
+                cloudPeak_.p2Day = minPos(cloudPeak_.p2Day or 0, tonumber(isc.wb_lb_v1_p2day) or 0)
+                cloudPeak_.gradDay = minPos(cloudPeak_.gradDay or 0, tonumber(isc.wb_lb_v1_gradday) or 0)
+                if sc.weekKey then
+                    cloudPeak_.weekKey = sc.weekKey
+                    cloudPeak_.weekVal = math.max(cloudPeak_.weekVal or 0, tonumber(isc["wb_lb_v1_wk_" .. sc.weekKey]) or 0)
+                end
+                local lbr = ensurePrefsRecords()
+                if lbr then
+                    lbr.peakValuation = math.max(lbr.peakValuation, cloudPeak_.val)
+                    if cloudPeak_.p2Day > 0 then lbr.bestPhase2Day = minPos(lbr.bestPhase2Day, cloudPeak_.p2Day) end
+                    if cloudPeak_.gradDay > 0 then lbr.bestGraduatedDay = minPos(lbr.bestGraduatedDay, cloudPeak_.gradDay) end
+                    if sc.weekKey and lbr.bestWeekKey == sc.weekKey then
+                        lbr.bestWeekVal = math.max(lbr.bestWeekVal, cloudPeak_.weekVal)
+                    end
+                end
+                commitToCloud(LeaderboardService.ComputeScores(s), onDone)
+            end,
+            error = function()
+                cloudPeak_.syncing = false
+                cloudPeak_.synced = true
+                commitToCloud(sc, onDone)
+            end,
+            timeout = function()
+                cloudPeak_.syncing = false
+                cloudPeak_.synced = true
+                commitToCloud(sc, onDone)
+            end,
+        })
+        return true
     end
-    bs:Set(META_KEY, sc.meta)
 
-    lastSubmitAt_ = elapsedClock_
-    bs:Save("leaderboard sync", {
-        ok = function()
-            lastSubmitted_.val = sc.val
-            if sc.p2Day > 0 then lastSubmitted_.p2Day = sc.p2Day end
-            if sc.gradDay > 0 then lastSubmitted_.gradDay = sc.gradDay end
-            if sc.weekKey then
-                lastSubmitted_.weekKey = sc.weekKey
-                lastSubmitted_.weekVal = sc.weekVal
-            end
-            boardCache_ = {}
-            if onDone then onDone(true) end
-        end,
-        error = function(code, reason)
-            if onDone then onDone(false, reason or tostring(code or "error")) end
-        end,
-        timeout = function()
-            if onDone then onDone(false, "timeout") end
-        end,
-    })
-    return true
+    return commitToCloud(sc, onDone)
 end
 
 local function defaultNickname(uid)
@@ -395,11 +486,16 @@ function LeaderboardService.FetchBoard(boardId, page, pageSize, forceRefresh, on
         if activeFetch_ and activeFetch_.seq == req.seq then activeFetch_ = nil end
         local list = req.entries or {}
         local myRank = req.myRank or 0
+        local foundInPage = false
         for _, e in ipairs(list) do
             if e.isMe and e.rank > 0 then
                 myRank = e.rank
+                foundInPage = true
                 break
             end
+        end
+        if cfg.orderAsc and (not foundInPage) and myRank > 0 and (req.total or 0) >= myRank then
+            myRank = math.max(1, req.total - myRank + 1)
         end
         local result = {
             ok = okFlag,

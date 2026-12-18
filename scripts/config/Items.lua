@@ -25,7 +25,7 @@ Items.GEAR = {
     { id = "dualBox",  name = "分屏多开盒子", price = 240, icon = "icons/studio.png",      minCh = 0, desc = "毒奶粉产出+12%，封号风险-15%。" },
     -- 后期省事买断：清醒时饱腹/心情/卫生任一低于阈值自动送餐回满，跳过进食读条；卖的是省事而非回报，故定价远高于餐费本身。
     { id = "nutritionist", name = "专属营养师", price = 3200, icon = "gear/gear_nutritionist.png", minCh = 0,
-      tag = "状态不足自动送餐", desc = "饱腹/心情/卫生任一低于55自动送餐回满，无需读条等待。精力仍需休息恢复。" },
+      tag = "状态不足自动送餐", desc = "状态低于55自动送餐回满，精力需休息" },
 }
 
 return Items

@@ -6,6 +6,7 @@
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
+local Canvas = require("ui/Canvas")
 local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 local SaveService = require("core/SaveService")
@@ -29,6 +30,7 @@ local EsportsApp = require("phase1/EsportsApp")
 local LifeFriends = require("phase1/LifeFriends")
 local ShortVideo = require("phase1/ShortVideo")
 local Girlfriend = require("phase1/Girlfriend")
+local CornerAds = require("phase1/CornerAds")
 local Tasks = require("phase1/Tasks")
 local CafeSim = require("phase2/CafeSim")
 local CafeMystery = require("phase2/CafeMystery")
@@ -84,6 +86,8 @@ local CONFIG = {
 }
 
 local scene_
+local hostPanel_, sideBarCanvas_
+local lastScreenW_, lastScreenH_ = 0, 0
 local toastPanel_, toastLbl_
 local lastToastModal = false
 local bannerPanel_, bannerTitle_, bannerSub_
@@ -98,7 +102,12 @@ local function ApplyPortraitOrientation()
     })
 end
 
+local syncingScreens_ = false
+
 local function SyncScreens()
+    if syncingScreens_ then return end
+    syncingScreens_ = true
+    local ok, err = pcall(function()
     if GameEngine.mode == "title" then
         PcDesktopModal.Close()
         WorkModeGuideModal.Close()
@@ -164,6 +173,9 @@ local function SyncScreens()
         HudP1.SetVisible(not p2)
         HudP2.SetVisible(p2)
     end
+    end)
+    syncingScreens_ = false
+    if not ok then error(err) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -213,6 +225,7 @@ local function AnyModalOpen(skip)
 end
 
 local PC_DESKTOP_GUARD_IDX = 4
+local TUTORIAL_GUARD_IDX = 27
 
 local function IsAnyModalOpen()
     return AnyModalOpen(nil)
@@ -250,21 +263,23 @@ end
 local lastRefreshUiVer_ = -1
 local lastRefreshPhase_ = 0
 local lastRefreshMode_ = ""
-local lastRefreshModals_ = ""
+local lastRefreshModals_ = -1
 
 --- 当前弹窗开关状态的指纹；任一弹窗打开/关闭都会变化，用于强制刷新
 local function ModalFingerprint()
-    local parts = {}
+    local mask = 0
     for i = 1, #MODAL_GUARDS do
-        if MODAL_GUARDS[i]() then parts[#parts + 1] = i end
+        if MODAL_GUARDS[i]() then
+            mask = mask | (1 << (i - 1))
+        end
     end
-    return table.concat(parts, ",")
+    return mask
 end
 
 --- 强制下一次 RefreshAllHud 无视门控（切场景、重载存档等场合调用）
 local function InvalidateHudRefresh()
     lastRefreshUiVer_ = -1
-    lastRefreshModals_ = ""
+    lastRefreshModals_ = -1
 end
 
 --- force 默认 true：外部显式调用（打开弹窗/切换界面后）一律立即刷新。
@@ -309,14 +324,7 @@ local function RefreshAllHud(force)
     if PanDianGoalModal.IsOpen() then PanDianGoalModal.Refresh() end
     if LeaderboardModal.IsOpen() then LeaderboardModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
-    TutorialGuide.Refresh(
-        ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
-        or PcDesktopModal.IsOpen() or ReceptionModal.IsOpen() or SocialModal.IsOpen()
-        or PhoneModal.IsOpen() or CrewModal.IsOpen() or OrderModal.IsOpen() or SidePlayModal.IsOpen()
-        or NightShiftModal.IsOpen() or BrowserModal.IsOpen() or BrowserModal.IsAlertOpen()
-        or TaskModal.IsOpen() or SkillModal.IsOpen()
-        or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or LeaderboardModal.IsOpen()
-    )
+    TutorialGuide.Refresh(AnyModalOpen(TUTORIAL_GUARD_IDX))
 end
 
 local function RunStartupCloudSync()
@@ -332,6 +340,7 @@ local function BuildRootUI()
         onOpenSocial = function() ModalRouter.OpenSocial() end,
         onOpenWork = function() ModalRouter.OpenWork() end,
         onOpenMystery = function() ModalRouter.OpenBossOps(2); RefreshAllHud() end,
+        onOpenP2Zone = function(zoneKey) ModalRouter.OpenManage(zoneKey == "frontdesk" and "staff" or "pricing"); RefreshAllHud() end,
         onSelectZone = function(zoneKey)
             GameEngine.SwitchSeatDirect(zoneKey)
             ModalRouter.OpenWork()
@@ -694,6 +703,15 @@ local function BuildRootUI()
     local dialogChatOverlay = DialogChatModal.Build()
     local phoneOverlay = PhoneModal.Build(function() return GameEngine.state end, {
         onAction = function() RefreshAllHud() end,
+        onSleep = function(optId)
+            PhoneModal.Close()
+            if GameEngine.RestAndAdvance(optId) then
+                local sceneId = State.runtime.lastSleepScene or optId
+                State.runtime.lastSleepScene = nil
+                SleepCutsceneOverlay.Play(sceneId, nil, RefreshAllHud)
+            end
+            RefreshAllHud()
+        end,
         getRng = function() return GameEngine.rng end,
         onOpenOrders = function()
             PhoneModal.OpenApp("orders")
@@ -909,6 +927,7 @@ local function BuildRootUI()
 
     local leaderboardOverlay = LeaderboardModal.Build(function() return GameEngine.state end)
     local dailyMorningOverlay = DailyMorningModal.Build(function() return GameEngine.state end, function()
+        SyncScreens()
         RefreshAllHud()
     end)
     local pcMiniPlayOverlay = PcMiniPlayStage.Build(function() return GameEngine.state end, function()
@@ -943,10 +962,21 @@ local function BuildRootUI()
     rootChildren[#rootChildren + 1] = SweetSceneOverlay.Build()
     rootChildren[#rootChildren + 1] = SleepCutsceneOverlay.Build()
 
-    return UI.Panel {
-        id = "root", width = "100%", height = "100%",
+    hostPanel_ = UI.Panel {
+        id = "canvas_host", width = "100%", height = "100%",
+        overflow = "hidden", position = "relative",
         backgroundColor = { 28, 32, 88, 255 },
         children = rootChildren,
+    }
+    Canvas.ApplyHostStyle(hostPanel_)
+    sideBarCanvas_ = Canvas.SideBarCanvas {
+        position = "absolute", left = 0, top = 0, right = 0, bottom = 0, zIndex = 0,
+    }
+    return UI.Panel {
+        id = "root", width = "100%", height = "100%",
+        justifyContent = "center", alignItems = "center",
+        backgroundColor = { 8, 12, 26, 255 },
+        children = { sideBarCanvas_, hostPanel_ },
     }
 end
 
@@ -1013,6 +1043,10 @@ function Start()
     end)
 
     UI.SetRoot(BuildRootUI())
+    Canvas.ApplyScale()
+    Canvas.ApplyHostStyle(hostPanel_)
+    lastScreenW_ = graphics and graphics.width or 0
+    lastScreenH_ = graphics and graphics.height or 0
     SyncScreens()
     RunStartupCloudSync()
 
@@ -1026,6 +1060,9 @@ function Start()
         Competitor = Competitor,
         Expansion = Expansion,
         TitleScreen = TitleScreen,
+        AdService = AdService,
+        CornerAds = CornerAds,
+        CornerPopupOverlay = CornerPopupOverlay,
         HudP1 = HudP1,
         HudP2 = HudP2,
         BossOpsModal = BossOpsModal,
@@ -1078,7 +1115,6 @@ function Start()
         DialogChatModal = DialogChatModal,
         CashFxOverlay = CashFxOverlay,
         LootDropOverlay = LootDropOverlay,
-        CornerPopupOverlay = CornerPopupOverlay,
         InteractiveAlertModal = InteractiveAlertModal,
         NarrativeModals = NarrativeModals,
         SystemModals = SystemModals,
@@ -1088,7 +1124,6 @@ function Start()
         PrivateBoss = require("phase1/PrivateBoss"),
         OrderGroup = OrderGroup,
         ModalRouter = ModalRouter,
-        AdService = AdService,
         RedPacketGroup = RedPacketGroup,
         EsportsApp = EsportsApp,
         LifeFriends = LifeFriends,
@@ -1111,18 +1146,35 @@ function Start()
 
     SubscribeToEvent("Update", "HandleUpdate")
     SubscribeToEvent("InputFocus", "HandleInputFocus")
+    SubscribeToEvent("ScreenMode", "HandleScreenMode")
+    SubscribeToEvent("AppWillEnterBackground", "HandleAppBackground")
+    SubscribeToEvent("KeyDown", "HandleKeyDown")
     print("[main] === 网吧搬砖模拟器 启动成功 ===")
 end
 
 function Stop()
     if GameEngine.mode == "playing" and GameEngine.state then
-        SaveService.SaveLocal(GameEngine.state)
-        if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
-            SaveService.SaveCloud(GameEngine.state, false)
-        end
+        SaveService.SaveNow(GameEngine.state)
     end
     Audio.Shutdown()
     UI.Shutdown()
+end
+
+function HandleScreenMode(eventType, eventData)
+    local gw = graphics and graphics.width or 0
+    local gh = graphics and graphics.height or 0
+    lastScreenW_, lastScreenH_ = gw, gh
+    Canvas.ApplyScale()
+    Canvas.ApplyHostStyle(hostPanel_)
+    InvalidateHudRefresh()
+    RefreshAllHud(true)
+end
+
+function HandleAppBackground(eventType, eventData)
+    Audio.SetPaused(true)
+    if GameEngine.mode == "playing" and GameEngine.state then
+        SaveService.SaveNow(GameEngine.state)
+    end
 end
 
 function HandleInputFocus(eventType, eventData)
@@ -1132,15 +1184,57 @@ function HandleInputFocus(eventType, eventData)
         Audio.OnUserGesture()
     end
     if not focused and GameEngine.mode == "playing" and GameEngine.state then
-        SaveService.SaveLocal(GameEngine.state)
-        if SaveService.IsCloudAvailable() and SaveService.status.cloudUnlocked and not SaveService.status.cloudBlocked then
-            SaveService.SaveCloud(GameEngine.state, false)
-        end
+        SaveService.SaveNow(GameEngine.state)
     end
+end
+
+function HandleKeyDown(eventType, eventData)
+    local key = eventData["Key"]:GetInt()
+    if key ~= KEY_ESCAPE and (not KEY_AC_BACK or key ~= KEY_AC_BACK) then return end
+    if ConsumeModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or SweetSceneOverlay.IsOpen() or AdService.IsShowing() then
+        return
+    end
+    if SystemModals.IsOpen() then SystemModals.CloseAll()
+    elseif LeaderboardModal.IsOpen() then LeaderboardModal.Close()
+    elseif DailyMorningModal.IsOpen() then DailyMorningModal.Close()
+    elseif WorkModeGuideModal.IsOpen() then WorkModeGuideModal.Close()
+    elseif InteractiveAlertModal.IsOpen() then InteractiveAlertModal.Close()
+    elseif BrowserModal.IsAlertOpen() then BrowserModal.CloseAlert()
+    elseif MultiOpenModal.IsOpen() then MultiOpenModal.Close()
+    elseif DialogChatModal.IsOpen() then DialogChatModal.Close()
+    elseif PanDianGoalModal.IsOpen() then PanDianGoalModal.Close()
+    elseif EsportsMatchModal.IsOpen() then EsportsMatchModal.Close()
+    elseif RivalWarModal.IsOpen() then RivalWarModal.Close()
+    elseif BossOpsModal.IsOpen() then BossOpsModal.Close()
+    elseif ModalGrid.IsOpen() then ModalGrid.Close()
+    elseif NarrativeModals.IsOpen() then NarrativeModals.Close()
+    elseif ReceptionModal.IsOpen() then ReceptionModal.Close()
+    elseif SocialModal.IsOpen() then SocialModal.Close()
+    elseif PhoneModal.IsOpen() then PhoneModal.Close()
+    elseif CrewModal.IsOpen() then CrewModal.Close()
+    elseif OrderModal.IsOpen() then OrderModal.Close()
+    elseif SidePlayModal.IsOpen() then SidePlayModal.Close()
+    elseif NightShiftModal.IsOpen() then NightShiftModal.Close()
+    elseif SkillModal.IsOpen() then SkillModal.Close()
+    elseif TaskModal.IsOpen() then TaskModal.Close()
+    elseif BrowserModal.IsOpen() then BrowserModal.Close()
+    elseif PcDesktopModal.IsOpen() then PcDesktopModal.Close()
+    elseif GameEngine.mode == "playing" then SystemModals.OpenSettings()
+    end
+    InvalidateHudRefresh()
+    RefreshAllHud(true)
 end
 
 function HandleUpdate(eventType, eventData)
     local dt = math.min(math.max(eventData["TimeStep"]:GetFloat(), 0), 0.05)
+    local gw = graphics and graphics.width or 0
+    local gh = graphics and graphics.height or 0
+    if gw > 0 and gh > 0 and (gw ~= lastScreenW_ or gh ~= lastScreenH_) then
+        lastScreenW_, lastScreenH_ = gw, gh
+        Canvas.ApplyScale()
+        Canvas.ApplyHostStyle(hostPanel_)
+        InvalidateHudRefresh()
+    end
     local pcOpen = PcDesktopModal.IsOpen()
     local pcLive = PcDesktopModal.IsLiveRunning()
     local sNow = GameEngine.state
@@ -1185,7 +1279,12 @@ function HandleUpdate(eventType, eventData)
         ModalRouter.OpenBossOps(2)
         RefreshAllHud()
     end
-    local cx, cy = HudP1.GetCashTarget()
+    local cx, cy
+    if sNow and sNow.phase == 2 and HudP2.GetCashTarget then
+        cx, cy = HudP2.GetCashTarget()
+    else
+        cx, cy = HudP1.GetCashTarget()
+    end
     local hrRef = (sNow and sNow.phase == 1) and math.max(15, State.EstimateIncomePerHour(sNow)) or 80
     CashFxOverlay.Update(dt, cx, cy, hrRef)
     local ltx, lty = PcDesktopModal.GetCoinTarget()
@@ -1247,21 +1346,25 @@ function HandleUpdate(eventType, eventData)
 
     local canModalInterrupt = not NarrativeModals.IsOpen() and not SleepCutsceneOverlay.IsOpen() and not SweetSceneOverlay.IsOpen()
         and not PanDianGoalModal.IsOpen() and not EsportsBattleModal.IsOpen()
+        and not BossOpsModal.IsOpen() and not RivalWarModal.IsOpen() and not EsportsMatchModal.IsOpen()
+        and not DailyMorningModal.IsOpen() and not ConsumeModal.IsOpen() and not DialogChatModal.IsOpen()
+        and not WorkModeGuideModal.IsOpen() and not LeaderboardModal.IsOpen() and not MultiOpenModal.IsOpen()
+        and not BrowserModal.IsAlertOpen()
         and not AdService.IsShowing() and not InteractiveAlertModal.IsOpen()
         and not SystemModals.IsOpen() and not ModalGrid.IsOpen()
     if State.runtime.pendingOfflineReport and canModalInterrupt then
         NarrativeModals.OpenOfflineReport(State.runtime.pendingOfflineReport)
-    elseif signal == "order_result" and canModalInterrupt then
+    elseif signal == "order_result" and canModalInterrupt and sNow and sNow.phase == 1 then
         local res = State.runtime.pendingOrderResult
         State.runtime.pendingOrderResult = nil
         if res then NarrativeModals.OpenOrderResult(res) end
-    elseif signal == "must_rest" and canModalInterrupt then
+    elseif signal == "must_rest" and canModalInterrupt and sNow and sNow.phase == 1 then
         State.runtime.pendingRestPrompt = false
         NarrativeModals.OpenRestPrompt()
-    elseif signal == "low_hunger" and canModalInterrupt then
+    elseif signal == "low_hunger" and canModalInterrupt and sNow and sNow.phase == 1 then
         State.runtime.pendingLowHungerAlert = false
         NarrativeModals.OpenLowHungerAlert()
-    elseif signal == "live_event" and popupAllowed then
+    elseif signal == "live_event" and popupAllowed and sNow and sNow.phase == 1 then
         local ev = State.runtime.pendingLiveEvent
         State.runtime.pendingLiveEvent = nil
         if ev then
@@ -1288,7 +1391,7 @@ function HandleUpdate(eventType, eventData)
                 }, modalBlocksPopup)
             end
         end
-    elseif signal == "desk_alert" and popupAllowed then
+    elseif signal == "desk_alert" and popupAllowed and sNow and sNow.phase == 1 then
         local al = State.runtime.pendingDeskAlert
         State.runtime.pendingDeskAlert = nil
         if al then
@@ -1424,6 +1527,7 @@ function HandleUpdate(eventType, eventData)
                 sub = tr.short or "免费刮刮卡 + 明日幸运签已上新",
                 openLabel = "看报领奖",
                 closeLabel = "稍后看",
+                bottomOffset = (sNow and sNow.phase == 2) and 146 or 78,
                 duration = 18,
                 onOpen = function()
                     DailyMorningModal.Open(hasDraw and 2 or 1)
@@ -1434,7 +1538,7 @@ function HandleUpdate(eventType, eventData)
     end
     if rt.pendingSniperNotice then
         rt.pendingSniperNotice = nil
-        if not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "sniper") then
+        if sNow and sNow.phase == 1 and not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "sniper") then
             CornerPopupOverlay.Enqueue({
                 kind = "sniper",
                 priority = 2,
@@ -1456,7 +1560,7 @@ function HandleUpdate(eventType, eventData)
     if rt.pendingAuctionNotice then
         local anN = rt.pendingAuctionNotice
         rt.pendingAuctionNotice = nil
-        if not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "auction") then
+        if sNow and sNow.phase == 1 and not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "auction") then
             CornerPopupOverlay.Enqueue({
                 kind = "auction",
                 priority = 3,
@@ -1478,6 +1582,8 @@ function HandleUpdate(eventType, eventData)
     if rt.pendingRedPacketInvite then
         local rpi = rt.pendingRedPacketInvite
         rt.pendingRedPacketInvite = nil
+        if sNow and sNow.phase == 1 then
+        CornerAds.NotifyAdPopupShown()
         CornerPopupOverlay.Enqueue({
             kind = "phone",
             priority = 1,
@@ -1489,7 +1595,13 @@ function HandleUpdate(eventType, eventData)
             openLabel = "看广告进群",
             closeLabel = "略过",
             duration = 16,
+            onDismiss = function()
+                local stNow = GameEngine.state
+                if stNow then RedPacketGroup.DismissInvite(stNow) end
+                CornerAds.NotifyAdPopupClosed()
+            end,
             onOpen = function()
+                CornerAds.NotifyAdPopupClosed()
                 AdService.ShowRewardAd("redpacket_group", "进群畅抢10-20轮大佬红包", function()
                     local stNow = GameEngine.state
                     if stNow then
@@ -1497,6 +1609,61 @@ function HandleUpdate(eventType, eventData)
                         PhoneModal.OpenRedPacketGroup()
                         RefreshAllHud()
                     end
+                end, function()
+                    local stNow = GameEngine.state
+                    if stNow then RedPacketGroup.DismissInvite(stNow) end
+                end)
+            end,
+        }, modalBlocksPopup)
+        end
+    end
+    if sNow and (sNow.phase == 1 or sNow.phase == 2) then
+        CornerAds.Update(sNow, dt, GameEngine.rng, modalBlocksPopup or CornerPopupOverlay.IsOpen() or AdService.IsInFlight())
+    end
+    if rt.pendingCornerAd then
+        local ad = rt.pendingCornerAd
+        rt.pendingCornerAd = nil
+        CornerAds.NotifyAdPopupShown()
+        CornerPopupOverlay.Enqueue({
+            kind = "ad",
+            priority = 4,
+            dedupeKey = ad.dedupeKey,
+            tag = ad.tag,
+            icon = ad.icon,
+            title = ad.title,
+            sub = ad.sub,
+            openLabel = ad.openLabel or "查看详情",
+            closeLabel = ad.closeLabel or "暂不需要",
+            bottomOffset = (sNow and sNow.phase == 2) and 146 or 78,
+            duration = 24,
+            onDismiss = function()
+                CornerAds.NotifyAdPopupClosed()
+            end,
+            onOpen = function()
+                CornerAds.NotifyAdPopupClosed()
+                AdService.ShowRewardAd(ad.placementKey, ad.detailDesc, function()
+                    local stNow = GameEngine.state
+                    if not stNow then return end
+                    if ad.placementKey == "double_yield" then
+                        CornerAds.ActivateDoubleYield(stNow)
+                    elseif ad.placementKey == "warehouse_15x" then
+                        CornerAds.ClaimPremiumSell(stNow, ad.quoteBase)
+                    elseif ad.placementKey == "cafe_airdrop" then
+                        local _, res = CornerAds.ClaimAirdrop(stNow)
+                        if res and res.enteredPhase2 then
+                            SyncScreens()
+                        end
+                    elseif ad.placementKey == "p2_influencer" then
+                        CornerAds.ClaimP2Influencer(stNow)
+                    elseif ad.placementKey == "p2_rival_counter" then
+                        CornerAds.ClaimP2RivalCounter(stNow)
+                    elseif ad.placementKey == "p2_hw_box" then
+                        local okHw, resHw = CornerAds.ClaimP2HardwareBox(stNow, GameEngine.rng)
+                        if okHw and resHw and resHw.openedPending then
+                            ModalRouter.OpenBossOps(1)
+                        end
+                    end
+                    RefreshAllHud()
                 end)
             end,
         }, modalBlocksPopup)
@@ -1504,7 +1671,7 @@ function HandleUpdate(eventType, eventData)
     if rt.pendingRedPacketDrop then
         local rpd = rt.pendingRedPacketDrop
         rt.pendingRedPacketDrop = nil
-        if sNow and RedPacketGroup.HasOpenPacket(sNow) and not (PhoneModal.IsViewingRedPacketGroup and PhoneModal.IsViewingRedPacketGroup()) then
+        if sNow and sNow.phase == 1 and RedPacketGroup.HasOpenPacket(sNow) and not (PhoneModal.IsViewingRedPacketGroup and PhoneModal.IsViewingRedPacketGroup()) then
             CornerPopupOverlay.Enqueue({
                 kind = "phone",
                 priority = 1,
@@ -1526,7 +1693,7 @@ function HandleUpdate(eventType, eventData)
     if rt.pendingEsportsNotice then
         local en = rt.pendingEsportsNotice
         rt.pendingEsportsNotice = nil
-        if not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "esports") then
+        if sNow and sNow.phase == 1 and not (PhoneModal.IsOpen() and PhoneModal.GetActiveApp and PhoneModal.GetActiveApp() == "esports") then
             CornerPopupOverlay.Enqueue({
                 kind = "esports",
                 priority = 1,
@@ -1548,6 +1715,7 @@ function HandleUpdate(eventType, eventData)
     if rt.pendingFeijiePrivNotice then
         local fp = rt.pendingFeijiePrivNotice
         rt.pendingFeijiePrivNotice = nil
+        if sNow and sNow.phase == 1 then
         CornerPopupOverlay.Enqueue({
             kind = "phone",
             priority = 1,
@@ -1564,6 +1732,7 @@ function HandleUpdate(eventType, eventData)
                 RefreshAllHud()
             end,
         }, modalBlocksPopup)
+        end
     end
 
     if rt.toast.t > 0 and rt.toast.text ~= "" then

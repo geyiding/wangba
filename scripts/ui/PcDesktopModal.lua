@@ -21,7 +21,6 @@ local UITheme = require("ui/UITheme")
 local ManualUiChrome = require("ui/ManualUiChrome")
 local Audio = require("core/AudioService")
 local State = require("core/State")
-local AdService = require("core/AdService")
 local GameEngine = require("core/GameEngine")
 local MiniPlayEngine = require("phase1/MiniPlayEngine")
 local PcAutoLootShow = require("ui/PcAutoLootShow")
@@ -1042,6 +1041,8 @@ function PcGameCanvas:Render(nvg)
     nvgRestore(nvg)
 end
 
+local refs = {}
+
 local PcLootFlyLayer = UI.Widget:Extend("PcLootFlyLayer")
 function PcLootFlyLayer:Init(props)
     props = props or {}
@@ -1094,7 +1095,7 @@ local deskConsole_ = nil
 local manualScreenHost_ = nil
 local manualBarHost_ = nil
 
-local refs = {
+refs = {
     topSeatLbl = nil,
     topCardLbl = nil,
     topCashLbl = nil,
@@ -1230,14 +1231,14 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
 
     local closePlainBtn = UI.Panel {
-        width = 20, height = 22, flexShrink = 0, justifyContent = "center", alignItems = "center",
+        width = 36, height = 34, flexShrink = 0, justifyContent = "center", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { UI.Label { text = "×", fontSize = 15, fontWeight = "normal", color = UITheme.C.textSub } },
+        children = { UI.Label { text = "×", fontSize = 18, fontWeight = "normal", color = UITheme.C.textSub } },
         onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
     }
 
     local topStatusBar = UI.Panel {
-        width = "94%", height = 32, flexShrink = 0, paddingHorizontal = 10, gap = 6,
+        width = "94%", height = 36, flexShrink = 0, paddingHorizontal = 10, gap = 6,
         flexDirection = "row", alignItems = "center", justifyContent = "space-between",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
@@ -1719,32 +1720,6 @@ function PcDesktopModal.Build(getStateFn, actions)
     }
     refs._practiceBtnBg = practiceBtnBg
 
-    refs.raidAdLbl = UI.Label { text = "免票赞助", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
-    refs._raidAdBg = NeutralGlassBar { radius = 7, warm = true }
-    refs.raidAdBtn = UI.Panel {
-        width = 60, height = 22, flexShrink = 0, justifyContent = "center", alignItems = "center", paddingHorizontal = 3,
-        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { refs._raidAdBg, refs.raidAdLbl },
-        onClick = function()
-            local sNow = stateRef and stateRef()
-            local ab = sNow and State.EnsureAdBuffs(sNow)
-            if ab and (ab.raidDoubleRounds or 0) > 0 then
-                State.Toast("免票赞助生效中（剩" .. ab.raidDoubleRounds .. "轮）")
-                return
-            end
-            local dNow = sNow and sNow.day or 1
-            if ab and (ab.raidSupplyDay or 0) == dNow and (ab.raidSupplyCount or 0) >= 3 then
-                State.Toast("今日免票赞助已达 3/3 次")
-                return
-            end
-            AdService.ShowRewardAd("raid_drop_2x", "八宝粥满配免票赞助（4轮）", function()
-                GameEngine.ActivateRaidDoubleAd()
-                PcDesktopModal.Refresh()
-                if actionsRef.onAction then actionsRef.onAction() end
-            end)
-        end,
-    }
-
     refs.startBtnBg = GoldGlowBtnBg {}
     refs.startBtnIcon = UITheme.VectorIcon { kind = "play", width = 13, height = 13, flexShrink = 0 }
     refs.startBtnLbl = UI.Label { text = "启动游戏", fontSize = 13.5, fontWeight = "bold", color = UITheme.C.darkText, flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
@@ -1832,7 +1807,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             UI.Row { id = "pc_deck_title_row", width = "100%", height = 20, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.deckGameTitle, refs.deckRateTag, refs.deckMultiTag, refs.deckSkillLbl } },
             refs.featDesc,
             refs.raidTierRow,
-            UI.Row { id = "pc_deck_skill_row", width = "100%", height = 22, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.skillBar, refs.skillScalingLbl, refs.raidAdBtn, refs.practiceBtn } },
+            UI.Row { id = "pc_deck_skill_row", width = "100%", height = 22, flexShrink = 0, gap = 5, alignItems = "center", children = { refs.skillBar, refs.skillScalingLbl, refs.practiceBtn } },
             refs.startBtn,
         },
     }
@@ -1927,32 +1902,6 @@ function PcDesktopModal.Build(getStateFn, actions)
         width = "100%", flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
 
-    refs.liveRaidAdBg = NeutralGlassBar { radius = 7, warm = true }
-    refs.liveRaidAdLbl = UI.Label { text = "免票赞助", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
-    refs.liveRaidAdBtn = UI.Panel {
-        width = 54, height = 30, flexShrink = 0, justifyContent = "center", alignItems = "center", paddingHorizontal = 3,
-        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        children = { refs.liveRaidAdBg, refs.liveRaidAdLbl },
-        onClick = function()
-            local sNow = stateRef and stateRef()
-            local ab = sNow and State.EnsureAdBuffs(sNow)
-            if ab and (ab.raidDoubleRounds or 0) > 0 then
-                State.Toast("免票赞助生效中（剩" .. ab.raidDoubleRounds .. "轮）")
-                return
-            end
-            local dNow = sNow and sNow.day or 1
-            if ab and (ab.raidSupplyDay or 0) == dNow and (ab.raidSupplyCount or 0) >= 3 then
-                State.Toast("今日免票赞助已达 3/3 次")
-                return
-            end
-            AdService.ShowRewardAd("raid_drop_2x", "八宝粥满配免票赞助（4轮）", function()
-                GameEngine.ActivateRaidDoubleAd()
-                PcDesktopModal.Refresh()
-                if actionsRef.onAction then actionsRef.onAction() end
-            end)
-        end,
-    }
-
     refs.liveMiniBg = NeutralGlassBar { radius = 7, warm = true }
     refs.liveMiniLbl = UI.Label { text = "亲自上手", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap" }
     refs.liveMiniBtn = UI.Panel {
@@ -1978,7 +1927,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             },
             UI.Row {
                 height = 30, gap = 4, flexShrink = 0, alignItems = "center",
-                children = { refs.liveMiniBtn, refs.liveRaidAdBtn, refs.liveCleanDeskBtn, refs.fixLagBtn },
+                children = { refs.liveMiniBtn, refs.liveCleanDeskBtn, refs.fixLagBtn },
             },
         },
     }
@@ -2055,7 +2004,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         position = "absolute", top = 0, left = 0, right = 0, bottom = 74,
         zIndex = 55, backgroundColor = UITheme.C.transparent,
         flexDirection = "column", justifyContent = "flex-start", alignItems = "center",
-        paddingTop = 4, gap = 0,
+        paddingTop = 36, gap = 0,
         onClick = function() end,
         children = {
             PcDeskBackdrop { getState = stateRef },
@@ -2525,16 +2474,6 @@ function PcDesktopModal.Refresh()
         if refs._skillBarFill then
             refs._skillBarFill:SetStyle({ width = tostring(math.max(4, skVal)) .. "%" })
         end
-        local ab = State.EnsureAdBuffs(s)
-        local r2x = ab and (ab.raidDoubleRounds or 0) or 0
-        if refs.raidAdBtn then
-            setVis(refs.raidAdBtn, isRaidSel)
-            if isRaidSel and refs.raidAdLbl then
-                refs.raidAdLbl:SetText(r2x > 0 and ("免票·" .. r2x .. "轮") or "免票赞助")
-                refs.raidAdLbl:SetFontColor(r2x > 0 and UITheme.C.cyan or UITheme.C.gold)
-                if refs._raidAdBg then refs._raidAdBg:SetVisualState(false, r2x > 0) end
-            end
-        end
         if selectedKey_ == "boost" then
             local ord = boostOrd
             if ord then
@@ -2552,7 +2491,6 @@ function PcDesktopModal.Refresh()
                 local tc = (Games.RAID_TIERS and Games.RAID_TIERS[curTier]) or { baseWinRate = 0.70, baseRedProb = 0.01, redMul = 8 }
                 local redPct = math.min(12.0, (tc.baseRedProb or 0.01) * (1.0 + skVal * 0.004) * 100)
                 refs.skillScalingLbl:SetText(string.format("撤%d%% · 红%.1f%% · ×%d", floor((tc.baseWinRate or 0.70) * 100), redPct, tc.redMul or 8))
-                if r2x > 0 then refs.skillScalingLbl:SetFontColor(UITheme.C.gold) end
             elseif selectedKey_ == "gold" then
                 refs.skillScalingLbl:SetText(string.format("熟练+%d%% · 60分/轮", floor(skVal * 0.65)))
             elseif selectedKey_ == "account" then
@@ -2707,17 +2645,6 @@ function PcDesktopModal.Refresh()
         end
 
         local trash = p1.deskTrash or 0
-        local abLive = State.EnsureAdBuffs(s)
-        local r2xLive = abLive and (abLive.raidDoubleRounds or 0) or 0
-        if refs.liveRaidAdBtn then
-            local isRaid = (actG and actG.key == "raid")
-            setVis(refs.liveRaidAdBtn, isRaid)
-            if isRaid and refs.liveRaidAdLbl then
-                refs.liveRaidAdLbl:SetText(r2xLive > 0 and ("免票·" .. r2xLive .. "轮") or "免票赞助")
-                refs.liveRaidAdLbl:SetFontColor(r2xLive > 0 and UITheme.C.cyan or UITheme.C.gold)
-                if refs.liveRaidAdBg then refs.liveRaidAdBg:SetVisualState(false, r2xLive > 0) end
-            end
-        end
         if refs.liveMiniBtn then
             setVis(refs.liveMiniBtn, true)
             if refs.liveMiniLbl then

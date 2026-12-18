@@ -994,6 +994,10 @@ function EsportsApp.CommitRoundBattle(s, plan)
     elseif plan.round == 3 then
         if plan.won then
             finishTournament(s, es, b, "冠军", plan.prizeGain, plan.fameGain, plan.deferCashFx)
+            local okCol, Collection = pcall(require, "phase1/Collection")
+            if okCol and Collection and Collection.Record then
+                Collection.Record(s, "st_champ", math.max(150, plan.prizeGain or 150))
+            end
             State.Toast(string.format("总决赛夺冠！奖金 +¥%d · 名气+%d", plan.prizeGain or 0, plan.fameGain or 0))
         else
             b.playerOut = true

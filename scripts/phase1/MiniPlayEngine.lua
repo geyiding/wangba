@@ -1,9 +1,9 @@
 -- ============================================================================
--- MiniPlayEngine: 6 大核心搬砖游戏的「高波动盲盒 + 5秒读条」无脑爽感主回路
---   * 八宝粥行动(raid)     : 3×2 盲盒格盘直接开箱 -> 5秒跑图读条 -> 继续开
+-- MiniPlayEngine: 6 大核心搬砖游戏的「高波动礼袋 + 5秒读条」无脑爽感主回路
+--   * 八宝粥行动(raid)     : 3×2 礼袋格盘直接拆封 -> 5秒跑图读条 -> 继续拆
 --   * 毒奶粉·搬砖记(gold)  : 残血15%深渊BOSS -> 连点4下觉醒斩杀爆天柱 -> 5秒跑图
---   * 农药峡谷(boost)      : 残血18%敌方水晶 -> 连点4下五杀爆水晶盲盒 -> 5秒匹配
---   * 比心连麦(companion)  : 临门5秒PK冲刺 -> 连点4下喊麦炸土豪打赏盲盒 -> 5秒切场
+--   * 农药峡谷(boost)      : 残血18%敌方水晶 -> 连点4下五杀爆水晶礼袋 -> 5秒匹配
+--   * 比心连麦(companion)  : 临门5秒PK冲刺 -> 连点4下喊麦炸土豪打赏礼袋 -> 5秒切场
 --   * 一刀999(private)     : 残血12%沙城教主 -> 连点4下-999999光柱满屏 -> 5秒传送
 --   * 梦幻东游(account)    : 3×1 未鉴定高宝图/神兵 -> 一键出极品 -> 5秒五开飞图
 -- ============================================================================
@@ -33,6 +33,16 @@ local function getNeeds()
         needsMod_ = (ok and m) or false
     end
     return needsMod_ or nil
+end
+
+local cornerAdsMod_ = nil
+local function getCornerAds()
+    if cornerAdsMod_ == false then return nil end
+    if not cornerAdsMod_ then
+        local ok, m = pcall(require, "phase1/CornerAds")
+        cornerAdsMod_ = (ok and m) or false
+    end
+    return cornerAdsMod_ or nil
 end
 
 MiniPlayEngine.COOLDOWN_SEC = 5.0
@@ -645,7 +655,9 @@ function MiniPlayEngine.CalcAutoRoundBaseline(s, gameKey)
     local nd = getNeeds()
     local paceMul = (nd and nd.PACE_YIELD_MUL) or (1.0 / 1.5)
     local moodMul = (nd and nd.GetMoodBonusMul and s) and nd.GetMoodBonusMul(s) or 1.0
-    local ym = paceMul * moodMul
+    local ca = getCornerAds()
+    local adYieldMul = (ca and s) and ca.GetYieldMul(s) or 1.0
+    local ym = paceMul * moodMul * adYieldMul
     if cfg.currency == "gold" then
         return math.max(5.0, 9.5 * skMul * colMul * ym)
     elseif cfg.currency == "raid" then
@@ -674,7 +686,9 @@ function MiniPlayEngine.BuildDirectDrop(s, gameKey, opts)
     local nd = getNeeds()
     local paceMul = (nd and nd.PACE_YIELD_MUL) or (1.0 / 1.5)
     local moodMul = (nd and nd.GetMoodBonusMul and s) and nd.GetMoodBonusMul(s) or 1.0
-    local amt = math.max(1, math.floor((tonumber(o.directCash) or 2) * skillMul * dailyYield * paceMul * moodMul + 0.5))
+    local ca = getCornerAds()
+    local adYieldMul = (ca and s) and ca.GetYieldMul(s) or 1.0
+    local amt = math.max(1, math.floor((tonumber(o.directCash) or 2) * skillMul * dailyYield * paceMul * moodMul * adYieldMul + 0.5))
     local pool = (LOOT_POOLS[gameKey] and LOOT_POOLS[gameKey][tier]) or (LOOT_POOLS[gameKey] and LOOT_POOLS[gameKey].blue) or LOOT_POOLS.gold[tier]
     local item = pool and pool[1] or { name = cfg.title or "手操赏金", icon = "Textures/ui_hd/icons/cash.png" }
     return {
@@ -705,7 +719,9 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
         local totalW = 0
         local dl = getDailyLucky()
         local dMods = (dl and s) and dl.GetModifiers(s) or nil
-        local luck = (dMods and dMods.dropLuck) or 0
+        local ca = getCornerAds()
+        local adDropMul = (ca and s) and ca.GetDropRateMul(s) or 1.0
+        local luck = ((dMods and dMods.dropLuck) or 0) + (adDropMul > 1.0 and 1.0 or 0)
         for i, tk in ipairs(tiers) do
             local w = MiniPlayEngine.TIER_META[tk].weight
             if luck > 0 then
@@ -747,7 +763,9 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
     local nd = getNeeds()
     local paceMul = (nd and nd.PACE_YIELD_MUL) or (1.0 / 1.5)
     local moodMul = (nd and nd.GetMoodBonusMul and s) and nd.GetMoodBonusMul(s) or 1.0
-    rawAmt = rawAmt * paceMul * moodMul
+    local ca = getCornerAds()
+    local adYieldMul = (ca and s) and ca.GetYieldMul(s) or 1.0
+    rawAmt = rawAmt * paceMul * moodMul * adYieldMul
 
     local amount, fans, winBonus, valText
     if gameKey == "boost" then

@@ -549,8 +549,8 @@ function ArcadeBrick.Render(nvg, x, y, w, h, t)
     end
 
     for _, vf in ipairs(S.vfxList) do
-        local f = max(1, min(6, 1 + floor((vf.t / vf.dur) * 6)))
-        SpriteSheet.DrawGridIcon(nvg, vf.kind == "fire" and VFX_FIRE or VFX_BURST, f, 3, 2,
+        local fi = max(0, min(15, floor((vf.t / vf.dur) * 15)))
+        SpriteSheet.DrawAdditiveFrame(nvg, vf.kind == "fire" and VFX_FIRE or VFX_BURST, fi, 4, 4,
             sx(vf.x) - vf.sz * 0.5 * scX, sy(vf.y) - vf.sz * 0.5 * scY, vf.sz * scX, vf.sz * scY)
     end
     if S.floatPool then

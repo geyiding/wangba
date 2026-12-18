@@ -1326,7 +1326,7 @@ LiveEvents.POOL = {
             body = "双倍押镖开启，不过路上专蹲劫镖红名！",
             choices = {
                 { label = "3精找大号护送", enCost = 3, fx = { private = 9.0, skill = 2, mo = 3 }, outcome = "平安交镖领双倍！+9.0万元宝。" },
-                { label = "领单倍安全镖", cost = 0, fx = { private = 4.2, mo = 2 }, outcome = "稳妥落袋不赌劫镖，+4.2万元宝。" },
+                { label = "领单倍安全镖", cost = 0, fx = { private = 4.2, mo = 2 }, outcome = "稳妥落袋不冒风险，+4.2万元宝。" },
             },
         },
         {
@@ -1362,7 +1362,7 @@ LiveEvents.POOL = {
             id = "priv_cross_boss", gameKey = "private", title = "跨服魔龙岭抢首杀",
             minSkill = 34, minDay = 5,
             icon = "Textures/ui_hd/pc/sprites/spr_priv_hero.png",
-            body = "跨服首杀奖池高达几十万元宝，两服混战！",
+            body = "跨服首杀赏金高达几十万元宝，两服混战！",
             choices = {
                 { label = "4精摸尾刀抢红", enCost = 4, fx = { private = 13.0, cash = 16, skill = 3 }, outcome = "最后一道烈火劈出首杀！+¥16 +13.0万。" },
                 { label = "清周边小精英", cost = 0, fx = { private = 5.4, mo = 2 }, outcome = "安全捞走边角料 +5.4万元宝。" },
@@ -2367,6 +2367,10 @@ function LiveEvents.CashOutTournament(s)
         tr.titlesWon = (tr.titlesWon or 0) + 1
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 12)
         State.AddFame(s, 4)
+        local okCol, Collection = pcall(require, "phase1/Collection")
+        if okCol and Collection and Collection.Record then
+            Collection.Record(s, "st_champ", math.max(100, prize))
+        end
         State.AddLog(s, string.format("夺得极速杯【%s】冠军，领奖 ¥%d（名气+4）", act.trackName, prize))
     elseif prize > 0 then
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 4)

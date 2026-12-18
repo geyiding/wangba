@@ -114,7 +114,7 @@ PrivateBoss.TEMPLATES = {
     {
         tplId = "boss_hu",
         name = "虎哥·车队头",
-        role = "私服/摸金大佬 · 包车单",
+        role = "怀旧服/摸金大佬 · 包车单",
         portrait = "ui_hd/portraits/boss_06.png",
         personality = "generous",
         personalityTag = "讲义气 · 复购高",
@@ -716,7 +716,6 @@ local function confirmDeal(s, b, price)
     end
     if dep > 0 then
         s.cash = s.cash - dep
-        State.RecordExpense(s, dep, "invest")
     end
 
     local absNow = absMinute(s)

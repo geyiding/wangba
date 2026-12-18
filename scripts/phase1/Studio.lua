@@ -18,6 +18,7 @@ Studio.SEAT_PRICE = 4200
 Studio.PC_PRICE = Studio.SEAT_PRICE -- 兼容别名
 Studio.MAX_SEATS = 5
 Studio.MAX_PCS = Studio.MAX_SEATS   -- 兼容别名
+Studio.FEED_COST_PER_SEAT = 10
 Studio.VAULT_CAP_HOURS = 24
 
 function Studio.Ensure(s)
@@ -145,6 +146,10 @@ function Studio.UnlockBooth(s)
     end
     s.achievements = s.achievements or {}
     s.achievements.studio_boss = true
+    local okCol, Collection = pcall(require, "phase1/Collection")
+    if okCol and Collection and Collection.Record then
+        Collection.Record(s, "st_studio", Studio.BOOTH_DEPOSIT)
+    end
 
     Audio.Play("wb_bigdrop")
     State.Float("包厢工作室开工!", "gold")
@@ -229,7 +234,7 @@ function Studio.FeedWorkers(s)
         State.Toast("包厢里还没有小弟入驻挂机呢")
         return false
     end
-    local cost = cnt * 10
+    local cost = cnt * Studio.FEED_COST_PER_SEAT
     if (s.cash or 0) < cost then
         State.Toast("请包厢兄弟吃宵夜需 ¥" .. cost)
         return false

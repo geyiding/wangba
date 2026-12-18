@@ -515,6 +515,8 @@ local hdImages = {}
 local hdFailed = {}
 local hdRetries = {}
 local hdRequested = {}
+local hdUseSeq = 0
+local MAX_HD_CACHE = 180
 
 local function isAssetReady(path)
     if not cache then return true end
@@ -562,6 +564,8 @@ function UITheme.LoadHDImage(nvg, path)
     if path == "" then return nil end
     local rec = hdImages[path]
     if rec then
+        hdUseSeq = hdUseSeq + 1
+        rec.lastUsed = hdUseSeq
         if nvgImageSize then
             local w, h = nvgImageSize(nvg, rec.handle)
             if w and w > 0 and h and h > 0 then
@@ -592,8 +596,25 @@ function UITheme.LoadHDImage(nvg, path)
         if nvgDeleteImage then pcall(nvgDeleteImage, nvg, handle) end
         return nil
     end
-    rec = { handle = handle, w = iw, h = ih }
+    hdUseSeq = hdUseSeq + 1
+    rec = { handle = handle, w = iw, h = ih, lastUsed = hdUseSeq }
     hdImages[path] = rec
+    local total = 0
+    for _ in pairs(hdImages) do total = total + 1 end
+    while total > MAX_HD_CACHE do
+        local oldKey, oldRec = nil, nil
+        for k, v in pairs(hdImages) do
+            if k ~= path and (not oldRec or (v.lastUsed or 0) < (oldRec.lastUsed or 0)) then
+                oldKey, oldRec = k, v
+            end
+        end
+        if not oldKey then break end
+        hdImages[oldKey] = nil
+        if nvgDeleteImage and oldRec and oldRec.handle then
+            pcall(nvgDeleteImage, nvg, oldRec.handle)
+        end
+        total = total - 1
+    end
     return rec
 end
 

@@ -186,7 +186,7 @@ function InteractiveAlertModal.Build(getStateFn, callbacks)
     }
 
     -- -----------------------------------------------------------------------
-    -- 2. 任务管理器 (过热木马横幅 + 4行干净进程条 + 强杀/忽略大按钮)
+    -- 2. 任务管理器 (过热异常插件横幅 + 4行干净进程条 + 强杀/忽略大按钮)
     -- -----------------------------------------------------------------------
     refs.procHero = UITheme.HeroBanner {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
@@ -213,7 +213,7 @@ function InteractiveAlertModal.Build(getStateFn, callbacks)
                 },
             },
             UI.Label {
-                text = "后台疑似挖矿木马", fontSize = 16.5, fontWeight = "bold", color = UITheme.C.gold,
+                text = "后台疑似挖矿插件", fontSize = 16.5, fontWeight = "bold", color = UITheme.C.gold,
                 width = "100%", whiteSpace = "nowrap", overflow = "hidden",
                 textStroke = { color = { 8, 6, 4, 240 }, width = 2 },
             },

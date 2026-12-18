@@ -189,4 +189,27 @@ function Collection.Record(s, idOrName, value)
     }
 end
 
+function Collection.CheckStoryMilestones(s)
+    if not s then return end
+    local col = Collection.Ensure(s)
+    if not col or not col.items then return end
+    if not (col.items.st_first_pot and (col.items.st_first_pot.count or 0) > 0) then
+        local assets = State.TotalAssets and State.TotalAssets(s) or (s.cash or 0)
+        if assets >= 1000 then Collection.Record(s, "st_first_pot", math.floor(assets)) end
+    end
+    if not (col.items.st_custom_rig and (col.items.st_custom_rig.count or 0) > 0) then
+        if s.p1 and s.p1.customRig then Collection.Record(s, "st_custom_rig", 2600) end
+    end
+    if not (col.items.st_studio and (col.items.st_studio.count or 0) > 0) then
+        if s.studio and s.studio.unlocked then Collection.Record(s, "st_studio", 900) end
+    end
+    local pct = s.pandian and (s.pandian.sharePct or 0) or 0
+    if not (col.items.st_share_mgr and (col.items.st_share_mgr.count or 0) > 0) and pct >= 10 then
+        Collection.Record(s, "st_share_mgr", pct)
+    end
+    if not (col.items.st_share_boss and (col.items.st_share_boss.count or 0) > 0) and pct >= 50 then
+        Collection.Record(s, "st_share_boss", pct)
+    end
+end
+
 return Collection

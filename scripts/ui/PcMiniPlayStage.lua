@@ -1,7 +1,7 @@
 -- ============================================================================
--- PcMiniPlayStage: 电脑显示器内嵌 6 款高波动盲盒手操舞台（零切屏 · 无脑爽感）
+-- PcMiniPlayStage: 电脑显示器内嵌 6 款高波动礼袋手操舞台（零切屏 · 无脑爽感）
 --   * 点击电脑画面任意游戏即可缩放展开；支持直接点选格盘宝箱 / 连点残血斩杀
---   * 每次开箱/斩杀必爆高落差盲盒（白/蓝/紫/金/大红光柱）+ 金币飞入累计特效 + 5秒读条
+--   * 每次拆封/斩杀必爆高落差礼袋（白/蓝/紫/金/大红光柱）+ 金币飞入累计特效 + 5秒读条
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
@@ -1108,6 +1108,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
     actionBannerT_ = 0
     actionBannerText_ = ""
     sess_.roundEarned = 0
+    sess_.paidRoundEn = false
     pointerDown_ = false
     if interactiveMode_ then
         ManualPlay.Begin(key)
@@ -1123,8 +1124,16 @@ function PcMiniPlayStage.Open(gameKey, opts)
                     chargeEn = (optsTbl.directCash ~= nil) and 0 or ManualPlay.MANUAL_EN_COST
                 end
                 local sNow = stateRef and stateRef() or s
-                if chargeEn > 0 and not ManualPlay.ChargeEnergyStep(sNow, chargeEn, optsTbl.silent, true) then
-                    return nil
+                if chargeEn > 0 then
+                    if not ManualPlay.ChargeEnergyStep(sNow, chargeEn, optsTbl.silent, true) then
+                        return nil
+                    end
+                    sess_.paidRoundEn = true
+                elseif not sess_.paidRoundEn then
+                    if not ManualPlay.ChargeEnergyStep(sNow, ManualPlay.MANUAL_EN_COST, optsTbl.silent, true) then
+                        return nil
+                    end
+                    sess_.paidRoundEn = true
                 end
 
                 local drop
@@ -1178,6 +1187,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
                         end
                     end
                     sess_.roundEarned = 0
+                    sess_.paidRoundEn = false
                 else
                     sess_.roundEarned = (sess_.roundEarned or 0) + (drop.amount or 0)
                 end
@@ -1224,7 +1234,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
                         elseif drop.tier == "purple" then
                             Audio.Play("wb_cash")
                         else
-                            Audio.Play("wb_coin")
+                            Audio.Play("wb_cash")
                         end
                     end
 
@@ -1250,15 +1260,15 @@ function PcMiniPlayStage.Open(gameKey, opts)
             if forNewContent then
                 return ManualPlay.CanStartNewContent(sNow, cost)
             end
-            if ManualPlay.IsExhaustedGrace() then
+            if ManualPlay.IsExhaustedGrace() and not (State.runtime and State.runtime.manualGraceSettled) then
                 return true
             end
             return ManualPlay.CanAffordStep(sNow, cost)
         end
         local mod = manualModule()
         if mod then
-            if mod.Reset then mod.Reset() end
             if mod.SetCallbacks then mod.SetCallbacks(makeStepSettle(key), onRefresh, GameEngine.rng, canAffordFn) end
+            if mod.Reset then mod.Reset() end
         end
     end
     PcMiniPlayStage._mount()
@@ -1312,7 +1322,7 @@ function PcMiniPlayStage.SwitchToAuto()
         sNow.p1.seenTips = sNow.p1.seenTips or {}
         if not sNow.p1.seenTips.auto_bg_toast then
             sNow.p1.seenTips.auto_bg_toast = true
-            State.Toast("已切自动挂机！点「后台挂机」可刷手机/跑前台/出门，电脑照常产金")
+            State.Toast("已切自动，点后台挂机照常产金！")
         end
     end
 end
@@ -1320,6 +1330,7 @@ end
 function PcMiniPlayStage.Close()
     if closing_ then return end
     closing_ = true
+    local wasOpen = isOpen_
     local wasEmbedded = manualEmbedded_
     local mod = manualModule()
     if mod and mod.OnExit then pcall(mod.OnExit) end
@@ -1348,7 +1359,7 @@ function PcMiniPlayStage.Close()
     if ManualPlay.IsExhaustedGrace() and sNow and sNow.p1 and not sNow.p1.sleeping and ((sNow.p1.st and sNow.p1.st.en) or 0) <= 0 then
         Needs.FinalizeExhaustedCollapse(sNow, GameEngine.rng)
     end
-    if onActionCb then onActionCb() end
+    if wasOpen and onActionCb then onActionCb() end
 end
 
 function PcMiniPlayStage.IsManualEmbedded()

@@ -6,6 +6,7 @@
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
+local State = require("core/State")
 local RedPacketGroup = require("phase1/RedPacketGroup")
 local Audio = require("core/AudioService")
 
@@ -255,7 +256,7 @@ function RedPacketGroupView.Build(stateRef, callbacks)
         width = "100%", height = 28, paddingHorizontal = 2, alignItems = "center", gap = 4, flexShrink = 0,
         children = {
             UITheme.Button {
-                text = "◀ 返回", variant = "light_slate", width = 52, height = 25, fontSize = 10.5, paddingHorizontal = 4,
+                text = "◀ 返回", variant = "light_slate", width = 64, height = 25, fontSize = 10.5, paddingHorizontal = 4,
                 onClick = function() Audio.Play("wb_click"); if callbacks.onBack then callbacks.onBack() end end,
             },
             titleLbl,
@@ -434,7 +435,7 @@ function RedPacketGroupView.Build(stateRef, callbacks)
         end,
     }
     refs.openLatestBtn = UITheme.Button {
-        text = "抢最新包", variant = "cyan", width = 88, height = 34, fontSize = 11.5,
+        text = "抢最新包", variant = "cyan", width = 96, height = 34, fontSize = 11.5,
         onClick = function()
             local sNow = stateRef and stateRef()
             local rp = sNow and RedPacketGroup.Ensure(sNow)

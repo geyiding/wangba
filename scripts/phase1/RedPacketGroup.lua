@@ -490,6 +490,15 @@ function RedPacketGroup.SendThanks(s, rng)
     return true
 end
 
+function RedPacketGroup.DismissInvite(s)
+    local rp = RedPacketGroup.Ensure(s)
+    if not rp then return end
+    if rp.status == "invited" then
+        rp.status = "none"
+        State.Bump(s)
+    end
+end
+
 function RedPacketGroup.OnEnergyCycleEnd(s)
     local ab = State.EnsureAdBuffs(s)
     local rp = RedPacketGroup.Ensure(s)
@@ -512,6 +521,8 @@ function RedPacketGroup.OnEnergyCycleEnd(s)
         })
         State.Toast("大佬庆功红包群已随周期解散")
         State.Bump(s)
+    elseif rp.status == "invited" then
+        rp.status = "none"
     end
 end
 

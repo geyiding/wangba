@@ -678,13 +678,14 @@ function ModalRouter.OpenCheckin()
     ModalGrid.Open({
         title = "7日营业补给签到",
         subtitle = function()
-            return (s.p2.checkinDay == s.day) and "今日已领取补给，明天继续" or "每日签到可领经营启动资金与口碑加成"
+            return (not CafeSim.CanClaimCheckinToday(s)) and "今日已领取补给，明天继续" or "每日签到可领经营启动资金与口碑加成"
         end,
         items = function()
             local out = {}
             local curDay = (s.p2.checkinStreak or 0) % 7 + 1
+            local canClaim = CafeSim.CanClaimCheckinToday(s)
             for _, rw in ipairs(P2Data.CHECKIN_REWARDS) do
-                local isToday = (rw.day == curDay) and (s.p2.checkinDay ~= s.day)
+                local isToday = (rw.day == curDay) and canClaim
                 local claimed = (rw.day <= (s.p2.checkinStreak or 0)) and not isToday
                 out[#out + 1] = {
                     icon = "ui_hd/icons/checkin.png", name = "第" .. rw.day .. "天",

@@ -321,6 +321,11 @@ function IdSniper.SellHolding(s, uid, rng)
     if not sn then return false, "数据异常" end
     for i, h in ipairs(sn.holdings) do
         if h.uid == uid then
+            local sellEn = (IdSniper.EN_COST and IdSniper.EN_COST.sell) or 2
+            if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < sellEn then
+                State.Toast(string.format("转手挂售需 %d 精力，先补状态", sellEn))
+                return false, "精力不足"
+            end
             local netBase, tax, freeTax = IdSniper.CalcSellBreakdown(s, h)
             local whaleProb = math.min(0.45, 0.06 + Skills.SniperWhaleBonus(s) + (State.GetFame(s) or 8) * 0.002)
             local whaleBonus = 0
@@ -332,15 +337,15 @@ function IdSniper.SellHolding(s, uid, rng)
 
             s.cash = (s.cash or 0) + payout
             if s.p1 and s.p1.st then
-                s.p1.st.en = State.Clamp((s.p1.st.en or 0) - IdSniper.EN_COST.sell)
+                s.p1.st.en = State.Clamp((s.p1.st.en or 0) - sellEn)
             end
             if profit > 0 then
                 s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + profit
                 Skills.AddStat(s, "sniperProfit", profit)
+                State.RecordIncome(s, profit, "sniper", string.format("卖号净赚+¥%d", profit))
             end
             sn.profitTotal = (sn.profitTotal or 0) + profit
             sn.soldCount = (sn.soldCount or 0) + 1
-            State.RecordIncome(s, payout, "sniper", string.format("卖号+¥%d", payout))
             State.AddDailyStat(s, "sniperActs", 1)
             table.remove(sn.holdings, i)
 

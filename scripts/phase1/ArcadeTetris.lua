@@ -656,7 +656,7 @@ function ArcadeTetris.Render(nvg, x, y, w, h, t)
 
     -- 暂存盒（可点击：保存画布相对坐标供 TapCanvas 1:1 命中）
     local holdH = 60
-    S.holdRect = { x = sx - x, y = by - y, w = sideW, h = holdH }
+    S.holdRect = { x = sx, y = by, w = sideW, h = holdH }
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, sx, by, sideW, holdH, 7)
     nvgFillColor(nvg, nvgRGBA(12, 20, 44, 210))
@@ -709,8 +709,8 @@ function ArcadeTetris.Render(nvg, x, y, w, h, t)
 
     -- 消行爆闪
     for _, vf in ipairs(S.vfxList) do
-        local f = max(1, min(6, 1 + floor((vf.t / vf.dur) * 6)))
-        SpriteSheet.DrawGridIcon(nvg, VFX_BURST, f, 3, 2, vf.x - vf.sz * 0.5, vf.y - vf.sz * 0.5, vf.sz, vf.sz)
+        local fi = max(0, min(15, floor((vf.t / vf.dur) * 15)))
+        SpriteSheet.DrawAdditiveFrame(nvg, VFX_BURST, fi, 4, 4, vf.x - vf.sz * 0.5, vf.y - vf.sz * 0.5, vf.sz, vf.sz)
     end
     if S.floatPool then S.floatPool:Render(nvg) end
 

@@ -483,6 +483,11 @@ local function buildFallbackSfxBank()
         local env = math.exp(-math.max(0, tl) / 0.16)
         return (math.sin(twoPi * f * t) + 0.35 * math.sin(twoPi * f * 2 * t)) * 0.60 * env
     end)
+    fallbackSounds_.wb_riser = buildFallbackPcmSound(rate, 0.85, function(t, _, twoPi)
+        local f = 220 + (t / 0.85) * 660
+        local env = math.min(1, t / 0.04) * math.exp(-math.max(0, t - 0.55) / 0.25)
+        return math.sin(twoPi * f * t) * 0.45 * env
+    end)
     -- 轻柔 4 秒 Lo-Fi 兜底和弦循环（零外部依赖，直到 MP3 或 SoundPlayer 接管）
     fallbackSounds_.wb_bgm_night = buildFallbackPcmSound(11025, 4.0, function(t, dur, twoPi)
         local bar = math.floor(t / 1.0) % 4
@@ -519,7 +524,7 @@ local function refreshBgm(forceRestart)
             bgmLoop_ = nil
         end
         if fallbackBgmSrc_ then
-            pcall(function() fallbackBgmSrc_:SetGain(0) end)
+            pcall(function() fallbackBgmSrc_:Stop() end)
         end
         if wantBgm then
             pcall(function()
@@ -531,14 +536,14 @@ local function refreshBgm(forceRestart)
                 end
             end)
         else
-            pcall(function() bgmSource_:SetGain(0) end)
+            pcall(function() bgmSource_:Stop() end)
         end
         return
     end
 
     if soundPlayerReady_ and SoundPlayer then
         if fallbackBgmSrc_ then
-            pcall(function() fallbackBgmSrc_:SetGain(0) end)
+            pcall(function() fallbackBgmSrc_:Stop() end)
         end
         if wantBgm then
             local needNew = forceRestart or (not bgmLoop_)
@@ -559,7 +564,8 @@ local function refreshBgm(forceRestart)
             end
         else
             if bgmLoop_ then
-                pcall(function() bgmLoop_:SetGain(0) end)
+                pcall(function() bgmLoop_:Stop(0.05) end)
+                bgmLoop_ = nil
             end
         end
         return
@@ -575,7 +581,7 @@ local function refreshBgm(forceRestart)
                 end
             end)
         else
-            pcall(function() fallbackBgmSrc_:SetGain(0) end)
+            pcall(function() fallbackBgmSrc_:Stop() end)
         end
     end
 end
@@ -667,6 +673,7 @@ function AudioService.Init(prefs)
             SoundPlayer.Register("wb_cash",      { bus = "Dry", max = 3, priority = 5, gain = 0.75 })
             SoundPlayer.Register("wb_bigdrop",   { bus = "Dry", max = 2, priority = 8, gain = 0.85 })
             SoundPlayer.Register("wb_mythic",    { bus = "Dry", max = 2, priority = 9, gain = 0.92 })
+            SoundPlayer.Register("wb_riser",     { bus = "Dry", max = 2, priority = 6, gain = 0.72 })
             SoundPlayer.Register("wb_crit",      { bus = "Dry", max = 3, priority = 7, gain = 0.80 })
             SoundPlayer.Register("wb_alert",     { bus = "Dry", max = 2, priority = 6, gain = 0.65 })
             SoundPlayer.Register("wb_eat",       { bus = "Dry", max = 2, priority = 4, gain = 0.60 })
@@ -679,7 +686,7 @@ function AudioService.Init(prefs)
             SoundPlayer.Register("wb_bgm_night", { bus = "Ambient", gain = 0.38 })
             SoundSynth.Prepare({
                 "wb_click", "wb_cash", "wb_eat", "wb_alert", "wb_phone", "wb_upgrade",
-                "wb_bigdrop", "wb_mythic", "wb_crit", "wb_scratch", "wb_reel_tick", "wb_reel_lock",
+                "wb_bigdrop", "wb_mythic", "wb_riser", "wb_crit", "wb_scratch", "wb_reel_tick", "wb_reel_lock",
                 "wb_grand_bell", "wb_bgm_night",
             })
         end)
@@ -831,7 +838,7 @@ function AudioService.SetPaused(paused)
 end
 
 function AudioService.Play(name, gainMul, pitchMul)
-    if not inited_ then return end
+    if not inited_ or paused_ then return end
     ensureDeviceAwake(false)
     unlocked_ = true
     refreshBgm(false)

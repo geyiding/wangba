@@ -310,6 +310,11 @@ function AuctionFlip.Sell(s, itemId, qtyMode, rng)
         State.Toast("仓库里没有【" .. cfg.name .. "】可抛")
         return false, "无持仓"
     end
+    local sellEn = (AuctionFlip.EN_COST and AuctionFlip.EN_COST.sell) or 2
+    if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < sellEn then
+        State.Toast(string.format("拍卖出货需 %d 精力，先补状态", sellEn))
+        return false, "精力不足"
+    end
 
     local sellQty
     if qtyMode == "all" then
@@ -352,8 +357,8 @@ function AuctionFlip.Sell(s, itemId, qtyMode, rng)
         au.profitableTrades = (au.profitableTrades or 0) + 1
         Skills.AddStat(s, "auctionWins", 1)
         Skills.AddStat(s, "auctionProfit", profit)
+        State.RecordIncome(s, profit, "auction", string.format("拍卖净赚+¥%d", profit))
     end
-    State.RecordIncome(s, netCash, "auction", string.format("拍卖+¥%d", netCash))
 
     if whaleBonus > 0 then
         Audio.Play("wb_bigdrop")

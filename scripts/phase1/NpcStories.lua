@@ -244,8 +244,8 @@ function NpcStories.PickDailyChat(s, npcId)
     local trust = 0
     if npcId == "suwanqing" then
         trust = (s.p1 and s.p1.suwanqing and s.p1.suwanqing.trust) or 18
-    elseif npcId == "laoli" or npcId == "xiaoliu" then
-        trust = (s.npcs and s.npcs[npcId] and s.npcs[npcId].trust) or 15
+    elseif s.npcs and s.npcs[npcId] then
+        trust = s.npcs[npcId].trust or 15
     elseif s.p1 and s.p1.buddies and s.p1.buddies[npcId] then
         trust = s.p1.buddies[npcId].trust or 15
     end
@@ -292,19 +292,39 @@ function NpcStories.PickDailyChat(s, npcId)
 end
 
 function NpcStories.ApplyChoice(s, npcId, nodeId, choice)
-    if not s then return end
+    if not s then return false end
     local st = NpcStories.Ensure(s)
-    if nodeId and nodeId ~= "" then
-        st.seenNodes[nodeId] = true
-    end
-    if choice and choice.cost and choice.cost > 0 and (s.cash or 0) >= choice.cost then
+    if choice and choice.cost and choice.cost > 0 then
+        if (s.cash or 0) < choice.cost then
+            State.Toast("手头现金不足 ¥" .. choice.cost)
+            return false
+        end
         s.cash = s.cash - choice.cost
         if s.phase == 1 then State.RecordExpense(s, choice.cost, "social") end
     end
-    if choice and choice.storyFlag then
-        st.flags[choice.storyFlag] = choice.flagVal or true
+    if nodeId and nodeId ~= "" then
+        st.seenNodes[nodeId] = true
+    end
+    if choice then
+        if choice.trustDelta and choice.trustDelta ~= 0 then
+            if npcId == "suwanqing" and s.p1 and s.p1.suwanqing then
+                s.p1.suwanqing.trust = State.Clamp((s.p1.suwanqing.trust or 18) + choice.trustDelta, 0, 100)
+            elseif s.npcs and s.npcs[npcId] then
+                s.npcs[npcId].trust = State.Clamp((s.npcs[npcId].trust or 15) + choice.trustDelta, 0, 100)
+            elseif s.p1 and s.p1.buddies and s.p1.buddies[npcId] then
+                s.p1.buddies[npcId].trust = State.Clamp((s.p1.buddies[npcId].trust or 15) + choice.trustDelta, 0, 100)
+            end
+        end
+        if choice.fx then
+            local okN, Needs = pcall(require, "phase1/Needs")
+            if okN and Needs and Needs.ApplyFx then Needs.ApplyFx(s, choice.fx) end
+        end
+        if choice.storyFlag then
+            st.flags[choice.storyFlag] = choice.flagVal or true
+        end
     end
     State.Bump(s)
+    return true
 end
 
 function NpcStories.PickMomCall(s)

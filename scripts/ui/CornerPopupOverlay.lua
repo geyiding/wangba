@@ -19,6 +19,7 @@ local duration_ = 22
 local cooldown_ = 0
 local queue_ = {}
 local seqCounter_ = 0
+local lastTimerPct_ = -1
 
 CornerPopupOverlay.COOLDOWN_SEC = 6.0
 
@@ -251,8 +252,12 @@ local function presentPayload(payload)
     duration_ = math.max(6, tonumber(payload.duration) or 22)
     timeLeft_ = duration_
     isOpen_ = true
+    lastTimerPct_ = 100
 
     if overlay_ then
+        if card_ then
+            card_:SetStyle({ bottom = tonumber(payload.bottomOffset) or 78 })
+        end
         refs.tagPill:SetStyle({ backgroundColor = ks.tagBg })
         refs.tagLbl:SetText(payload.tag or ks.defaultTag)
         refs.titleLbl:SetText(payload.title or "突发动态")
@@ -426,7 +431,8 @@ function CornerPopupOverlay.Update(dt, paused)
     end
     timeLeft_ = timeLeft_ - cdt
     local pct = math.max(0, math.min(100, math.floor((timeLeft_ / math.max(1, duration_)) * 100 + 0.5)))
-    if refs.timerFill then
+    if refs.timerFill and pct ~= lastTimerPct_ then
+        lastTimerPct_ = pct
         refs.timerFill:SetStyle({ width = tostring(pct) .. "%" })
     end
     if timeLeft_ <= 0 then

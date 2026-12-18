@@ -15,6 +15,7 @@ local onDoneCb = nil
 local curPayload = nil
 local curDur = 5.0
 local curElapsed = 0
+local lastTimerStr_ = ""
 
 local refs = {
     icon = nil,
@@ -99,7 +100,11 @@ local function refreshText()
     local rem = math.max(0, curDur - curElapsed)
     if refs.bar then refs.bar:SetRatio(ratio) end
     if refs.timerLbl then
-        refs.timerLbl:SetText(string.format("进度 %d%% · 剩余 %.1f 秒", math.floor(ratio * 100 + 0.5), rem))
+        local txt = string.format("进度 %d%% · 剩余 %.1f 秒", math.floor(ratio * 100 + 0.5), rem)
+        if txt ~= lastTimerStr_ then
+            lastTimerStr_ = txt
+            refs.timerLbl:SetText(txt)
+        end
     end
 end
 
@@ -172,6 +177,7 @@ function ConsumeModal.Start(payload, customSec, customTitle, customText)
     curPayload = payload
     curDur = customSec or (item and item.consumeSec) or 5.0
     curElapsed = 0
+    lastTimerStr_ = ""
     active_ = true
 
     local src = item and item.icon or "icons/item_noodle.png"

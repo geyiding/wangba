@@ -91,6 +91,7 @@ local S = {
     beams = {},          -- { rx, ry, startX, startY, t, popDur, picked, iconIdx, name, tier, col }
     pickedCount = 0,
     settledFloor = false,
+    banked = false,
     isMutant = false,
     floorSummary = { gray = 0, blue = 0, purple = 0, gold = 0, red = 0, bestName = "" },
     dropBanner = nil,
@@ -148,6 +149,7 @@ local function setupFloor(idx)
     S.beams = {}
     S.pickedCount = 0
     S.settledFloor = false
+    S.banked = false
     S.floorSummary = { gray = 0, blue = 0, purple = 0, gold = 0, red = 0, bestName = "" }
     S.dropBanner = S.isMutant and {
         text = "★★ 变异红名教主降临! 必爆双极品光柱!!",
@@ -243,6 +245,7 @@ function PrivateBlade.Reset()
     S.shakeT = 0
     S.flashT = 0
     S.floatPool = NumberFont.CreateFloatPool(44)
+    S.banked = false
     setupFloor(1)
 end
 
@@ -258,7 +261,7 @@ function PrivateBlade.SetCallbacks(onSettle, onRefresh, rng, canAfford)
 end
 
 function PrivateBlade.OnExit()
-    if S.phase == "loot" and not S.settledFloor then
+    if S.phase == "loot" then
         PrivateBlade.SweepAllLoot()
     end
 end
@@ -466,19 +469,22 @@ end
 
 function PrivateBlade.SweepAllLoot()
     if S.phase ~= "loot" then return false end
+    local anyPicked = false
     for _, bm in ipairs(S.beams) do
         if not bm.picked then
-            bm.picked = true
+            if pickBeam(bm) then anyPicked = true end
         end
     end
-    S.pickedCount = #S.beams
-    Audio.Play("wb_bigdrop")
-    if S.floorIdx >= MAX_FLOORS then
-        S.phase = "done"
-    else
-        S.phase = "floor_choice"
+    if not anyPicked and S.phase == "loot" then
+        S.pickedCount = #S.beams
+        Audio.Play("wb_bigdrop")
+        if S.floorIdx >= MAX_FLOORS then
+            S.phase = "done"
+        else
+            S.phase = "floor_choice"
+        end
+        PrivateBlade._refresh()
     end
-    PrivateBlade._refresh()
     return true
 end
 
@@ -502,7 +508,8 @@ end
 
 function PrivateBlade.BankAndFinish()
     if S.phase ~= "floor_choice" and S.phase ~= "done" then return false end
-    if S.onSettle then
+    if not S.banked and S.onSettle then
+        S.banked = true
         S.onSettle({
             chargeEn = 0,
             tierBonus = min(2, S.floorIdx - 1),
@@ -516,10 +523,11 @@ function PrivateBlade.BankAndFinish()
         S.phase = "done"
         Audio.Play("wb_cash")
         PrivateBlade._refresh()
-        return true
+        return false
     end
     local nextRun = (S.runIdx or 1) + 1
     setupFloor(1)
+    S.banked = false
     S.runIdx = nextRun
     Audio.Play("wb_cash")
     PrivateBlade._refresh()

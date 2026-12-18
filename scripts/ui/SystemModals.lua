@@ -27,9 +27,8 @@ local confirmOnYes_ = nil
 -- 1b) 通用确认弹窗（关闭未完成订单等场景，避免误操作直接造成损失）
 -- ---------------------------------------------------------------------------
 local function buildConfirmModal()
-    cRefs.iconLbl = UI.Label {
-        text = "⚠", fontSize = 26, color = UITheme.C.gold,
-        width = "100%", textAlign = "center", whiteSpace = "nowrap",
+    cRefs.iconLbl = UITheme.VectorIcon {
+        kind = "warn", width = 28, height = 28, color = UITheme.C.gold, alignSelf = "center",
     }
     cRefs.titleLbl = UI.Label {
         text = "", fontSize = 17, fontWeight = "bold",
@@ -404,7 +403,7 @@ function SystemModals.BuildAll(onChanged)
     sRefs.codeInput = UI.TextField {
         placeholder = "输入礼包兑换码", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 34, fontSize = 13,
     }
-    sRefs.codeFeedback = UI.Label { text = "示例：WANGBA68 / LAOWANG888", fontSize = 11, color = UITheme.C.textSub, width = "100%" }
+    sRefs.codeFeedback = UI.Label { text = "输入有效礼包码点击兑换", fontSize = 11, color = UITheme.C.textSub, width = "100%" }
     local redeemBtn = UITheme.Button {
         text = "兑换", variant = "magenta", width = 72, height = 34, fontSize = 13,
         onClick = function()
@@ -448,6 +447,8 @@ function SystemModals.BuildAll(onChanged)
             Audio.Play("wb_click")
             SystemModals.OpenDoubleResetConfirm({
                 onConfirm = function()
+                    pendingCloudState = nil
+                    if sRefs.applyBtn then sRefs.applyBtn:SetBtnDisabled(true) end
                     SaveService.ResetAllSaves()
                     if settingsOverlay then settingsOverlay:SetVisible(false) end
                     if GameEngine.mode == "playing" then
@@ -545,6 +546,11 @@ function SystemModals.BuildAll(onChanged)
                                     -- 4. 更新公告 & 返回标题 & 重置游戏
                                     UI.Row { width = "100%", gap = 10, overflow = "visible", children = { notesBtnWrap, sRefs.returnTitleBtn } },
                                     sRefs.resetGameBtn,
+                                    UI.Label {
+                                        text = "游戏沟通欢迎入群852010189。如果觉得游戏还不错或者有问题需要反馈请帮忙游戏给个评价，我看到会第一时间回复和优化。", -- @ui-gate: allow
+                                        fontSize = 11, fontWeight = "normal", color = UITheme.C.textDim,
+                                        width = "100%", whiteSpace = "normal", lineHeight = 1.4, paddingTop = 4,
+                                    },
                                 },
                             },
                         },
@@ -572,13 +578,6 @@ function SystemModals.Refresh()
 end
 
 function SystemModals.OpenSettings()
-    -- 设置面板里能看到公告入口，打开即视为已读，避免红点与实际内容不一致
-    if UpdateNotes.HasUnread(GameEngine.state, SaveService.prefs) then
-        if UpdateNotes.MarkRead(GameEngine.state, SaveService.prefs) then
-            SaveService.SavePrefs()
-            if GameEngine.state then SaveService.SaveLocal(GameEngine.state) end
-        end
-    end
     SystemModals.Refresh()
     if settingsOverlay then settingsOverlay:SetVisible(true) end
     if onUpdatedCb then onUpdatedCb() end

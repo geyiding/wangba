@@ -58,9 +58,7 @@ local dirtyCloud_ = false
 local dirtyLocalCooldown_ = 0
 local dirtyCloudDelay_ = 0
 local watchdogReqId = 0
-local watchdogElapsed = 0
-local watchdogActive = false
-local watchdogCallback = nil
+local watchdogs_ = {}
 local onPrefsChangedCb = nil
 local onSaveStatusCb = nil
 
@@ -142,6 +140,9 @@ local function atomicWriteJson(path, tbl)
         if verifyTxt and verifyTxt ~= "" then
             local okDec, _ = pcall(cjson.decode, verifyTxt)
             if okDec and writeText(path, jsonStr) then
+                if fileSystem and fileSystem.Delete and fileSystem:FileExists(tmpPath) then
+                    pcall(function() fileSystem:Delete(tmpPath) end)
+                end
                 return true
             end
         end
@@ -231,29 +232,31 @@ end
 
 local function startWatchdog(cb)
     watchdogReqId = watchdogReqId + 1
-    watchdogElapsed = 0
-    watchdogActive = true
-    watchdogCallback = cb
+    watchdogs_[watchdogReqId] = { elapsed = 0, cb = cb }
     return watchdogReqId
 end
 
 local function clearWatchdog(reqId)
-    if reqId ~= watchdogReqId or not watchdogActive then return false end
-    watchdogActive = false
-    watchdogCallback = nil
+    local w = watchdogs_[reqId]
+    if not w then return false end
+    watchdogs_[reqId] = nil
     return true
 end
 
 function SaveService.Update(dt, gameState, canAutoSave)
     local cdt = math.min(math.max(dt or 0, 0), 0.05)
-    if watchdogActive then
-        watchdogElapsed = watchdogElapsed + cdt
-        if watchdogElapsed >= WATCHDOG_SECONDS then
-            local cb = watchdogCallback
-            watchdogActive = false
-            watchdogCallback = nil
-            watchdogReqId = watchdogReqId + 1
-            if cb then cb() end
+    local expired = nil
+    for id, w in pairs(watchdogs_) do
+        w.elapsed = w.elapsed + cdt
+        if w.elapsed >= WATCHDOG_SECONDS then
+            expired = expired or {}
+            expired[#expired + 1] = { id = id, cb = w.cb }
+        end
+    end
+    if expired then
+        for _, item in ipairs(expired) do
+            watchdogs_[item.id] = nil
+            if item.cb then item.cb() end
         end
     end
 
@@ -588,7 +591,8 @@ function SaveService.StartupSync(onResult)
             if done then return end
             local hasInt = iscores and iscores[CLOUD_HAS] or 0
             local cloudMeta = values and values[CLOUD_META] or nil
-            local hasCloud = (hasInt == 1) or (cloudMeta ~= nil)
+            local metaValid = type(cloudMeta) == "table" and ((tonumber(cloudMeta.savedAt) or 0) > 0 or (tonumber(cloudMeta.saveSeq) or 0) > 0)
+            local hasCloud = (hasInt == 1) or metaValid
 
             if not hasCloud then
                 SaveService.status.cloudUnlocked = true
@@ -765,6 +769,18 @@ function SaveService.FetchCloudForSettings(onDone)
             if onDone then onDone(false, nil, "读取超时") end
         end,
     })
+end
+
+function SaveService.SaveNow(gameState)
+    if not gameState then return end
+    dirtyLocal_ = false
+    dirtyLocalCooldown_ = 2.0
+    SaveService.SaveLocal(gameState)
+    if dirtyCloud_ and SaveService.IsCloudAvailable() then
+        dirtyCloud_ = false
+        dirtyCloudDelay_ = 5.0
+        SaveService.SaveCloud(gameState, false)
+    end
 end
 
 return SaveService

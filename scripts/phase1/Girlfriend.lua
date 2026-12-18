@@ -12,7 +12,7 @@ local Data = require("config/GirlfriendData")
 local Girlfriend = {}
 
 local MAX_LOGS = 18
-local CG_CYCLE = { "shopping", "dinner", "sleep", "tease" }
+local CG_CYCLE = { "shopping", "dinner", "tease" }
 
 local function trimLogs(gf)
     gf.logs = gf.logs or {}
@@ -137,17 +137,34 @@ end
 local function spawnNextRequest(s, gf, slotKey, rng)
     local curDay = math.max(1, math.floor(s.day or 1))
     local curAbsMin = (curDay - 1) * 1440 + (s.minute or 0)
-    local n = #Data.REQUESTS
+    local m = (s.minute or 0) % 1440
+    local isNight = (m >= 19 * 60 or m < 5 * 60)
+    local trust = gf.trust or 0
+
+    local pool = {}
+    for _, r in ipairs(Data.REQUESTS) do
+        local okTrust = trust >= (r.minTrust or 0)
+        local okTime = (not r.nightOnly) or isNight
+        if okTrust and okTime then
+            pool[#pool + 1] = r
+        end
+    end
+    if #pool == 0 then
+        pool[1] = Data.REQUESTS[1]
+    end
+
+    local n = #pool
     gf.reqCursor = ((gf.reqCursor or 0) % n) + 1
     local offset = (rng and rng.Next) and math.floor(rng:Next() * 2) or 0
     local idx = ((gf.reqCursor - 1 + offset) % n) + 1
-    local req = Data.REQUESTS[idx] or Data.REQUESTS[1]
+    local req = pool[idx] or pool[1]
     gf.firedSlots[tostring(slotKey)] = true
     gf.todaySpawned = (gf.todaySpawned or 0) + 1
     gf.activeReq = {
         id = req.id,
         short = req.short,
         enCost = req.enCost,
+        enGain = req.enGain or 0,
         trustGain = req.trustGain,
         trustLoss = req.trustLoss,
         moodGain = req.moodGain,
@@ -224,14 +241,68 @@ function Girlfriend.RespondRequest(s, accept, rng, isTimeout)
     local req = Girlfriend.FindRequest(reqState.id) or Data.REQUESTS[1]
 
     if accept then
-        local enCost = reqState.enCost or req.enCost or 6
+        local isSleepInv = (req and req.isSleepInvite == true)
+        if isSleepInv then
+            if s.p1 and s.p1.sleeping then
+                Audio.Play("wb_alert")
+                State.Toast("已经在休息了")
+                return false
+            end
+            if s.p1 and s.p1.nightShift and s.p1.nightShift.active then
+                Audio.Play("wb_alert")
+                State.Toast("正在顶班值守，下班后再陪她睡")
+                return false
+            end
+            if s.p1 and (s.p1.strongDaysLeft or 0) > 0 then
+                Audio.Play("wb_alert")
+                State.Toast("正在强哥工作室打工，期满后再陪她睡")
+                return false
+            end
+            local tGain = reqState.trustGain or (req and req.trustGain) or 3
+            local mGain = reqState.moodGain or (req and req.moodGain) or 4
+            gf.trust = math.max(0, math.min(100, (gf.trust or 50) + tGain))
+            if not gf.brokenUp and s.p1 and s.p1.st then
+                s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + mGain)
+            end
+            gf.todayDone = (gf.todayDone or 0) + 1
+            gf.totalDone = (gf.totalDone or 0) + 1
+            gf.activeReq = nil
+            gf.unread = false
+            pushLog(gf, { from = "me", text = req.acceptMe or "这就收工回来陪你安心睡" })
+            pushLog(gf, { from = "npc", text = req.replyHappy or "终于肯歇了，有你在睡得最香" })
+            pushLog(gf, { from = "npc", sticker = Data.STICKERS.love })
+            unlockAlbum(gf, "sleep")
+            if QQBus and QQBus.RecordPlayerContact then
+                QQBus.RecordPlayerContact(s, "gf:lily")
+            end
+            State.AddDailyStat(s, "lilyDone", 1)
+            State.AddLog(s, "应莉莉之约收工回屋睡觉")
+            State.Bump(s)
+            local sleepOpt = (s.p1 and s.p1.hasHome) and "home" or "lily"
+            return true, {
+                accepted = true,
+                triggerSleep = sleepOpt,
+                cg = nil,
+                trustGain = tGain,
+                moodGain = mGain,
+            }
+        end
+
+        local enCost = (req and req.enCost ~= nil) and req.enCost or (reqState.enCost or 6)
+        local enGain = (req and req.enGain ~= nil) and req.enGain or (reqState.enGain or 0)
         local curEn = (s.p1 and s.p1.st and s.p1.st.en) or 0
-        if curEn < enCost then
+        if enCost > 0 and curEn < enCost then
             Audio.Play("wb_alert")
             State.Toast(string.format("精力不足%d点，先休息", enCost))
             return false
         end
-        s.p1.st.en = State.Clamp(curEn - enCost)
+        if s.p1 and s.p1.st then
+            if enCost > 0 then
+                s.p1.st.en = State.Clamp(curEn - enCost)
+            elseif enGain > 0 then
+                s.p1.st.en = State.Clamp(curEn + enGain)
+            end
+        end
         gf.trust = math.max(0, math.min(100, (gf.trust or 50) + (reqState.trustGain or req.trustGain or 5)))
         if not gf.brokenUp and s.p1.st then
             s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + (reqState.moodGain or req.moodGain or 15))
@@ -264,8 +335,16 @@ function Girlfriend.RespondRequest(s, accept, rng, isTimeout)
         end
         State.AddDailyStat(s, "lilyDone", 1)
         Audio.Play("wb_cash")
-        State.Toast(string.format("好感+%d · 搬砖加成+%d%%", reqState.trustGain or 5, Girlfriend.GetBonusPct(s)))
-        State.AddLog(s, string.format("陪莉莉「%s」（-%d精）", req.short, enCost))
+        if enGain > 0 then
+            State.Toast(string.format("回%d精 · 好感+%d · 搬砖+%d%%", enGain, reqState.trustGain or 5, Girlfriend.GetBonusPct(s)))
+            State.AddLog(s, string.format("陪莉莉「%s」（+%d精）", req.short, enGain))
+        elseif enCost <= 0 then
+            State.Toast(string.format("好感+%d · 搬砖加成+%d%%", reqState.trustGain or 5, Girlfriend.GetBonusPct(s)))
+            State.AddLog(s, string.format("陪莉莉「%s」（免精）", req.short))
+        else
+            State.Toast(string.format("好感+%d · 搬砖加成+%d%%", reqState.trustGain or 5, Girlfriend.GetBonusPct(s)))
+            State.AddLog(s, string.format("陪莉莉「%s」（-%d精）", req.short, enCost))
+        end
         State.Bump(s)
         return true, {
             accepted = true,
@@ -437,6 +516,7 @@ function Girlfriend.ForceSpawnRequest(s, reqId)
         id = req.id,
         short = req.short,
         enCost = req.enCost,
+        enGain = req.enGain or 0,
         trustGain = req.trustGain,
         trustLoss = req.trustLoss,
         moodGain = req.moodGain,

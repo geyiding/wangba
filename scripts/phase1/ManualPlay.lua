@@ -66,7 +66,10 @@ function ManualPlay.IsExhaustedGrace()
 end
 
 function ManualPlay.ClearExhaustedGrace()
-    if State.runtime then State.runtime.manualExhaustedGrace = false end
+    if State.runtime then
+        State.runtime.manualExhaustedGrace = false
+        State.runtime.manualGraceSettled = false
+    end
 end
 
 function ManualPlay.TriggerExhaustedGrace(s, silent)
@@ -125,16 +128,28 @@ function ManualPlay.Tick(dt)
     if not activeKey_ then return false end
     idleT_ = idleT_ + math.min(math.max(dt or 0, 0), 0.05)
     if idleT_ >= ManualPlay.MANUAL_IDLE_SEC then
-        State.Toast("1 分钟没操作，已切回自动挂机")
+        State.Toast("90 秒没操作，已切回自动挂机")
         ManualPlay.End()
         return true
     end
     return false
 end
 
+local function calcEffectiveNeed(s, cost)
+    if cost == 0 then return 0 end
+    local need = (cost ~= nil) and math.max(1, math.floor(cost / 1.5 + 0.5)) or ManualPlay.MANUAL_EN_COST
+    if need <= 0 then return 0 end
+    local dl = getDailyLucky()
+    local dMods = (dl and s) and dl.GetModifiers(s) or nil
+    if dMods and dMods.enCostMul and dMods.enCostMul < 1.0 then
+        need = math.max(1, math.floor(need * dMods.enCostMul + 0.5))
+    end
+    return need
+end
+
 --- 每处/每段结算时扣精力；精力不够返回 false（调用方应提示或允许安全结算）
 function ManualPlay.CanAffordStep(s, cost)
-    local need = cost or ManualPlay.MANUAL_EN_COST
+    local need = calcEffectiveNeed(s, cost)
     local en = s and s.p1 and s.p1.st and s.p1.st.en or 0
     return en >= need
 end
@@ -145,30 +160,38 @@ end
 
 function ManualPlay.ChargeEnergyStep(s, cost, silent, allowGrace)
     if cost == 0 then return true end
-    local need = (cost ~= nil) and math.max(1, math.floor(cost / 1.5 + 0.5)) or ManualPlay.MANUAL_EN_COST
+    local need = calcEffectiveNeed(s, cost)
     if need <= 0 then return true end
-    local dl = getDailyLucky()
-    local dMods = (dl and s) and dl.GetModifiers(s) or nil
-    if dMods and dMods.enCostMul and dMods.enCostMul < 1.0 then
-        need = math.max(1, math.floor(need * dMods.enCostMul + 0.5))
-    end
     if not s or not s.p1 or not s.p1.st then return false end
     local p1 = s.p1
+    local prevEn = p1.st.en or 0
     if allowGrace then
-        p1.st.en = State.Clamp((p1.st.en or 0) - need)
-        if p1.st.en <= 0 then
-            ManualPlay.TriggerExhaustedGrace(s, silent)
+        if prevEn > 0 then
+            p1.st.en = State.Clamp(prevEn - need)
+            if p1.st.en <= 0 then
+                ManualPlay.TriggerExhaustedGrace(s, silent)
+            end
+            return true
         end
-        return true
+        if not (State.runtime and State.runtime.manualGraceSettled) then
+            if State.runtime then State.runtime.manualGraceSettled = true end
+            ManualPlay.TriggerExhaustedGrace(s, silent)
+            return true
+        end
+        if not silent then
+            Audio.Play("wb_alert")
+            State.Toast("精力已见底，请先下机休息")
+        end
+        return false
     end
-    if (p1.st.en or 0) < need then
+    if prevEn < need then
         if not silent then
             Audio.Play("wb_alert")
             State.Toast("精力不足，可先结算落袋")
         end
         return false
     end
-    p1.st.en = State.Clamp(p1.st.en - need)
+    p1.st.en = State.Clamp(prevEn - need)
     return true
 end
 
