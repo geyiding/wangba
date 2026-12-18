@@ -7,6 +7,7 @@
 local State = require("core/State")
 local Crew = require("phase1/Crew")
 local Audio = require("core/AudioService")
+local GameAlgoService = require("core/GameAlgoService")
 
 local Studio = {}
 
@@ -138,6 +139,7 @@ function Studio.UnlockBooth(s)
     s.cash = s.cash - Studio.BOOTH_DEPOSIT
     State.RecordExpense(s, Studio.BOOTH_DEPOSIT, "invest")
     st.unlocked = true
+    GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.OPEN_STUDIO)
     st.seats = Studio.MIN_CREW
     st.pcs = st.seats
     st.assignedIds = {}

@@ -9,6 +9,7 @@
 local State = require("core/State")
 local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
+local GameAlgoService = require("core/GameAlgoService")
 
 local PanDian = {}
 
@@ -367,6 +368,17 @@ function PanDian.BuyShares(s, pct)
         promotedBoss = promoteToBoss(s)
     end
 
+    GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.FIRST_SHARE, { share_pct = pd.sharePct })
+    if enteredPhase2 then
+        GameAlgoService.NewUserPoint(GameAlgoService.POINTS.REACH_PHASE2, { share_pct = pd.sharePct })
+    end
+    if promotedBoss then
+        GameAlgoService.NewUserPoint(GameAlgoService.POINTS.BECOME_BOSS, { share_pct = pd.sharePct })
+    end
+    if pd.sharePct >= 100 then
+        GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.OWN_100, { share_pct = pd.sharePct })
+    end
+
     PanDian.RecomputeTerms(s)
     local okCol, Collection = pcall(require, "phase1/Collection")
     if okCol and Collection and Collection.CheckStoryMilestones then
@@ -450,6 +462,16 @@ function PanDian.GrantFreeShares(s, pct, reason)
     end
     if pd.sharePct >= PanDian.BOSS_SHARE_MIN and not pd.bossPromoted then
         promotedBoss = promoteToBoss(s)
+    end
+    GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.FIRST_SHARE, { share_pct = pd.sharePct })
+    if enteredPhase2 then
+        GameAlgoService.NewUserPoint(GameAlgoService.POINTS.REACH_PHASE2, { share_pct = pd.sharePct })
+    end
+    if promotedBoss then
+        GameAlgoService.NewUserPoint(GameAlgoService.POINTS.BECOME_BOSS, { share_pct = pd.sharePct })
+    end
+    if pd.sharePct >= 100 then
+        GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.OWN_100, { share_pct = pd.sharePct })
     end
     PanDian.RecomputeTerms(s)
     State.RecordAssetSnapshot(s)

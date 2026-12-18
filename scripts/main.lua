@@ -12,6 +12,7 @@ local State = require("core/State")
 local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
 local AdService = require("core/AdService")
+local GameAlgoService = require("core/GameAlgoService")
 local Needs = require("phase1/Needs")
 local MiniPlayEngine = require("phase1/MiniPlayEngine")
 local Crew = require("phase1/Crew")
@@ -360,6 +361,7 @@ local function BuildRootUI()
         end,
         onNewGame = function(originId)
             GameEngine.StartNewGame(originId)
+            GameAlgoService.NewUserPoint(GameAlgoService.POINTS.START_NEW_GAME, { origin = tostring(originId or "street") })
             SyncScreens()
         end,
         onRequestNewGame = function(proceedFn)
@@ -981,6 +983,8 @@ local function BuildRootUI()
 end
 
 function Start()
+    -- 最早安全启动点初始化 GameGrowth SDK（不阻塞首屏，异常隔离）；后续埋点自行忽略未就绪状态
+    GameAlgoService.Init()
     graphics.windowTitle = CONFIG.Title
     ApplyPortraitOrientation()
 
@@ -1043,6 +1047,7 @@ function Start()
     end)
 
     UI.SetRoot(BuildRootUI())
+    GameAlgoService.NewUserPoint(GameAlgoService.POINTS.ENTER_TITLE)
     Canvas.ApplyScale()
     Canvas.ApplyHostStyle(hostPanel_)
     lastScreenW_ = graphics and graphics.width or 0
@@ -1156,6 +1161,7 @@ function Stop()
     if GameEngine.mode == "playing" and GameEngine.state then
         SaveService.SaveNow(GameEngine.state)
     end
+    GameAlgoService.Flush()
     Audio.Shutdown()
     UI.Shutdown()
 end

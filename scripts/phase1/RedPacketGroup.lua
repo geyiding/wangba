@@ -6,6 +6,7 @@
 -- ============================================================================
 local State = require("core/State")
 local Audio = require("core/AudioService")
+local GameAlgoService = require("core/GameAlgoService")
 
 local RedPacketGroup = {}
 
@@ -374,6 +375,7 @@ function RedPacketGroup.JoinAfterAd(s, rng)
     RedPacketGroup.DropPacket(s, rng, false)
     Audio.Play("wb_bigdrop")
     State.Toast("已进群！首轮大佬红包已发出")
+    GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.JOIN_GROUP)
     State.Bump(s)
     return rp
 end

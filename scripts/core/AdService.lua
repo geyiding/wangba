@@ -8,6 +8,7 @@ local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 local State = require("core/State")
+local GameAlgoService = require("core/GameAlgoService")
 
 local AdService = {}
 
@@ -170,15 +171,13 @@ local function requestRewardAd(cur)
         finish({ success = false, code = -1, msg = "广告响应超时，请稍后重试" })
     end
 
-    local callOk, accepted = pcall(function()
-        return sdkLib:ShowRewardVideoAd(function(result)
-            callbackFired = true
-            finish(result)
-        end)
+    -- 统一走 GameAlgo 官方广告封装（自动处理 ad_view 曝光上报）
+    local accepted, requestError = GameAlgoService.ShowRewardVideoAd(cur.key, function(result)
+        callbackFired = true
+        finish(result)
     end)
-    if not callOk then
-        print("[AdService] ShowRewardVideoAd call error: " .. tostring(accepted))
-        accepted = false
+    if requestError ~= nil then
+        print("[AdService] GameAlgo.ShowRewardVideoAd error: " .. tostring(requestError))
     end
     if accepted == false and not callbackFired then
         finish({ success = false, code = -1, msg = "广告暂不可用，请稍后重试" })

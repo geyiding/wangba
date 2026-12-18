@@ -6,6 +6,7 @@ local P2Data = require("config/Phase2Data")
 local Chapters = require("config/Chapters")
 local Origins = require("config/Origins")
 local Audio = require("core/AudioService")
+local GameAlgoService = require("core/GameAlgoService")
 
 local Expansion = {}
 
@@ -554,6 +555,7 @@ function Expansion.TriggerEnding(s, ending, prefs)
     end
     Audio.Play("wb_bigdrop")
     State.AddLog(s, "达成结局：" .. ending.title)
+    GameAlgoService.NewUserPoint(GameAlgoService.POINTS.FIRST_ENDING, { ending_id = tostring(ending.id or ending.title or "ending") })
     State.Bump(s)
 end
 

@@ -21,7 +21,11 @@
       "../assets",
       "../scripts"
     ],
-    "asset_ignores": []
+    "asset_ignores": [
+      "../gamealgo_sdk_storage_v1.json",
+      "../gamealgo_sdk_storage_v1.backup.json",
+      "../gaq_*.json"
+    ]
   },
   "@runtime": {
     "multiplayer": {

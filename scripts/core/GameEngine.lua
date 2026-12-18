@@ -45,6 +45,7 @@ local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
 local LeaderboardService = require("core/LeaderboardService")
+local GameAlgoService = require("core/GameAlgoService")
 local RedeemCodes = require("data/RedeemCodes")
 local UpdateNotes = require("data/UpdateNotes")
 
@@ -195,6 +196,7 @@ local function checkChapters()
         elseif ch == 3 and (assets >= 15000 or ((s.pandian and (s.pandian.sharePct or 0) >= 5)) or ((s.studio and s.studio.unlocked) and assets >= 12000)) then
             s.chapter = 4
             s.pandian.unlocked = true
+            GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.PASS_CHAPTER_4)
             QQBus.PushNpc(s, "laowang", "「老王松口愿意放股了：先尽调压估值，超10%就能当管理员！」", {
                 toastShort = "老王松口放股，速来QQ看消息",
             })
@@ -216,6 +218,7 @@ local function checkChapters()
             State.AddLog(s, "经营里程碑：迎来对门连锁商战")
         elseif ch == 7 and (p2.competitor.countered or 0) >= 2 and p2.reputation >= 4.4 then
             s.chapter = 8
+            GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.PASS_CHAPTER_8)
             State.runtime.chapterBanner = { title = "扩大商业版图", subtitle = "已解锁分店、电竞酒店与战队，向传奇结局冲刺！", t = 3.8 }
             State.AddLog(s, "经营里程碑：开启商业版图扩张")
         end
@@ -395,6 +398,7 @@ function GameEngine.VerifyIdCard()
     end
     Audio.Play("wb_click")
     State.Toast("身份已核验，选一档首充开卡吧")
+    GameAlgoService.NewUserPoint(GameAlgoService.POINTS.VERIFY_ID)
     SaveService.MarkDirty(s)
     State.Bump(s)
     return true
@@ -441,6 +445,7 @@ function GameEngine.FinishOnboardingTalk()
     s.tutorialStep = 4
     Audio.Play("wb_click")
     State.Toast("点下方「开机」挑区刷卡上机")
+    GameAlgoService.NewUserPoint(GameAlgoService.POINTS.VERIFY_ID)
     State.Bump(s)
     return true
 end
@@ -479,6 +484,7 @@ function GameEngine.BootPc(seatKey)
         State.Float("开机成功!", "cyan")
         State.Toast(string.format("刷卡开机：%s · %d号机（¥%d/h，卡内余额 ¥%.1f）",
             seat.name, p1.seatNo or 38, seat.price, p1.cardBalance or 0))
+        GameAlgoService.NewUserPoint(GameAlgoService.POINTS.BOOT_PC)
     end
     if (s.tutorialStep or 0) > 0 then
         s.tutorialStep = 0

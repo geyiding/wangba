@@ -25,8 +25,16 @@ local ArcadeBrick  = require("phase1/ArcadeBrick")
 local ManualUiChrome = require("ui/ManualUiChrome")
 local ManualPlay = require("phase1/ManualPlay")
 local Needs = require("phase1/Needs")
+local GameAlgoService = require("core/GameAlgoService")
 
 local PcMiniPlayStage = {}
+
+-- 当前手操小游戏尝试（用于 level_start / level_end 关联）
+local levelAttempt_ = nil
+local function levelModeName(key)
+    local cfg = MiniPlayEngine.GetConfig(key)
+    return (cfg and cfg.title) or tostring(key or "搬砖")
+end
 
 -- 嵌入模式：手操画面直接画在电脑显示器里（而不是弹窗），由 PcDesktopModal 提供挂载点
 --   screenHost  = 显示器画面容器（画布挂这里）
@@ -1084,6 +1092,13 @@ end
 function PcMiniPlayStage.Open(gameKey, opts)
     local key = gameKey or "gold"
     sess_ = MiniPlayEngine.CreateSession(key, GameEngine.rng)
+    if levelAttempt_ then
+        GameAlgoService.LevelEnd(levelAttempt_.id, "mini_" .. tostring(levelAttempt_.key), nil, levelAttempt_.mode, "quit")
+        levelAttempt_ = nil
+    end
+    local modeName = levelModeName(key)
+    local attemptId = GameAlgoService.LevelStart("mini_" .. key, nil, modeName, { game_key = key })
+    levelAttempt_ = { id = attemptId, key = key, mode = modeName, roundsAtStart = 0 }
     local s = stateRef and stateRef()
     -- 三款游戏各有专属手操玩法；其余游戏保持原「点屏加速」演出
     interactiveMode_ = MANUAL_MODES[key] or nil
@@ -1331,6 +1346,17 @@ function PcMiniPlayStage.Close()
     if closing_ then return end
     closing_ = true
     local wasOpen = isOpen_
+    if levelAttempt_ then
+        local att = levelAttempt_
+        levelAttempt_ = nil
+        local rounds = (sess_ and sess_.roundsDone) or 0
+        local result = "quit"
+        if rounds > (att.roundsAtStart or 0) then
+            result = "win"
+        end
+        GameAlgoService.LevelEnd(att.id, "mini_" .. tostring(att.key), nil, att.mode, result,
+            { rounds_done = rounds })
+    end
     local wasEmbedded = manualEmbedded_
     local mod = manualModule()
     if mod and mod.OnExit then pcall(mod.OnExit) end

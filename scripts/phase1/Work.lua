@@ -17,6 +17,7 @@ local ItemMarket = require("phase1/ItemMarket")
 local ManualPlay = require("phase1/ManualPlay")
 local CornerAds = require("phase1/CornerAds")
 local Audio = require("core/AudioService")
+local GameAlgoService = require("core/GameAlgoService")
 
 local Work = {}
 
@@ -626,6 +627,7 @@ function Work.OpenWindow(s, key, extraOpts)
 
     Audio.Play("wb_click")
     State.Toast(string.format("已开窗口 %d：%s", #p1.windows, g.name))
+    GameAlgoService.NewUserPoint(GameAlgoService.POINTS.START_WORK, { game_key = key })
     State.Bump(s)
     return true
 end
@@ -916,6 +918,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         win.roundProgress = 0
         win.elapsedMin = 0
         roundMul = rSlices
+        GameAlgoService.NewUserPoint(GameAlgoService.POINTS.FINISH_FIRST_ROUND, { game_key = act })
     end
 
     if act == "gold" then
@@ -1134,6 +1137,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
                 addCashYield(pay)
                 p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + pay
                 State.RecordIncome(s, pay, "boost")
+                if pay > 0 then GameAlgoService.MarkFirstIncome(pay) end
                 State.runtime.pendingOrderResult = {
                     kind = "boost",
                     win = true,
@@ -1290,6 +1294,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
             addCashYield(totalGain)
             p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + totalGain
             State.RecordIncome(s, totalGain, "companion")
+            GameAlgoService.MarkFirstIncome(totalGain)
         end
         p1.st.mo = State.Clamp(p1.st.mo - 1.8)
         s.npcs.bosslady.trust = State.Clamp((s.npcs.bosslady.trust or 10) + 1)
@@ -1412,6 +1417,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         addCashYield(totalCash)
         p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + totalCash
         State.RecordIncome(s, totalCash, "account")
+        if totalCash > 0 then GameAlgoService.MarkFirstIncome(totalCash) end
     elseif Games.Get(act).category == "arcade" then
         -- 经典代打现金单（6款经典玩法挂机结算 + 手操高倍率加赏）
         local ag = Games.Get(act)
@@ -1432,6 +1438,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         addCashYield(totalCash)
         p1.totalEarnedP1 = (p1.totalEarnedP1 or 0) + totalCash
         State.RecordIncome(s, totalCash, act)
+        if totalCash > 0 then GameAlgoService.MarkFirstIncome(totalCash) end
         Audio.Play(bonusCash > 0 and "wb_bigdrop" or "wb_cash")
         State.Float(string.format("+¥%d %s", totalCash, ag.short or "代打"), bonusCash > 0 and "gold" or "green")
         setPendingVisualDrop(win, bonusCash > 0 and "gold" or "purple",
