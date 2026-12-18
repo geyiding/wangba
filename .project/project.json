@@ -21,14 +21,14 @@
     "gameplay_demo_video_id": 6252674
   },
   "assets": {
-    "icon": "./_uploads/ea7f9f4e1799a5184b0ce9b77622ecfbdb2b773e115c253dc23472f1e3201117.png",
+    "icon": "./_uploads/06977ab94376f44ef635f24e368b4cb6d222d4e82e3b35fe1ec8a86948ac6bce.png",
     "screenshots": [
       "./_uploads/99ca6dad6b9c4f6a5b0392a95a8b70a6cfae91105d43a83d1dbf6376e6f563b7.png",
       "./_uploads/6a8f44b88b9a5b4811ffbab3404da75de497bf4cd1e230964d01ca7d54529105.png",
       "./_uploads/4072c21b0a9334b5ffc4a7281603cdd0e410adf04a5106547b352d081d293a67.png"
     ],
     "promotional_image": "./_uploads/fe66c50068bccea7aec97cf4fdb27ba5f36d88d643f238bce31d55ffc83a4d35.png",
-    "icon_url": "https://img-tc.tapimg.com/market/images/Fh3AgTkq9BWtcUBy45cN0fzLNcwJ.png",
+    "icon_url": "https://img-tc.tapimg.com/market/images/FgwhSp7v_cLngepIED53BObmIp1g.png",
     "screenshot_urls": [
       "https://img-tc.tapimg.com/market/images/FtUasylwT41aQ_GoXVfjqwkq9_7U.png",
       "https://img-tc.tapimg.com/market/images/Fm7ed8o9fav7SiegpvRG6HaCaFRU.png",
@@ -48,10 +48,10 @@
     "long": "网吧搬砖模拟器"
   },
   "metadata": {
-    "updated_at": "2026-12-18T16:30:32.102Z"
+    "updated_at": "2026-12-18T16:32:00.490Z"
   },
   "dc_publish_sync": {
-    "synced": false,
+    "synced": true,
     "dcVersion": "V-20261215",
     "dcStatus": "INIT",
     "baseFields": {
@@ -59,7 +59,7 @@
       "description": "揣68元去网吧打金，攒钱入股从网管逆袭买下整座网吧！",
       "category": "casual",
       "trial_note": "怀念通宵开黑的快乐，做了这款网吧逆袭游戏，欢迎提建议！",
-      "icon_url": "https://img.tapimg.com/market/images/ef4719159691d7db73760cadfc67eac4.png",
+      "icon_url": "https://img-tc.tapimg.com/market/images/FgwhSp7v_cLngepIED53BObmIp1g.png",
       "banner_url": "https://img-tc.tapimg.com/market/images/Fmfm2yYxsSQ2vehKUBF3a6Ne_6NF.png",
       "square_promo_url": "https://img-tc.tapimg.com/market/images/Fh3AgTkq9BWtcUBy45cN0fzLNcwJ.png",
       "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FkB8wZ2Jc2-Qj927F4vjqO76ESQ9.png",
@@ -70,20 +70,18 @@
         "https://img-tc.tapimg.com/market/images/FgJDMqezwARU78aXx_yrM43jItK7.png"
       ]
     },
-    "pending": {
-      "icon_url": "https://img-tc.tapimg.com/market/images/Fh3AgTkq9BWtcUBy45cN0fzLNcwJ.png"
-    },
+    "pending": {},
     "baseGameplayDemoVideoId": 6252674
   },
   "test_qrcode": {
-    "url": "https://img-tc.tapimg.com/market/images/FlCg7LuIXzH4MKJDG4dlPrsZtD6N.png",
-    "generated_at": "2026-12-15T01:55:03.012Z",
+    "url": "https://img-tc.tapimg.com/market/images/Ftib9XvA8_6ZInLUU4bIYteqdw8R.png",
+    "generated_at": "2026-12-18T16:32:00.490Z",
     "pending_upload": null,
-    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcdfgppxrpgtrem&type=develop&version_id=832619",
+    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcdfgppxrpgtrem&type=develop&version_id=881811",
     "mode": "develop",
-    "game_version": "1.0.2",
-    "map_version": "1",
-    "version_id": "832619",
+    "game_version": "1.0.3",
+    "map_version": "2",
+    "version_id": "881811",
     "miniapp_id": "tapmcdfgppxrpgtrem"
   }
 }
