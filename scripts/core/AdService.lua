@@ -20,9 +20,11 @@ AdService.PLACEMENTS = {
     xianyu_quota    = { id = "ad_xianyu_quota",    art = "Textures/ui_hd/phone_apps/app_xianyu.png",    title = "咸鱼加购",  reward = "今日淘货上限 +1 次" },
 }
 
+---@type any
 local overlay_ = nil
 ---@type table<string, any>
 local refs = {}
+---@type table|nil
 local session_ = nil
 local mockAutoComplete_ = false
 local TIMEOUT_SEC = 120
