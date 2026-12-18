@@ -1,0 +1,75 @@
+events:
+  level_start:
+    desc: 开始一次手操小游戏搬砖玩法尝试
+    fields:
+      level_attempt_id:
+        type: string
+        desc: 本次玩法尝试的唯一 ID；与对应 level_end 完全一致
+        required: true
+      level_id:
+        type: string
+        desc: 小游戏稳定关卡 ID（如 mini_raid），标识具体搬砖小游戏
+        required: true
+      mode:
+        type: string
+        desc: 小游戏玩法模式中文名称（如 八宝粥 · 搜刮）
+        required: true
+      game_key:
+        type: string
+        desc: 小游戏业务 key（如 raid、gold）
+  level_end:
+    desc: 结束一次手操小游戏搬砖玩法尝试
+    fields:
+      level_attempt_id:
+        type: string
+        desc: 本次玩法尝试的唯一 ID；与对应 level_start 完全一致
+        required: true
+      level_id:
+        type: string
+        desc: 小游戏稳定关卡 ID（与 level_start 一致）
+        required: true
+      mode:
+        type: string
+        desc: 小游戏玩法模式中文名称（与 level_start 一致）
+        required: true
+      result:
+        type: string
+        desc: 本次尝试结果（win 完成至少一轮，quit 未完成退出）
+        required: true
+        enumValues:
+          - win
+          - lose
+          - draw
+          - quit
+      rounds_done:
+        type: number
+        desc: 本次尝试内完成的礼袋/斩杀轮次数量
+  milestone:
+    desc: 玩家跨玩法稳定进度节点（新用户流程与全局成长）
+    fields:
+      milestoneType:
+        type: string
+        desc: 里程碑类型（new_user 新用户流程 / global 全局进度）
+        required: true
+      milestonePoint:
+        type: string
+        desc: 里程碑节点中文展示名（与 Report Pack milestones[].points 逐字一致）
+        required: true
+      elapsedSinceRegistrationMs:
+        type: number
+        desc: 自注册以来的毫秒数（SDK 自动补充）
+      origin:
+        type: string
+        desc: 开局出身 ID（开始新游戏节点附加）
+      game_key:
+        type: string
+        desc: 关联的小游戏业务 key（搬砖相关节点附加）
+      share_pct:
+        type: number
+        desc: 当前网吧持股百分比（股份与晋升节点附加）
+      ending_id:
+        type: string
+        desc: 达成的结局 ID（首个结局节点附加）
+      amount:
+        type: number
+        desc: 本次获得的现金金额（首次收入节点附加）

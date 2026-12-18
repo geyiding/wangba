@@ -1,0 +1,55 @@
+schemaVersion: 1
+type: monetization
+title: 接入 GameGrowth 并登记全部 10 个激励广告位
+summary: 游戏首次接入 GameGrowth 并完成激励视频广告封装，本次登记全部 10 个线上激励点位：一阶段 5 号位（5天护体、大佬红包群、今日加班费、飞姐青睐、双倍爆金、1.5倍收金、周年空投）与二阶段 3 号位（网红探店、商战反制、免费显卡箱），统一走 GameAlgo.ShowRewardVideoAd 上报曝光。
+hypothesis: 覆盖一阶段生存养成与挂机产金、二阶段经营竞争的高压力场景，接入官方广告封装可完整统计曝光与收入，提升广告渗透与 ARPDAU。
+targetMetrics: [arpdau, ad_penetration, ad_views_per_dau]
+release:
+  integrationVersion: 1
+  platform: maker
+aiContext:
+  source: manual
+  retrievalIds: []
+monetization:
+  addedPlacements:
+    - adPlacementId: gap_16772aed14fa46178a69f7f5c0b6f66e
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_f0800ef3d5d642d59b11a8781293ab60
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_662b0ee252d84b338c487fe2e84cc481
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_36afe3302d4a41fcaa2bb2425a0987fb
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_510667534bfa475bb45bc82ba62accdd
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_7a56a29f386843399338061d1bcca914
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_a04f959272764f7fa4c8b50d18d7772d
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_898c32987a8e4f01bd6af77fc0c68999
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_315e14511cb148159383289145e0e7ec
+      recommended: false
+      adaptation: custom
+      patternIds: []
+    - adPlacementId: gap_729b149deded454cb7d9f57eced6d1b7
+      recommended: false
+      adaptation: custom
+      patternIds: []
+idempotencyKey: game-2f5acb483e9b16cb-first-integration-10-placements

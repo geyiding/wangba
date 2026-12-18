@@ -21,14 +21,14 @@
     "gameplay_demo_video_id": 6252674
   },
   "assets": {
-    "icon": "",
+    "icon": "./_uploads/ea7f9f4e1799a5184b0ce9b77622ecfbdb2b773e115c253dc23472f1e3201117.png",
     "screenshots": [
       "./_uploads/99ca6dad6b9c4f6a5b0392a95a8b70a6cfae91105d43a83d1dbf6376e6f563b7.png",
       "./_uploads/6a8f44b88b9a5b4811ffbab3404da75de497bf4cd1e230964d01ca7d54529105.png",
       "./_uploads/4072c21b0a9334b5ffc4a7281603cdd0e410adf04a5106547b352d081d293a67.png"
     ],
     "promotional_image": "./_uploads/fe66c50068bccea7aec97cf4fdb27ba5f36d88d643f238bce31d55ffc83a4d35.png",
-    "icon_url": "https://img.tapimg.com/market/images/ef4719159691d7db73760cadfc67eac4.png",
+    "icon_url": "https://img-tc.tapimg.com/market/images/Fh3AgTkq9BWtcUBy45cN0fzLNcwJ.png",
     "screenshot_urls": [
       "https://img-tc.tapimg.com/market/images/FtUasylwT41aQ_GoXVfjqwkq9_7U.png",
       "https://img-tc.tapimg.com/market/images/Fm7ed8o9fav7SiegpvRG6HaCaFRU.png",
@@ -48,10 +48,10 @@
     "long": "网吧搬砖模拟器"
   },
   "metadata": {
-    "updated_at": "2026-12-18T12:49:56.059Z"
+    "updated_at": "2026-12-18T16:30:32.102Z"
   },
   "dc_publish_sync": {
-    "synced": true,
+    "synced": false,
     "dcVersion": "V-20261215",
     "dcStatus": "INIT",
     "baseFields": {
@@ -70,7 +70,9 @@
         "https://img-tc.tapimg.com/market/images/FgJDMqezwARU78aXx_yrM43jItK7.png"
       ]
     },
-    "pending": {},
+    "pending": {
+      "icon_url": "https://img-tc.tapimg.com/market/images/Fh3AgTkq9BWtcUBy45cN0fzLNcwJ.png"
+    },
     "baseGameplayDemoVideoId": 6252674
   },
   "test_qrcode": {

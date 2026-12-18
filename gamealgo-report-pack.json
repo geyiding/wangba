@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "title": "游戏数据看板",
+  "groups": [
+    {
+      "id": "core",
+      "title": "核心概览",
+      "standard": "core.overview@1"
+    },
+    {
+      "id": "versions",
+      "title": "版本覆盖",
+      "standard": "device.version_coverage@1"
+    },
+    {
+      "id": "retention",
+      "title": "新用户留存",
+      "standard": "retention.cohort@1"
+    },
+    {
+      "id": "ltv",
+      "title": "新用户 LTV",
+      "standard": "revenue.ltv@1"
+    },
+    {
+      "id": "revenue",
+      "title": "收入表现",
+      "standard": "revenue.placement@1"
+    },
+    {
+      "id": "milestone_funnel",
+      "title": "流程漏斗与流失定位",
+      "standard": "milestone.funnel@1"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "groups": [
+        "core",
+        "versions"
+      ]
+    },
+    {
+      "id": "player_flow",
+      "title": "玩家流程",
+      "groups": [
+        "milestone_funnel"
+      ]
+    },
+    {
+      "id": "new_users",
+      "title": "新用户",
+      "groups": [
+        "retention",
+        "ltv"
+      ]
+    },
+    {
+      "id": "revenue",
+      "title": "收入",
+      "groups": [
+        "revenue"
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "type": "new_user",
+      "title": "新用户前期流程",
+      "windowDays": 14,
+      "entryMode": "cohortUsers",
+      "points": [
+        "进入标题页",
+        "开始新游戏",
+        "完成实名核验",
+        "首次刷卡上机",
+        "开始第一次搬砖",
+        "完成首轮搬砖",
+        "赚到第一笔现金",
+        "晋升网吧管理员",
+        "成为网吧老板",
+        "达成首个结局"
+      ]
+    },
+    {
+      "type": "global",
+      "title": "全局用户流程",
+      "windowDays": 119,
+      "entryMode": "cohortUsers",
+      "points": [
+        "首次认购股份",
+        "首次进大佬红包群",
+        "开启包厢工作室",
+        "开启股份认购期",
+        "开启商业版图扩张",
+        "百分百控股网吧"
+      ]
+    }
+  ]
+}
