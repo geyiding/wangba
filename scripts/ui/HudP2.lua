@@ -161,18 +161,18 @@ function HudP2.Build(actions)
         }
     end
 
-    local btnNotice = makeRightBtn("Textures/ui_hd/icons/notice.png", "公告", false, "cyan", actions.onNotice)
-    local btnComp   = makeRightBtn("Textures/ui_hd/icons/complaint.png", "投诉", true, "magenta", actions.onComplaints)
-    local btnReport = makeRightBtn("Textures/ui_hd/icons/market.png", "日报", false, "gold", actions.onReport)
+    local btnNotice = makeRightBtn("Textures/ui_hd/icons/cafe/bell.jpg", "公告", false, "cyan", actions.onNotice)
+    local btnComp   = makeRightBtn("Textures/ui_hd/icons/cafe/complaint.jpg", "投诉", true, "magenta", actions.onComplaints)
+    local btnReport = makeRightBtn("Textures/ui_hd/icons/cafe/report.jpg", "日报", false, "gold", actions.onReport)
     refs.compDot = btnComp.dot
 
-    local btnBossOps = makeRightBtn("Textures/ui_hd/gear/gear_box_gpu.png", "老板台", true, "gold", actions.onBossOps)
-    local btnDaily   = makeRightBtn("Textures/ui_hd/daily/icon_daily_news.png", "早报", true, "gold", actions.onDaily)
-    local btnRival   = makeRightBtn("Textures/ui_hd/icons/game_moba.png", "商战", true, "magenta", actions.onRivalWar)
-    local btnCheckin = makeRightBtn("Textures/ui_hd/icons/checkin.png", "签到", true, "green", actions.onCheckin)
-    local btnAchieve = makeRightBtn("Textures/ui_hd/icons/achieve.png", "成就", false, "gold", actions.onAchieve)
-    local btnExpand  = makeRightBtn("Textures/ui_hd/icons/studio.png", "扩张", false, "magenta", actions.onExpand)
-    local btnSet     = makeRightBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
+    local btnBossOps = makeRightBtn("Textures/ui_hd/icons/cafe/desk.jpg", "老板台", true, "gold", actions.onBossOps)
+    local btnDaily   = makeRightBtn("Textures/ui_hd/icons/cafe/news.jpg", "早报", true, "gold", actions.onDaily)
+    local btnRival   = makeRightBtn("Textures/ui_hd/icons/cafe/rival.jpg", "商战", true, "magenta", actions.onRivalWar)
+    local btnCheckin = makeRightBtn("Textures/ui_hd/icons/cafe/checkin.jpg", "签到", true, "green", actions.onCheckin)
+    local btnAchieve = makeRightBtn("Textures/ui_hd/icons/cafe/medal.jpg", "成就", false, "gold", actions.onAchieve)
+    local btnExpand  = makeRightBtn("Textures/ui_hd/icons/cafe/branch.jpg", "扩张", false, "magenta", actions.onExpand)
+    local btnSet     = makeRightBtn("Textures/ui_hd/icons/cafe/settings.jpg", "设置", true, "cyan", actions.onSettings)
     refs.bossDot = btnBossOps.dot
     refs.dailyDot = btnDaily.dot
     refs.rivalDot = btnRival.dot
@@ -190,7 +190,7 @@ function HudP2.Build(actions)
     local navBiz  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_0.png", "经营", true, "gold", actions.onManage)
     local navUpg  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_1.png", "升级", false, "cyan", actions.onUpgrade)
     local navStf  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_2.png", "员工", false, "green", actions.onStaff)
-    local navMkt  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_3.png", "宣传", false, "magenta", actions.onMarketing)
+    local navMkt  = makeNavBtn("Textures/ui_hd/icons/cafe/campaign.jpg", "宣传", false, "magenta", actions.onMarketing)
     local navShop = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_4.png", "商店", false, "gold", actions.onShop)
 
     refs.cashBox = UI.Panel {
@@ -199,7 +199,7 @@ function HudP2.Build(actions)
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             UITheme.NineSlice { preset = "pill" },
-            UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 18, height = 18 },
+            UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/cashdesk.jpg", width = 18, height = 18 },
             refs.cashLbl,
         },
     }
@@ -285,7 +285,7 @@ function HudP2.Build(actions)
                                         onClick = actions.onShares,
                                         children = {
                                             UITheme.NineSlice { preset = "pill", accent = "gold" },
-                                            UITheme.HDImage { src = "Textures/ui_hd/icons/nav_shop.png", width = 15, height = 15 },
+                                            UITheme.HDImage { src = "Textures/ui_hd/icons/nav_sheet/nav_7.png", width = 15, height = 15 },
                                             refs.shareLbl,
                                         },
                                     },
@@ -300,7 +300,7 @@ function HudP2.Build(actions)
                                         onClick = actions.onLeaderboard,
                                         children = {
                                             UITheme.NineSlice { preset = "pill", accent = "cyan" },
-                                            UITheme.HDImage { src = "Textures/ui_hd/icons/esports_trophy.png", width = 15, height = 15 },
+                                            UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/trophy.jpg", width = 15, height = 15 },
                                             refs.empireLbl,
                                         },
                                     },

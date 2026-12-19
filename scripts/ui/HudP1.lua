@@ -188,10 +188,10 @@ function HudP1.Build(actions)
     refs.warnBadge:SetVisible(false)
 
     -- 右侧工具按钮栏（早报 / 网吧 / 股份 / 设置）
-    local btnDaily  = makeRightToolBtn("Textures/ui_hd/daily/icon_daily_news.png", "早报", true, "gold", actions.onDaily)
-    local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_staff.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
-    local btnGoal   = makeRightToolBtn("Textures/ui_hd/icons/nav_shop.png", "股份", false, "gold", actions.onChapterGoal)
-    local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/settings.png", "设置", true, "cyan", actions.onSettings)
+    local btnDaily  = makeRightToolBtn("Textures/ui_hd/icons/cafe/news.jpg", "早报", true, "gold", actions.onDaily)
+    local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_sheet/nav_2.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
+    local btnGoal   = makeRightToolBtn("Textures/ui_hd/icons/nav_sheet/nav_7.png", "股份", false, "gold", actions.onChapterGoal)
+    local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/cafe/settings.jpg", "设置", true, "cyan", actions.onSettings)
     refs.ordersBtn  = nil
     refs.ordersDot  = nil
     refs.dailyBtn   = btnDaily
@@ -269,7 +269,7 @@ function HudP1.Build(actions)
                                     borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                     children = {
                                         UITheme.NineSlice { preset = "pill" },
-                                        UITheme.HDImage { src = "Textures/ui_hd/icons/cash.png", width = 13, height = 13 },
+                                        UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/cashdesk.jpg", width = 13, height = 13 },
                                         refs.cashLbl,
                                     },
                                 }

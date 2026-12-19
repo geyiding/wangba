@@ -25,7 +25,7 @@ P2.UPGRADES = {
       labels = { "老化挂机", "新风中央空调" },
       costs = { 0, 9500 },
       desc = "消除闷热投诉，提升全天客流转化。" },
-    { key = "net", name = "专线网络", icon = "icons/cafe/report.jpg", maxLv = 3,
+    { key = "net", name = "专线网络", icon = "icons/cafe/net.jpg", maxLv = 3,
       labels = { "100M宽带", "500M双线", "千兆游戏加速" },
       costs = { 0, 6000, 19000 },
       desc = "高峰期零丢包，解锁主播客群入驻。" },
