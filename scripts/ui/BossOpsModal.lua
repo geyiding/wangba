@@ -428,7 +428,7 @@ function BossOpsModal.Refresh()
     refs.mysActiveView:SetVisible(m ~= nil)
     if refs.mysteryGenBtn then
         refs.mysteryGenBtn:SetLabel(mysteryDoneToday and "今日奇案已结案" or "接手奇案")
-        refs.mysteryGenBtn:SetBtnDisabled(mysteryDoneToday)
+        refs.mysteryGenBtn:SetBtnDisabled(mysteryDoneToday or m ~= nil)
     end
     if m then
         local rev = m.revealedCount or 1

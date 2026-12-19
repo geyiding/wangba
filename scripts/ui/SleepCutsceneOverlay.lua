@@ -29,6 +29,14 @@ local T_FADE_OUT  = 0.45 -- 4.95 -> 5.40
 local T_TOTAL     = T_FADE_IN + T_NIGHT + T_CROSSFADE + T_MORNING + T_FADE_OUT
 
 local SCENES = {
+    phase2 = {
+        place = "极速网吧 · 接班时刻",
+        nightImg = "Textures/ui_hd/wallpapers/wp_21.jpg",
+        morningImg = "Textures/ui_hd/wallpapers/wp_21.jpg",
+        nightText = "钥匙落在掌心，旧日的打工时光在身后合上了门",
+        morningText = "从今天起，这家网吧的灯火由你亲手点亮",
+        defaultRec = "管理员权限已开启 · 经营、升级、员工与奇案全部解锁",
+    },
     seat = {
         place = "网吧大厅 · 38号座",
         nightImg = "Textures/ui_hd/sleep/sleep_seat_night.png",

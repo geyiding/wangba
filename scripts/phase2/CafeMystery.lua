@@ -125,16 +125,32 @@ CafeMystery.CASES = {
 
 function CafeMystery.Generate(s, rng)
     if not s or not s.p2 then return nil end
+    if s.p2.mystery and not s.p2.mystery.solved and not s.p2.mystery.failed then
+        return s.p2.mystery
+    end
     if (s.p2.mysteryDay or 0) == (s.day or 1) then
         return nil
     end
+
     local pool = CafeMystery.CASES
-    local idx = 1
-    if rng and rng.Int then
-        idx = rng:Int(1, #pool)
-    else
-        idx = ((s.day or 1) + (s.p2.cafeDay or 1)) % #pool + 1
+    s.p2.mysteryHistory = s.p2.mysteryHistory or {}
+    local seen = {}
+    for _, id in ipairs(s.p2.mysteryHistory) do seen[id] = true end
+    local candidates = {}
+    for i, tpl in ipairs(pool) do
+        if not seen[tpl.id] then candidates[#candidates + 1] = i end
     end
+    -- 案件池全部看过后开启下一轮，但不在同一天重复上一案。
+    if #candidates == 0 then
+        local lastId = s.p2.mysteryHistory[#s.p2.mysteryHistory]
+        for i, tpl in ipairs(pool) do
+            if tpl.id ~= lastId or #pool == 1 then candidates[#candidates + 1] = i end
+        end
+        s.p2.mysteryHistory = {}
+    end
+    local pickedPos = 1
+    if rng and rng.Int then pickedPos = rng:Int(1, #candidates) end
+    local idx = candidates[pickedPos] or 1
     local tpl = pool[idx] or pool[1]
     local m = {
         id = tpl.id,
@@ -143,8 +159,8 @@ function CafeMystery.Generate(s, rng)
         rewardCash = tpl.rewardCash,
         rewardRep = tpl.rewardRep,
         rewardAuth = tpl.rewardAuth,
-        clues = tpl.clues,
-        suspects = tpl.suspects,
+        clues = State.DeepCopy(tpl.clues or {}),
+        suspects = State.DeepCopy(tpl.suspects or {}),
         culpritIdx = tpl.culpritIdx,
         revealedCount = 1,
         solved = false,
@@ -153,6 +169,9 @@ function CafeMystery.Generate(s, rng)
     }
     s.p2.mysteryDay = s.day or 1
     s.p2.mystery = m
+    s.p2.mysteryHistory[#s.p2.mysteryHistory + 1] = m.id
+    s.p2.mysterySeenCount = #s.p2.mysteryHistory
+    State.AddLog(s, "今日奇案出现：「" .. m.title .. "」")
     State.Bump(s)
     return m
 end

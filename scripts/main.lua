@@ -92,6 +92,7 @@ local lastScreenW_, lastScreenH_ = 0, 0
 local toastPanel_, toastLbl_
 local lastToastModal = false
 local bannerPanel_, bannerTitle_, bannerSub_
+local phase2TransitionPanel_, phase2TransitionTitle_, phase2TransitionSub_, phase2TransitionArt_, phase2TransitionFinish_
 local lastToastText = ""
 
 local function ApplyPortraitOrientation()
@@ -104,6 +105,26 @@ local function ApplyPortraitOrientation()
 end
 
 local syncingScreens_ = false
+
+local function PlayPhase2Transition(onFinish)
+    if not phase2TransitionPanel_ then
+        if onFinish then onFinish() end
+        return
+    end
+    phase2TransitionPanel_:SetVisible(true)
+    phase2TransitionTitle_:SetText("接手极速网吧")
+    phase2TransitionSub_:SetText("钥匙已经交到你手里。现在，店里的每一盏灯、每一张桌子，都由你来决定。")
+    phase2TransitionArt_:SetSource("image/phase2_transition_cg_20261219083712.png")
+    phase2TransitionPanel_:SetStyle({ opacity = 1.0 })
+    print("[main] phase2 transition: show ceremony")
+    local function finishTransition()
+        if not phase2TransitionPanel_ then return end
+        phase2TransitionPanel_:SetVisible(false)
+        phase2TransitionFinish_ = nil
+        if onFinish then onFinish() end
+    end
+    phase2TransitionFinish_ = finishTransition
+end
 
 local function SyncScreens()
     if syncingScreens_ then return end
@@ -914,6 +935,40 @@ local function BuildRootUI()
     }
     bannerPanel_:SetVisible(false)
 
+    phase2TransitionTitle_ = UI.Label {
+        text = "接手极速网吧", fontSize = 22, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", textAlign = "center", whiteSpace = "nowrap",
+    }
+    phase2TransitionSub_ = UI.Label {
+        text = "钥匙已经交到你手里。", fontSize = 14, color = UITheme.C.white,
+        width = "86%", textAlign = "center", whiteSpace = "normal",
+    }
+    phase2TransitionArt_ = UITheme.HDImage {
+        src = "image/phase2_transition_cg_20261219083712.png", width = "100%", height = "100%",
+    }
+    phase2TransitionPanel_ = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%", zIndex = 120,
+        backgroundColor = { 3, 5, 13, 245 }, justifyContent = "center", alignItems = "center",
+        pointerEvents = "auto",
+        onClick = function()
+            if phase2TransitionFinish_ then phase2TransitionFinish_() end
+        end,
+        children = {
+            phase2TransitionArt_,
+            UI.Panel {
+                position = "absolute", left = "8%", width = "84%", bottom = 74, padding = 14,
+                gap = 6, flexDirection = "column", alignItems = "center",
+                backgroundColor = { 7, 12, 27, 224 }, borderWidth = 0,
+                children = {
+                    UITheme.NineSlice { preset = "panel" },
+                    phase2TransitionTitle_, phase2TransitionSub_,
+                    UI.Label { text = "点击任意位置继续", fontSize = 11, color = UITheme.C.cyan, width = "100%", textAlign = "center" },
+                },
+            },
+        },
+    }
+    phase2TransitionPanel_:SetVisible(false)
+
     -- 底部动作区上方轻提示 Toast（located above bottom dock zIndex=75，永不与顶部横幅重叠）
     toastLbl_ = UI.Label {
         text = "", fontSize = 12, fontWeight = "normal", color = UITheme.C.white,
@@ -957,6 +1012,7 @@ local function BuildRootUI()
     rootChildren[#rootChildren + 1] = MultiOpenModal.Build()
     for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = toastPanel_
+    rootChildren[#rootChildren + 1] = phase2TransitionPanel_
     rootChildren[#rootChildren + 1] = CornerPopupOverlay.Build()
     rootChildren[#rootChildren + 1] = LootDropOverlay.Build()
     rootChildren[#rootChildren + 1] = CashFxOverlay.Build(function() HudP1.PulseCash() end)
@@ -1010,7 +1066,18 @@ function Start()
         function() RefreshAllHud() end
     )
     GameEngine.SetHooks({
-        onPhaseChanged = function() SyncScreens(); RefreshAllHud() end,
+        onPhaseChanged = function(s)
+            if s and s.phase == 2 and not s._phase2CeremonyShown then
+                s._phase2CeremonyShown = true
+                PlayPhase2Transition(function()
+                    SyncScreens()
+                    RefreshAllHud()
+                end)
+            else
+                SyncScreens()
+                RefreshAllHud()
+            end
+        end,
         onOpenEvent = function(ev)
             local sNow = GameEngine.state
             if sNow and sNow.phase == 1 and not NarrativeModals.IsOpen() then

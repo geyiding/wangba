@@ -187,11 +187,11 @@ function HudP2.Build(actions)
     }
     refs.revCard = RevMiniCard { width = 148, height = 60, onClick = actions.onReport }
 
-    local navBiz  = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "经营", true, "gold", actions.onManage)
-    local navUpg  = makeNavBtn("Textures/ui_hd/icons/nav_upgrade.png", "升级", false, "cyan", actions.onUpgrade)
-    local navStf  = makeNavBtn("Textures/ui_hd/icons/nav_staff.png", "员工", false, "green", actions.onStaff)
-    local navMkt  = makeNavBtn("Textures/ui_hd/icons/notice.png", "宣传", false, "magenta", actions.onMarketing)
-    local navShop = makeNavBtn("Textures/ui_hd/icons/nav_shop.png", "商店", false, "gold", actions.onShop)
+    local navBiz  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_0.png", "经营", true, "gold", actions.onManage)
+    local navUpg  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_1.png", "升级", false, "cyan", actions.onUpgrade)
+    local navStf  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_2.png", "员工", false, "green", actions.onStaff)
+    local navMkt  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_3.png", "宣传", false, "magenta", actions.onMarketing)
+    local navShop = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_4.png", "商店", false, "gold", actions.onShop)
 
     refs.cashBox = UI.Panel {
         flexGrow = 1, flexBasis = 0, height = 32, paddingHorizontal = 8, gap = 4,
@@ -416,7 +416,7 @@ function HudP2.Refresh()
         end
     end
 
-    refs.compDot:SetVisible(#(d.complaints or {}) > 0)
+    refs.compDot:SetVisible(#(d.complaints or {}) > 0 or #(CafeSim.GetOpenNeeds(s) or {}) > 0)
     if refs.bossDot then refs.bossDot:SetVisible(p2.mystery ~= nil or p2.pendingBox ~= nil) end
     if refs.dailyDot then refs.dailyDot:SetVisible(DailyLucky.HasRedDot(s)) end
     local rc = p2.competitor or {}

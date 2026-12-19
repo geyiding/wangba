@@ -209,11 +209,11 @@ function HudP1.Build(actions)
     refs.actLbl  = UI.Label { text = "空闲 · 点下方开工赚钱", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
     -- 底部 5 格常驻导航（开机 / 任务 / 手机 / 技能 / 出门）
-    local navWork  = makeNavBtn("Textures/ui_hd/icons/nav_work.png", "开机", true, "gold", actions.onWork)
-    local navTask  = makeNavBtn("Textures/ui_hd/icons/nav_task.png", "任务", false, "cyan", actions.onTask, true)
-    local navPhone = makeNavBtn("Textures/ui_hd/icons/phone.png", "手机", false, "cyan", actions.onPhoneHome or actions.onPhone, true)
-    local navSkill = makeNavBtn("Textures/ui_hd/icons/nav_upgrade.png", "技能", false, "amber", actions.onSkill, true)
-    local navOut   = makeNavBtn("Textures/ui_hd/icons/nav_out.png", "出门", false, "magenta", actions.onOut)
+    local navWork  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_0.png", "开机", true, "gold", actions.onWork)
+    local navTask  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_5.png", "任务", false, "cyan", actions.onTask, true)
+    local navPhone = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_6.png", "手机", false, "cyan", actions.onPhoneHome or actions.onPhone, true)
+    local navSkill = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_1.png", "技能", false, "amber", actions.onSkill, true)
+    local navOut   = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_4.png", "出门", false, "magenta", actions.onOut)
     refs.navWork = navWork
     refs.navTask = navTask
     refs.taskDot = navTask.dot

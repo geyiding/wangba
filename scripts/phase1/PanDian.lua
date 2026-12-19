@@ -207,11 +207,22 @@ end
 local function enterPhase2AsManager(s)
     local pd = ensurePd(s)
     local p2 = s.p2
+    local firstEntry = s.phase ~= 2
     s.phase = 2
     s.chapter = 5
-    p2.cafeDay = 1
-    p2.stage = "prep"
-    p2.minute = 9 * 60
+    if firstEntry then
+        p2.cafeDay = 1
+        p2.stage = "prep"
+        p2.minute = 9 * 60
+        p2.mystery = nil
+        p2.mysteryDay = 0
+        p2.mysteryHistory = p2.mysteryHistory or {}
+        p2.mysterySeenCount = #p2.mysteryHistory
+        State.runtime.activeEvent = nil
+        State.runtime.openBossMystery = false
+        State.runtime.pendingLiveEvent = nil
+        State.runtime.chapterBanner = nil
+    end
     pd.completed = true
 
     s.records = s.records or { phase2Day = 0, graduatedDay = 0, peakValuation = 0, bestSuperStreak = 0 }

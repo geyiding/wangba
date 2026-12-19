@@ -218,6 +218,68 @@ function CafeSim.UnlockZone(s, zoneKey)
     return false
 end
 
+function CafeSim.CanStaffResolveNeed(s, needKey)
+    local p2 = s and s.p2
+    if not p2 then return false end
+    local has = {}
+    for _, st in ipairs(p2.staff or {}) do has[st.id] = true end
+    if needKey == "bar" then return CafeSim.CanAutoRestock(s) end
+    if needKey == "pc" or needKey == "periph" or needKey == "ac" then return has.tech_b == true end
+    if needKey == "service" then return has.xiaoliu_mgr or has.clerk_a end
+    if needKey == "clean" then return has.guard_d end
+    return false
+end
+
+function CafeSim.AutoResolveStaffNeeds(s)
+    local p2 = s and s.p2
+    local complaints = p2 and p2.daily and p2.daily.complaints
+    if not complaints then return 0 end
+    local resolved = 0
+    for i = #complaints, 1, -1 do
+        local c = complaints[i]
+        if CafeSim.CanStaffResolveNeed(s, c.need) then
+            table.remove(complaints, i)
+            resolved = resolved + 1
+        end
+    end
+    if resolved > 0 then
+        p2.daily.autoResolvedNeeds = (p2.daily.autoResolvedNeeds or 0) + resolved
+        State.AddLog(s, string.format("员工自动处理 %d 项店内需求", resolved))
+    end
+    return resolved
+end
+
+function CafeSim.GetStaffBenefits(s, candidateId)
+    local p2 = s and s.p2
+    local benefits = {
+        suwanqing_mgr = { autoRestock = true, autoCash = 0.85, label = "开门自动补货；打烊自动代收85%收银气泡" },
+        xiaoliu_mgr = { trafficNight = 0.10, skimRisk = 0.008, autoRestock = true, autoCash = 0.85, label = "夜间客流+10%；漏单风险降至0.8%；自动补货并代收85%" },
+        clerk_a = { autoCash = 0.85, label = "打烊自动代收85%收银气泡，减少手点气泡" },
+        tech_b = { repair = 0.50, label = "旧机故障率降低50%，每日维修费更低" },
+        barista_c = { bar = 0.12, autoRestock = true, label = "水吧销量提升；低库存自动补货" },
+        guard_d = { complaint = 0.35, label = "夜间投诉生成概率降低65%" },
+    }
+    return benefits[candidateId] or {}
+end
+
+function CafeSim.GetOpenNeeds(s)
+    local p2 = s and s.p2
+    if not p2 then return {} end
+    local needs = {}
+    local staffKeys = {}
+    for _, st in ipairs(p2.staff or {}) do staffKeys[st.id] = true end
+    for _, c in ipairs(COMPLAINT_TOPICS) do
+        local resolved = (c.need == "bar" and CafeSim.CanAutoRestock(s))
+            or (c.need == "pc" and staffKeys.tech_b)
+            or (c.need == "periph" and staffKeys.tech_b)
+            or (c.need == "ac" and staffKeys.tech_b)
+            or (c.need == "service" and (staffKeys.xiaoliu_mgr or staffKeys.clerk_a))
+            or (c.need == "clean" and staffKeys.guard_d)
+        if not resolved then needs[#needs + 1] = c end
+    end
+    return needs
+end
+
 function CafeSim.HireStaff(s, candId)
     local p2 = s.p2
     for _, st in ipairs(p2.staff) do
@@ -690,12 +752,13 @@ function CafeSim.CollectBubble(s, bubbleId, rng)
                 State.Bump(s)
                 return true, "coin"
             elseif b.kind == "mystery" then
+                local generated = false
                 if not s.p2.mystery then
-                    CafeMystery.Generate(s, rng)
+                    generated = CafeMystery.Generate(s, rng) ~= nil
                 end
                 State.runtime.openBossMystery = true
                 Audio.Play("wb_phone")
-                State.Toast("触发店内奇案！点开排查拿悬赏")
+                State.Toast(generated and "触发店内奇案！点开排查拿悬赏" or "今日奇案已经处理过了")
                 State.Bump(s)
                 return true, "mystery"
             elseif b.kind == "alert" then
@@ -892,7 +955,7 @@ function CafeSim.StepHour(s, rng)
         if r < baseAlertR then
             local topic = rng:Pick(COMPLAINT_TOPICS)
             bs[#bs + 1] = { id = id, x = sp.x, y = sp.y, kind = "alert", title = topic.title, fixCost = topic.fixCost, ttl = 14 }
-            p2.daily.complaints[#p2.daily.complaints + 1] = { title = topic.title, fixCost = topic.fixCost, repHit = topic.repHit }
+            p2.daily.complaints[#p2.daily.complaints + 1] = { title = topic.title, fixCost = topic.fixCost, repHit = topic.repHit, need = topic.need }
         elseif (not p2.mystery) and (not hasMysteryB) and r < 0.36 then
             bs[#bs + 1] = { id = id, x = sp.x, y = sp.y, kind = "mystery", label = "奇案", title = "奇案线索", ttl = 18 }
         else
@@ -902,6 +965,7 @@ function CafeSim.StepHour(s, rng)
         end
     end
 
+    CafeSim.AutoResolveStaffNeeds(s)
     CafeSim.UpdateTasks(s)
     State.Bump(s)
 end

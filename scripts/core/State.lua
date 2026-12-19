@@ -514,6 +514,9 @@ function State.New(originCfg, ngPlusMeta)
             hardBoxDayCount = 0,
             pendingBox = nil,
             mystery = nil,
+            mysteryDay = 0,
+            mysteryHistory = {},     -- 已展示案件 ID，避免短期内重复
+            mysterySeenCount = 0,
             inheritedCrew = 0,
             stage = "prep",        -- "prep" | "running" | "report"
             minute = 9 * 60,       -- 营业日 09:00..24:00
@@ -1003,6 +1006,8 @@ function State.Migrate(raw)
         base.p2.authority = base.p2.authority or 15
         base.p2.hardBoxOpenedDay = base.p2.hardBoxOpenedDay or 0
         base.p2.hardBoxDayCount = base.p2.hardBoxDayCount or 0
+        base.p2.mysteryHistory = base.p2.mysteryHistory or {}
+        base.p2.mysterySeenCount = base.p2.mysterySeenCount or #base.p2.mysteryHistory
         base.p2.inheritedCrew = base.p2.inheritedCrew or 0
         base.p2.checkinRealDate = tostring(base.p2.checkinRealDate or "")
         if type(base.p2.competitor) ~= "table" then
