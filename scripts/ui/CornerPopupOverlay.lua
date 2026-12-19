@@ -31,6 +31,7 @@ CornerPopupOverlay.PRIORITY_BY_KIND = {
     shift   = 3,
     auction = 3,
     hint    = 4,
+    staff   = 4,
     event   = 4,
     ad      = 4,
 }
@@ -147,6 +148,17 @@ local KIND_STYLE = {
         openVar = "cyan",
         fillCol = UITheme.C.cyan,
     },
+    staff = {
+        defaultTag = "员工汇报",
+        defaultIcon = "Textures/ui_hd/portraits/npc_suwanqing.png",
+        accent = "gold",
+        tagBg = { 28, 92, 152, 240 },
+        tagCol = UITheme.C.gold,
+        openTxt = "执行",
+        closeTxt = "暂不",
+        openVar = "gold",
+        fillCol = UITheme.C.cyan,
+    },
     esports = {
         defaultTag = "电竞赛事 · 即将开打",
         defaultIcon = "Textures/ui_hd/phone_apps/app_esports.png",
@@ -200,18 +212,18 @@ function CornerPopupOverlay.Build()
     }
     refs.subLbl = UI.Label {
         text = "", fontSize = 10.5, color = UITheme.C.textSub,
-        width = "100%", whiteSpace = "nowrap", overflow = "hidden",
+        width = "100%", whiteSpace = "normal", lineHeight = 1.25, overflow = "hidden",
     }
 
     refs.btnOpen = UITheme.Button {
-        text = "打开", variant = "gold", flexGrow = 1.2, flexBasis = 0, height = 30, fontSize = 12, fontWeight = "bold", paddingHorizontal = 4,
+        text = "打开", variant = "gold", flexGrow = 1.38, flexBasis = 0, height = 30, fontSize = 11.5, fontWeight = "bold", paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             CornerPopupOverlay.OpenCurrent()
         end,
     }
     refs.btnClose = UITheme.Button {
-        text = "关闭", variant = "slate", flexGrow = 0.85, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 4,
+        text = "关闭", variant = "slate", flexGrow = 0.62, flexBasis = 0, height = 30, fontSize = 11.5, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             CornerPopupOverlay.Dismiss(true)
@@ -228,7 +240,7 @@ function CornerPopupOverlay.Build()
 
     refs.cardBg = UITheme.NineSlice { preset = "panel", accent = "gold" }
     card_ = UI.Panel {
-        position = "absolute", right = 8, bottom = 78, width = 248,
+        position = "absolute", right = 8, bottom = 78, width = 276,
         padding = 9, gap = 5, flexDirection = "column",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
@@ -269,23 +281,23 @@ local function presentPayload(payload)
         if card_ then
             card_:SetStyle({ bottom = tonumber(payload.bottomOffset) or 78 })
         end
-        refs.tagPill:SetStyle({ backgroundColor = ks.tagBg })
+        refs.tagPill:SetStyle({ backgroundColor = payload.tagBg or ks.tagBg })
         refs.tagLbl:SetText(payload.tag or ks.defaultTag)
         refs.titleLbl:SetText(payload.title or "突发动态")
-        refs.titleLbl:SetFontColor(ks.tagCol)
+        refs.titleLbl:SetFontColor(payload.titleCol or ks.tagCol)
         refs.subLbl:SetText(payload.sub or "")
 
         local iconSrc = (payload.icon and payload.icon ~= "") and payload.icon or ks.defaultIcon
         setVis(refs.thumbWrap, true)
         refs.thumbImg:SetSource(iconSrc)
         if refs.cardBg then
-            refs.cardBg:SetPreset("panel", nil, 1.0, ks.accent)
+            refs.cardBg:SetPreset("panel", nil, 1.0, payload.accent or ks.accent)
         end
 
         refs.btnOpen:SetLabel(payload.openLabel or ks.openTxt)
-        refs.btnOpen:SetVariant(ks.openVar)
+        refs.btnOpen:SetVariant(payload.openVar or ks.openVar)
         refs.btnClose:SetLabel(payload.closeLabel or ks.closeTxt)
-        refs.timerFill:SetStyle({ width = "100%", backgroundColor = ks.fillCol })
+        refs.timerFill:SetStyle({ width = "100%", backgroundColor = payload.fillCol or ks.fillCol })
 
         overlay_:SetVisible(true)
         Audio.Play(payload.kind == "sys" and "wb_alert" or "wb_phone")

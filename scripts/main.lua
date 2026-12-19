@@ -1137,6 +1137,7 @@ function Start()
         SaveService = SaveService,
         AudioService = Audio,
         CafeSim = CafeSim,
+        CafeGuidance = CafeGuidance,
         CafeMystery = CafeMystery,
         Competitor = Competitor,
         Expansion = Expansion,
@@ -1754,59 +1755,107 @@ function HandleUpdate(eventType, eventData)
         }, modalBlocksPopup)
         end
     end
+    if sNow and sNow.phase == 2 then
+        if modalBlocksPopup then
+            rt.p2WasModalBlocked = true
+        else
+            if rt.p2WasModalBlocked then
+                rt.p2WasModalBlocked = false
+                if rt.activeP2Guide and CornerPopupOverlay.IsOpen()
+                    and not CafeGuidance.IsStillValid(sNow, rt.activeP2Guide) then
+                    CornerPopupOverlay.ClearByKey(rt.activeP2Guide.dedupeKey)
+                    rt.activeP2Guide = nil
+                end
+                rt.p2NudgeCooldown = math.min(rt.p2NudgeCooldown or 2.5, 2.5)
+            end
+            if rt.activeP2Guide and CornerPopupOverlay.IsOpen() then
+                local curPayload = CornerPopupOverlay.GetCurrentPayload()
+                if not curPayload or curPayload.dedupeKey ~= rt.activeP2Guide.dedupeKey then
+                    rt.activeP2Guide = nil
+                elseif not CafeGuidance.IsStillValid(sNow, rt.activeP2Guide) then
+                    CornerPopupOverlay.ClearByKey(rt.activeP2Guide.dedupeKey)
+                    rt.activeP2Guide = nil
+                    rt.p2NudgeCooldown = math.min(rt.p2NudgeCooldown or 2.0, 2.0)
+                end
+            end
+        end
+    end
     if sNow and sNow.phase == 2 and not modalBlocksPopup and not AdService.IsInFlight()
         and not rt.pendingCornerAd
         and not sNow.paused and (sNow.p2.stage == "prep" or sNow.p2.stage == "report" or sNow.p2.stage == "running") then
+        rt.p2ElapsedSec = (rt.p2ElapsedSec or 0) + dt
         if rt.p2NudgeDay ~= sNow.day then
             rt.p2NudgeDay = sNow.day
             rt.p2NudgeSeen = {}
-            rt.p2NudgeCooldown = 8.0
+            rt.p2MicroDay = sNow.day
+            rt.p2MicroCount = 0
+            rt.p2MicroUsed = {}
+            rt.p2NudgeCooldown = math.min(rt.p2NudgeCooldown or 3.5, 3.5)
         end
+        rt.p2DismissedUntil = rt.p2DismissedUntil or {}
         local popupReady = not CornerPopupOverlay.IsOpen() and CornerPopupOverlay.GetQueueSize() == 0
-        if popupReady then rt.p2NudgeCooldown = (rt.p2NudgeCooldown or 0) - dt end
+        if popupReady then
+            rt.activeP2Guide = nil
+            rt.p2NudgeCooldown = (rt.p2NudgeCooldown or 0) - dt
+        end
         if popupReady and (rt.p2NudgeCooldown or 0) <= 0 then
             rt.p2NudgeIndex = (rt.p2NudgeIndex or 0) + 1
-            local guide = CafeGuidance.Make(sNow, rt.p2NudgeIndex, rt.p2NudgeSeen)
-            if not guide then
-                rt.p2NudgeSeen = {}
-                rt.p2NudgeIndex = 1
-                guide = CafeGuidance.Make(sNow, rt.p2NudgeIndex, rt.p2NudgeSeen)
-            end
+            local guide = CafeGuidance.Make(sNow, rt.p2NudgeIndex, rt.p2DismissedUntil, rt.p2ElapsedSec, rt)
             if guide then
-                local function markGuideSeen()
-                    rt.p2NudgeSeen = rt.p2NudgeSeen or {}
-                    rt.p2NudgeSeen[guide.key] = true
-                end
+                rt.activeP2Guide = guide
                 CornerPopupOverlay.Enqueue({
-                    kind = "hint", priority = guide.priority, dedupeKey = guide.dedupeKey,
-                    tag = guide.tag, title = guide.title, sub = guide.sub, icon = guide.icon,
-                    openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
+                    kind = guide.kind or "staff",
+                    priority = guide.priority,
+                    dedupeKey = guide.dedupeKey,
+                    tag = guide.tag,
+                    title = guide.title,
+                    sub = guide.sub,
+                    icon = guide.icon,
+                    openLabel = guide.openLabel,
+                    closeLabel = guide.closeLabel,
+                    duration = guide.duration,
                     bottomOffset = 146,
+                    accent = guide.accent,
+                    openVar = guide.openVar,
+                    tagBg = guide.tagBg,
+                    titleCol = guide.titleCol,
                     onOpen = function()
+                        rt.activeP2Guide = nil
                         local latest = GameEngine.state
                         if latest and latest.phase == 2 then
-                            local ok = CafeGuidance.Resolve(latest, guide, GameEngine.rng)
+                            local ok, meta = CafeGuidance.Resolve(latest, guide, GameEngine.rng, SaveService.prefs, rt)
                             if ok then
-                                markGuideSeen()
-                                SaveService.MarkDirty(latest)
+                                SaveService.SavePrefs()
+                                SaveService.MarkDirty(latest, true)
+                                if meta and meta.submitLb then
+                                    LeaderboardService.SubmitProgress(latest, true)
+                                end
+                                SyncScreens()
+                                rt.p2NudgeCooldown = guide.cooldownAfter or 5.0
                             else
-                                rt.p2NudgeSeen = rt.p2NudgeSeen or {}
-                                rt.p2NudgeSeen[guide.key] = nil
-                                rt.p2NudgeCooldown = 8.0
+                                rt.p2NudgeCooldown = 3.0
                             end
-                            RefreshAllHud()
+                            RefreshAllHud(true)
                         end
                     end,
-                    onDismiss = markGuideSeen,
+                    onDismiss = function()
+                        rt.activeP2Guide = nil
+                        rt.p2DismissedUntil = rt.p2DismissedUntil or {}
+                        rt.p2DismissedUntil[guide.dismissKey or guide.key] = (rt.p2ElapsedSec or 0) + (guide.dismissCooldown or 55.0)
+                        rt.p2NudgeCooldown = 6.0
+                    end,
                 }, false)
-                rt.p2NudgeCooldown = guide.cooldownAfter or 16
+                rt.p2NudgeCooldown = guide.cooldownAfter or 5.5
             else
-                rt.p2NudgeCooldown = 18
+                rt.p2NudgeCooldown = 10.0
             end
         end
     elseif sNow and sNow.phase ~= 2 then
+        rt.activeP2Guide = nil
+        rt.p2DismissedUntil = {}
+        rt.p2WasModalBlocked = false
         rt.p2NudgeSeen = {}
-        rt.p2NudgeCooldown = 10
+        rt.p2NudgeCooldown = 4.0
     end
 
     if rt.pendingRedPacketDrop then

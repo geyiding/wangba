@@ -144,6 +144,21 @@ function CafeSim.AdjustPrice(s, zone, slot, delta)
     return true
 end
 
+function CafeSim.GetWillingPrices(s)
+    local p2 = s and s.p2
+    if not p2 then
+        return { hall = 6.5, esports = 14.0, booth = 22.5 }
+    end
+    local upg = p2.upgrades or {}
+    local periphLv = upg.periph or 1
+    local rep = p2.reputation or 3.0
+    return {
+        hall    = 4.8  + (upg.pc or 1) * 1.3 + periphLv * 0.45 + (rep - 3.0) * 1.2,
+        esports = 10.5 + (upg.pc or 1) * 1.8 + (upg.monitor or 0) * 1.2 + periphLv * 0.65 + (rep - 3.0) * 1.6,
+        booth   = 18.0 + (upg.pc or 1) * 2.2 + (upg.chair or 0) * 1.4 + periphLv * 0.90 + (rep - 3.0) * 2.0,
+    }
+end
+
 function CafeSim.GainXP(s, amount)
     local p2 = s.p2
     p2.xp = (p2.xp or 0) + amount
@@ -888,9 +903,10 @@ function CafeSim.StepHour(s, rng)
         end
         return math.max(0.18, 1.0 - (p - maxW) * 0.14)
     end
-    local maxWHall = 4.8 + (p2.upgrades.pc or 1) * 1.3 + periphLv * 0.45 + (p2.reputation - 3.0) * 1.2
-    local maxWEsp  = 10.5 + (p2.upgrades.pc or 1) * 1.8 + (p2.upgrades.monitor or 0) * 1.2 + periphLv * 0.65 + (p2.reputation - 3.0) * 1.6
-    local maxWBo   = 18.0 + (p2.upgrades.pc or 1) * 2.2 + (p2.upgrades.chair or 0) * 1.4 + periphLv * 0.9 + (p2.reputation - 3.0) * 2.0
+    local willing = CafeSim.GetWillingPrices(s)
+    local maxWHall = willing.hall
+    local maxWEsp  = willing.esports
+    local maxWBo   = willing.booth
 
     local dHall = baseDemand * 0.56 * calcAccept(hallP, maxWHall)
     local dEsp  = baseDemand * 0.30 * calcAccept(esP, maxWEsp)
