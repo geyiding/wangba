@@ -1754,86 +1754,73 @@ function HandleUpdate(eventType, eventData)
         }, modalBlocksPopup)
         end
     end
-    if sNow and sNow.phase == 2 and not modalBlocksPopup and not AdService.IsInFlight() then
+    if sNow and sNow.phase == 2 and not modalBlocksPopup and not AdService.IsInFlight()
+        and not sNow.paused and (sNow.p2.stage == "prep" or sNow.p2.stage == "report" or sNow.p2.stage == "running") then
+        if rt.p2NudgeDay ~= sNow.day then
+            rt.p2NudgeDay = sNow.day
+            rt.p2NudgeSeen = {}
+            rt.p2NudgeCooldown = 12.0
+        end
         local popupReady = not CornerPopupOverlay.IsOpen() and CornerPopupOverlay.GetQueueSize() == 0
         if popupReady then rt.p2NudgeCooldown = (rt.p2NudgeCooldown or 0) - dt end
         if popupReady and (rt.p2NudgeCooldown or 0) <= 0 then
             rt.p2NudgeIndex = (rt.p2NudgeIndex or 0) + 1
-            local guide = CafeGuidance.Make(sNow, rt.p2NudgeIndex)
-            if guide then
-            if guide.mysteryId and sNow.p2.mystery and sNow.p2.mystery.id == guide.mysteryId
-                and (sNow.p2.mystery.solved or sNow.p2.mystery.failed) then
-                CornerPopupOverlay.Enqueue({
-                    kind = "hint", priority = guide.priority, dedupeKey = guide.dedupeKey,
-                    tag = guide.tag, title = guide.title, sub = guide.sub, icon = guide.icon,
-                    openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
-                    bottomOffset = 146, contentNudge = true,
-                    onDismiss = function()
-                        local latest = GameEngine.state
-                        local current = latest and latest.p2 and latest.p2.mystery
-                        if latest and current and current.id == guide.mysteryId and (current.solved or current.failed) then
-                            CafeMystery.Clear(latest)
-                            local bubbles = latest.p2.daily and latest.p2.daily.bubbles or {}
-                            for i = #bubbles, 1, -1 do
-                                if bubbles[i].kind == "mystery" then table.remove(bubbles, i) end
-                            end
-                            SaveService.MarkDirty(latest)
-                            RefreshAllHud()
-                        end
-                    end,
-                    onOpen = function()
-                        local latest = GameEngine.state
-                        local current = latest and latest.p2 and latest.p2.mystery
-                        if latest and current and current.id == guide.mysteryId and (current.solved or current.failed) then
-                            CafeMystery.Clear(latest)
-                            local bubbles = latest.p2.daily and latest.p2.daily.bubbles or {}
-                            for i = #bubbles, 1, -1 do
-                                if bubbles[i].kind == "mystery" then table.remove(bubbles, i) end
-                            end
-                            SaveService.MarkDirty(latest)
-                            RefreshAllHud()
-                        end
-                    end,
-                }, false)
-                rt.p2NudgeCooldown = guide.cooldownAfter or 26
-            elseif guide.route == "case_resolved" then
-                rt.p2NudgeCooldown = 26
-            elseif guide.route == "mystery" and sNow.p2.mystery then
-                CornerPopupOverlay.Enqueue({
-                    kind = "hint", priority = guide.priority, dedupeKey = guide.dedupeKey,
-                    tag = guide.tag, title = guide.title, sub = guide.sub, icon = guide.icon,
-                    openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
-                    bottomOffset = 146, contentNudge = true,
-                    onOpen = function()
-                        ModalRouter.OpenBossOps(2)
-                        RefreshAllHud()
-                    end,
-                }, false)
-                rt.p2NudgeCooldown = guide.cooldownAfter or 22
-            else
-                CornerPopupOverlay.Enqueue({
-                    kind = "hint", priority = guide.priority, dedupeKey = guide.dedupeKey,
-                    tag = guide.tag, title = guide.title, sub = guide.sub, icon = guide.icon,
-                    openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
-                    bottomOffset = 146, contentNudge = true,
-                    onOpen = function()
-                        if guide.route == "business" or guide.route == "pricing" or guide.route == "manage" then
-                            ModalRouter.OpenManage(1)
-                        elseif guide.route == "staff" then ModalRouter.OpenStaff()
-                        elseif guide.route == "complaints" then ModalRouter.OpenComplaints()
-                        elseif guide.route == "shop" then ModalRouter.OpenShop()
-                        elseif guide.route == "upgrade" then ModalRouter.OpenUpgrade()
-                        elseif guide.route == "marketing" then ModalRouter.OpenMarketing()
-                        elseif guide.route == "shares" then ModalRouter.OpenChapterGoal() end
-                        RefreshAllHud()
-                    end,
-                }, false)
-                rt.p2NudgeCooldown = guide.cooldownAfter or 30
+            local guide = CafeGuidance.Make(sNow, rt.p2NudgeIndex, rt.p2NudgeSeen)
+            if not guide then
+                rt.p2NudgeSeen = {}
+                rt.p2NudgeIndex = 1
+                guide = CafeGuidance.Make(sNow, rt.p2NudgeIndex, rt.p2NudgeSeen)
             end
+            if guide then
+                local function markGuideSeen()
+                    rt.p2NudgeSeen = rt.p2NudgeSeen or {}
+                    rt.p2NudgeSeen[guide.key] = true
+                end
+                CornerPopupOverlay.Enqueue({
+                    kind = "hint", priority = guide.priority, dedupeKey = guide.dedupeKey,
+                    tag = guide.tag, title = guide.title, sub = guide.sub, icon = guide.icon,
+                    openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
+                    bottomOffset = 146,
+                    onOpen = function()
+                        markGuideSeen()
+                        local latest = GameEngine.state
+                        local latest = GameEngine.state
+                        if latest and latest.phase == 2 then
+                            if guide.action == "resolve_complaint" and guide.data and guide.data.title then
+                                latest.p2.daily = latest.p2.daily or {}
+                                latest.p2.daily.complaints = latest.p2.daily.complaints or {}
+                                local matched = nil
+                                for index, complaint in ipairs(latest.p2.daily.complaints) do
+                                    if complaint.title == guide.data.title then matched = index; break end
+                                end
+                                if not matched and guide.data.cost and (latest.cash or 0) >= guide.data.cost then
+                                    latest.p2.daily.complaints[#latest.p2.daily.complaints + 1] = {
+                                        title = guide.data.title, fixCost = guide.data.cost, repHit = 0,
+                                    }
+                                    matched = #latest.p2.daily.complaints
+                                end
+                                if matched and latest.p2.stage == "running"
+                                    and CafeGuidance.Resolve(latest, guide, GameEngine.rng) then
+                                    SaveService.MarkDirty(latest)
+                                    RefreshAllHud()
+                                elseif not matched then
+                                    rt.p2NudgeSeen[guide.key] = nil
+                                end
+                            elseif CafeGuidance.Resolve(latest, guide, GameEngine.rng) then
+                                SaveService.MarkDirty(latest)
+                                RefreshAllHud()
+                            end
+                        end
+                    end,
+                    onDismiss = markGuideSeen,
+                }, false)
+                rt.p2NudgeCooldown = guide.cooldownAfter or 28
+            else
+                rt.p2NudgeCooldown = 30
             end
         end
     elseif sNow and sNow.phase ~= 2 then
-        rt.pendingP2Nudge = nil
+        rt.p2NudgeSeen = {}
         rt.p2NudgeCooldown = 16
     end
 

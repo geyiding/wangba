@@ -576,14 +576,13 @@ function ModalRouter.OpenStaff()
                 local nextNet = hired and baseNet or State.EstimateP2DailyNet(s, { hireId = c.id })
                 local benefits = CafeSim.GetStaffBenefits(s, c.id)
                 local needText = benefits.label or c.desc
-                local fxTxt = hired
-                    and ((c.role .. " · 能力" .. c.skill) .. "\n" .. needText)
-                    or string.format("%s · 日均¥%d→¥%d\n%s", c.role, baseNet, nextNet, needText)
+                local detail = c.role .. " · 能力" .. c.skill
+                if not hired then detail = detail .. string.format(" · 日均¥%d→¥%d", baseNet, nextNet) end
                 out[#out + 1] = {
                     id = c.id, hired = hired, icon = c.icon, name = c.name,
                     num = hired and (isFree and "留任·0薪" or "在岗") or (isFree and "0日薪(留任)" or ("¥" .. c.wage .. "/日")),
-                    fx = fxTxt,
-                    desc = c.desc, action = hired and "解聘" or (isFree and "免费上岗" or ("聘用(¥" .. fee .. ")")),
+                    desc = detail .. "\n" .. needText,
+                    action = hired and "解除雇用" or (isFree and "免费上岗" or ("聘用(¥" .. fee .. ")")),
                     disabled = (not hired) and (s.cash < fee),
                 }
             end

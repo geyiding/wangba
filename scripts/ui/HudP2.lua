@@ -161,7 +161,8 @@ function HudP2.Build(actions)
         }
     end
 
-    local btnNotice = makeRightBtn("Textures/ui_hd/icons/cafe/bell.jpg", "公告", false, "cyan", actions.onNotice)
+    local btnNotice = makeRightBtn("Textures/ui_hd/icons/cafe/bell.jpg", "公告", true, "cyan", actions.onNotice)
+    refs.noticeDot = btnNotice.dot
     local btnComp   = makeRightBtn("Textures/ui_hd/icons/cafe/complaint.jpg", "投诉", true, "magenta", actions.onComplaints)
     local btnReport = makeRightBtn("Textures/ui_hd/icons/cafe/report.jpg", "日报", false, "gold", actions.onReport)
     refs.compDot = btnComp.dot
@@ -422,7 +423,8 @@ function HudP2.Refresh()
     local rc = p2.competitor or {}
     if refs.rivalDot then refs.rivalDot:SetVisible(rc.active and (not rc.acquired) and ((rc.priceWarDays or 0) > 0 or (rc.reviewAttackDays or 0) > 0)) end
     refs.checkinDot:SetVisible(CafeSim.CanClaimCheckinToday(s))
-    refs.settingsDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs))
+    if refs.settingsDot then refs.settingsDot:SetVisible(false) end
+    if refs.noticeDot then refs.noticeDot:SetVisible(UpdateNotes.HasUnread(s, SaveService.prefs)) end
 
     refs.dayLbl:SetText(string.format("营%d天 %s·%dx", math.floor(p2.cafeDay or 1), Clock.FormatTime(p2.minute), math.floor(s.speedMul or 1)))
     if p2.stage == "prep" then

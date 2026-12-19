@@ -142,8 +142,8 @@ local KIND_STYLE = {
         accent = "cyan",
         tagBg = { 26, 98, 152, 235 },
         tagCol = UITheme.C.cyan,
-        openTxt = "看看",
-        closeTxt = "自己研究",
+        openTxt = "确定",
+        closeTxt = "暂不",
         openVar = "cyan",
         fillCol = UITheme.C.cyan,
     },
@@ -283,7 +283,7 @@ local function presentPayload(payload)
         end
 
         refs.btnOpen:SetLabel(payload.openLabel or ks.openTxt)
-        refs.btnOpen:SetVariant(ks.openVar)
+        refs.btnOpen:SetVariant(payload.openVariant or ks.openVar)
         refs.btnClose:SetLabel(payload.closeLabel or ks.closeTxt)
         refs.timerFill:SetStyle({ width = "100%", backgroundColor = ks.fillCol })
 
