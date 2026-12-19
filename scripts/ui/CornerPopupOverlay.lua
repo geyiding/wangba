@@ -22,8 +22,7 @@ local seqCounter_ = 0
 local lastTimerPct_ = -1
 
 CornerPopupOverlay.COOLDOWN_SEC = 6.0
-
-local PRIORITY_BY_KIND = {
+CornerPopupOverlay.PRIORITY_BY_KIND = {
     sys     = 1,
     esports = 1,
     live    = 1,
@@ -31,6 +30,7 @@ local PRIORITY_BY_KIND = {
     sniper  = 2,
     shift   = 3,
     auction = 3,
+    hint    = 4,
     event   = 4,
     ad      = 4,
 }
@@ -135,6 +135,17 @@ local KIND_STYLE = {
         closeTxt = "略过",
         openVar = "gold",
         fillCol = UITheme.C.gold,
+    },
+    hint = {
+        defaultTag = "经营提示",
+        defaultIcon = "Textures/ui_hd/icons/nav_sheet/nav_0.png",
+        accent = "cyan",
+        tagBg = { 26, 98, 152, 235 },
+        tagCol = UITheme.C.cyan,
+        openTxt = "看看",
+        closeTxt = "自己研究",
+        openVar = "cyan",
+        fillCol = UITheme.C.cyan,
     },
     esports = {
         defaultTag = "电竞赛事 · 即将开打",
@@ -285,7 +296,7 @@ end
 local function normalizePayload(payload)
     local p = {}
     for k, v in pairs(payload) do p[k] = v end
-    p.priority = tonumber(p.priority) or PRIORITY_BY_KIND[p.kind] or 4
+    p.priority = tonumber(p.priority) or CornerPopupOverlay.PRIORITY_BY_KIND[p.kind] or 4
     p.dedupeKey = p.dedupeKey or ((p.kind or "ad") .. ":" .. (p.title or ""))
     seqCounter_ = seqCounter_ + 1
     p._seq = seqCounter_

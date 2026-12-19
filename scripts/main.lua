@@ -37,6 +37,7 @@ local CafeSim = require("phase2/CafeSim")
 local CafeMystery = require("phase2/CafeMystery")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
+local CafeGuidance = require("phase2/CafeGuidance")
 local SceneView = require("ui/SceneView")
 local TitleScreen = require("ui/TitleScreen")
 local HudP1 = require("ui/HudP1")
@@ -93,6 +94,8 @@ local toastPanel_, toastLbl_
 local lastToastModal = false
 local bannerPanel_, bannerTitle_, bannerSub_
 local phase2TransitionPanel_, phase2TransitionTitle_, phase2TransitionSub_, phase2TransitionArt_, phase2TransitionFinish_
+local p2ContentNudgeCooldown_ = 16.0
+local p2ContentNudgeIndex_ = 0
 local lastToastText = ""
 
 local function ApplyPortraitOrientation()
@@ -1702,6 +1705,9 @@ function HandleUpdate(eventType, eventData)
     if rt.pendingCornerAd then
         local ad = rt.pendingCornerAd
         rt.pendingCornerAd = nil
+        if sNow and sNow.phase == 2 and CornerPopupOverlay.IsOpen() then
+            rt.pendingCornerAd = ad
+        else
         CornerAds.NotifyAdPopupShown()
         CornerPopupOverlay.Enqueue({
             kind = "ad",
@@ -1746,7 +1752,91 @@ function HandleUpdate(eventType, eventData)
                 end)
             end,
         }, modalBlocksPopup)
+        end
     end
+    if sNow and sNow.phase == 2 and not modalBlocksPopup and not AdService.IsInFlight() then
+        local popupReady = not CornerPopupOverlay.IsOpen() and CornerPopupOverlay.GetQueueSize() == 0
+        if popupReady then rt.p2NudgeCooldown = (rt.p2NudgeCooldown or 0) - dt end
+        if popupReady and (rt.p2NudgeCooldown or 0) <= 0 then
+            rt.p2NudgeIndex = (rt.p2NudgeIndex or 0) + 1
+            local guide = CafeGuidance.Make(sNow, rt.p2NudgeIndex)
+            if guide then
+            if guide.mysteryId and sNow.p2.mystery and sNow.p2.mystery.id == guide.mysteryId
+                and (sNow.p2.mystery.solved or sNow.p2.mystery.failed) then
+                CornerPopupOverlay.Enqueue({
+                    kind = "hint", priority = guide.priority, dedupeKey = guide.dedupeKey,
+                    tag = guide.tag, title = guide.title, sub = guide.sub, icon = guide.icon,
+                    openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
+                    bottomOffset = 146, contentNudge = true,
+                    onDismiss = function()
+                        local latest = GameEngine.state
+                        local current = latest and latest.p2 and latest.p2.mystery
+                        if latest and current and current.id == guide.mysteryId and (current.solved or current.failed) then
+                            CafeMystery.Clear(latest)
+                            local bubbles = latest.p2.daily and latest.p2.daily.bubbles or {}
+                            for i = #bubbles, 1, -1 do
+                                if bubbles[i].kind == "mystery" then table.remove(bubbles, i) end
+                            end
+                            SaveService.MarkDirty(latest)
+                            RefreshAllHud()
+                        end
+                    end,
+                    onOpen = function()
+                        local latest = GameEngine.state
+                        local current = latest and latest.p2 and latest.p2.mystery
+                        if latest and current and current.id == guide.mysteryId and (current.solved or current.failed) then
+                            CafeMystery.Clear(latest)
+                            local bubbles = latest.p2.daily and latest.p2.daily.bubbles or {}
+                            for i = #bubbles, 1, -1 do
+                                if bubbles[i].kind == "mystery" then table.remove(bubbles, i) end
+                            end
+                            SaveService.MarkDirty(latest)
+                            RefreshAllHud()
+                        end
+                    end,
+                }, false)
+                rt.p2NudgeCooldown = guide.cooldownAfter or 26
+            elseif guide.route == "case_resolved" then
+                rt.p2NudgeCooldown = 26
+            elseif guide.route == "mystery" and sNow.p2.mystery then
+                CornerPopupOverlay.Enqueue({
+                    kind = "hint", priority = guide.priority, dedupeKey = guide.dedupeKey,
+                    tag = guide.tag, title = guide.title, sub = guide.sub, icon = guide.icon,
+                    openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
+                    bottomOffset = 146, contentNudge = true,
+                    onOpen = function()
+                        ModalRouter.OpenBossOps(2)
+                        RefreshAllHud()
+                    end,
+                }, false)
+                rt.p2NudgeCooldown = guide.cooldownAfter or 22
+            else
+                CornerPopupOverlay.Enqueue({
+                    kind = "hint", priority = guide.priority, dedupeKey = guide.dedupeKey,
+                    tag = guide.tag, title = guide.title, sub = guide.sub, icon = guide.icon,
+                    openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
+                    bottomOffset = 146, contentNudge = true,
+                    onOpen = function()
+                        if guide.route == "business" or guide.route == "pricing" or guide.route == "manage" then
+                            ModalRouter.OpenManage(1)
+                        elseif guide.route == "staff" then ModalRouter.OpenStaff()
+                        elseif guide.route == "complaints" then ModalRouter.OpenComplaints()
+                        elseif guide.route == "shop" then ModalRouter.OpenShop()
+                        elseif guide.route == "upgrade" then ModalRouter.OpenUpgrade()
+                        elseif guide.route == "marketing" then ModalRouter.OpenMarketing()
+                        elseif guide.route == "shares" then ModalRouter.OpenChapterGoal() end
+                        RefreshAllHud()
+                    end,
+                }, false)
+                rt.p2NudgeCooldown = guide.cooldownAfter or 30
+            end
+            end
+        end
+    elseif sNow and sNow.phase ~= 2 then
+        rt.pendingP2Nudge = nil
+        rt.p2NudgeCooldown = 16
+    end
+
     if rt.pendingRedPacketDrop then
         local rpd = rt.pendingRedPacketDrop
         rt.pendingRedPacketDrop = nil
