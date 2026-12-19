@@ -826,7 +826,13 @@ local function BuildRootUI()
     local taskOverlay = TaskModal.Build(function() return GameEngine.state end, {
         onAction = function(meta)
             if meta and meta.enteredPhase2 then
-                SyncScreens()
+                if not (GameEngine.state and GameEngine.state._phase2CeremonyShown) then
+                    GameEngine.state._phase2CeremonyShown = true
+                    PlayPhase2Transition(function()
+                        SyncScreens()
+                        RefreshAllHud()
+                    end)
+                end
             end
             RefreshAllHud()
         end,
