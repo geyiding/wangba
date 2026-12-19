@@ -30,9 +30,9 @@ RedeemCodes.CODES = {
     },
     WANGBA10W = {
         title = "网吧无限补给",
-        gold = 10,
+        cash = 100000,
         repeatable = true,
-        desc = "获赠 10万无色金币（可无限领取）",
+        desc = "获赠现金 ¥100,000（可无限领取）",
     },
 }
 
