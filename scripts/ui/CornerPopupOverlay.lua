@@ -283,7 +283,7 @@ local function presentPayload(payload)
         end
 
         refs.btnOpen:SetLabel(payload.openLabel or ks.openTxt)
-        refs.btnOpen:SetVariant(payload.openVariant or ks.openVar)
+        refs.btnOpen:SetVariant(ks.openVar)
         refs.btnClose:SetLabel(payload.closeLabel or ks.closeTxt)
         refs.timerFill:SetStyle({ width = "100%", backgroundColor = ks.fillCol })
 

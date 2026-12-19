@@ -1613,30 +1613,54 @@ function State.EstimateP2DailyNet(s, override)
 
     local hwScore = (upg.pc or 1) * 0.22 + (upg.monitor or 0) * 0.14 + (upg.chair or 0) * 0.12
         + (upg.ac or 0) * 0.12 + (upg.net or 0) * 0.14 + (upg.periph or 1) * 0.08
+    local hasStaff = {}
+    local hadAutoCash = false
+    local wages = 0
+    for _, st in ipairs(p2.staff or {}) do
+        hasStaff[st.id] = true
+        if st.id == "suwanqing_mgr" or st.id == "xiaoliu_mgr" or st.id == "clerk_a" then
+            hadAutoCash = true
+        end
+        wages = wages + (st.wage or 120)
+    end
+    local hiredNew = false
+    if override.hireId and (not hasStaff[override.hireId]) and Phase2Data.STAFF_CANDIDATES then
+        for _, c in ipairs(Phase2Data.STAFF_CANDIDATES) do
+            if c.id == override.hireId then
+                hasStaff[c.id] = true
+                hiredNew = true
+                local isFreeRetain = (c.id == "suwanqing_mgr" and p2.suwanqingRetained)
+                if not isFreeRetain then wages = wages + (c.wage or 120) end
+                break
+            end
+        end
+    end
+
     local rep = (p2.reputation or 3.2) + (upg.decor or 0) * 0.12 + (upg.ac or 0) * 0.08
     local repMul = 0.55 + rep * 0.22
     local occ = math.max(0.25, math.min(0.88, 0.34 * repMul * (0.7 + hwScore * 0.35)))
+    if hasStaff.xiaoliu_mgr then occ = math.min(0.88, occ * 1.05) end
     local seatedAvg = cap * occ
     local activeHours = 15
 
     local seatRev = seatedAvg * wAvgP * activeHours * (zones.lounge and 1.12 or 1.0)
-    local barRate = zones.bar and 0.45 or 0.25
+    local barRate = (zones.bar and 0.45 or 0.25) + (hasStaff.barista_c and 0.12 or 0)
     local barBoost = 1.0 + (upg.kitchen or 0) * 0.08
     local barRev = seatedAvg * barRate * 7.2 * barBoost * activeHours
 
-    local wages = 0
-    for _, st in ipairs(p2.staff or {}) do wages = wages + (st.wage or 120) end
-    if override.hireId and Phase2Data.STAFF_CANDIDATES then
-        for _, c in ipairs(Phase2Data.STAFF_CANDIDATES) do
-            if c.id == override.hireId then wages = wages + (c.wage or 120); break end
-        end
+    local autoCashBonus = 0
+    if (hasStaff.suwanqing_mgr or hasStaff.xiaoliu_mgr or hasStaff.clerk_a) then
+        if hadAutoCash or hiredNew then autoCashBonus = 180 end
     end
+    local guardBonus = hasStaff.guard_d and 90 or 0
+
     local rent = 320 + (expLv >= 2 and 260 or 0)
     local failRate = ((upg.pc or 1) == 1) and 0.04 or 0.015
     if (upg.diskless or 1) >= 2 then failRate = failRate * 0.4 end
+    if hasStaff.tech_b then failRate = failRate * 0.5 end
     local repair = math.floor(cap * failRate * 140)
     local util = math.floor(140 + seatedAvg * 6 + ((upg.ac or 1) >= 2 and 60 or 30))
-    local estNet = seatRev + barRev - wages - rent - repair - util
+    local estNet = seatRev + barRev + autoCashBonus + guardBonus - wages - rent - repair - util
     local sharePct = (s.pandian and s.pandian.sharePct) or 100
     if estNet > 0 and sharePct < 100 then
         local cutRate = (sharePct > 50) and 0.12 or math.max(0.15, (100 - sharePct) / 100 * 0.38)
@@ -1741,7 +1765,8 @@ State.runtime = {
     pendingEsportsNotice = nil,
     pendingOfflineReport = nil,
     pendingCornerAd = nil,
-    p2NudgeCooldown = 12.0,
+    p2NudgeCooldown = 8.0,
+    p2NudgeIndex = 0,
     p2NudgeDay = 0,
     p2NudgeSeen = {},
     sceneFlash = nil,
@@ -1780,7 +1805,8 @@ function State.ClearRuntime()
     State.runtime.lastSleepScene = nil
     State.runtime.pendingCornerAd = nil
     State.runtime.pendingOfflineReport = nil
-    State.runtime.p2NudgeCooldown = 12.0
+    State.runtime.p2NudgeCooldown = 8.0
+    State.runtime.p2NudgeIndex = 0
     State.runtime.p2NudgeDay = 0
     State.runtime.p2NudgeSeen = {}
     State.runtime.sceneFlash = nil

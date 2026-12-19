@@ -576,12 +576,14 @@ function ModalRouter.OpenStaff()
                 local nextNet = hired and baseNet or State.EstimateP2DailyNet(s, { hireId = c.id })
                 local benefits = CafeSim.GetStaffBenefits(s, c.id)
                 local needText = benefits.label or c.desc
-                local detail = c.role .. " · 能力" .. c.skill
-                if not hired then detail = detail .. string.format(" · 日均¥%d→¥%d", baseNet, nextNet) end
+                local descText = hired
+                    and string.format("当前在岗 · %s\n%s", isFree and "留任免日薪" or ("日薪 ¥" .. c.wage), needText)
+                    or string.format("预计日净 ¥%d → ¥%d\n%s", baseNet, nextNet, needText)
                 out[#out + 1] = {
                     id = c.id, hired = hired, icon = c.icon, name = c.name,
                     num = hired and (isFree and "留任·0薪" or "在岗") or (isFree and "0日薪(留任)" or ("¥" .. c.wage .. "/日")),
-                    desc = detail .. "\n" .. needText,
+                    fx = c.role .. " · 能力" .. c.skill,
+                    desc = descText,
                     action = hired and "解除雇用" or (isFree and "免费上岗" or ("聘用(¥" .. fee .. ")")),
                     disabled = (not hired) and (s.cash < fee),
                 }
@@ -589,7 +591,22 @@ function ModalRouter.OpenStaff()
             return out
         end,
         onConfirm = function(_, sel)
-            if sel.hired then CafeSim.FireStaff(s, sel.id) else CafeSim.HireStaff(s, sel.id) end
+            if sel.hired then
+                SystemModals.OpenConfirm({
+                    title = "确认解除雇用",
+                    msg = string.format("确定解除「%s」的雇用吗？\n其自动店务效果将同步停止。", sel.name or "员工"),
+                    yesText = "确认解除",
+                    noText = "继续留用",
+                    danger = true,
+                    onYes = function()
+                        CafeSim.FireStaff(s, sel.id)
+                        markDirty()
+                        ModalRouter.OpenStaff()
+                    end,
+                })
+                return true
+            end
+            CafeSim.HireStaff(s, sel.id)
             markDirty()
             return true
         end,

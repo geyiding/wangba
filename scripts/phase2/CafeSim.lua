@@ -234,11 +234,19 @@ function CafeSim.AutoResolveStaffNeeds(s)
     local p2 = s and s.p2
     local complaints = p2 and p2.daily and p2.daily.complaints
     if not complaints then return 0 end
+    local bubbles = p2.daily and p2.daily.bubbles
     local resolved = 0
     for i = #complaints, 1, -1 do
         local c = complaints[i]
         if CafeSim.CanStaffResolveNeed(s, c.need) then
             table.remove(complaints, i)
+            if bubbles then
+                for bi = #bubbles, 1, -1 do
+                    if bubbles[bi].kind == "alert" and bubbles[bi].title == c.title then
+                        table.remove(bubbles, bi)
+                    end
+                end
+            end
             resolved = resolved + 1
         end
     end
@@ -389,12 +397,11 @@ function CafeSim.ToggleAutoRestock(s)
     return true
 end
 
-function CafeSim.RestockQuote(s)
-    local p2 = s and s.p2
-    if not p2 then return false, 0, 0 end
+local function collectRestockNeedList(p2)
     local needList = {}
+    local stock = p2.barStock or {}
     for _, g in ipairs(P2Data.BAR_GOODS) do
-        if (p2.barStock[g.key] or 0) < 30 then
+        if (stock[g.key] or 0) < 30 then
             needList[#needList + 1] = g
         end
     end
@@ -405,31 +412,29 @@ function CafeSim.RestockQuote(s)
     local rawCost = 0
     for _, g in ipairs(needList) do rawCost = rawCost + g.cost end
     local discCost = math.floor(rawCost * 0.90 + 0.5)
-    return (s.cash or 0) >= discCost, discCost, #needList, refillAll
+    return needList, discCost, refillAll
+end
+
+function CafeSim.RestockQuote(s)
+    local p2 = s and s.p2
+    if not p2 then return false, 0, 0, false, {} end
+    local needList, discCost, refillAll = collectRestockNeedList(p2)
+    return (s.cash or 0) >= discCost, discCost, #needList, refillAll, needList
 end
 
 function CafeSim.RestockAll(s, silent)
     local p2 = s and s.p2
     if not p2 then return false end
-    local canAfford, discCost, needCount, refillAll = CafeSim.RestockQuote(s)
+    local canAfford, discCost, needCount, _, needList = CafeSim.RestockQuote(s)
     if not canAfford then
         if not silent then State.Toast("一键补齐批发款不足 ¥" .. discCost) end
         return false
     end
-    local needList = {}
-    for _, g in ipairs(P2Data.BAR_GOODS) do
-        if refillAll or (p2.barStock[g.key] or 0) < 30 then
-            needList[#needList + 1] = g
-        end
-    end
-    local rawCost = 0
-    for _, g in ipairs(needList) do rawCost = rawCost + g.cost end
-    discCost = math.floor(rawCost * 0.90 + 0.5)
-    if (s.cash or 0) < discCost then
-        if not silent then State.Toast("一键补齐批发款不足 ¥" .. discCost) end
-        return false
-    end
     s.cash = s.cash - discCost
+    p2.barStock = p2.barStock or {}
+    for _, g in ipairs(needList) do
+        p2.barStock[g.key] = (p2.barStock[g.key] or 0) + g.batch
+    end
     if p2.daily then p2.daily.costStock = (p2.daily.costStock or 0) + discCost end
     if not silent then
         Audio.Play("wb_cash")
@@ -717,7 +722,10 @@ function CafeSim.ClaimCheckin(s, dateStr)
     if realDate ~= "" then p2.checkinRealDate = realDate end
     p2.checkinDay = s.day
     p2.checkinStreak = (p2.checkinStreak or 0) % 7 + 1
-    local rw = P2Data.CHECKIN_REWARDS[p2.checkinStreak] or P2Data.CHECKIN_REWARDS[1]
+    local rw = P2Data.CHECKIN_REWARDS[1]
+    for _, item in ipairs(P2Data.CHECKIN_REWARDS) do
+        if item.day == p2.checkinStreak then rw = item; break end
+    end
     s.cash = s.cash + rw.cash
     if rw.rep then
         p2.reputation = math.min(5.0, p2.reputation + rw.rep)
@@ -741,12 +749,12 @@ function CafeSim.StartDay(s)
     }
     if p2.autoRestock and CafeSim.CanAutoRestock(s) then
         local st = p2.barStock or {}
-            if (st.drinks or 0) < 12 or (st.noodles or 0) < 12 or (st.meals or 0) < 8 then
-                local ok, cost = CafeSim.RestockAll(s, true)
-                if ok and cost then
-                    State.AddLog(s, "自动补货水吧花¥" .. cost)
-                end
+        if (st.drinks or 0) < 12 or (st.noodles or 0) < 12 or (st.meals or 0) < 8 then
+            local ok, cost = CafeSim.RestockAll(s, true)
+            if ok and cost then
+                State.AddLog(s, "自动补货水吧花¥" .. cost)
             end
+        end
     end
     CafeSim.GenerateDailyTasks(s)
     Audio.Play("wb_click")

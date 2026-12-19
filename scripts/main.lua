@@ -1755,11 +1755,12 @@ function HandleUpdate(eventType, eventData)
         end
     end
     if sNow and sNow.phase == 2 and not modalBlocksPopup and not AdService.IsInFlight()
+        and not rt.pendingCornerAd
         and not sNow.paused and (sNow.p2.stage == "prep" or sNow.p2.stage == "report" or sNow.p2.stage == "running") then
         if rt.p2NudgeDay ~= sNow.day then
             rt.p2NudgeDay = sNow.day
             rt.p2NudgeSeen = {}
-            rt.p2NudgeCooldown = 12.0
+            rt.p2NudgeCooldown = 8.0
         end
         local popupReady = not CornerPopupOverlay.IsOpen() and CornerPopupOverlay.GetQueueSize() == 0
         if popupReady then rt.p2NudgeCooldown = (rt.p2NudgeCooldown or 0) - dt end
@@ -1782,46 +1783,30 @@ function HandleUpdate(eventType, eventData)
                     openLabel = guide.openLabel, closeLabel = guide.closeLabel, duration = guide.duration,
                     bottomOffset = 146,
                     onOpen = function()
-                        markGuideSeen()
-                        local latest = GameEngine.state
                         local latest = GameEngine.state
                         if latest and latest.phase == 2 then
-                            if guide.action == "resolve_complaint" and guide.data and guide.data.title then
-                                latest.p2.daily = latest.p2.daily or {}
-                                latest.p2.daily.complaints = latest.p2.daily.complaints or {}
-                                local matched = nil
-                                for index, complaint in ipairs(latest.p2.daily.complaints) do
-                                    if complaint.title == guide.data.title then matched = index; break end
-                                end
-                                if not matched and guide.data.cost and (latest.cash or 0) >= guide.data.cost then
-                                    latest.p2.daily.complaints[#latest.p2.daily.complaints + 1] = {
-                                        title = guide.data.title, fixCost = guide.data.cost, repHit = 0,
-                                    }
-                                    matched = #latest.p2.daily.complaints
-                                end
-                                if matched and latest.p2.stage == "running"
-                                    and CafeGuidance.Resolve(latest, guide, GameEngine.rng) then
-                                    SaveService.MarkDirty(latest)
-                                    RefreshAllHud()
-                                elseif not matched then
-                                    rt.p2NudgeSeen[guide.key] = nil
-                                end
-                            elseif CafeGuidance.Resolve(latest, guide, GameEngine.rng) then
+                            local ok = CafeGuidance.Resolve(latest, guide, GameEngine.rng)
+                            if ok then
+                                markGuideSeen()
                                 SaveService.MarkDirty(latest)
-                                RefreshAllHud()
+                            else
+                                rt.p2NudgeSeen = rt.p2NudgeSeen or {}
+                                rt.p2NudgeSeen[guide.key] = nil
+                                rt.p2NudgeCooldown = 8.0
                             end
+                            RefreshAllHud()
                         end
                     end,
                     onDismiss = markGuideSeen,
                 }, false)
-                rt.p2NudgeCooldown = guide.cooldownAfter or 28
+                rt.p2NudgeCooldown = guide.cooldownAfter or 16
             else
-                rt.p2NudgeCooldown = 30
+                rt.p2NudgeCooldown = 18
             end
         end
     elseif sNow and sNow.phase ~= 2 then
         rt.p2NudgeSeen = {}
-        rt.p2NudgeCooldown = 16
+        rt.p2NudgeCooldown = 10
     end
 
     if rt.pendingRedPacketDrop then
