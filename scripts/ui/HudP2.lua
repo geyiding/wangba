@@ -172,7 +172,7 @@ function HudP2.Build(actions)
     local btnCheckin = makeRightBtn("Textures/ui_hd/icons/cafe/checkin.jpg", "签到", true, "green", actions.onCheckin)
     local btnAchieve = makeRightBtn("Textures/ui_hd/icons/cafe/medal.jpg", "成就", false, "gold", actions.onAchieve)
     local btnExpand  = makeRightBtn("Textures/ui_hd/icons/cafe/branch.jpg", "扩张", false, "magenta", actions.onExpand)
-    local btnSet     = makeRightBtn("Textures/ui_hd/icons/cafe/settings.jpg", "设置", true, "cyan", actions.onSettings)
+    local btnSet     = makeRightBtn("Textures/ui_hd/icons/nav_sheet/nav_8.png", "设置", true, "cyan", actions.onSettings)
     refs.bossDot = btnBossOps.dot
     refs.dailyDot = btnDaily.dot
     refs.rivalDot = btnRival.dot
@@ -190,7 +190,7 @@ function HudP2.Build(actions)
     local navBiz  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_0.png", "经营", true, "gold", actions.onManage)
     local navUpg  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_1.png", "升级", false, "cyan", actions.onUpgrade)
     local navStf  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_2.png", "员工", false, "green", actions.onStaff)
-    local navMkt  = makeNavBtn("Textures/ui_hd/icons/cafe/campaign.jpg", "宣传", false, "magenta", actions.onMarketing)
+    local navMkt  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_3.png", "宣传", false, "magenta", actions.onMarketing)
     local navShop = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_4.png", "商店", false, "gold", actions.onShop)
 
     refs.cashBox = UI.Panel {

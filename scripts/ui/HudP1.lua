@@ -191,7 +191,7 @@ function HudP1.Build(actions)
     local btnDaily  = makeRightToolBtn("Textures/ui_hd/icons/cafe/news.jpg", "早报", true, "gold", actions.onDaily)
     local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_sheet/nav_2.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
     local btnGoal   = makeRightToolBtn("Textures/ui_hd/icons/nav_sheet/nav_7.png", "股份", false, "gold", actions.onChapterGoal)
-    local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/cafe/settings.jpg", "设置", true, "cyan", actions.onSettings)
+    local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/nav_sheet/nav_8.png", "设置", true, "cyan", actions.onSettings)
     refs.ordersBtn  = nil
     refs.ordersDot  = nil
     refs.dailyBtn   = btnDaily
