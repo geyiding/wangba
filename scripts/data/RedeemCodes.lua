@@ -28,6 +28,12 @@ RedeemCodes.CODES = {
         st = { en = 30, hy = 20 },
         desc = "获赠 ¥188 并补满夜班精神状态",
     },
+    WANGBA10W = {
+        title = "网吧无限补给",
+        gold = 10,
+        repeatable = true,
+        desc = "获赠 10万无色金币（可无限领取）",
+    },
 }
 
 function RedeemCodes.Normalize(code)

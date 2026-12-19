@@ -2086,15 +2086,17 @@ function GameEngine.RedeemCode(rawCode)
         return false, "兑换码无效或已过期"
     end
     s.redeemedCodes = s.redeemedCodes or {}
-    if s.redeemedCodes[key] then
+    if not cfg.repeatable and s.redeemedCodes[key] then
         return false, "该兑换码已领取过"
     end
-    s.redeemedCodes[key] = true
+    if not cfg.repeatable then
+        s.redeemedCodes[key] = true
+    end
     if cfg.cash then
         s.cash = s.cash + cfg.cash
         if s.phase == 1 then State.RecordIncome(s, cfg.cash, "other") end
     end
-    if cfg.gold and s.phase == 1 then Market.AddCurrency(s, "gold", cfg.gold) end
+    if cfg.gold and s.p1 then Market.AddCurrency(s, "gold", cfg.gold) end
     if cfg.st and s.phase == 1 then Needs.ApplyFx(s, cfg.st) end
     if cfg.reputation and s.phase == 2 then
         s.p2.reputation = math.min(5.0, s.p2.reputation + cfg.reputation)
