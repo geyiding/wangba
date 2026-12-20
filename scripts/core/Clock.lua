@@ -5,7 +5,7 @@ local Clock = {}
 
 local CYCLES = {
     { id = "normal",   name = "平日",     traffic = 1.00, goldMul = 1.00, desc = "常规工作日客流" },
-    { id = "weekend",  name = "周末高峰", traffic = 1.28, goldMul = 1.05, desc = "学生与开黑团翻倍" },
+    { id = "weekend",  name = "周末高峰", traffic = 1.28, goldMul = 1.05, desc = "周末青年与开黑团翻倍" },
     { id = "holiday",  name = "寒暑假",   traffic = 1.38, goldMul = 1.10, desc = "白日上座率暴涨" },
     { id = "spring",   name = "春节档",   traffic = 0.78, goldMul = 0.95, desc = "返乡淡季但打金稳" },
     { id = "newgame",  name = "新游公测", traffic = 1.32, goldMul = 1.25, desc = "首周金价与客流双高" },

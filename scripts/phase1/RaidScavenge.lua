@@ -1648,7 +1648,7 @@ local function drawExtractOrEnd(nvg, x, y, w, h, st)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
     if st.phase == "extract" and S.extract then
         local prog = min(1, S.extract.timer / S.extract.dur)
-        nvgText(nvg, cx, cy - 22, "绿烟撤离读秒中…", nil)
+        nvgText(nvg, cx, cy - 22, "撤离读秒中…", nil)
         setFont(nvg, 11, { 216, 232, 244 }, 235)
         nvgText(nvg, cx, cy, string.format("搜点 %d · 安全箱 %d 格落袋", S.spotsCleared, #S.safeBox), nil)
         nvgBeginPath(nvg)

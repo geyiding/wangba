@@ -1,8 +1,8 @@
 -- ============================================================================
--- QQBus: 全局 QQ 消息总线与「全 NPC 亲密度达标加好友」触发中枢
+-- QQBus: 全局 企聊 消息总线与「全 NPC 亲密度达标加好友」触发中枢
 --   * 打手完工 / 催薪 / 复盘结果、私人老板与派单中介反馈、市场行情提醒、
---     老王/小刘/豹哥/苏晚晴任务反馈统一沉淀到 QQ 聊天时间线并点亮未读红点
---   * 任意 NPC / 苏晚晴 / 24 位网吧常客好感（亲密度）达到门槛即可发来 QQ 好友申请
+--     老王/小刘/豹哥/苏晚晴任务反馈统一沉淀到 企聊 聊天时间线并点亮未读红点
+--   * 任意 NPC / 苏晚晴 / 24 位网吧常客好感（亲密度）达到门槛即可发来 企聊 好友申请
 -- ============================================================================
 local State = require("core/State")
 local Audio = require("core/AudioService")
@@ -128,7 +128,7 @@ function QQBus.PushNpc(s, npcId, text, opts)
     QQBus.AppendLog(s, npcId, opts.from or "npc", text)
     if opts.toastShort then
         local who = opts.name or npcId
-        State.Toast("QQ消息【" .. who .. "】：" .. opts.toastShort)
+        State.Toast("企聊消息【" .. who .. "】：" .. opts.toastShort)
     end
     if opts.sound then Audio.Play("wb_phone") end
     return true
@@ -143,7 +143,7 @@ function QQBus.PushCrew(s, memberId, memberName, text, opts)
         p1.qqUnreadCrew[tostring(memberId)] = true
     end
     if opts.toastShort then
-        State.Toast("QQ消息【" .. (memberName or tostring(memberId)) .. "】：" .. opts.toastShort)
+        State.Toast("企聊消息【" .. (memberName or tostring(memberId)) .. "】：" .. opts.toastShort)
     end
     if opts.sound then Audio.Play("wb_phone") end
     return true
@@ -166,7 +166,7 @@ function QQBus.PushPatron(s, patronId, patronName, text, opts)
         pf.unread = true
     end
     if opts.toastShort then
-        State.Toast("QQ消息【" .. (patronName or tostring(patronId)) .. "】：" .. opts.toastShort)
+        State.Toast("企聊消息【" .. (patronName or tostring(patronId)) .. "】：" .. opts.toastShort)
     end
     if opts.sound then Audio.Play("wb_phone") end
     return true
@@ -271,20 +271,20 @@ function QQBus.AcceptPatronFriend(s, patronId, CrewMod, NpcsMod)
     local name = patronId
     if patronId == "suwanqing" then
         name = (NpcsMod and NpcsMod.SUWANQING and NpcsMod.SUWANQING.name) or "苏晚晴"
-        QQBus.AppendLog(s, "patron_suwanqing", "sys", "已加苏晚晴QQ好友，可聊天或请喝奶茶")
-        QQBus.AppendLog(s, "patron_suwanqing", "npc", "「加上了！半夜饿了困了QQ喊我，泡面热茶留着~」")
+        QQBus.AppendLog(s, "patron_suwanqing", "sys", "已加苏晚晴企聊好友，可聊天或请喝奶茶")
+        QQBus.AppendLog(s, "patron_suwanqing", "npc", "「加上了！半夜饿了困了企聊喊我，泡面热茶留着~」")
     elseif CrewMod then
         local p = CrewMod.GetRosterPerson and CrewMod.GetRosterPerson(patronId)
         if p then
             name = p.name
-            QQBus.AppendLog(s, "patron_" .. p.id, "sys", string.format("已加【%s】QQ好友（%s · %s）", p.name, p.seatLabel or "网吧", p.specialtyName or "专精"))
+            QQBus.AppendLog(s, "patron_" .. p.id, "sys", string.format("已加【%s】企聊好友（%s · %s）", p.name, p.seatLabel or "网吧", p.specialtyName or "专精"))
             QQBus.AppendLog(s, "patron_" .. p.id, "npc", string.format("「加上了！我%s，拿手《%s》，混熟了组队干大单！」", p.name, p.specialtyName or "代肝"))
         end
     end
 
     Audio.Play("wb_bigdrop")
-    State.Toast("已添加【" .. name .. "】为QQ好友！")
-    State.AddLog(s, "QQ通过熟人好友申请：" .. name)
+    State.Toast("已添加【" .. name .. "】为企聊好友！")
+    State.AddLog(s, "企聊通过熟人好友申请：" .. name)
     State.Bump(s)
     return true
 end
@@ -302,7 +302,7 @@ function QQBus.GetPendingPatrons(s, CrewMod, NpcsMod)
             portrait = "ui_hd/portraits/npc_suwanqing.png",
             trust = (s.p1.suwanqing and s.p1.suwanqing.trust) or 18,
             requestFrom = "极速网吧前台收银处",
-            requestMsg = "天天看你在机位搬砖，加个QQ有事方便喊我！",
+            requestMsg = "天天看你在机位搬砖，加个企聊有事方便喊我！",
             isSuWanqing = true,
         }
     end
@@ -318,7 +318,7 @@ function QQBus.GetPendingPatrons(s, CrewMod, NpcsMod)
                         portrait = p.portrait,
                         trust = CrewMod.GetCandidateTrust(s, p),
                         requestFrom = (p.seatLabel or "极速网吧") .. "邻桌熟客",
-                        requestMsg = "混熟啦！加个QQ常聊，好感够了进你队干单！",
+                        requestMsg = "混熟啦！加个企聊常聊，好感够了进你队干单！",
                         isSuWanqing = false,
                     }
                 end

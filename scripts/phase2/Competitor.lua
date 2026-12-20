@@ -50,8 +50,8 @@ function Competitor.TickDaily(s, rng)
         elseif mode == 1 then
             c.reviewAttackDays = math.max(c.reviewAttackDays or 0, 2)
             c.threat = math.min(100, (c.threat or 45) + 4)
-            State.AddLog(s, "星耀周度攻势：雇校园推广分流高配客群")
-            State.Toast("星耀馆进校园派传单，注意口碑维护！")
+            State.AddLog(s, "星耀周度攻势：雇街口推广分流高配客群")
+            State.Toast("星耀馆在街口派传单，注意口碑维护！")
         else
             c.threat = math.min(100, (c.threat or 45) + 5)
             p2.reputation = math.max(1.5, (p2.reputation or 3.0) - 0.04)

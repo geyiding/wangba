@@ -91,7 +91,7 @@ DailyLucky.TRENDS = {
     {
         id = "flip_bull",
         name = "硬件牛市日",
-        short = "倒腾闲鱼+35%",
+        short = "倒腾咸鱼+35%",
         desc = "今日网吧捡漏与二手倒腾+35%",
         icon = "Textures/ui_hd/daily/icon_buff_gold.png",
         accent = "gold",

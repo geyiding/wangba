@@ -959,7 +959,7 @@ function EsportsClub.PrepareMatch(s, leagueId, tacticId, banId, rng)
     if md.pWins < needWins and md.rWins < needWins then
         md.awaitingCoachCall = true
         md.coachOptions = {
-            { id = "aggro_baron",  name = "赌大龙强开", desc = "后续局胜率+10%，落败多扣5状态" },
+            { id = "aggro_baron",  name = "抢大龙强开", desc = "后续局胜率+10%，落败多扣5状态" },
             { id = "steady_macro", name = "稳运营保双C", desc = "后续局胜率+6%，保护全队状态" },
         }
     else

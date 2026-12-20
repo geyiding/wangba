@@ -253,7 +253,7 @@ function Studio.FeedWorkers(s)
     end
     st.moraleBuffHours = 12
     Audio.Play("wb_eat")
-    State.Toast("请包厢兄弟吃猪脚饭+红牛！12小时产菜 +40%！")
+    State.Toast("请包厢兄弟吃猪脚饭+能量饮！12小时产菜 +40%！")
     State.Bump(s)
     return true
 end

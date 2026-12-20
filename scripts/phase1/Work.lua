@@ -253,7 +253,7 @@ function Work.CanOpenWindow(s, key, extraOpts)
             end
         end
         if not hasBoostOrd then
-            return false, "QQ暂无急单（或断单期），先去QQ查看"
+            return false, "企聊暂无急单（或断单期），先去企聊查看"
         end
     end
 
@@ -485,7 +485,7 @@ function Work.OpenWindow(s, key, extraOpts)
             winBoostLeft = math.max(1, math.floor(((extraOpts.duration or 60) + 29) / 30))
             winBoostTier = extraOpts.tier or "normal"
             winBoostBaseWinRate = extraOpts.baseWinRate or 0.84
-            winOrderTitle = extraOpts.orderTitle or "QQ派单"
+            winOrderTitle = extraOpts.orderTitle or "企聊派单"
             winOrderWinPct = math.floor(Work.CalcOrderWinRate(s, { gameKey = "boost", tier = winBoostTier, baseWinRate = winBoostBaseWinRate }, false) * 100 + 0.5)
         else
             local bd = p1.boostDispatch
@@ -499,7 +499,7 @@ function Work.OpenWindow(s, key, extraOpts)
                 ord = bd.active
             end
             if not ord then
-                State.Toast("当前暂无《农药峡谷》QQ派单，请留意企鹅QQ消息")
+                State.Toast("当前暂无《农药峡谷》企聊派单，请留意企聊消息")
                 return false
             end
             local dep, rew, slc = ord.deposit or g.deposit or 35, ord.reward or g.reward or 68, ord.slices or g.slices or 4
@@ -647,7 +647,7 @@ function Work.ForceAcceptBoostOrder(s)
         ord = bd.active
     end
     if not ord then
-        State.Toast("当前暂无可用《农药》QQ派单")
+        State.Toast("当前暂无可用《农药》企聊派单")
         return false
     end
     local ok = Work.CanOpenWindow(s, "boost")
@@ -1080,7 +1080,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         end
 
     elseif act == "boost" then
-        -- 特色3：农药峡谷——纯现金QQ派单，单价随老板波动；高价包赔单赢暴赚、完不成扣押金
+        -- 特色3：农药峡谷——纯现金企聊派单，单价随老板波动；高价包赔单赢暴赚、完不成扣押金
         local rSlices = (win and win.roundSlices) or 4
         local left = ((win and win.boostLeft) or p1.boostLeft or 0) - 1
         if win then
@@ -1093,7 +1093,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         checkSkillFameMilestone(s, "boost")
         if win and win.managedByCrewOrder then
             if left > 0 then
-                logFn(string.format("QQ代练连打中 剩%d分钟交单 %s", left * 30, buddyTag))
+                logFn(string.format("企聊代练连打中 剩%d分钟交单 %s", left * 30, buddyTag))
             else
                 logFn("本单局内打满，交由订单中心结算")
             end

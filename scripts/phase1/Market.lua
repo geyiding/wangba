@@ -336,7 +336,7 @@ function Market.RollDailyPrice(s, rng)
         local vol = meta.vol or 0.42
         local noise = ((rng and rng:Next() or 0.5) - 0.5) * vol * 1.25
 
-        -- 更强烈的波段浪潮（28%概率大浪，且联动贴吧验证情报）
+        -- 更强烈的波段浪潮（28%概率大浪，且联动水吧论坛验证情报）
         local fEntry = fc[meta.gameKey]
         if fEntry then
             local mag = 0.32 + (rng and rng:Next() or 0.5) * 0.16
@@ -559,7 +559,7 @@ function Market.Sell(s, channel, rng, currencyKey)
         return false
     end
 
-    -- 区分手打搬砖币 vs 交易行倒买仓：阿彪只对手打币给线下溢价，严防买币转手白嫖阿彪溢价套利
+    -- 区分手打搬砖币 vs 交易行倒买仓：阿彪只对手打币给线下溢价，严防买币转手重复套取阿彪溢价套利
     local farmedVal, boughtVal = 0, 0
     if sellAll then
         for _, ck in ipairs(Games.CURRENCY_ORDER or { "gold", "raid", "private" }) do
@@ -632,9 +632,9 @@ function Market.Sell(s, channel, rng, currencyKey)
             p1.scamCount = (p1.scamCount or 0) + 1
             p1.st.mo = State.Clamp(p1.st.mo - 22)
             Audio.Play("wb_alert")
-            State.Float("遭拉黑被骗!", "red")
+            State.Float("遭拉黑损失!", "red")
             State.Toast("踩大坑了！对方收完" .. curName .. "直接删好友拉黑！")
-            State.AddLog(s, "线下先货后款被骗走一批" .. curName)
+            State.AddLog(s, "线下先货后款损失一批" .. curName)
         else
             local net = farmedVal * rate + boughtVal * boughtSellRate
             s.cash = s.cash + net

@@ -1295,7 +1295,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
 
     -- K. 精力归零周期结算 + 极简 3 列 KPI + 急售出金条 + 并排立绘选卡过夜弹窗
     restRefs.title = UI.Label {
-        text = "今晚去哪睡", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold,
+        text = "今晚怎么休息", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     restRefs.netLbl = UI.Label {
@@ -1351,13 +1351,13 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 if m.id == sel then selMeta = m; break end
             end
             if selMeta and selMeta.disabled then
-                State.Toast(selMeta.lockHint or (restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，请选网吧趴睡"))
+                State.Toast(selMeta.lockHint or (restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，请选网吧趴着休息"))
                 return
             end
             local opt = SleepCfg.Get(sel)
             local dis = s and ((opt.cost or 0) > 0 and (s.cash or 0) < opt.cost)
             if dis then
-                State.Toast(restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，请选网吧趴睡")
+                State.Toast(restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，请选网吧趴着休息")
                 return
             end
             if GameEngine.RestAndAdvance(sel) then
@@ -1383,10 +1383,10 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 card:SetCardData(meta)
                 if meta.selected and restRefs.confirmBtn then
                     if meta.id == "lily" then
-                        restRefs.confirmBtn:SetLabel("陪莉莉·免费")
+                        restRefs.confirmBtn:SetLabel("陪莉莉休息·免费")
                         restRefs.confirmBtn:SetVariant("light_pink")
                     elseif meta.id == "home" and meta.isLilyHome then
-                        restRefs.confirmBtn:SetLabel("陪莉莉·免费")
+                        restRefs.confirmBtn:SetLabel("陪莉莉休息·免费")
                         restRefs.confirmBtn:SetVariant("light_pink")
                     else
                         local shortAction = (meta.id == "hotel" and "住酒店")
@@ -1411,7 +1411,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
                 if not meta then return end
                 if meta.disabled then
                     Audio.Play("wb_click")
-                    State.Toast(meta.lockHint or (restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴睡"))
+                    State.Toast(meta.lockHint or (restRefs.hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴着休息"))
                     return
                 end
                 Audio.Play("wb_click")
@@ -1812,7 +1812,7 @@ function NarrativeModals.RefreshPricing()
     local tags = {}
     if p2.policyBrickFriendly then tags[#tags + 1] = "搬砖党之家(稳流)" end
     if p2.policyAbiaoDesk then tags[#tags + 1] = "阿彪收金点(+¥350/日)" end
-    if p2.xiaoliuManager then tags[#tags + 1] = "小刘店长(防未成年)" end
+    if p2.xiaoliuManager then tags[#tags + 1] = "小刘店长(实名核验)" end
     prcRefs.policyLbl:SetText("一阶段遗产政策：" .. (#tags > 0 and table.concat(tags, " · ") or "常规直营模式"))
 end
 
@@ -1890,7 +1890,7 @@ function NarrativeModals.RefreshP1DailySummary()
         { label = "农药峡谷",   val = math.floor((incMap.boost or 0) + 0.5) },
         { label = "暖心连麦",   val = math.floor((incMap.companion or 0) + 0.5) },
         { label = "日结零工",   val = math.floor((incMap.job or 0) + 0.5) },
-        { label = "高息借款",   val = math.floor((incMap.loan or 0) + 0.5) },
+        { label = "应急周转金",   val = math.floor((incMap.loan or 0) + 0.5) },
         { label = "工作室/分红", val = math.floor(((incMap.studio or 0) + (incMap.dividend or 0) + (incMap.other or 0)) + 0.5) },
     }
     local incLines = {}
@@ -1904,7 +1904,7 @@ function NarrativeModals.RefreshP1DailySummary()
     local expRows = {
         { label = "充上网卡",     val = math.floor((expMap.card or 0) + 0.5) },
         { label = "水吧吃喝",     val = math.floor((expMap.food or 0) + 0.5) },
-        { label = "过夜休息",     val = math.floor((expMap.sleep or 0) + 0.5) },
+        { label = "晚间休息",     val = math.floor((expMap.sleep or 0) + 0.5) },
         { label = "入股/没收/房租", val = math.floor((expMap.invest or 0) + 0.5) },
         { label = "淘外设",       val = math.floor((expMap.gear or 0) + 0.5) },
         { label = "机位网费",     val = math.floor((expMap.seat or 0) + 0.5) },
@@ -1981,7 +1981,7 @@ function NarrativeModals.OpenStatGuide()
                 row.lbl:SetFontColor(UITheme.C.textDim)
             end
             if row.maxLbl then row.maxLbl:SetVisible(false) end
-            if row.descLbl then row.descLbl:SetText("已定格（无惩罚），QQ复合后重新生效。") end
+            if row.descLbl then row.descLbl:SetText("已定格（无惩罚），企聊复合后重新生效。") end
         else
             if row.maxLbl then row.maxLbl:SetVisible(true) end
             if row.lbl then
@@ -2073,7 +2073,7 @@ function NarrativeModals.OpenRestPrompt()
     local net = incTotal - expTotal
     local cashNow = s.cash or 0
 
-    restRefs.title:SetText("今晚去哪睡")
+    restRefs.title:SetText("今晚怎么休息")
     restRefs.netLbl:SetText(string.format("%s %s¥%d", net >= 0 and "净赚" or "净亏", net >= 0 and "+" or "-", math.abs(net)))
     restRefs.netLbl:SetFontColor(net >= 0 and UITheme.C.gold or UITheme.C.red)
 
@@ -2125,7 +2125,7 @@ function NarrativeModals.OpenRestPrompt()
 
     if p1.hasHome then
         local homeCard = dating
-            and buildMeta(slot1Opt, "Textures/ui_hd/lily/cg_sleep.png", "回单间陪莉莉", "7h·情+2·心+18", { 244, 122, 174 })
+            and buildMeta(slot1Opt, "Textures/ui_hd/lily/cg_sleep.png", "回单间休息", "7h·情+2·心+18", { 244, 122, 174 })
             or  buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_home_night.png", "租房单间", "7h·卫生满", { 112, 224, 175 })
         if dating then
             homeCard.badge = "双人"
@@ -2139,20 +2139,20 @@ function NarrativeModals.OpenRestPrompt()
     elseif dating then
         local okL, lockTagL, lockHintL = Girlfriend.CanSleepTogether(s)
         local costL = lilyOpt.cost or 0
-        local lilyCard = buildMeta(lilyOpt, "Textures/ui_hd/lily/cg_sleep.png", "去莉莉那", "10h·情+3·心+16", { 244, 122, 174 })
+        local lilyCard = buildMeta(lilyOpt, "Textures/ui_hd/lily/cg_sleep.png", "陪莉莉休息", "10h·情+3·心+16", { 244, 122, 174 })
         lilyCard.disabled = (not okL) or (cashNow < costL)
         lilyCard.lockTag = (not okL) and (lockTagL or "未解锁") or "现金不足"
-        lilyCard.lockHint = (not okL) and lockHintL or (hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴睡")
+        lilyCard.lockHint = (not okL) and lockHintL or (hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴着休息")
         lilyCard.badge = "甜蜜"
         restRefs.cardMeta = {
-            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴睡", "6h回满", { 145, 175, 215 }),
+            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴着休息", "6h回满", { 145, 175, 215 }),
             lilyCard,
             buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
             buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.png", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
         }
     else
         restRefs.cardMeta = {
-            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴睡", "6h回满", { 145, 175, 215 }),
+            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴着休息", "6h回满", { 145, 175, 215 }),
             buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
             buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.png", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
         }

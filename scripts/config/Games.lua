@@ -109,15 +109,15 @@ Games.DATA = {
         multiMode = "single",
         maxSame = 1,
         requiresOrder = true,
-        multiLabel = "单开急单·QQ派单抢单",
+        multiLabel = "单开急单·企聊派单抢单",
         deposit = 35,
         reward = 68,
         slices = 4,
         drainEn = 1.38,
-        featureTag = "QQ抢现金单",
-        featureSummary = "QQ抢现金单，押金成退败赔，大老板溢价高。",
-        statHint = "QQ现金单 · 溢价高，包赔败扣押金",
-        desc = "QQ接现金单，大老板单溢价高。",
+        featureTag = "企聊抢现金单",
+        featureSummary = "企聊抢现金单，押金成退败赔，大老板溢价高。",
+        statHint = "企聊现金单 · 溢价高，包赔败扣押金",
+        desc = "企聊接现金单，大老板单溢价高。",
         practice = {
             cost = 0, name = "训练营复盘", skillGain = 5,
             en = -6, fu = -3, mo = 1, hy = 0,
@@ -412,7 +412,7 @@ Games.CURRENCY_META = {
 }
 
 Games.BOOST_ORDERS = {
-    -- 全品类 QQ 限时高价派单（均需押金 + 成退败赔 + 会断单；名气与对应游戏熟练度决定解锁与胜率）
+    -- 全品类 企聊 限时高价派单（均需押金 + 成退败赔 + 会断单；名气与对应游戏熟练度决定解锁与胜率）
     { id = "gold_abyss_qq",   gameKey = "gold",      senderPref = "feijie",   tier = "normal", title = "深渊全图代肝包天",     baseDeposit = 22,  baseReward = 58,  duration = 60,  slices = 2, expireMin = 45, baseWinRate = 0.88, volMin = 0.88, volMax = 1.24, weight = 22, minDay = 2, minFame = 0,  minSkill = 8 },
     { id = "star_promo",      gameKey = "boost",     senderPref = "feijie",   tier = "normal", title = "星耀晋级加急单",       baseDeposit = 30,  baseReward = 68,  duration = 60,  slices = 2, expireMin = 45, baseWinRate = 0.88, volMin = 0.88, volMax = 1.22, weight = 24, minDay = 2, minFame = 0,  minSkill = 5 },
     { id = "raid_escort_qq",  gameKey = "raid",      senderPref = "kshen",    tier = "normal", title = "八宝粥绝密护航单",     baseDeposit = 36,  baseReward = 82,  duration = 60,  slices = 2, expireMin = 40, baseWinRate = 0.84, volMin = 0.90, volMax = 1.25, weight = 18, minDay = 2, minFame = 12, minSkill = 12 },

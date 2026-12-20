@@ -250,12 +250,12 @@ function Girlfriend.RespondRequest(s, accept, rng, isTimeout)
             end
             if s.p1 and s.p1.nightShift and s.p1.nightShift.active then
                 Audio.Play("wb_alert")
-                State.Toast("正在顶班值守，下班后再陪她睡")
+                State.Toast("正在顶班值守，下班后再陪她休息")
                 return false
             end
             if s.p1 and (s.p1.strongDaysLeft or 0) > 0 then
                 Audio.Play("wb_alert")
-                State.Toast("正在强哥工作室打工，期满后再陪她睡")
+                State.Toast("正在强哥工作室打工，期满后再陪她休息")
                 return false
             end
             local tGain = reqState.trustGain or (req and req.trustGain) or 3
@@ -268,15 +268,15 @@ function Girlfriend.RespondRequest(s, accept, rng, isTimeout)
             gf.totalDone = (gf.totalDone or 0) + 1
             gf.activeReq = nil
             gf.unread = false
-            pushLog(gf, { from = "me", text = req.acceptMe or "这就收工回来陪你安心睡" })
-            pushLog(gf, { from = "npc", text = req.replyHappy or "终于肯歇了，有你在睡得最香" })
+            pushLog(gf, { from = "me", text = req.acceptMe or "这就收工回来陪你安心休息" })
+            pushLog(gf, { from = "npc", text = req.replyHappy or "终于肯歇了，有你陪着最安心" })
             pushLog(gf, { from = "npc", sticker = Data.STICKERS.love })
             unlockAlbum(gf, "sleep")
             if QQBus and QQBus.RecordPlayerContact then
                 QQBus.RecordPlayerContact(s, "gf:lily")
             end
             State.AddDailyStat(s, "lilyDone", 1)
-            State.AddLog(s, "应莉莉之约收工回屋睡觉")
+            State.AddLog(s, "应莉莉之约收工回去休息")
             State.Bump(s)
             local sleepOpt = (s.p1 and s.p1.hasHome) and "home" or "lily"
             return true, {
@@ -536,13 +536,13 @@ end
 function Girlfriend.CanSleepTogether(s)
     local gf = Girlfriend.Ensure(s)
     if not gf or gf.brokenUp then
-        return false, "已分手", "复合后才可去莉莉那过夜"
+        return false, "已分手", "复合后才可陪莉莉休息"
     end
     if (gf.trust or 0) < 60 then
-        return false, "需好感60", "好感需达60才可留宿"
+        return false, "需好感60", "好感需达60才可一起休息"
     end
     if (gf.todayDone or 0) < 1 then
-        return false, "先陪1次", "今天先陪她1次再约留宿"
+        return false, "先陪1次", "今天先陪她1次再约一起休息"
     end
     return true, nil, nil
 end
@@ -553,7 +553,7 @@ function Girlfriend.OnSlept(s, optId)
     if optId == "lily" then
         gf.trust = math.min(100, (gf.trust or 55) + 3)
         unlockAlbum(gf, "sleep")
-        pushLog(gf, { from = "npc", text = "昨晚睡得超香，今天搬砖加油呀" })
+        pushLog(gf, { from = "npc", text = "昨晚休息得很好，今天搬砖加油呀" })
         pushLog(gf, { from = "npc", sticker = Data.STICKERS.love })
         if QQBus and QQBus.RecordPlayerContact then
             QQBus.RecordPlayerContact(s, "gf:lily")
@@ -569,7 +569,7 @@ function Girlfriend.OnSlept(s, optId)
         pushLog(gf, { from = "npc", sticker = Data.STICKERS.happy })
         return "home_lily"
     elseif optId == "seat" and (gf.todayDone or 0) == 0 then
-        pushLog(gf, { from = "npc", text = "又趴网吧睡呀，脖子会酸的…" })
+        pushLog(gf, { from = "npc", text = "又在网吧凑合休息呀，脖子会酸的…" })
         gf.unread = true
     end
     return nil

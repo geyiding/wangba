@@ -87,7 +87,7 @@ Browser.CATALOG = {
         },
         goodClues = {
             "芝麻信用760 · 附带实测点击无连点视频",
-            "本地大学生出闲置，可走验机",
+            "本地上班族出闲置，可走验机",
         },
         flawPitches = {
             "成色还行，偶尔左键微卡但不耽误日常。",
@@ -150,7 +150,7 @@ Browser.CATALOG = {
             "搬家打包压到支架，不影响平放使用。",
         },
         flawClues = {
-            "滤网积满厚烟灰，轴承估计快卡死",
+            "滤网积满厚灰尘，轴承估计快卡死",
             "只有一个风扇能转，风量缩水一半",
         },
     },
@@ -367,8 +367,8 @@ Browser.CATALOG = {
             "原装电源加背包一起出，成色充新。",
         },
         goodClues = {
-            "信用795 · 鲁大师娱乐跑分实拍可查",
-            "高校区刚需整机，出货秒拍率高",
+            "信用795 · 跑分工具娱乐跑分实拍可查",
+            "青年社区刚需整机，出货秒拍率高",
         },
         flawPitches = {
             "A面有个贴纸印，清一下跟新的一样。",
@@ -376,7 +376,7 @@ Browser.CATALOG = {
         },
         flawClues = {
             "功能全好未拆修，清灰后成色极佳",
-            "大学生退宿急转性价比极高",
+            "租客搬家急转性价比极高",
         },
     },
     {
@@ -395,7 +395,7 @@ Browser.CATALOG = {
             "升级4090换下，3DMark压力测试99.2%过。",
         },
         goodClues = {
-            "信用830 · 正规京东自营电子发票在手",
+            "信用830 · 正规正规电商自营电子发票在手",
             "显卡核心成色极新，大老板专收",
         },
         flawPitches = {
@@ -598,7 +598,7 @@ Browser.CATALOG = {
         },
         flawPitches = {
             "开机慢半拍背光有点暗，当修屏练手出掉了。",
-            "之前网吧烟熏发黄，擦都没擦直接挂低价。",
+            "之前网吧熏得发黄，擦都没擦直接挂低价。",
         },
         flawClues = {
             "背光驱动板疑有老化暗病，需上精修台抢救",
@@ -865,7 +865,7 @@ function Browser.UnequipPeripheral(s, slot)
 end
 
 -- ---------------------------------------------------------------------------
--- 闲鱼二手市场：刷新 -> 盘道验机 -> 砍价 -> 拍下
+-- 咸鱼二手市场：刷新 -> 盘道验机 -> 砍价 -> 拍下
 -- ---------------------------------------------------------------------------
 local function pickFrom(list, rng, fallback)
     if not list or #list == 0 then return fallback or "" end
@@ -1524,8 +1524,8 @@ function Browser.RefurbishItem(s, uid, mode, rng)
                         inv.effScale = 0.20
                         inv.marketVal = math.max(20, math.floor((inv.cost or 60) * 0.28 + 0.5))
                         Audio.Play("wb_alert")
-                        State.Float("烤机冒烟翻车", "red")
-                        State.Toast(string.format("烤机冒烟失败！【%s】仅剩废件残值 ¥%d", inv.shortName, inv.marketVal))
+                        State.Float("烤机过热翻车", "red")
+                        State.Toast(string.format("烤机过热失败！【%s】仅剩废件残值 ¥%d", inv.shortName, inv.marketVal))
                     else
                         inv.quality = "minor"
                         inv.qualityLabel = "焊点虚焊(保底)"
@@ -1614,9 +1614,9 @@ function Browser.GenerateBids(s, uid, rng)
                 local lp = math.max(15, math.floor(mv * (0.76 + r2 * 0.08) + 0.5))
                 bid2 = {
                     kind = "low",
-                    buyer = "学生党刀客",
+                    buyer = "精打细算的买家",
                     price = lp,
-                    msg = string.format("学生党预算紧，¥%d 包邮行不行嘛？", lp),
+                    msg = string.format("预算紧，¥%d 包邮行不行嘛？", lp),
                 }
             end
             inv.bids = {
@@ -1896,8 +1896,8 @@ function Browser.TryTriggerDeskAlert(s, rng)
         local procs = {
             { id = "game",   name = "Game_Client.exe",  desc = "当前搬砖游戏主程序",     path = "C:\\Games\\DNF\\Client.exe",          signer = "正版数字签名",     memMb = rng:Int(980, 1420), cpu = rng:Int(16, 28), rogue = false },
             { id = "rogue",  name = "Miner_Update.exe", desc = "后台偷跑挖矿弹窗进程",   path = "C:\\Users\\Temp\\svch0st_miner.exe",   signer = "未知来源 · 高危", memMb = rng:Int(640, 1120), cpu = rogueCpu,          rogue = true },
-            { id = "qq",     name = "QQ_2014.exe",      desc = "企鹅聊天与派单客户端",   path = "C:\\Program Files\\Tencent\\QQ.exe",   signer = "Tencent 验证签名", memMb = rng:Int(180, 260),  cpu = rng:Int(3, 6),   rogue = false },
-            { id = "audio",  name = "Audio_Svc.exe",    desc = "网抑云背景音乐服务",     path = "C:\\Windows\\System32\\AudioSvc.exe",  signer = "Microsoft Windows", memMb = rng:Int(48, 92),    cpu = rng:Int(2, 4),   rogue = false },
+            { id = "qq",     name = "ChatApp_2014.exe",      desc = "即时聊天与派单客户端",   path = "C:\\Program Files\\ChatSoft\\企聊.exe",   signer = "官方验证签名", memMb = rng:Int(180, 260),  cpu = rng:Int(3, 6),   rogue = false },
+            { id = "audio",  name = "Audio_Svc.exe",    desc = "云端背景音乐服务",     path = "C:\\Windows\\System32\\AudioSvc.exe",  signer = "Microsoft Windows", memMb = rng:Int(48, 92),    cpu = rng:Int(2, 4),   rogue = false },
         }
         local swapIdx = rng:Int(1, 3)
         procs[2], procs[swapIdx] = procs[swapIdx], procs[2]
@@ -1946,12 +1946,12 @@ function Browser.TryTriggerDeskAlert(s, rng)
                     headline = "¥3.90/万 无视行情秒收",
                     cornerTag = "广告弹窗 · 限时高价",
                     cornerTitle = "¥3.90/万 秒收无色/摸金币！",
-                    cornerSub = "【渠道直收】免手续费秒到微信，名额仅剩3位 ›",
+                    cornerSub = "【渠道直收】免手续费秒到绿泡泡，名额仅剩3位 ›",
                     title = "极速秒收宝 · 官方高价回收",
                     subtitle = "点击一键估价，高于市场价 220% 直接兑现",
                     fakeUrl = "http://vip-gold888.xyz/cash",
                     step1Headline = "全场最高 ¥3.90/万 通道已开启！",
-                    step1Body = "本店无视波动，¥3.90/万 秒打微信！",
+                    step1Body = "本店无视波动，¥3.90/万 秒打绿泡泡！",
                     step1Btn = "立即一键高价估价 ›",
                     step2Headline = "先交 ¥18 验资保证金",
                     step2Clue = "网址 vip-gold888.xyz · 异常押金不退",
@@ -2040,7 +2040,7 @@ function Browser.TryTriggerDeskAlert(s, rng)
                 isReal = false,
                 cornerTag = "手机短信 · 快递理赔",
                 cornerTitle = "你的二手外设快递丢失理赔 ¥80",
-                cornerSub = "【顺丰速运】包裹异常，点击链接填验证码领赔付 ›",
+                cornerSub = "【加急快递速运】包裹异常，点击链接填验证码领赔付 ›",
                 title = "短信详情 · 包裹异常理赔通知",
                 subtitle = "发件人：1069-0088-FAKE（境外未知通道）",
                 senderNo = "1069-0088-FAKE（陌生个人号）",
@@ -2189,7 +2189,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Float("验证码被盗刷!", "red")
             State.Bump(s)
             return {
-                ok = false, badge = "中招被骗", title = "验证码被钓鱼网站秒转走！",
+                ok = false, badge = "不慎中招", title = "验证码被钓鱼网站秒转走！",
                 detail = "非官方理赔页，填完验证码钱被秒转走。",
                 fxText = fine > 0 and string.format("现金 -¥%d · 心情 -6", fine) or "兜里没钱躲过扣款 · 心情 -6",
             }
@@ -2200,7 +2200,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
                 s.p1.crew.rep = math.min(100, (s.p1.crew.rep or 10) + 1)
                 s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 3)
                 Audio.Play("wb_upgrade")
-                State.Float("拦截短信诈骗!", "green")
+                State.Float("拦截短信欺骗!", "green")
                 State.Bump(s)
                 return {
                     ok = true, badge = "识破钓鱼", title = "拉黑虚假理赔短信！",
@@ -2226,12 +2226,12 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             State.Bump(s)
             return {
                 ok = true,
-                badge = isLegit and "暂未参与" or "防骗避坑",
+                badge = isLegit and "暂未参与" or "识别套路",
                 title = isLegit and "错过了合作补贴弹窗" or "未点击可疑弹窗广告",
                 detail = isLegit
                     and "刚才那个 .cn 合作活动其实能顺手赚一笔小补贴。"
                     or "天上不会掉离谱好价，随手关闭最为稳妥。",
-                fxText = isLegit and "错过真福利" or "心情 +2 · 防骗避坑 +1",
+                fxText = isLegit and "错过真福利" or "心情 +2 · 识别套路 +1",
             }
         elseif actionId == "block" then
             if isLegit then
@@ -2251,11 +2251,11 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
             s.p1.crew.rep = math.min(100, (s.p1.crew.rep or 10) + 1)
             s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 3)
             Audio.Play("wb_upgrade")
-            State.Float("识破诈骗口碑+1!", "green")
+            State.Float("识破欺骗口碑+1!", "green")
             State.Toast("果断举报高仿钓鱼网页！网吧口碑 +1、心情 +3")
             State.Bump(s)
             return {
-                ok = true, badge = "防骗成功", title = "识破「假域名+保证金」诈骗套路！",
+                ok = true, badge = "成功避坑", title = "识破「假域名+保证金」套路！",
                 detail = string.format("你在付款前识破了 %s 的钓鱼套路，顺手举报封禁。", alert.fakeUrl or "可疑网站"),
                 fxText = "网吧口碑 +1 · 心情 +3 · 保住本金",
             }
@@ -2280,7 +2280,7 @@ function Browser.ResolveDeskAlert(s, alert, actionId)
                 if fine > 0 then State.RecordExpense(s, fine, "other") end
                 s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) - 5)
                 Audio.Play("wb_alert")
-                State.Float("误点钓鱼被骗!", "red")
+                State.Float("误点钓鱼链接!", "red")
                 State.Bump(s)
                 return {
                     ok = false, badge = "惨遭套路", title = fine > 0 and string.format("交完 ¥%d 保证金后页面直接 404！", fine) or "差点被假页面套走钱包！",

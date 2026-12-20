@@ -263,7 +263,7 @@ end
 
 -- 右下角随机事件与提示角标情景白名单：
 --   * 仅允许在「外主界面（无弹窗）」或「电脑挂机界面（PcDesktopModal）」时触发和显示；
---   * 玩家正在浏览手机、闲鱼/贴吧、技能、前台（或其它非白名单弹窗）时一律抑制弹出并隐藏当前角标。
+--   * 玩家正在浏览手机、咸鱼/水吧论坛、技能、前台（或其它非白名单弹窗）时一律抑制弹出并隐藏当前角标。
 local function IsCornerPopupAllowed()
     if GameEngine.mode ~= "playing" then return false end
     if (PcDesktopModal.HasMiniPlayOpen and PcDesktopModal.HasMiniPlayOpen())
@@ -1565,7 +1565,7 @@ function HandleUpdate(eventType, eventData)
                 kind = "phone",
                 priority = 2,
                 dedupeKey = "qq_group",
-                tag = isFlash and "企鹅派单群 · 手慢无" or "企鹅派单群 · 新派单",
+                tag = isFlash and "企聊派单群 · 手慢无" or "企聊派单群 · 新派单",
                 icon = "Textures/ui_hd/portraits/npc_feijie.png",
                 title = string.format("[%s] %s", gn.gameShort or "代练", gn.title or "群内急单"),
                 sub = string.format("%s发群：赚¥%d · 押¥%d（%s）",

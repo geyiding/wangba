@@ -69,7 +69,7 @@ function PanDian.Investigate(s, key)
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do
         if inv.key == key then
             if inv.cost > 0 and s.cash < inv.cost then
-                State.Toast("请小刘喝奶茶买烟套话需要 ¥" .. inv.cost)
+                State.Toast("请小刘喝奶茶买饮料套话需要 ¥" .. inv.cost)
                 return false
             end
             s.cash = s.cash - inv.cost

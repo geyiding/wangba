@@ -53,7 +53,7 @@ local BUBBLE_SPOTS = {
 
 local COMPLAINT_TOPICS = {
     { title = "机器有点卡顿", fixCost = 40, repHit = 0.04, need = "pc" },
-    { title = "大厅烟味偏重", fixCost = 30, repHit = 0.03, need = "ac" },
+    { title = "大厅空气不流通", fixCost = 30, repHit = 0.03, need = "ac" },
     { title = "洗手间没纸了", fixCost = 10, repHit = 0.02, need = "clean" },
     { title = "隔壁嗓门太大", fixCost = 20, repHit = 0.03, need = "service" },
     { title = "键盘空格键发粘", fixCost = 35, repHit = 0.03, need = "periph" },
@@ -624,7 +624,7 @@ function CafeSim.GrantFreeHardwareBox(s, boxId, rng)
         if drop.tier == "rare" then
             local colRes = recordP2HardwareCol(s, drop.upgradeKey, drop.sellCash)
             State.PushSurpriseCard({
-                header = "白嫖稀缺硬件",
+                header = "免费领稀缺硬件",
                 name = drop.name,
                 icon = drop.icon or "Textures/ui_hd/gear/gear_box_gpu.png",
                 tier = "red",
@@ -634,7 +634,7 @@ function CafeSim.GrantFreeHardwareBox(s, boxId, rng)
             })
         end
         Audio.Play(drop.tier == "rare" and "wb_bigdrop" or "wb_cash")
-        State.Toast("白嫖拆封「" .. drop.name .. "」！选装机或折现")
+        State.Toast("免费拆封「" .. drop.name .. "」！选装机或折现")
         State.AddLog(s, "批发商赠送高阶显卡批：开出【" .. drop.name .. "】")
         State.Bump(s)
         return true, { openedPending = true, drop = drop, box = p2.pendingBox }

@@ -46,11 +46,11 @@ EsportsApp.GAME_BATTLE_META = {
         genreTag = "摸金撤离对抗",
         themeCol = { 92, 232, 168 },
         openLines = { "空投点遭遇交火，抢占掩体架枪", "高价值保险箱开启，双方正面卡点" },
-        leadLines = { "听声辨位闪身爆头，占领撤离点", "道具封烟反清得手，掌控交战区" },
+        leadLines = { "听声辨位闪身爆头，占领撤离点", "道具封路反清得手，掌控交战区" },
         trailLines = { "被对手绕后偷袭，护甲瞬间见底", "物资点被交叉火力封锁，难找破局" },
-        winComeback = { "丝血穿烟反杀三人，成功携金撤离！", "残弹极限拉栓一枪毙命，翻盘！" },
+        winComeback = { "丝血破阵反杀三人，成功携金撤离！", "残弹极限拉栓一枪毙命，翻盘！" },
         winSolid = { "精准架点零伤清场，满载而归！", "战术执行滴水不漏，碾压清图！" },
-        loseClose = { "撤离点前最后对枪慢了半拍", "对射一枪之差倒在撤离烟雾里" },
+        loseClose = { "撤离点前最后对枪慢了半拍", "对射一枪之差倒在撤离掩体里" },
         loseHard = { "枪法压制力不足，正面难以抗衡", "搜刮路线被摸透，早早遭淘汰" },
     },
     private = {
@@ -186,7 +186,7 @@ EsportsApp.OPPONENT_POOL = {
         rankLabel = "狠人",
         badge = "稳健老手",
         strength = 64,
-        quip = "喝两罐红牛手感直接起飞",
+        quip = "喝两罐能量饮手感直接起飞",
         portrait = "Textures/ui_hd/portraits/boss_02.png",
     },
     {

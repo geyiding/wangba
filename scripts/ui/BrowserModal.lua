@@ -64,7 +64,7 @@ local refs = {
     detDesc = nil,
     detStat = nil,
     actRows = {},
-    -- 闲鱼按钮
+    -- 咸鱼按钮
     btnProbe = nil,
     btnCut15 = nil,
     btnCut32 = nil,
@@ -80,7 +80,7 @@ local refs = {
     btnBid1 = nil,
     btnBid2 = nil,
     btnBidBack = nil,
-    -- 贴吧按钮
+    -- 水吧论坛按钮
     btnVerify = nil,
     btnAdopt = nil,
     tiebaHintLbl = nil,
@@ -471,7 +471,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         children = { gridRows[1], gridRows[2], pageRow },
     }
 
-    -- 贴吧 3 张等高图文情报卡片 (3*72 + 2*5 = 226)
+    -- 水吧论坛 3 张等高图文情报卡片 (3*72 + 2*5 = 226)
     local tbNodes = {}
     for ti = 1, 3 do
         local bg = UITheme.NineSlice { preset = "cell" }
@@ -521,13 +521,13 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         children = tbNodes,
     }
 
-    -- 贴吧·发帖招单工作台 (height = 226 FIXED: 64 状态卡 + 84 选游戏 + 70 选帖子档位 + 8 gap)
+    -- 水吧论坛·发帖招单工作台 (height = 226 FIXED: 64 状态卡 + 84 选游戏 + 70 选帖子档位 + 8 gap)
     refs.tbPostStatusLbl = UI.Label {
         text = "水吧发帖招单 · 周期按名气引流私人老板", fontSize = 11, fontWeight = "bold", color = UITheme.C.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.tbPostMetricsLbl = UI.Label {
-        text = "发帖每45分按名气引流，老板加QQ报价。",
+        text = "发帖每45分按名气引流，老板加企聊报价。",
         fontSize = 9.5, color = UITheme.C.textSub, width = "100%", minHeight = 24, whiteSpace = "normal", lineHeight = 1.22, overflow = "hidden",
     }
     refs.tbPostTimerLbl = UI.Label {
@@ -824,7 +824,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         },
     }
 
-    -- 贴吧操作行
+    -- 水吧论坛操作行
     refs.btnVerify = UITheme.Button {
         text = "查发帖 2精", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 11, paddingHorizontal = 4,
         onClick = function()
@@ -856,7 +856,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         },
     }
 
-    -- 贴吧发帖招单操作行
+    -- 水吧论坛发帖招单操作行
     refs.btnTiebaPost = UITheme.Button {
         text = "发布招单帖", variant = "gold", flexGrow = 1.15, flexBasis = 0, height = 28, fontSize = 11, paddingHorizontal = 4,
         onClick = function()
@@ -872,7 +872,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         end,
     }
     refs.btnTiebaQQ = UITheme.Button {
-        text = "去QQ看私客", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
+        text = "去企聊看私客", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 4,
         onClick = function()
             Audio.Play("wb_click")
             if embeddedMode_ and callbacksRef.onSwitchToQQRequests then
@@ -1192,7 +1192,7 @@ function BrowserModal.Refresh()
     refs.cashLbl:SetText(string.format("¥%.0f", s.cash or 0))
     refs.enLbl:SetText(string.format("精%.0f", (p1.st and p1.st.en) or 0))
 
-    -- 主标签显隐（手机内置模式：闲鱼App显示3个子标签，贴吧App直接切到发帖/情报）
+    -- 主标签显隐（手机内置模式：咸鱼App显示3个子标签，水吧论坛App直接切到发帖/情报）
     if refs.tabRow then
         setVis(refs.tabRow, (not embeddedMode_) or (activeTab_ ~= "tieba"))
     end
@@ -1286,7 +1286,7 @@ function BrowserModal.Refresh()
     end
 
     -- -----------------------------------------------------------------------
-    -- Tab 1: 闲鱼淘货
+    -- Tab 1: 咸鱼淘货
     -- -----------------------------------------------------------------------
     if activeTab_ == "xianyu" then
         showOnlyActionRow("xianyu")
@@ -1504,7 +1504,7 @@ function BrowserModal.Refresh()
         end
 
     -- -----------------------------------------------------------------------
-    -- Tab 3: 贴吧（发帖招单私客 / 贴吧情报）
+    -- Tab 3: 水吧论坛（发帖招单私客 / 水吧论坛情报）
     -- -----------------------------------------------------------------------
     elseif activeTab_ == "tieba" then
         if tiebaSubMode_ == "post" then
@@ -1528,7 +1528,7 @@ function BrowserModal.Refresh()
             else
                 refs.tbPostStatusLbl:SetText("未发招单帖 · 靠「名气」引私人老板")
                 refs.tbPostStatusLbl:SetFontColor(UITheme.C.gold)
-                refs.tbPostMetricsLbl:SetText("发帖后每45分按名气引老板加QQ报价")
+                refs.tbPostMetricsLbl:SetText("发帖后每45分按名气引老板加企聊报价")
                 refs.tbPostTimerLbl:SetText("高名气+高熟练=更多肥单私客")
                 refs.tbPostTimerLbl:SetFontColor(UITheme.C.cyan)
             end
@@ -1579,13 +1579,13 @@ function BrowserModal.Refresh()
             refs.detTitle:SetText(string.format("%s · %s", (gCfg and gCfg.short) or activeG, stCfg.name))
             refs.detPrice:SetText(string.format("引客率 %d%%", math.floor(chance * 100 + 0.5)))
             refs.detPrice:SetFontColor(UITheme.C.gold)
-            refs.detDesc:SetText(string.format("名气%d · %s熟%d · 客源Lv.%d · %.2fx（命中后QQ私聊谈价）",
+            refs.detDesc:SetText(string.format("名气%d · %s熟%d · 客源Lv.%d · %.2fx（命中后企聊私聊谈价）",
                 math.floor(brk.fame or 8), (gCfg and gCfg.short) or activeG, math.floor(brk.skill or 5), brk.netLv or 0, brk.styleMul or 1))
             if #pendingReqs > 0 then
-                refs.detStat:SetText(string.format("有 %d 位老板加你QQ，去「新朋友」通过", #pendingReqs))
+                refs.detStat:SetText(string.format("有 %d 位老板加你企聊，去「新朋友」通过", #pendingReqs))
                 refs.detStat:SetFontColor(UITheme.C.gold)
             elseif activeInq then
-                refs.detStat:SetText(string.format("谈单中：%s 正等你QQ回话报价！", activeInq.name))
+                refs.detStat:SetText(string.format("谈单中：%s 正等你企聊回话报价！", activeInq.name))
                 refs.detStat:SetFontColor(UITheme.C.green)
             else
                 refs.detStat:SetText("谈成进「订单」可亲打/派小弟，熟客复购免押")
@@ -1605,7 +1605,7 @@ function BrowserModal.Refresh()
             end
 
             local alertN = #pendingReqs + (activeInq and 1 or 0)
-            refs.btnTiebaQQ:SetLabel(alertN > 0 and string.format("QQ私客(%d) ›", alertN) or "去QQ看私客")
+            refs.btnTiebaQQ:SetLabel(alertN > 0 and string.format("企聊私客(%d) ›", alertN) or "去企聊看私客")
             refs.btnTiebaQQ:SetVariant(alertN > 0 and "gold" or "cyan")
             refs.tiebaPostHintLbl:SetText(string.format("已结识 %d 位私客 · 名气越高越易刷出高预算老板", #addedBosses))
         else

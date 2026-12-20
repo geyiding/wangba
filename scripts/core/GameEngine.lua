@@ -204,7 +204,7 @@ local function checkChapters()
             s.pandian.unlocked = true
             GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.PASS_CHAPTER_4)
             QQBus.PushNpc(s, "laowang", "「老王松口愿意放股了：先尽调压估值，10%免网费、30%就能当管理员！」", {
-                toastShort = "老王松口放股，速来QQ看消息",
+                toastShort = "老王松口放股，速来企聊看消息",
             })
             State.runtime.chapterBanner = { title = "★ 开启网吧股份认购期", subtitle = "10%免网费，30%进二阶段，>50%当老板！", t = 3.8 }
             State.AddLog(s, "资产达标，开启极速网吧尽调与股份认购")
@@ -628,7 +628,7 @@ function GameEngine.TogglePcBgm()
     if not s or s.phase ~= 1 then return false end
     s.p1.bgmPlaying = not s.p1.bgmPlaying
     Audio.Play("wb_click")
-    State.Toast(s.p1.bgmPlaying and "打开「网抑云音乐」切首轻摇滚，熬夜心情流失-35%！" or "暂停电脑音乐播放器")
+    State.Toast(s.p1.bgmPlaying and "打开「云音乐播放器」切首轻摇滚，熬夜心情流失-35%！" or "暂停电脑音乐播放器")
     State.Bump(s)
     return true
 end
@@ -715,7 +715,7 @@ function GameEngine.ReplyQqMessage(msgId, choiceIdx)
     local p1 = s.p1
     p1.qqReplied = p1.qqReplied or {}
     if p1.qqReplied[msgId] then
-        State.Toast("这条企鹅消息刚才已经回复过了")
+        State.Toast("这条企聊消息刚才已经回复过了")
         return false
     end
     local msgObj = nil
@@ -745,7 +745,7 @@ function GameEngine.ReplyQqMessage(msgId, choiceIdx)
         p1.buddies[ch.trustBuddy].trust = State.Clamp((p1.buddies[ch.trustBuddy].trust or 10) + 3, 0, 100)
     end
     Audio.Play("wb_click")
-    State.Toast(ch.toast or "企鹅消息已回复")
+    State.Toast(ch.toast or "企聊消息已回复")
     State.Bump(s)
     return true
 end
@@ -1250,7 +1250,7 @@ function GameEngine.SellGold(channel, currencyKey)
 end
 
 -- ---------------------------------------------------------------------------
--- 微信聊天记录、分进度加好友解锁 & 豹哥应急借还体系
+-- 绿泡泡聊天记录、分进度加好友解锁 & 豹哥应急借还体系
 -- ---------------------------------------------------------------------------
 function GameEngine.AppendPhoneLog(s, nid, from, text)
     if not s or not s.p1 or not nid or not text then return end
@@ -1267,7 +1267,7 @@ end
 local function evalFriendUnlock(s, nid)
     local p1 = s.p1
     if not p1 then return false end
-    -- 通用亲密度门槛：任意 NPC 好感达到 25 即可直接发来 QQ 好友申请
+    -- 通用亲密度门槛：任意 NPC 好感达到 25 即可直接发来 企聊 好友申请
     if s.npcs and s.npcs[nid] and (s.npcs[nid].trust or 0) >= (QQBus.FRIEND_TRUST_GATE or 25) then
         return true
     end
@@ -1330,7 +1330,7 @@ function GameEngine.CheckFriendUnlocks(s)
     end
     if unlockedNow > 0 then
         Audio.Play("wb_phone")
-        State.Toast(string.format("QQ新好友申请：%s", firstName or "新联系人"))
+        State.Toast(string.format("企聊新好友申请：%s", firstName or "新联系人"))
         SaveService.MarkDirty(s)
         State.Bump(s)
     end
@@ -1354,8 +1354,8 @@ function GameEngine.AcceptFriend(nid)
         GameEngine.AppendPhoneLog(s, nid, "npc", "「" .. script.npcLine .. "」")
     end
     Audio.Play("wb_bigdrop")
-    State.Toast("已添加【" .. (cfg and cfg.name or nid) .. "】为QQ好友！")
-    State.AddLog(s, "QQ通过好友申请：" .. (cfg and cfg.name or nid))
+    State.Toast("已添加【" .. (cfg and cfg.name or nid) .. "】为企聊好友！")
+    State.AddLog(s, "企聊通过好友申请：" .. (cfg and cfg.name or nid))
     SaveService.MarkDirty(s)
     State.Bump(s)
     return true
@@ -1390,7 +1390,7 @@ function GameEngine.ShakeForNewFriend()
     end
     Needs.ApplyFx(s, { mo = 3 })
     Audio.Play("wb_click")
-    State.Toast((s.day or 1) < 2 and "第2天起可扩列结识圈内人" or "逛了一圈QQ群，心情+3")
+    State.Toast((s.day or 1) < 2 and "第2天起可扩列结识圈内人" or "逛了一圈企聊群，心情+3")
     State.Bump(s)
     return true
 end
@@ -1406,7 +1406,7 @@ function GameEngine.BorrowLoan(tierId)
     if not s or s.phase ~= 1 or not s.p1 then return false end
     local stBaoge = s.npcs and s.npcs.baoge
     if not stBaoge or not stBaoge.added then
-        State.Toast("需要先添加豹哥为QQ好友才好开口借钱")
+        State.Toast("需要先添加豹哥为企聊好友才好开口借钱")
         return false
     end
     local loan = s.p1.loan or { principal = 0, totalOwed = 0, dailyRate = 0.12, dueDay = 0, overdueDays = 0, borrowedCount = 0 }
@@ -1422,7 +1422,7 @@ function GameEngine.BorrowLoan(tierId)
         return false
     end
     if (loan.overdueDays or 0) > 0 then
-        State.Toast("你上一笔已经逾期了！先还点钱消掉逾期再说")
+        State.Toast("你上一笔周转已到期未结清，请先处理后再申请")
         return false
     end
 
@@ -1435,12 +1435,12 @@ function GameEngine.BorrowLoan(tierId)
     s.cash = (s.cash or 0) + tier.receive
     State.RecordIncome(s, tier.receive, "loan")
     GameEngine.AppendPhoneLog(s, "baoge", "me", string.format("「豹哥，最近实在周转不开，借 ¥%d 顶几天！」", tier.face))
-    GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「扣一成茶水实转 ¥%d！第%d天前还清，日息%.0f%%。」", tier.receive, loan.dueDay, loan.dailyRate * 100))
+    GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「扣一成服务费后到账 ¥%d！第%d天前结清，按日收服务费。」", tier.receive, loan.dueDay, loan.dailyRate * 100))
 
     Audio.Play("wb_cash")
     State.Float(string.format("借到 +¥%d（欠¥%d）", tier.receive, loan.totalOwed), "amber")
-    State.Toast(string.format("豹哥放款：签条 ¥%d，实到现金 ¥%d（日息 %.0f%%）", tier.face, tier.receive, loan.dailyRate * 100))
-    State.AddLog(s, string.format("向豹哥高息借款 ¥%d（实到 ¥%d，日息 %.0f%%）", tier.face, tier.receive, loan.dailyRate * 100))
+    State.Toast(string.format("豹哥周转确认：签条 ¥%d，到账现金 ¥%d（按日服务费）", tier.face, tier.receive, loan.dailyRate * 100))
+    State.AddLog(s, string.format("向豹哥申请应急周转金 ¥%d（到账 ¥%d，按日服务费）", tier.face, tier.receive, loan.dailyRate * 100))
     SaveService.MarkDirty(s, true)
     State.Bump(s)
     return true
@@ -1475,9 +1475,9 @@ function GameEngine.RepayLoan(amount)
         end
         GameEngine.AppendPhoneLog(s, "baoge", "npc", "「收到，账清了！小伙子真讲究，以后手头紧再喊哥。」")
         Audio.Play("wb_bigdrop")
-        State.Float("还清周转借款! 心情+6", "green")
+        State.Float("还清周转预支! 心情+6", "green")
         State.Toast(string.format("成功结清豹哥全部欠款 ¥%d，无债一身轻！", pay))
-        State.AddLog(s, string.format("还清豹哥周转借款 ¥%d", pay))
+        State.AddLog(s, string.format("还清豹哥周转预支 ¥%d", pay))
     else
         local clearedOverdue = false
         if (loan.overdueDays or 0) > 0 and pay >= math.min(loan.totalOwed + pay, math.max(100, math.floor((loan.totalOwed + pay) * 0.35))) then
@@ -1488,7 +1488,7 @@ function GameEngine.RepayLoan(amount)
         Audio.Play("wb_cash")
         State.Float(string.format("还款 -¥%d", pay), "cyan")
         State.Toast(clearedOverdue
-            and string.format("已向豹哥还款 ¥%d（逾期已消），剩余 ¥%d", pay, loan.totalOwed)
+            and string.format("已向豹哥还款 ¥%d（到期状态已解除），剩余 ¥%d", pay, loan.totalOwed)
             or string.format("已向豹哥还款 ¥%d，剩余欠款 ¥%d", pay, loan.totalOwed))
     end
     SaveService.MarkDirty(s, true)
@@ -1997,19 +1997,19 @@ function GameEngine.TickLoanDaily(s)
             loan.principal = 0
             loan.overdueDays = 0
             loan.dueDay = 0
-            GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「强扣 ¥%d 把账平了，下次准时点！」", seize))
-            State.AddLog(s, string.format("周转借款强扣 ¥%d 后结清", seize))
-            State.Toast(string.format("豹哥强扣 ¥%d，欠款已全部结清", seize))
+            GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「自动扣款 ¥%d 把账平了，下次准时点！」", seize))
+            State.AddLog(s, string.format("周转预支自动扣款 ¥%d 后结清", seize))
+            State.Toast(string.format("豹哥自动扣款 ¥%d，欠款已全部结清", seize))
         else
-            GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「逾期%d天了！强扣 ¥%d，还欠 ¥%d 别等我上门！」", loan.overdueDays, seize, loan.totalOwed))
-            State.AddLog(s, string.format("周转借款逾期第%d天！扣款¥%d，欠款滚到¥%d", loan.overdueDays, seize, loan.totalOwed))
-            State.Toast(string.format("豹哥催收！强扣 ¥%d，欠款 ¥%d", seize, loan.totalOwed))
+            GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「已有%d天未结清，已自动扣款 ¥%d，待还 ¥%d，请尽快结清」", loan.overdueDays, seize, loan.totalOwed))
+            State.AddLog(s, string.format("周转预支到期未结第%d天！已扣款¥%d，待还¥%d", loan.overdueDays, seize, loan.totalOwed))
+            State.Toast(string.format("豹哥到期提醒：已自动扣款 ¥%d，待还 ¥%d", seize, loan.totalOwed))
         end
     else
         if ((loan.dueDay or 999) - (s.day or 1)) <= 1 and s.npcs and s.npcs.baoge then
             s.npcs.baoge.unread = true
         end
-        GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「今日计息 +¥%d，当前欠款合计 ¥%d（第%d天到期）」。", interest, loan.totalOwed, loan.dueDay))
+        GameEngine.AppendPhoneLog(s, "baoge", "npc", string.format("「今日服务费 +¥%d，当前欠款合计 ¥%d（第%d天到期）」。", interest, loan.totalOwed, loan.dueDay))
     end
 end
 

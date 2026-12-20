@@ -283,8 +283,8 @@ function Needs.BuyItem(s, item, isStore, advanceMinutesFn, deferApply)
     if item.id == "bar_redbull" then
         local rem = Needs.GetRedbullRemaining(s)
         if rem <= 0 then
-            State.Toast("今日红牛已喝满 2 瓶，多喝伤身，明天再买吧")
-            return false, "今日红牛上限"
+            State.Toast("今日能量饮已喝满 2 瓶，多喝伤身，明天再买吧")
+            return false, "今日能量饮上限"
         end
     end
     local price = isStore and item.price or Needs.GetBarPrice(s, item)
@@ -387,7 +387,7 @@ function Needs.RentRoom(s)
     if withLily then
         State.Toast("租下单间！莉莉开心得发来消息")
     else
-        State.Toast("租下城中村单间！解锁安心睡觉与免丢物")
+        State.Toast("租下城中村单间！解锁安心休息与免丢物")
         State.AddLog(s, "租下城中村单间（月租¥600）")
     end
     State.Bump(s)
@@ -443,7 +443,7 @@ function Needs.Sleep(s, optId, rng)
         local gfMod = getGirlfriend()
         local okL, _, hintL = gfMod and gfMod.CanSleepTogether and gfMod.CanSleepTogether(s)
         if not okL then
-            State.Toast(hintL or "暂无法去莉莉那过夜")
+            State.Toast(hintL or "暂无法陪莉莉休息过夜")
             return false
         end
     end
@@ -479,7 +479,7 @@ function Needs.Sleep(s, optId, rng)
     end
     if opt.heDelta then st.he = clamp(st.he + opt.heDelta) end
 
-    -- 大厅/网吧趴睡被偷检查
+    -- 大厅/网吧趴着休息被偷检查
     if opt.id == "seat" then
         local seat = Seats.Get(s.p1.seat)
         if rng and rng:Next() < seat.theftProb then
@@ -487,14 +487,14 @@ function Needs.Sleep(s, optId, rng)
                 s.p1.phoneLostDays = 1
                 if not Needs.IsMoodFrozen(s) then st.mo = clamp(st.mo - 18) end
                 State.Toast("趴桌睡着手机被顺走！（1天禁平台出金）")
-                State.AddLog(s, "大厅趴睡丢了手机，一天无法平台结算")
+                State.AddLog(s, "大厅趴着休息手机被顺走，一天无法平台结算")
             else
                 local stolen = math.floor(math.min(s.cash, 15 + rng:Next() * 45))
                 if stolen > 0 then
                     s.cash = s.cash - stolen
                     if not Needs.IsMoodFrozen(s) then st.mo = clamp(st.mo - 12) end
                     State.Toast(string.format("睡迷糊了被顺走 ¥%d！", stolen))
-                    State.AddLog(s, string.format("趴睡被顺走 ¥%d", stolen))
+                    State.AddLog(s, string.format("趴着休息手机被顺走 ¥%d", stolen))
                 end
             end
         end
@@ -636,7 +636,7 @@ function Needs.StepSlice(s, rng)
             end
         end
 
-        -- 专属营养师（买断）：清醒时三项任一低于阈值即自动送餐、不走读条；精力与红牛不在此服务内
+        -- 专属营养师（买断）：清醒时三项任一低于阈值即自动送餐、不走读条；精力与能量饮不在此服务内
         local moodNeedFood = (not Needs.IsMoodFrozen(s)) and (st.mo < Needs.NUTRITIONIST_THRESHOLD)
         if p1.gear.nutritionist
             and (st.fu < Needs.NUTRITIONIST_THRESHOLD or moodNeedFood or st.hy < Needs.NUTRITIONIST_THRESHOLD) then

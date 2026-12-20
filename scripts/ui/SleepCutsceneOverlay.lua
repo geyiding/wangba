@@ -1,6 +1,6 @@
 -- ============================================================================
 -- SleepCutsceneOverlay: 每日休息全屏渐变过场动画（入睡 -> 1.0秒平滑淡入淡出转场 -> 晨起回网吧）
---   * 覆盖全部休息点：网吧趴着睡 / 青旅床位 / 快捷酒店 / 城中村单间 / 莉莉那
+--   * 覆盖全部休息点：网吧趴着休息 / 青旅床位 / 快捷酒店 / 城中村单间 / 莉莉那
 --   * zIndex = 96，完全遮盖底屏并暂停世界演进，过场结束后淡出切回网吧
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -49,17 +49,17 @@ local SCENES = {
         place = "街角青年旅社",
         nightImg = "Textures/ui_hd/sleep/sleep_hostel_night.png",
         morningImg = "Textures/ui_hd/sleep/sleep_hostel_morning.png",
-        nightText = "拉上暖黄床帘，在干净被窝里踏实睡去",
+        nightText = "拉上暖黄床帘，在干净床铺里踏实休息",
         morningText = "晨光洒进宿舍冲了热水澡，精神抖擞",
-        defaultRec = "精力回满 100 · 5h速睡 · 卫生 +40",
+        defaultRec = "精力回满 100 · 5h休息 · 卫生 +40",
     },
     hotel = {
         place = "安心快捷酒店",
         nightImg = "Textures/ui_hd/sleep/sleep_hotel_night.png",
         morningImg = "Textures/ui_hd/sleep/sleep_hotel_morning.png",
-        nightText = "洗完热水澡钻进软床，一夜速睡回血",
+        nightText = "洗完热水澡洗个热水澡，好好休息恢复状态",
         morningText = "享用完热乎酒店早餐，精神百倍出门",
-        defaultRec = "精力回满 100 · 5h速睡 · 早餐吃饱卫生满",
+        defaultRec = "精力回满 100 · 5h休息 · 早餐吃饱卫生满",
     },
     home = {
         place = "城中村温暖单间",
@@ -73,8 +73,8 @@ local SCENES = {
         place = "莉莉的温馨小屋",
         nightImg = "Textures/ui_hd/lily/cg_sleep.png",
         morningImg = "Textures/ui_hd/lily/cg_sleep_morning.png",
-        nightText = "窝在一起聊完天，相拥安稳入睡",
-        morningText = "清晨暖阳洒进被窝，她笑着道声早安",
+        nightText = "窝在一起聊完天，安稳休息到天亮",
+        morningText = "清晨暖阳洒进房间，她笑着道声早安",
         defaultRec = "精力回满 100 · 10h陪伴 · 卫生+60 心情+16 好感+3",
     },
     home_lily = {
@@ -339,9 +339,9 @@ function SleepCutsceneOverlay.Play(optId, extraInfo, onFinish)
         if optId_ == "lily" or optId_ == "home_lily" then
             recoveryTxt_ = sc.defaultRec
         elseif optId_ == "hotel" then
-            recoveryTxt_ = "精力回满100 · 5h速睡 · 吃饱+卫生满"
+            recoveryTxt_ = "精力回满100 · 5h休息 · 吃饱+卫生满"
         elseif optId_ == "hostel" then
-            recoveryTxt_ = "精力回满100 · 5h速睡 · 卫生+40 心情+4"
+            recoveryTxt_ = "精力回满100 · 5h休息 · 卫生+40 心情+4"
         elseif optId_ == "home" then
             recoveryTxt_ = "精力回满100 · 卫生满 心情+12"
         else

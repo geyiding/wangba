@@ -41,19 +41,19 @@ CafeMystery.CASES = {
         suspects = {
             { name = "水军阿鬼", seat = "大厅06号", portrait = "portraits/patron_03.png", note = "鞋底沾着对门刚印传单" },
             { name = "外卖小周", seat = "门口取餐", portrait = "portraits/patron_07.png", note = "放下猪脚饭就走了" },
-            { name = "高中生小博", seat = "包厢02号", portrait = "portraits/patron_11.png", note = "正喊卡顿想退机费" },
+            { name = "青年小博", seat = "包厢02号", portrait = "portraits/patron_11.png", note = "正喊卡顿想退机费" },
         },
         culpritIdx = 1,
     },
     {
         id = "m_snack",
-        title = "水吧红牛失踪案",
+        title = "水吧能量饮失踪案",
         icon = "icons/item_redbull.png",
         rewardCash = 520,
         rewardRep = 0.06,
         rewardAuth = 5,
         clues = {
-            "冰柜凌晨少了8罐红牛",
+            "冰柜凌晨少了8罐能量饮",
             "吧台边留着半截辣条纸",
             "7号座底藏满压扁空罐",
         },
@@ -77,7 +77,7 @@ CafeMystery.CASES = {
             "收银小票写着假手机号",
         },
         suspects = {
-            { name = "白衣大学生", seat = "电竞08号", portrait = "portraits/patron_08.png", note = "用实名会员卡刷的机" },
+            { name = "白衣青年", seat = "电竞08号", portrait = "portraits/patron_08.png", note = "用实名会员卡刷的机" },
             { name = "金扣花臂男", seat = "电竞12号", portrait = "portraits/patron_06.png", note = "腰间正好晃着金色钥匙扣" },
             { name = "直播妹小桃", seat = "直播间", portrait = "portraits/patron_15.png", note = "刚刚续费包周卡" },
         },

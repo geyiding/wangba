@@ -1,5 +1,5 @@
 -- ============================================================================
--- Items: 无烟网吧水吧饮食（购后3-10秒实时进食进度） & 闲鱼二手外设（永久加成）
+-- Items: 文明网吧水吧饮食（购后3-10秒实时进食进度） & 咸鱼二手外设（永久加成）
 -- ============================================================================
 local Items = {}
 
@@ -8,7 +8,7 @@ Items.BAR = {
     { id = "bar_noodle_egg", name = "加肠加蛋面", price = 10, icon = "icons/item_noodle_egg.png", fx = { fu = 45, mo = 5 },  lateMo = 2,  eat = true, consumeSec = 7.5, consumeText = "加肠加蛋热面进食中…", desc = "加肠加蛋顶饱（7.5秒）" },
     { id = "bar_rice",       name = "网吧炒饭",   price = 15, icon = "icons/item_rice.png",       fx = { fu = 60, he = 1 },  eat = true, consumeSec = 8.5, consumeText = "铁锅蛋炒饭进食中…", desc = "现炒蛋炒饭（8.5秒）" },
     { id = "bar_pork",       name = "猪脚饭外卖", price = 22, icon = "icons/item_pork_rice.png",  fx = { fu = 75, mo = 8, he = 2 }, eat = true, consumeSec = 10.0, consumeText = "热乎猪脚饭进食中…", desc = "大份猪脚饭（10秒）" },
-    { id = "bar_redbull",    name = "红牛",       price = 7,  icon = "icons/item_redbull.png",    fx = { en = 25, he = -2 }, consumeSec = 4.0, consumeText = "冰红牛提神饮用中…", desc = "提神抗疲劳，每日限2瓶（4秒）" },
+    { id = "bar_redbull",    name = "能量饮",       price = 7,  icon = "icons/item_redbull.png",    fx = { en = 25, he = -2 }, consumeSec = 4.0, consumeText = "冰能量饮提神饮用中…", desc = "提神抗疲劳，每日限2瓶（4秒）" },
     { id = "bar_cola",       name = "冰可乐",     price = 4,  icon = "icons/item_cola.png",       fx = { mo = 4, fu = 5 },   consumeSec = 3.5, consumeText = "冰可乐畅饮中…", desc = "冰镇快乐水（3.5秒）" },
     { id = "bar_water",      name = "矿泉水",     price = 2,  icon = "icons/item_water.png",      fx = { he = 1, fu = 2 },   consumeSec = 3.0, consumeText = "矿泉水润喉中…", desc = "补水润喉（3秒）" },
     -- 全回满套餐：饱腹/卫生/心情一次性拉满。单价 ¥88 高于单项分开买（猪脚饭22+可乐4+水2≈28），

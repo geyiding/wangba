@@ -727,7 +727,7 @@ function EsportsMatchModal.Build(onDirty, onChampion)
 
     refs.coachTitleLbl = UI.Label { text = "⏸ 关键局战术暂停 · 主教练拍板", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
     refs.coachBtnA = UITheme.Button {
-        text = "赌大龙强开(+10%)", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 11, paddingHorizontal = 3,
+        text = "抢大龙强开(+10%)", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 11, paddingHorizontal = 3,
         onClick = function()
             if not matchData_ or not matchData_.awaitingCoachCall then return end
             Audio.Play("wb_crit")

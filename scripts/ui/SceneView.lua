@@ -517,7 +517,7 @@ function SceneView:Render(nvg)
         end
     end
 
-    -- 粒子（烟雾 / 街雨）
+    -- 粒子（蒸汽 / 街雨）
     for i = 1, MAX_PARTS do
         local p = self.parts[i]
         if p.alive then

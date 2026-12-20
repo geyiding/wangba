@@ -111,7 +111,7 @@ local function buildOrderCore(forPhone)
     -- 1. 顶部派单群直通卡
     refs.qqAvatar = RoundedCover { src = "Textures/ui_hd/portraits/npc_feijie.png", width = 44, height = 44, radius = 10, flexShrink = 0 }
     refs.qqHeadLbl = UI.Label {
-        text = "QQ派单群", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold,
+        text = "企聊派单群", fontSize = 13, fontWeight = "bold", color = UITheme.C.gold,
         width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.qqOfferLbl = UI.Label {
@@ -232,7 +232,7 @@ local function buildOrderCore(forPhone)
             UITheme.HDImage { src = "Textures/ui_hd/phone_apps/app_qq.png", width = 60, height = 60 },
             UI.Label { text = "暂无已接订单", fontSize = 15, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" },
             UITheme.Button {
-                text = "进QQ群抢单", variant = "gold", width = "66%", height = 42, fontSize = 14.5, fontWeight = "bold",
+                text = "进企聊群抢单", variant = "gold", width = "66%", height = 42, fontSize = 14.5, fontWeight = "bold",
                 onClick = function()
                     Audio.Play("wb_click")
                     if callbacksRef.onOpenQQ then
@@ -520,7 +520,7 @@ function OrderModal.Refresh()
         else
             qqTargetNpcId_ = "order_group"
             refs.qqAvatar:SetSource("Textures/ui_hd/portraits/npc_feijie.png")
-            refs.qqHeadLbl:SetText("QQ派单群 · 蹲单中")
+            refs.qqHeadLbl:SetText("企聊派单群 · 蹲单中")
             refs.qqHeadLbl:SetFontColor(UITheme.C.cyan)
             refs.qqOfferLbl:SetText(string.format("客源Lv.%d · 等单-%d%%", netLv, cdSavePct))
             refs.qqGoBtn:SetLabel("进群")

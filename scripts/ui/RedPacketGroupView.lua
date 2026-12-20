@@ -1,5 +1,5 @@
 -- ============================================================================
--- RedPacketGroupView: 企鹅 QQ · 大佬庆功红包雨群（仿真实手气红包体验）
+-- RedPacketGroupView: 企聊 · 大佬庆功红包雨群（仿真实手气红包体验）
 --   * 群聊界面：橙红拼手气红包气泡（未拆鲜橙亮金 / 已拆或领完浅桃色）+ 群友刷屏感谢
 --   * 拆包仪式：大红封面 + 可旋转金币圆形「抢」钮 (0.68s) -> 入账+手气最佳全员列表
 --   * 周期联动：精力周期结束再点开时，底部明确显示「该群聊已解散」
@@ -56,7 +56,7 @@ function RpAvatarWidget:Render(nvg)
     nvgStroke(nvg)
 end
 
--- 微信/QQ 群内拼手气红包气泡背景（含左侧小红包封皮图标 + 底白条）
+-- 绿泡泡/企聊 群内拼手气红包气泡背景（含左侧小红包封皮图标 + 底白条）
 local RedPacketCardBg = UI.Widget:Extend("RedPacketBubbleCardV1")
 function RedPacketCardBg:Init(props)
     props = props or {}
@@ -350,7 +350,7 @@ function RedPacketGroupView.Build(stateRef, callbacks)
             width = "100%", whiteSpace = "nowrap", overflow = "hidden",
         }
         local pktFootLbl = UI.Label {
-            text = "QQ庆功红包", fontSize = 9.5, color = { 130, 138, 152, 235 },
+            text = "企聊庆功红包", fontSize = 9.5, color = { 130, 138, 152, 235 },
             flexGrow = 1, flexBasis = 0, whiteSpace = "nowrap",
         }
         local pktTimeLbl = UI.Label { text = "18:00", fontSize = 9.5, color = { 150, 158, 170, 220 }, whiteSpace = "nowrap" }

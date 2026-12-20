@@ -167,7 +167,7 @@ function ModalRouter.OpenOut()
             local out = {
                 { key = "gear",   icon = "ui_hd/icons/out_pc_market.png", name = "南城电脑城",   num = "外设/装机", fx = "永久硬件提效", desc = "去电脑城实体档口买外设、攒主力机。", action = "进电脑城" },
                 { key = "tourn",  icon = "ui_hd/icons/out_tourney.png",   name = "夜场水友赛",   num = "¥25报名",   fx = "3轮夺冠赢¥210", desc = "线下电竞馆打3轮淘汰赛，随时领奖。", action = "报名参赛" },
-                { key = "room",   icon = "ui_hd/icons/out_room.png",      name = "城中村租房",   num = s.p1.hasHome and "已租" or "¥600", fx = dating and "安家·可免费陪莉莉睡" or "安家休息免丢物", desc = dating and "花 ¥600 租下城中村单间，可和莉莉同住陪睡且免丢物。" or "花 ¥600 租下城中村单间，睡醒满状态。", action = s.p1.hasHome and "已租单间" or "租下 ¥600", disabled = s.p1.hasHome or (s.cash < 600) },
+                { key = "room",   icon = "ui_hd/icons/out_room.png",      name = "城中村租房",   num = s.p1.hasHome and "已租" or "¥600", fx = dating and "安家·可免费陪莉莉休息" or "安家休息免丢物", desc = dating and "花 ¥600 租下城中村单间，可和莉莉一起休息且免丢物。" or "花 ¥600 租下城中村单间，睡醒满状态。", action = s.p1.hasHome and "已租单间" or "租下 ¥600", disabled = s.p1.hasHome or (s.cash < 600) },
                 { key = "clinic", icon = "ui_hd/icons/out_clinic.png",    name = "社区诊所理疗", num = clinicDone and "今日已去" or "¥28理疗", numColor = clinicOk and UITheme.C.green or UITheme.C.red, fx = "1小时 · 健+22卫+15心+10", desc = "线下理疗降颈椎胃病劳损，每日限 1 次。", action = clinicDone and "今日已去" or (clinicOk and "理疗 ¥28" or "余额不足"), disabled = (not clinicOk) },
             }
             for _, dj in ipairs(Games.DAY_JOBS) do

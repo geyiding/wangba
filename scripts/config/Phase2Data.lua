@@ -81,7 +81,7 @@ P2.MARKETING = {
       desc = "速回笼现金流，赠送30%计入会员负债。" },
     { id = "promo_night", name = "通宵搬砖包夜券", cost = 800, days = 7, icon = "icons/cafe/mkt_night.jpg",
       desc = "定向补夜场，7天上座+18%引搬砖党。" },
-    { id = "promo_local", name = "同城校园赛推广", cost = 2200, days = 10, icon = "icons/cafe/mkt_campus.jpg",
+    { id = "promo_local", name = "同城电竞联赛推广", cost = 2200, days = 10, icon = "icons/cafe/mkt_campus.jpg",
       desc = "口碑日+0.08★，反制对门1元价格战！" },
 }
 
@@ -273,7 +273,7 @@ P2.PRO_LEAGUES = {
         trafficMul = 1.06, priceMul = 1.00, sponsorDaily = 800, valBonus = 100000,
         isMajor = false,
         stages = {
-            { name = "半决赛", rival = "红牛网吧队", bo = 3, recPower = 1850, style = "rush",   aceRole = "jg",  stagePrize = 5000 },
+            { name = "半决赛", rival = "能量饮网吧队", bo = 3, recPower = 1850, style = "rush",   aceRole = "jg",  stagePrize = 5000 },
             { name = "决赛",   rival = "雷霆网咖队", bo = 3, recPower = 2350, style = "steady", aceRole = "mid", stagePrize = 22000 },
         },
     },
@@ -284,7 +284,7 @@ P2.PRO_LEAGUES = {
         trafficMul = 1.12, priceMul = 1.05, sponsorDaily = 2200, valBonus = 300000,
         isMajor = false,
         stages = {
-            { name = "半决赛", rival = "青藤高校联队", bo = 3, recPower = 3800, style = "carry",  aceRole = "adc", stagePrize = 16000 },
+            { name = "半决赛", rival = "青藤青年联队", bo = 3, recPower = 3800, style = "carry",  aceRole = "adc", stagePrize = 16000 },
             { name = "决赛",   rival = "星耀电竞青训", bo = 3, recPower = 4800, style = "rush",   aceRole = "mid", stagePrize = 65000 },
         },
     },

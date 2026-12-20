@@ -698,7 +698,7 @@ function PcMiniPlayStage.TapPrimary(slotIdx, canvasW, canvasH)
     if not s or not sess_ then return false end
     local ok, kind, drop, hitSlotIdx, reason = MiniPlayEngine.TapTarget(s, sess_, slotIdx, GameEngine.rng)
     if not ok and kind == "no_order" then
-        State.Toast(reason or "需先接QQ派单才能打农药")
+        State.Toast(reason or "需先接企聊派单才能打农药")
         PcMiniPlayStage.Close()
         return false, kind
     end
@@ -1110,7 +1110,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
             local hasSquad = s.p1 and (s.p1.buddySlicesLeft or 0) > 0
             sess_.orderLeft = bw.boostLeft or bw.roundSlices or 2
             sess_.orderWinPct = floor(Work.CalcBoostWinRate(s, bw, hasSquad) * 100 + 0.5)
-            sess_.orderTitle = bw.orderTitle or bw.modeName or "QQ派单"
+            sess_.orderTitle = bw.orderTitle or bw.modeName or "企聊派单"
         end
     end
     isOpen_ = true
@@ -1578,7 +1578,7 @@ function PcMiniPlayStage.Refresh()
         end
         refs.tallyLbl:SetText(sess_.orderFinished and "本单完结!"
             or string.format("剩%d局 · 赏¥%d", leftSlices, floor(valShow + 0.5)))
-        refs.statusLbl:SetText(string.format("胜率%d%% · %s", winPct, UITheme.Utf8Trunc(sess_.orderTitle or "QQ派单", 6)))
+        refs.statusLbl:SetText(string.format("胜率%d%% · %s", winPct, UITheme.Utf8Trunc(sess_.orderTitle or "企聊派单", 6)))
     else
         if cfg.unitLabel == "元" then
             refs.tallyLbl:SetText(string.format("本场 +¥%d", floor(valShow + 0.5)))

@@ -427,7 +427,7 @@ local SHOW_LOOT_POOLS = {
             { name = "金钻皇冠加冕", icon = "Textures/ui_hd/pc/pc_coin_pile.png", quip = "直播间沸腾啦!" },
         },
         red = {
-            { name = "榜一超级火箭", icon = "Textures/ui_hd/pc/sprites/spr_comp_rocket.png", quip = "满屏烟花炸场!!" },
+            { name = "榜一超级火箭", icon = "Textures/ui_hd/pc/sprites/spr_comp_rocket.png", quip = "满屏礼花炸场!!" },
             { name = "豪哥帝王礼盒", icon = "Textures/ui_hd/market/mkt_priv_crown.png", quip = "全服播报起飞!" },
         },
     },
@@ -611,7 +611,7 @@ function MiniPlayEngine.CanPlay(s, gameKey)
     end
     if gameKey == "boost" then
         if not MiniPlayEngine.FindActiveBoostWindow(s) then
-            return false, "需先接QQ派单才能打农药"
+            return false, "需先接企聊派单才能打农药"
         end
     end
     return true, nil
@@ -953,7 +953,7 @@ function MiniPlayEngine.TapTarget(s, sess, slotIdx, rng)
             sess.orderFinished = stepRes.finished == true
             sess.orderLeft = stepRes.leftSlices or 0
             sess.orderWinPct = stepRes.winPct or 78
-            sess.orderTitle = boostWin.orderTitle or boostWin.modeName or "QQ派单"
+            sess.orderTitle = boostWin.orderTitle or boostWin.modeName or "企聊派单"
             sess.phase = "cooldown"
             sess.cooldownLeft = sess.orderFinished and 1.6 or MiniPlayEngine.COOLDOWN_SEC
         else
@@ -1041,7 +1041,7 @@ function MiniPlayEngine.ApplyAutoShowMicroReward(s, gameKey, drop, win)
         icon = drop.icon,
     }
 
-    -- 防止暂停时间白嫖：同一游戏分钟或同波次仅入账一次微额掉落，仅真正常开时发放小彩头
+    -- 防止暂停时间重复领取：同一游戏分钟或同波次仅入账一次微额掉落，仅真正常开时发放小彩头
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
     if (win._lastAutoRewardMin or -1) == absMin then
         return true

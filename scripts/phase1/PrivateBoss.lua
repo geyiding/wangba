@@ -1,7 +1,7 @@
 -- ============================================================================
--- PrivateBoss: 贴吧发帖招单 + 周期性名气引客 + 私人老板加QQ多步报价谈单系统
+-- PrivateBoss: 水吧论坛发帖招单 + 周期性名气引客 + 私人老板加企聊多步报价谈单系统
 --   * 发帖后绝不一次性判定：每 45 游戏分钟周期判定一次，概率随「名气」大幅成长
---   * 判定命中 -> 私人老板加QQ好友申请 -> 通过后询问接不接&报多少钱 -> 砍价博弈
+--   * 判定命中 -> 私人老板加企聊好友申请 -> 通过后询问接不接&报多少钱 -> 砍价博弈
 --   * 谈妥后进入统一 OrderModal（可亲打或派小弟），完单涨信任后可周期复购
 -- ============================================================================
 local State = require("core/State")
@@ -27,7 +27,7 @@ PrivateBoss.POST_STYLES = {
         durationMin = 600,
         rollMul = 1.00,
         whaleBias = 0.00,
-        desc = "零成本水吧论坛自荐，每45分钟按名气判定老板加你QQ",
+        desc = "零成本水吧论坛自荐，每45分钟按名气判定老板加你企聊",
     },
     {
         id = "showcase",
@@ -70,7 +70,7 @@ PrivateBoss.TEMPLATES = {
     {
         tplId = "boss_lin",
         name = "林少·冲分党",
-        role = "高校阔少 · 急着上分",
+        role = "年轻老板 · 急着上分",
         portrait = "ui_hd/portraits/boss_02.png",
         personality = "urgent",
         personalityTag = "急性子 · 爱加急",
@@ -102,8 +102,8 @@ PrivateBoss.TEMPLATES = {
     },
     {
         tplId = "boss_miao",
-        name = "喵喵·大学妹",
-        role = "学生单主 · 会小砍一刀",
+        name = "喵喵·精算老板",
+        role = "预算型单主 · 会小砍一刀",
         portrait = "ui_hd/portraits/boss_05.png",
         personality = "picky",
         personalityTag = "预算紧 · 爱讨价",
@@ -507,8 +507,8 @@ local function triggerBossLead(s, post, rng)
         post.bossTriggered = (post.bossTriggered or 0) + 1
         Audio.Play("wb_phone")
         State.Toast(existing.added
-            and string.format("QQ私客【%s】又发来《%s》私单询价！", existing.name, inq.gameShort)
-            or  string.format("水吧来客！私人老板【%s】请求加你QQ好友", existing.name))
+            and string.format("企聊私客【%s】又发来《%s》私单询价！", existing.name, inq.gameShort)
+            or  string.format("水吧来客！私人老板【%s】请求加你企聊好友", existing.name))
         State.Bump(s)
         return existing
     end
@@ -550,8 +550,8 @@ local function triggerBossLead(s, post, rng)
     pb.bosses[#pb.bosses + 1] = boss
     post.bossTriggered = (post.bossTriggered or 0) + 1
     Audio.Play("wb_phone")
-    State.Toast(string.format("水吧来客！私人老板【%s】请求加你QQ好友", boss.name))
-    State.AddLog(s, string.format("水吧招单引来私人老板【%s】加QQ", boss.name))
+    State.Toast(string.format("水吧来客！私人老板【%s】请求加你企聊好友", boss.name))
+    State.AddLog(s, string.format("水吧招单引来私人老板【%s】加企聊", boss.name))
     State.Bump(s)
     return boss
 end
@@ -577,7 +577,7 @@ function PrivateBoss.TickMinute(s, rng)
         end
     end
 
-    -- 2) 贴吧在线帖子周期性按「名气」判定（每 45 分钟判 1 次）
+    -- 2) 水吧论坛在线帖子周期性按「名气」判定（每 45 分钟判 1 次）
     local post = pb.activePost
     if post then
         if absNow >= (post.expiresAt or 0) then
@@ -599,7 +599,7 @@ function PrivateBoss.TickMinute(s, rng)
         end
     end
 
-    -- 3) 已成交建立信赖的私人老板周期性老客回头（不用贴吧再刷也偶发复购）
+    -- 3) 已成交建立信赖的私人老板周期性老客回头（不用水吧论坛再刷也偶发复购）
     for _, b in ipairs(pb.bosses) do
         if b.added and (b.trust or 0) >= 24 and absNow >= (b.nextRevisitAt or 0) then
             b.nextRevisitAt = absNow + PrivateBoss.REVISIT_INTERVAL_MIN
@@ -624,7 +624,7 @@ function PrivateBoss.TickMinute(s, rng)
                     appendBossChat(b, "npc", string.format("「老弟在吧？上次配合挺稳，这次《%s》【%s】私单还接不？」",
                         inq.gameShort, inq.title))
                     Audio.Play("wb_phone")
-                    State.Toast(string.format("回头客【%s】QQ发来《%s》新私单！", b.name, inq.gameShort))
+                    State.Toast(string.format("回头客【%s】企聊发来《%s》新私单！", b.name, inq.gameShort))
                     State.Bump(s)
                 end
             end
@@ -651,7 +651,7 @@ function PrivateBoss.AcceptFriend(s, bossId)
             inq.gameShort, inq.title, inq.duration or 60, depNote))
     end
     Audio.Play("wb_bigdrop")
-    State.Toast(string.format("已加【%s】为QQ好友，请在聊天中确认接单并报价！", b.name))
+    State.Toast(string.format("已加【%s】为企聊好友，请在聊天中确认接单并报价！", b.name))
     State.Bump(s)
     return true
 end

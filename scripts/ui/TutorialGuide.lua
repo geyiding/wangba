@@ -284,7 +284,7 @@ function TutorialGuide.Refresh(otherModalOpen)
 
     if st == 1 then
         refs.stepTag:SetText("前台登记 1/3 · 实名核验")
-        refs.dialogTxt:SetText("「正规禁烟网吧，先刷身份证核验成年。」")
+        refs.dialogTxt:SetText("「正规正规文明网吧，先刷身份证核验实名。」")
     elseif st == 2 then
         refs.stepTag:SetText("前台登记 2/3 · 首充开卡")
         refs.dialogTxt:SetText("「核验通过！选档首充开卡吧，多充多送。」")

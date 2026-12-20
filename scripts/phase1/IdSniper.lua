@@ -130,7 +130,7 @@ function IdSniper.RefreshDaily(s, rng, force)
         if hype == "hot" then hasHot = true end
 
         local estBase = math.floor(cost * meta.baseValMul + 0.5)
-        -- 假预告陷阱：约30%凉游在未探测前会伪装成高热度贴吧热词
+        -- 假预告陷阱：约30%凉游在未探测前会伪装成高热度水吧论坛热词
         local fakeBluff = (hype == "cold") and ((rng and rng:Next() or 0.5) < 0.45)
         local surfaceHypeText = (hype == "hot" or fakeBluff) and "宣发火爆·预约高" or (hype == "warm" and "开服热门·口碑稳" or "低调开服·热度一般")
 

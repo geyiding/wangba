@@ -176,7 +176,7 @@ LiveEvents.POOL = {
             icon = "Textures/ui_hd/portraits/npc_abiao.png",
             body = "陌生人私聊双倍收币，发来不明链接。",
             choices = {
-                { label = "拉黑不理会", cost = 0, fx = { gold = 2.6, mo = 3 }, outcome = "防骗稳一手，专心刷图 +2.6万。" },
+                { label = "拉黑不理会", cost = 0, fx = { gold = 2.6, mo = 3 }, outcome = "避坑稳一手，专心刷图 +2.6万。" },
                 { label = "走正规集市", enCost = 2, fx = { cash = 16, gold = 1.8 }, outcome = "挂正规摊位秒出，+¥16！" },
             },
         },
@@ -301,7 +301,7 @@ LiveEvents.POOL = {
             body = "撤离剩40秒，满编队正往撤离点摸过来！",
             choices = {
                 { label = "4精卡点打", enCost = 4, fx = { raid = 5.8, skill = 3, mo = 5 }, outcome = "放倒两人舔满包！+5.8万摸金币。" },
-                { label = "封烟绕撤", cost = 0, fx = { raid = 2.0, mo = 2 }, outcome = "封烟安全上车，+2.0万摸金币。" },
+                { label = "布障绕撤", cost = 0, fx = { raid = 2.0, mo = 2 }, outcome = "布障安全上车，+2.0万摸金币。" },
             },
         },
         {
@@ -458,11 +458,11 @@ LiveEvents.POOL = {
             },
         },
         {
-            id = "raid_smoke_revive", gameKey = "raid", title = "烟雾里抢舔包",
+            id = "raid_smoke_revive", gameKey = "raid", title = "掩体后抢舔包",
             icon = "Textures/ui_hd/pc/sprites/spr_raid_loot.png",
-            body = "前队交火倒两个，烟雾快散了要不要摸？",
+            body = "前队交火倒两个，掩体快散了要不要摸？",
             choices = {
-                { label = "3精封烟舔走", enCost = 3, fx = { raid = 5.6, skill = 2, mo = 4 }, outcome = "摸走满改M4直接溜！+5.6万币。" },
+                { label = "3精借掩体舔走", enCost = 3, fx = { raid = 5.6, skill = 2, mo = 4 }, outcome = "摸走满改M4直接溜！+5.6万币。" },
                 { label = "远处收残局", cost = 0, fx = { raid = 2.9, skill = 2 }, outcome = "收点零碎配件撤退，+2.9万币。" },
             },
         },
@@ -496,7 +496,7 @@ LiveEvents.POOL = {
         {
             id = "raid_heli_drop", gameKey = "raid", title = "空投砸在百米外",
             icon = "Textures/ui_hd/icons/mat_chest.png",
-            body = "绿色空投烟柱刚升起，周围暂时还没枪声。",
+            body = "绿色空投信号柱刚升起，周围暂时还没枪声。",
             choices = {
                 { label = "4精抢空投箱", enCost = 4, fx = { raid = 7.4, skill = 3, mo = 4 }, outcome = "抢先抱走空投物资！+7.4万币。" },
                 { label = "绕道摸野区", cost = 0, fx = { raid = 3.2, mo = 2 }, outcome = "避开中心混战稳撤，+3.2万币。" },
@@ -557,7 +557,7 @@ LiveEvents.POOL = {
             icon = "Textures/ui_hd/market/mkt_raid_suit.png",
             body = "闸门拉响全图警报，还剩两箱绝密物资未开！",
             choices = {
-                { label = "4精卡秒踩灯", enCost = 4, fx = { raid = 9.8, skill = 3, mo = 6 }, outcome = "最后一秒踏进绿烟！+9.8万币。" },
+                { label = "4精卡秒踩灯", enCost = 4, fx = { raid = 9.8, skill = 3, mo = 6 }, outcome = "最后一秒踏进撤离圈！+9.8万币。" },
                 { label = "先撤保本金", cost = 0, fx = { raid = 4.6, mo = 2 }, outcome = "不贪最后一格稳赚 +4.6万币。" },
             },
         },
@@ -1056,7 +1056,7 @@ LiveEvents.POOL = {
             icon = "Textures/ui_hd/portraits/boss_05.png",
             body = "群里老大哥过生日，包一小时排面！",
             choices = {
-                { label = "4精专属生日曲", enCost = 4, fx = { cash = 38, fans = 22, mo = 5 }, outcome = "大哥感动连刷烟花！+¥38 +22粉。" },
+                { label = "4精专属生日曲", enCost = 4, fx = { cash = 38, fans = 22, mo = 5 }, outcome = "大哥感动连刷礼花！+¥38 +22粉。" },
                 { label = "群里发祝福", cost = 0, fx = { cash = 14, fans = 12 }, outcome = "大哥意思了一下 +¥14。" },
             },
         },
@@ -1146,7 +1146,7 @@ LiveEvents.POOL = {
             body = "土豪退游全仓元宝 ¥18 骨折清出！",
             choices = {
                 { label = "¥18全收", cost = 18, fx = { private = 18.0, mo = 4 }, outcome = "秒吃下！净赚 +18万元宝！" },
-                { label = "防骗绕道", cost = 0, fx = { private = 2.0 }, outcome = "避坑专心打怪，+2万元宝。" },
+                { label = "绕道避坑", cost = 0, fx = { private = 2.0 }, outcome = "避坑专心打怪，+2万元宝。" },
             },
         },
         {
@@ -1182,7 +1182,7 @@ LiveEvents.POOL = {
             body = "昨晚攻沙胜利，行会正在统计在场分红！",
             choices = {
                 { label = "领元宝分红", cost = 0, fx = { private = 7.2, mo = 4 }, outcome = "分红进包 +7.2万元宝！" },
-                { label = "折算领微信", cost = 0, fx = { cash = 15, mo = 3 }, outcome = "会长直接发来 ¥15 红包！" },
+                { label = "折算领绿泡泡", cost = 0, fx = { cash = 15, mo = 3 }, outcome = "会长直接发来 ¥15 红包！" },
             },
         },
         {
@@ -2065,11 +2065,11 @@ function LiveEvents.ResolveChoice(s, ev, choiceIdx)
 end
 
 -- ============================================================================
--- 网吧二手捡漏（选货 -> 花2精验机 -> 3档现场砍价 -> 闲鱼/熟人变现）
+-- 网吧二手捡漏（选货 -> 花2精验机 -> 3档现场砍价 -> 咸鱼/熟人变现）
 -- ============================================================================
 LiveEvents.FLIP_TEMPLATES = {
     { id = "mon144",  name = "九成新144Hz显示器", ask = 180, baseVal = 245, icon = "ui_hd/gear/gear_monitor.png",  desc = "隔壁桌哥们回老家急转的电竞屏" },
-    { id = "mechkb",  name = "客制化樱桃红轴键盘", ask = 85,  baseVal = 122, icon = "ui_hd/gear/gear_keyboard.png", desc = "按键手感干脆，看着成色挺新" },
+    { id = "mechkb",  name = "客制化红轴键盘", ask = 85,  baseVal = 122, icon = "ui_hd/gear/gear_keyboard.png", desc = "按键手感干脆，看着成色挺新" },
     { id = "accbox",  name = "脱坑双开成品老号",   ask = 135, baseVal = 188, icon = "ui_hd/icons/cover_account.png",desc = "附带半年历史交易记录的成品号" },
     { id = "gpu2060", name = "拆机甜品级显卡",     ask = 260, baseVal = 355, icon = "ui_hd/gear/gear_gpu.png",      desc = "自用拆下未进矿场的二手显卡" },
     { id = "mickit",  name = "主播声卡电容麦套装", ask = 110, baseVal = 158, icon = "ui_hd/gear/gear_mic.png",      desc = "配齐悬臂架与声卡，适合连麦" },

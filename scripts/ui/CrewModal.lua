@@ -475,7 +475,7 @@ function CrewModal.Build(getStateFn, callbacks)
     refs.negGateRepLbl = UI.Label { text = "名气 8 / 20", fontSize = 12, fontWeight = "bold", color = UITheme.C.amber, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.negGateTrustLbl = UI.Label { text = "好感 10 / 60", fontSize = 12, fontWeight = "bold", color = UITheme.C.neonPink, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.negTreatBtn = UITheme.Button {
-        text = "请红牛¥12 +2好感", variant = "cyan", width = "100%", height = 30, fontSize = 11, paddingHorizontal = 4, flexShrink = 0,
+        text = "请能量饮¥12 +2好感", variant = "cyan", width = "100%", height = 30, fontSize = 11, paddingHorizontal = 4, flexShrink = 0,
         onClick = function()
             local s = stateRef and stateRef()
             if s then Crew.TreatBeforeTalk(s, selectedPersonId_) end
@@ -864,7 +864,7 @@ function CrewModal.Build(getStateFn, callbacks)
         local nm = UI.Label { text = "", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
         local trL = UI.Label { text = "好感 0/82", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.neonPink, whiteSpace = "nowrap", flexShrink = 0 }
         local actBtn = UITheme.Button {
-            text = "请红牛¥12", variant = "cyan", width = 76, height = 24, fontSize = 9.5, paddingHorizontal = 3, flexShrink = 0,
+            text = "请能量饮¥12", variant = "cyan", width = 76, height = 24, fontSize = 9.5, paddingHorizontal = 3, flexShrink = 0,
             onClick = function()
                 local s = stateRef and stateRef()
                 local row = refs.stuCandRows[ci]
@@ -1163,11 +1163,11 @@ function CrewModal.Refresh()
 
         local vs = Crew.GetVisitorState(s, cand.id)
         local negTreated = (vs and vs.treatedDay) == (s.day or 1)
-        refs.negTreatBtn:SetLabel(negTreated and "今日已请(限1次)" or "请红牛¥12 +2好感")
+        refs.negTreatBtn:SetLabel(negTreated and "今日已请(限1次)" or "请能量饮¥12 +2好感")
         refs.negTreatBtn:SetBtnDisabled(negTreated or (s.cash or 0) < 12)
         refs.negTreatBtn:SetDisabledHint(negTreated
             and ("每人每日限请客1次，今天已请过" .. cand.name .. "，明天再来")
-            or "请喝冰红牛需要 ¥12，当前随身现金不足")
+            or "请喝冰能量饮需要 ¥12，当前随身现金不足")
 
         for _, row in ipairs(refs.negContractCards) do
             local isSel = (row.ct.id == selectedContractId_)
@@ -1318,7 +1318,7 @@ function CrewModal.Refresh()
         refs.btnTreat:SetBtnDisabled(treatedToday or (s.cash or 0) < 10)
         refs.btnTreat:SetDisabledHint(treatedToday
             and ("每人每日限请客1次，今天已请过" .. selP.name .. "，明天再来")
-            or "请客买水递烟需要 ¥10，当前随身现金不足")
+            or "请客买水请饮料需要 ¥10，当前随身现金不足")
         refs.btnSquad:SetBtnDisabled(trust < 30 or (s.p1.buddySlicesLeft or 0) > 0)
         refs.btnSquad:SetDisabledHint((trust < 30)
             and string.format("好感满 30 才肯双排开黑（还差%d）", 30 - trust)
@@ -1486,12 +1486,12 @@ function CrewModal.Refresh()
                     else
                         local vs = Crew.GetVisitorState(s, m.id)
                         local treated = (vs and vs.treatedDay == (s.day or 1))
-                        crRow.btn:SetLabel(treated and "今日已请" or "请红牛¥12")
+                        crRow.btn:SetLabel(treated and "今日已请" or "请能量饮¥12")
                         crRow.btn:SetVariant("cyan")
                         crRow.btn:SetBtnDisabled(treated or (s.cash or 0) < 12)
                         crRow.btn:SetDisabledHint(treated
                             and ("今天已请过" .. m.name .. "，每日限1次")
-                            or "请喝红牛需 ¥12，随身现金不足")
+                            or "请喝能量饮需 ¥12，随身现金不足")
                     end
                 elseif ci == 1 and #rows == 0 then
                     setVis(crRow.panel, true)
@@ -1560,12 +1560,12 @@ function CrewModal.Refresh()
                         sr.stL:SetFontColor(UITheme.C.neonPink)
                         local vs = Crew.GetVisitorState(s, m.id)
                         local treated = (vs and vs.treatedDay == (s.day or 1))
-                        sr.btn:SetLabel(treated and "已请水" or "请红牛¥12")
+                        sr.btn:SetLabel(treated and "已请水" or "请能量饮¥12")
                         sr.btn:SetVariant("cyan")
                         sr.btn:SetBtnDisabled(treated or (s.cash or 0) < 12)
                         sr.btn:SetDisabledHint(treated
                             and ("今天已请过" .. m.name .. "，每日限1次")
-                            or "请喝红牛需 ¥12，随身现金不足")
+                            or "请喝能量饮需 ¥12，随身现金不足")
                     end
                 else
                     sr._memberId = nil

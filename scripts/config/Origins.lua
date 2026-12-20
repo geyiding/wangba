@@ -20,7 +20,7 @@ Origins.LIST = {
     },
     {
         id = "dropout",
-        name = "休学大学生",
+        name = "待业青年",
         tag = "二周目",
         portrait = "ui_hd/portraits/avatar_dropout.png",
         ngOnly = true,

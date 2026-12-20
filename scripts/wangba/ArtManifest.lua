@@ -165,22 +165,6 @@ return {
       ay = 28,
       frames = 1,
     },
-    char_smoker = {
-      file = "Textures/wangba/sprites/char_smoker.png",
-      w = 31,
-      h = 35,
-      ax = 9,
-      ay = 35,
-      frames = 2,
-    },
-    char_smoker2 = {
-      file = "Textures/wangba/sprites/char_smoker2.png",
-      w = 31,
-      h = 38,
-      ax = 9,
-      ay = 38,
-      frames = 2,
-    },
     char_staff = {
       file = "Textures/wangba/sprites/char_staff.png",
       w = 21,
@@ -954,7 +938,7 @@ return {
       ph = 2,
     },
     {
-      t = "char_smoker2",
+      t = "char_yellow",
       x = 214,
       y = 246,
       ph = 0,
@@ -1051,7 +1035,7 @@ return {
       ph = 0,
     },
     {
-      t = "char_smoker2",
+      t = "char_yellow",
       x = 258,
       y = 268,
       ph = 0,
@@ -1089,7 +1073,7 @@ return {
       ph = 1,
     },
     {
-      t = "char_smoker2",
+      t = "char_yellow",
       x = 280,
       y = 279,
       ph = 1,
@@ -1285,7 +1269,7 @@ return {
       ph = 0,
     },
     {
-      t = "char_smoker",
+      t = "char_vest",
       x = 346,
       y = 312,
       ph = 0,
@@ -1805,7 +1789,7 @@ return {
       ph = 2,
     },
     {
-      t = "char_smoker2",
+      t = "char_yellow",
       x = 282,
       y = 466,
       ph = 0,
@@ -2262,6 +2246,6 @@ return {
   items = {
     file = "Textures/wangba/items.png",
     size = 32,
-    names = { "noodle", "noodle_egg", "rice", "redbull", "cola", "cig" },
+    names = { "noodle", "noodle_egg", "rice", "redbull", "cola" },
   },
 }

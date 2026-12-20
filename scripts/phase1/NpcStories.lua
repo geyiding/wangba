@@ -35,7 +35,7 @@ NpcStories.NODES = {
             npcLine = "连本带利还你 ¥120，外加一条急单门路！",
             choices = {
                 { text = "收下还钱记下情报", reply = "“言而有信！盘下工作室记得叫老哥！”", trustDelta = 8, fx = { cash = 120, mo = 6 }, storyFlag = "laoli_repaid" },
-                { text = "利息免了留着喝水", reply = "“你这小伙交定了！”（只收回¥100）", trustDelta = 12, fx = { cash = 100, mo = 8, fame = 2 }, storyFlag = "laoli_repaid" },
+                { text = "服务费免了留着喝水", reply = "“你这小伙交定了！”（只收回¥100）", trustDelta = 12, fx = { cash = 100, mo = 8, fame = 2 }, storyFlag = "laoli_repaid" },
             },
         },
         {
@@ -147,7 +147,7 @@ NpcStories.DAILY_CHATS = {
         { npcLine = "最近好几个大红藏品都在大厅传开了！", choices = { { text = "运气加手速一起发力", reply = "珍宝大红别急着卖，等高行情日再出。", trustDelta = 5, fx = { mo = 5 } }, { text = "改天请吧台吃夜宵", reply = "当上股东请全店喝奶茶才叫派头！", trustDelta = 6, fx = { mo = 5 } } } },
         { npcLine = "专升本英语单词我背完第三轮啦~", choices = { { text = "祝晚晴姐逢考必过", reply = "谢吉言！你也先攒破五万再冲连锁。", trustDelta = 6, fx = { mo = 6 } }, { text = "交流几句熬夜护眼法", reply = "少揉眼睛多眨眼，两小时起身走两步。", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "雨夜湿冷冷的，门口风灌进来好凉。", choices = { { text = "帮忙把门帘挂严实", reply = "细心多啦，大厅一下暖和好几度。", trustDelta = 6, fx = { mo = 5 } }, { text = "递杯热白开给晚晴", reply = "心里暖呼呼的，谢谢你啦。", trustDelta = 6, fx = { mo = 6 } } } },
-        { npcLine = "总见你准时结账不赖账，挺佩服的。", choices = { { text = "踏实赚钱才稳当翻身", reply = "等你当大老板，姐做你最铁的合伙人！", trustDelta = 7, fx = { mo = 6 } }, { text = "互相鼓励早日上岸", reply = "都会越来越好的，加油！", trustDelta = 5, fx = { mo = 5 } } } },
+        { npcLine = "总见你准时结账不拖欠，挺佩服的。", choices = { { text = "踏实赚钱才稳当翻身", reply = "等你当大老板，姐做你最铁的合伙人！", trustDelta = 7, fx = { mo = 6 } }, { text = "互相鼓励早日上岸", reply = "都会越来越好的，加油！", trustDelta = 5, fx = { mo = 5 } } } },
     },
     ajie = {
         { npcLine = "大厅老机别开高画质，稳 60 帧最要紧。", choices = { { text = "杰哥经验就是实在", reply = "稳搬全图！好感45喊我双排加25%产金。", trustDelta = 5, fx = { mo = 4 } } } },
@@ -169,13 +169,13 @@ NpcStories.DAILY_CHATS = {
         { npcLine = "换 144Hz 鼠标垫甩枪丝滑好多。", choices = { { text = "外设到位效率立涨", reply = "赚到第一桶金先把生产力换上来。", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "听说对门网吧这周末要搞试玩打折？", choices = { { text = "咱不虚，口碑摆在这", reply = "我就爱待在极速这种熟客圈里。", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "上次你那手沙城连招跟谁学的？挺秀。", choices = { { text = "亲自上手摸的手感", reply = "手操两波比纯挂机带感一百倍！", trustDelta = 5, fx = { mo = 5 } } } },
-        { npcLine = "多备两瓶红牛，冲撤离点精神不能垮。", choices = { { text = "注意健康别猛灌", reply = "行，干完这单就去洗脸歇会儿。", trustDelta = 5, fx = { mo = 4 } } } },
+        { npcLine = "多备两瓶能量饮，冲撤离点精神不能垮。", choices = { { text = "注意健康别猛灌", reply = "行，干完这单就去洗脸歇会儿。", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "昨儿凑齐五种大红摆件，看着就舒坦！", choices = { { text = "桌上还会亮出金奖杯", reply = "全网吧数咱桌上那个金杯最亮。", trustDelta = 5, fx = { mo = 5 } } } },
         { npcLine = "哪天成二老板了，大厅给哥留个跑刀角！", choices = { { text = "一定留专属电竞座", reply = "够意思！回头拉一车熟客充年卡。", trustDelta = 6, fx = { mo = 6 } } } },
     },
     xiaoya = {
         { npcLine = "今儿开麦状态超稳，连赢四把收打赏~", choices = { { text = "小雅声音稳人脉广", reply = "心情高开麦特别吸粉，保持心情喔！", trustDelta = 5, fx = { mo = 5 } } } },
-        { npcLine = "飞姐刚在群里喊缺急单救场，快瞅 QQ。", choices = { { text = "谢通报！马上去抢", reply = "胜率高了就敢接高额包赔单啦。", trustDelta = 5, fx = { mo = 4 } } } },
+        { npcLine = "飞姐刚在群里喊缺急单救场，快瞅 企聊。", choices = { { text = "谢通报！马上去抢", reply = "胜率高了就敢接高额包赔单啦。", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "电竞区这批新降噪耳麦隔音真心不错。", choices = { { text = "我也准备凑一套外设", reply = "降噪麦能加速涨粉，连麦党必入。", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "榜一大哥豪哥今晚说不定来巡房哦~", choices = { { text = "提前把直播心情调满", reply = "稳住别冷场，豪哥开心刷大火箭！", trustDelta = 5, fx = { mo = 5 } } } },
         { npcLine = "刚被嘴臭路人破防，真想把耳机甩了。", choices = { { text = "请她喝瓶冰奶消消气", reply = "谢谢~ 陪完这波咱去吃烤冷面。", trustDelta = 6, fx = { mo = 6 } } } },
@@ -190,7 +190,7 @@ NpcStories.DAILY_CHATS = {
 -- 妈妈 16 段状态感知来电（全句 <=20 字，按玩家状态智能匹配且绝不重复）
 NpcStories.MOM_CALLS = {
     { id = "mom_low_cash", cond = function(s) return (s.cash or 0) < 150 end,
-      opener = "手头紧吧？微信留了 ¥200，别饿着。",
+      opener = "手头紧吧？绿泡泡留了 ¥200，别饿着。",
       choices = {
           { text = "妈够花！正跑熟单呢", meReply = "账上留着活钱呢，马上周转上来！", momReply = "有骨气！但饿了别省热乎饭。" },
           { text = "交完网费稳着来就好", meReply = "先跑大厅稳单，很快缓过来！", momReply = "别乱借钱，不行回家歇几天。" },
@@ -231,7 +231,7 @@ NpcStories.MOM_CALLS = {
     { id = "mom_d4", opener = "外头降温了！记得添件厚卫衣别受凉。", choices = { { text = "明儿就去买件加绒外套", meReply = "钱够花，绝不省衣食感冒！", momReply = "省啥别省吃穿，病倒两天全白干。" }, { text = "大厅暖气足不太冷的", meReply = "套两件卫衣，进出小心风口！", momReply = "温差大最易着凉，还是穿暖点。" } } },
     { id = "mom_d5", opener = "阳台那盆君子兰开花啦，拍照发你瞧！", choices = { { text = "真喜庆！赚了换大花盆", meReply = "老花养得比花店都精神！", momReply = "老物件有灵气，愿你事事顺畅。" }, { text = "手头忙完立马点大图看", meReply = "收尾这局就打开相册夸一夸！", momReply = "不急不急，晚上闲了慢慢看。" } } },
     { id = "mom_d6", opener = "看天气预报南方有暴雨，店里没进水吧？", choices = { { text = "地势高排水好，放心吧", meReply = "门口还垫了防滑板，一点没淹！", momReply = "那就安稳，雨天别摸湿插座。" }, { text = "雨大待在店里不出门", meReply = "水吧热面管够，屋里最安全！", momReply = "踏实待室内少瞎跑就好。" } } },
-    { id = "mom_d7", opener = "夜里睡觉记得盖严实肚子，别踢被子。", choices = { { text = "早大人啦会照顾自己", meReply = "床单常换卫生满格，放心吧！", momReply = "再大在妈眼里也是个小孩。" }, { text = "包夜眯会也披厚外套", meReply = "从不吹冷风，心里有数着呢！", momReply = "养成好习惯比啥都管用。" } } },
+    { id = "mom_d7", opener = "夜里睡觉记得盖严实肚子，别踢被子。", choices = { { text = "早大人啦会照顾自己", meReply = "床单常换卫生满格，放心吧！", momReply = "再大在妈眼里也总让人操心。" }, { text = "包夜眯会也披厚外套", meReply = "从不吹冷风，心里有数着呢！", momReply = "养成好习惯比啥都管用。" } } },
     { id = "mom_d8", opener = "表弟吵着学装机，问表哥是不是大神。", choices = { { text = "哈哈主板显卡全摸熟啦", meReply = "亲手攒过主力机比书上学得快！", momReply = "学门手艺一辈子有饭吃。" }, { text = "先劝他好好念书少泡吧", meReply = "别学咱熬夜摸黑，念好书稳当！", momReply = "还是当哥的讲道理明是非。" } } },
     { id = "mom_d9", opener = "庙里求了枚平安扣，顺快递寄给你戴。", choices = { { text = "谢谢妈，平安比啥都强", meReply = "一定戴好，干顺顺当当的！", momReply = "有妈念叨着，外头风雨不伤身。" }, { text = "破费啦留钱自己买补品", meReply = "以后赚大了给您打金镯子！", momReply = "图个心里安稳，不值几个钱。" } } },
     { id = "mom_d10", opener = "在南城历练这么多天，说话沉稳好多。", choices = { { text = "磨出来的！天天长本事", meReply = "识人算账跑流程，越来越能扛事！", momReply = "儿子真长大了，妈比啥都高兴。" }, { text = "多亏一路贵人熟人帮衬", meReply = "晚晴姐、老王和搭子们挺照应我！", momReply = "记住恩情，出息了懂得回报人。" } } },

@@ -1,5 +1,5 @@
 -- ============================================================================
--- GirlfriendView: 手机 QQ 女友「莉莉」专属聊天室 & 纯图收藏相册（3×2定高分页）
+-- GirlfriendView: 手机 企聊 女友「莉莉」专属聊天室 & 纯图收藏相册（3×2定高分页）
 --   * 聊天流展示：文字气泡 + 点击放大自拍缩略图 + Q版萌系表情包 + 甜蜜CG留档
 --   * 固定高底栏（0px 高度跳变）：随状态切换「回应小需求 / 日常聊两句 / 复合挽回」
 --   * 严格复用 UITheme 正式贴图控件体系（NineSlice + UITheme.Button），零框中框
@@ -306,11 +306,11 @@ function GirlfriendView.Build(stateRef, callbacks)
             local enGain = (reqDef and reqDef.enGain ~= nil) and reqDef.enGain or (req.enGain or 0)
             local shortTxt = req.short or "等你陪她"
             if refs.btnAccept then
-                refs.btnAccept:SetLabel(isSleepInv and "去陪她睡" or "去陪她")
+                refs.btnAccept:SetLabel(isSleepInv and "去她那边休息" or "去找她")
             end
             if isSleepInv then
                 local hrs = (s.p1 and s.p1.hasHome) and 7 or 10
-                refs.dockHintLbl:SetText(string.format("免费直睡%dh回满 · 睡至次日", hrs))
+                refs.dockHintLbl:SetText(string.format("免费休整%dh回满 · 休息至次日", hrs))
             elseif enCost <= 0 and enGain > 0 then
                 refs.dockHintLbl:SetText(string.format("%s · 免精 回%d精", shortTxt, enGain))
             elseif enCost <= 0 then
@@ -562,7 +562,7 @@ function GirlfriendView.Build(stateRef, callbacks)
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.btnAccept = UITheme.Button {
-        variant = "light_pink", text = "去陪她", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
+        variant = "light_pink", text = "去找她", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
         onClick = function()
             local s = stateRef and stateRef()
             if not s then return end

@@ -22,7 +22,7 @@ AdService.PLACEMENTS = {
     cafe_airdrop    = { id = "ad_cafe_airdrop",    art = "Textures/ui_hd/daily/icon_share_cert.png",   title = "网吧周年空投", reward = "现金+网费，满5次必送1%干股" },
     p2_influencer    = { id = "ad_p2_influencer",    art = "Textures/ui_hd/icons/notice.png",         title = "网红探店爆场", reward = "今日客流×1.75 · 水吧×1.5 · 口碑+0.15★" },
     p2_rival_counter = { id = "ad_p2_rival_counter", art = "Textures/ui_hd/icons/game_moba.png",      title = "商战神援反制", reward = "清零价格战/水军差评 · 威胁-15 · 击退+1" },
-    p2_hw_box        = { id = "ad_p2_hw_box",        art = "Textures/ui_hd/gear/gear_box_gpu.png",    title = "白嫖显卡整批", reward = "免¥4500开高阶硬件批（直装升级或折现）" },
+    p2_hw_box        = { id = "ad_p2_hw_box",        art = "Textures/ui_hd/gear/gear_box_gpu.png",    title = "免费显卡整批", reward = "免¥4500开高阶硬件批（直装升级或折现）" },
 }
 
 ---@type any

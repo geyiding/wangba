@@ -29,13 +29,13 @@ Npcs.DATA = {
         desc = "线下收金贩子，熟了可先款后货。",
     },
     baoge = {
-        id = "baoge", name = "放款大哥·豹哥", role = "高息应急周转",
+        id = "baoge", name = "周转帮手·豹哥", role = "应急周转协助",
         portrait = "portraits/npc_baoge.png",
         startAdded = false,
         unlockHint = "第3天手头紧(<¥60)或第4天解锁",
-        requestFrom = "网吧门口熟人推QQ名片",
-        requestMsg = "手头紧加QQ！极速到账，日息12%别逾期。",
-        desc = "应急周转大哥，先扣手续费+日息12%，慎借！",
+        requestFrom = "网吧门口熟人推企聊名片",
+        requestMsg = "手头紧加企聊！极速到账，按日收服务费，记得按时结算。",
+        desc = "应急周转帮手，先扣服务费+按日服务费，请按需使用。",
     },
     bosslady = {
         id = "bosslady", name = "陪玩店老板娘", role = "《暖心》派单中介",
@@ -43,7 +43,7 @@ Npcs.DATA = {
         startAdded = false,
         unlockHint = "第3天或第2天体验《暖心连麦》解锁",
         requestFrom = "暖心公会派单管理推送",
-        requestMsg = "嗓音不错呀，加姐QQ给你推流量涨粉！",
+        requestMsg = "嗓音不错呀，加姐企聊给你推流量涨粉！",
         desc = "暖心公会中介，能给直播间引流涨粉。",
     },
     haoge = {
@@ -52,7 +52,7 @@ Npcs.DATA = {
         startAdded = false,
         unlockHint = "《暖心连麦》粉丝达到 120 解锁",
         requestFrom = "来自《暖心连麦》直播间榜一",
-        requestMsg = "直播挺乐呵，加QQ开麦喊哥，给你刷火箭！",
+        requestMsg = "直播挺乐呵，加企聊开麦喊哥，给你刷火箭！",
         desc = "包厢土豪常客，粉丝够了会刷火箭。",
     },
     feijie = {
@@ -60,9 +60,9 @@ Npcs.DATA = {
         portrait = "portraits/npc_feijie.png",
         startAdded = false,
         unlockHint = "第2天且资产≥¥220 或第3天解锁",
-        requestFrom = "来自「南城代练QQ接单群」",
-        requestMsg = "战绩挺稳啊，加QQ接《农药峡谷》高价急单！",
-        desc = "农药QQ派单头子，发大老板单与高价包赔单",
+        requestFrom = "来自「南城代练企聊接单群」",
+        requestMsg = "战绩挺稳啊，加企聊接《农药峡谷》高价急单！",
+        desc = "农药企聊派单头子，发大老板单与高价包赔单",
     },
     kshen = {
         id = "kshen", name = "摸金老炮·K神", role = "八宝粥行动大神",
@@ -79,7 +79,7 @@ Npcs.DATA = {
         startAdded = false,
         unlockHint = "第4天且资产≥¥450 或第5天解锁",
         requestFrom = "大厅沙发附近的人",
-        requestMsg = "深夜刷图挺拼，加QQ推你高性价比二手外设。",
+        requestMsg = "深夜刷图挺拼，加企聊推你高性价比二手外设。",
         desc = "住网吧三年的老哥，有二手外设门路。",
     },
     laozhao = {
@@ -97,7 +97,7 @@ Npcs.DATA = {
         startAdded = false,
         unlockHint = "第7天且资产≥¥2,600 或开启工作室解锁",
         requestFrom = "城中村招工信息联系人",
-        requestMsg = "多开挺稳啊？加个QQ交流防封风向。",
+        requestMsg = "多开挺稳啊？加个企聊交流防封风向。",
         desc = "打金工作室老板，懂防封，也能去顶班。",
     },
 }
@@ -168,7 +168,7 @@ Npcs.BUDDIES = {
         seatLabel = "37号机 · 隔壁左座",
         role = "老牌搬砖哥",
         portrait = "portraits/buddy_ajie.png",
-        treatName = "请喝冰红牛",
+        treatName = "请喝冰能量饮",
         treatCost = 10,
         treatBonusFx = { mo = 4, en = 4 },
         borrowMax = 150,
@@ -278,16 +278,16 @@ function Npcs.BuddyMatchesGame(buddyId, gameKey)
 end
 
 -- ============================================================================
--- 网吧实时环境音 / 邻桌低语 / 吧台广播（全无烟网吧氛围）
+-- 网吧实时环境音 / 邻桌低语 / 吧台广播（全文明网吧氛围）
 -- ============================================================================
 Npcs.CAFE_CHATTER = {
-    "37号阿杰：“要出稀有了！待会请你喝红牛！”",
+    "37号阿杰：“要出稀有了！待会请你喝能量饮！”",
     "吧台广播：“38号红烧加蛋面好了，小心烫。”",
     "电竞区喊声：“开大开大！保住输出别被切！”",
     "39号大鹏吸溜汤：“通宵就指着这碗面活命。”",
     "机房机械键盘噼啪作响，混着冷气飘满泡面香…",
     "苏晚晴路过顺手帮你压实了晃动的网线水晶头。",
-    "后排包厢传出低笑，耳机里突然嘀嘀响起企鹅音。",
+    "后排包厢传出低笑，耳机里突然嘀嘀响起提示音。",
     "外头推车摇铃：“炒粉烤冷面…” 晚风挺舒服。",
 }
 
@@ -516,16 +516,16 @@ Npcs.PHONE_CHATS = {
     },
     baoge = {
         topicLabel = "跟豹哥探探社会行情",
-        npcLine = "熬夜呢？缺钱找哥好使，到期不还我真上门。",
+        npcLine = "熬夜呢？缺钱找哥好使，到期记得按时结算。",
         choices = {
             {
-                text = "豹哥利息能便宜点不？",
-                reply = "无抵押快钱，日息12%已熟人价，赚到立刻结清！",
+                text = "豹哥服务费能便宜点不？",
+                reply = "凭信用周转，熟人服务价，赚到立刻结清！",
                 trustDelta = 3, fx = { mo = 1 },
             },
             {
-                text = "放心豹哥，稳着才借绝不赖账",
-                reply = "痛快！借还直接点下方「借钱/还款」。",
+                text = "放心豹哥，稳着周转绝不拖欠",
+                reply = "痛快！借还直接点下方「周转/还款」。",
                 trustDelta = 5, fx = { mo = 2 },
             },
         },
@@ -613,7 +613,7 @@ Npcs.MOM_VIDEO_SCRIPT = {
 }
 
 -- ============================================================================
--- 怀旧企鹅 QQ 桌面彩蛋消息
+-- 怀旧企聊 桌面彩蛋消息
 -- ============================================================================
 Npcs.QQ_MESSAGES = {
     {
@@ -624,7 +624,7 @@ Npcs.QQ_MESSAGES = {
         body = "晚自习没见人又溜网吧了？明早把作业交群里！",
         replies = {
             { label = "我拉肚子买药马上回", mo = 3, cash = 0, toast = "回完心跳加快：翘自习开黑的感觉回来了！" },
-            { label = "已发室友代交，收到！", mo = 4, cash = 0, toast = "敷衍过关！安心坐网吧继续搬砖" },
+            { label = "已托朋友代交，收到！", mo = 4, cash = 0, toast = "敷衍过关！安心坐网吧继续搬砖" },
         },
     },
     {

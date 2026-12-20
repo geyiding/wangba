@@ -1,8 +1,8 @@
 -- ============================================================================
--- PhoneModal: 真实智能手机交互 + 微信好友申请解锁 + 真实时间线回复 + 豹哥应急借款 + 视频报平安
+-- PhoneModal: 真实智能手机交互 + 绿泡泡好友申请解锁 + 真实时间线回复 + 豹哥应急周转 + 视频报平安
 --   * 1. 分「好友列表」与「新的朋友」双标签页：仅展示已加好友；随游戏进度触发好友申请，支持手动「通过验证」或「扩列」
 --   * 2. 修复消息顺序错乱问题：维护分联系人真实时间线聊天记录 phoneLogs，发出消息立刻在其下方收到真实回复
---   * 3. 放款大哥·豹哥：高额手续费+日息12%应急借钱，支持部分还款/全额结清，逾期强催收
+--   * 3. 周转帮手·豹哥：服务费+按日费用应急周转，支持部分还款/全额结清，到期自动提醒
 --   * 4. 全新可解锁行业大佬：榜一大哥豪哥 / 派单飞姐 / 摸金K神 / 五开号商老赵 / 老板娘 / 老李 / 强哥
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -336,7 +336,7 @@ function PhoneChassisBg:Render(nvg)
         nvgStrokeColor(nvg, nvgRGBA(192, 210, 234, 220))
         nvgStroke(nvg)
     else
-        -- 视频通话 / 闲鱼贴吧仍维持深色干净微光底
+        -- 视频通话 / 咸鱼水吧论坛仍维持深色干净微光底
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, sx, sy, sw, sh, sr)
         nvgFillPaint(nvg, nvgLinearGradient(nvg, sx, sy, sx, sy + sh,
@@ -587,11 +587,11 @@ local function getContactPreviewAndDefaultOpener(s, nid)
             "「降温啦，按时吃点热饭，早点睡。」"
     elseif nid == "baoge" then
         if (loan.totalOwed or 0) > 0 then
-            return string.format("欠款 ¥%d（日息%.0f%%）", math.floor(loan.totalOwed), (loan.dailyRate or 0.12) * 100),
+            return string.format("待还 ¥%d（按日服务费）", math.floor(loan.totalOwed), (loan.dailyRate or 0.12) * 100),
                 string.format("「账上还欠 ¥%d，第%d天到期，抓紧还！」", math.floor(loan.totalOwed), loan.dueDay or (s.day + 3))
         end
         return "手头紧随时周转，分钟到账",
-            "「手头紧随时借几百周转，利息按规矩走！」"
+            "「手头紧随时借几百周转，服务费按规矩走！」"
     elseif nid == "abiao" then
         return string.format("今日%s高收 ¥%.2f/万", bestName, bestP),
             string.format("「今儿【%s】紧俏 ¥%.2f/万！满0.5万找我秒结。」", bestName, bestP)
@@ -754,7 +754,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     -- 1. 联系人 & 新好友申请 双Tab列表视图 (viewMode_ = "list")
     -- -----------------------------------------------------------------------
     local titleListLbl = UI.Label {
-        text = "企鹅 QQ · 联系人", fontSize = 14.5, fontWeight = "bold", color = UITheme.C.gold,
+        text = "企聊 · 联系人", fontSize = 14.5, fontWeight = "bold", color = UITheme.C.gold,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap",
     }
     local closeListBtn = UITheme.Button {
@@ -1141,7 +1141,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 children = { UI.Column { width = "100%", gap = 6, children = reqScrollKids } },
             },
             UITheme.Button {
-                text = "QQ群扩列（每日1次）", variant = "light_blue", width = "100%", height = 38, fontSize = 13, fontWeight = "bold", flexShrink = 0,
+                text = "企聊群扩列（每日1次）", variant = "light_blue", width = "100%", height = 38, fontSize = 13, fontWeight = "bold", flexShrink = 0,
                 onClick = function()
                     ge().ShakeForNewFriend()
                     if callbacksRef.onAction then callbacksRef.onAction() end
@@ -1161,7 +1161,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     -- -----------------------------------------------------------------------
-    -- 2. 真实时间线多气泡对话子界面 + 豹哥应急借款面板 (viewMode_ = "chat")
+    -- 2. 真实时间线多气泡对话子界面 + 豹哥应急周转面板 (viewMode_ = "chat")
     -- -----------------------------------------------------------------------
     refs.chatTitle = UI.Label { text = "老家妈妈", fontSize = 13.5, fontWeight = "bold", color = UITheme.PL.text, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
     refs.chatTrust = UI.Label { text = "好感50", fontSize = 10.5, fontWeight = "bold", color = UITheme.PL.green, whiteSpace = "nowrap" }
@@ -1191,10 +1191,10 @@ function PhoneModal.Build(getStateFn, callbacks)
         children = { UI.Column { width = "100%", padding = 6, gap = 6, children = chatSlotRows } },
     }
 
-    -- 豹哥应急借款欠款提示条 / 飞姐派单横幅
+    -- 豹哥应急周转欠款提示条 / 飞姐派单横幅
     refs.loanBannerIcon = UITheme.VectorIcon { kind = "warn", width = 13, height = 13, flexShrink = 0 }
     refs.loanBannerLbl = UI.Label {
-        text = "无欠款 · 手续费10% 日息12%", fontSize = 10, fontWeight = "bold", color = UITheme.PL.red,
+        text = "无待还 · 含10%服务费 · 按日计费", fontSize = 10, fontWeight = "bold", color = UITheme.PL.red,
         flexShrink = 1, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.loanBanner = UI.Panel {
@@ -1439,7 +1439,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                     s.p1.phoneBuffs.feijieBoostOrder = true
                     st.trust = State.Clamp((st.trust or 10) + 3)
                     appendChat(s, "feijie", "me", "「飞姐，下趟急单加点价呗！」")
-                    appendChat(s, "feijie", "npc", "「行！下笔《农药》+30%，盯紧QQ群！」")
+                    appendChat(s, "feijie", "npc", "「行！下笔《农药》+30%，盯紧企聊群！」")
                     Audio.Play("wb_upgrade")
                     State.Float("下笔急单 +30%", "cyan")
                     State.Toast("飞姐备忘：下笔《农药》奖励 +30%")
@@ -1797,7 +1797,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         text = "", fontSize = 10.5, color = UITheme.PL.blue, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
     }
     refs.crewNoOrderLbl = UI.Label {
-        text = "暂无待派订单，先去 QQ 抢单",
+        text = "暂无待派订单，先去 企聊 抢单",
         fontSize = 10, color = UITheme.PL.textDim, width = "100%", whiteSpace = "normal", lineHeight = 1.3,
     }
     refs.crewPayAlertBtn = UITheme.Button {
@@ -1968,7 +1968,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     -- -----------------------------------------------------------------------
-    -- 网吧熟人 / 前台苏晚晴 QQ 对话视图 (patronChatView)
+    -- 网吧熟人 / 前台苏晚晴 企聊 对话视图 (patronChatView)
     -- -----------------------------------------------------------------------
     refs.patronChatTitle = UI.Label {
         text = "苏晚晴", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
@@ -2001,14 +2001,14 @@ function PhoneModal.Build(getStateFn, callbacks)
     end
 
     refs.btnPatronChat = UITheme.Button {
-        text = "QQ聊几句", variant = "light_blue", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
+        text = "去企聊聊几句", variant = "light_blue", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
         onClick = function()
             local s = stateRef and stateRef()
             if not s or not selectedPatronId_ then return end
             local pf = QQBus.GetPatronState(s, selectedPatronId_)
             local curDay = s.day or 1
             if pf and pf.chattedDay == curDay then
-                State.Toast("今天已经在 QQ 上聊过近况了")
+                State.Toast("今天已经在 企聊 上聊过近况了")
                 return
             end
             if pf then pf.chattedDay = curDay end
@@ -2019,7 +2019,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                 QQBus.AppendLog(s, "patron_suwanqing", "me", "「晚晴姐，吧台忙不忙？晚点去续杯！」")
                 QQBus.AppendLog(s, "patron_suwanqing", "npc", "「马上忙完，有需要随时喊我（好感+5）~」")
                 Audio.Play("wb_click")
-                State.Toast("QQ陪苏晚晴闲聊（好感+5）")
+                State.Toast("企聊陪苏晚晴闲聊（好感+5）")
             else
                 local p = Crew.GetRosterPerson and Crew.GetRosterPerson(selectedPatronId_)
                 if p then
@@ -2027,7 +2027,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                     QQBus.AppendLog(s, "patron_" .. p.id, "me", string.format("「%s，《%s》出货咋样？改天来我队里干！」", p.name, p.specialtyName or "游戏"))
                     QQBus.AppendLog(s, "patron_" .. p.id, "npc", "「妥！有你带肯定稳（好感+4）！」")
                     Audio.Play("wb_click")
-                    State.Toast(string.format("QQ闲聊：%s 好感+4", p.name))
+                    State.Toast(string.format("企聊闲聊：%s 好感+4", p.name))
                 end
             end
             State.Bump(s)
@@ -2036,7 +2036,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         end,
     }
     refs.btnPatronTreat = UITheme.Button {
-        text = "请喝红牛 ¥10", variant = "gold", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
+        text = "请喝能量饮 ¥10", variant = "gold", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11.5,
         onClick = function()
             local s = stateRef and stateRef()
             if not s or not selectedPatronId_ then return end
@@ -2057,7 +2057,7 @@ function PhoneModal.Build(getStateFn, callbacks)
                     return
                 end
                 if (s.cash or 0) < 10 then
-                    State.Toast("请喝红牛需 ¥10")
+                    State.Toast("请喝能量饮需 ¥10")
                     return
                 end
                 s.cash = s.cash - 10
@@ -2065,10 +2065,10 @@ function PhoneModal.Build(getStateFn, callbacks)
                 pf.treatedDay = s.day or 1
                 QQBus.RecordPlayerContact(s, "patron:" .. tostring(selectedPatronId_))
                 Crew.AddCandidateTrust(s, p, 6)
-                QQBus.AppendLog(s, "patron_" .. p.id, "me", string.format("「给%s送了罐冰红牛，提提神！」", p.seatLabel or "大厅"))
-                QQBus.AppendLog(s, "patron_" .. p.id, "npc", "「红牛收到！太够意思了（好感+6）！」")
+                QQBus.AppendLog(s, "patron_" .. p.id, "me", string.format("「给%s送了罐冰能量饮，提提神！」", p.seatLabel or "大厅"))
+                QQBus.AppendLog(s, "patron_" .. p.id, "npc", "「能量饮收到！太够意思了（好感+6）！」")
                 Audio.Play("wb_eat")
-                State.Toast(string.format("给%s买红牛(-¥10)：好感+6！", p.name))
+                State.Toast(string.format("给%s买能量饮(-¥10)：好感+6！", p.name))
                 State.Bump(s)
                 if callbacksRef.onAction then callbacksRef.onAction() end
                 PhoneModal.Refresh()
@@ -2122,7 +2122,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     -- -----------------------------------------------------------------------
-    -- 生活化普通QQ好友聊天视图 (lifeChatView)
+    -- 生活化普通企聊好友聊天视图 (lifeChatView)
     -- -----------------------------------------------------------------------
     refs.lifeChatTitle = UI.Label {
         text = "普通好友", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
@@ -2266,7 +2266,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     }
 
     -- -----------------------------------------------------------------------
-    -- 智能手机主屏 & 集成 App（行情出金 / 收支账本 / 闲鱼 / 贴吧 / 企鹅QQ）
+    -- 智能手机主屏 & 集成 App（行情出金 / 收支账本 / 咸鱼 / 水吧论坛 / 企聊）
     -- -----------------------------------------------------------------------
     homeAppApi_ = PhoneApps.BuildHome(stateRef, {
         onOpenApp = function(appId) PhoneModal.OpenApp(appId) end,
@@ -2351,7 +2351,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         onClick = function() Audio.Play("wb_click"); PhoneModal.OpenHome() end,
     }
     refs.appTitleLbl = UI.Label {
-        text = "企鹅 QQ · 联系人", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
+        text = "企聊 · 联系人", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.appCloseBtn = UITheme.Button {
@@ -2968,7 +2968,7 @@ local function refreshCrewChatView(s)
         refs.crewPayoutUid = pendPo.uid
         if pendPo.win then
             local w = math.floor(pendPo.contractWage or 28)
-            refs.crewDispatchHdr:SetText("订单完工待结账 · 在QQ直接发薪")
+            refs.crewDispatchHdr:SetText("订单完工待结账 · 在企聊直接发薪")
             refs.crewDispatchHdr:SetFontColor(UITheme.PL.gold)
             refs.crewPayoutTitle:SetText(string.format("已回款退押¥%d+¥%d · 工钱¥%d", pendPo.deposit or 0, pendPo.bossPay or 0, w))
             refs.crewPayoutChoices = { "full", "bonus", "owe" }
@@ -2977,7 +2977,7 @@ local function refreshCrewChatView(s)
             refs.crewPayoutBtns[3]:SetLabel("先欠着"); refs.crewPayoutBtns[3]:SetVariant("light_slate"); refs.crewPayoutBtns[3]:SetBtnDisabled(false)
         else
             local loss = math.floor(pendPo.lossAmt or 20)
-            refs.crewDispatchHdr:SetText("冲单翻车待复盘 · 在QQ决定处置")
+            refs.crewDispatchHdr:SetText("冲单翻车待复盘 · 在企聊决定处置")
             refs.crewDispatchHdr:SetFontColor(UITheme.PL.red)
             refs.crewPayoutTitle:SetText(string.format("【%s】失败损失¥%d", pendPo.orderTitle or "代练单", loss))
             refs.crewPayoutChoices = { "cover", "deduct", "fire" }
@@ -3070,11 +3070,11 @@ local function refreshPatronChatView(s)
         refs.patronChatSub:SetText(canRecruit and "已达签约门槛 · 可去「网吧」签约进小队！" or ((p.specialtyName or "网吧熟客") .. " · 好感+组队可签约"))
         refs.patronChatStats:SetText(string.format("专精%d · 技术%d · 素质%d · 体力%d", st.specScore, st.tech, st.quality, st.stamina))
         local trDone = (pf and pf.treatedDay or 0) == curDay
-        refs.btnPatronTreat:SetLabel(trDone and "今日已请红牛" or "请喝红牛 ¥10")
+        refs.btnPatronTreat:SetLabel(trDone and "今日已请能量饮" or "请喝能量饮 ¥10")
         refs.btnPatronTreat:SetBtnDisabled(trDone or (s.cash or 0) < 10)
     end
 
-    refs.btnPatronChat:SetLabel(chatDone and "今日已聊" or "QQ聊几句")
+    refs.btnPatronChat:SetLabel(chatDone and "今日已聊" or "去企聊聊几句")
     refs.btnPatronChat:SetBtnDisabled(chatDone)
 
     local logKey = "patron_" .. tostring(selectedPatronId_)
@@ -3241,7 +3241,7 @@ function PhoneModal.Refresh()
         if refs.appCloseBtn and refs.appCloseBtn.SetVariant then refs.appCloseBtn:SetVariant(lightBar and "light_slate" or "slate") end
         refs.appTitleLbl:SetFontColor(lightBar and UITheme.PL.text or UITheme.C.gold)
         if isQQ then
-            refs.appTitleLbl:SetText("企鹅 QQ · 群聊与好友")
+            refs.appTitleLbl:SetText("企聊 · 群聊与好友")
         elseif isOrders then
             refs.appTitleLbl:SetText("订单中心 · 接单交付")
         elseif isEsports then
@@ -3456,7 +3456,7 @@ function PhoneModal.Refresh()
             }
         end
 
-        -- 新朋友申请：贴吧私客 + 网吧熟人
+        -- 新朋友申请：水吧论坛私客 + 网吧熟人
         local pbReqs = PrivateBoss.GetPendingRequests(s)
         for ri = 1, MAX_PB_REQ_SLOTS do
             local card = refs.pbReqCards[ri]
@@ -3778,7 +3778,7 @@ function PhoneModal.Refresh()
             end
         end
 
-        -- 豹哥应急借款面板 & QQ 限时派单状态条（飞姐 / K神 / 老板娘 / 豪哥）
+        -- 豹哥应急周转面板 & 企聊 限时派单状态条（飞姐 / K神 / 老板娘 / 豪哥）
         local isBaoge = (selectedNpcId_ == "baoge")
         local isOrderContact = (selectedNpcId_ == "feijie" or selectedNpcId_ == "kshen" or selectedNpcId_ == "bosslady" or selectedNpcId_ == "haoge")
         local activeOrd = isOrderContact and findOfferForNpc(s, selectedNpcId_) or nil
@@ -3790,18 +3790,18 @@ function PhoneModal.Refresh()
             local owed = math.floor(loan.totalOwed or 0)
             if owed <= 0 then
                 refs.loanBannerIcon:SetVisible(false)
-                refs.loanBannerLbl:SetText("无欠款 · 手续费10% 日息12%")
+                refs.loanBannerLbl:SetText("无待还 · 含10%服务费 · 按日计费")
                 refs.loanBannerLbl:SetFontColor(UITheme.PL.gold)
             elseif (loan.overdueDays or 0) > 0 then
                 refs.loanBannerIcon:SetKind("warn")
                 refs.loanBannerIcon:SetVisible(true)
-                refs.loanBannerLbl:SetText(string.format("逾期%d天 · 欠¥%d", loan.overdueDays, owed))
+                refs.loanBannerLbl:SetText(string.format("到期未结%d天 · 待还¥%d", loan.overdueDays, owed))
                 refs.loanBannerLbl:SetFontColor(UITheme.PL.red)
             else
                 local leftDays = math.max(0, (loan.dueDay or s.day) - (s.day or 1))
                 refs.loanBannerIcon:SetKind("warn")
                 refs.loanBannerIcon:SetVisible(true)
-                refs.loanBannerLbl:SetText(string.format("欠¥%d · 日息%.0f%% · 剩%d天", owed, (loan.dailyRate or 0.12) * 100, leftDays))
+                refs.loanBannerLbl:SetText(string.format("待还¥%d · 按日服务费 · 剩%d天", owed, (loan.dailyRate or 0.12) * 100, leftDays))
                 refs.loanBannerLbl:SetFontColor(UITheme.PL.red)
             end
             for _, bb in ipairs(refs.loanBorrowBtns) do
@@ -3838,7 +3838,7 @@ function PhoneModal.Refresh()
             else
                 refs.loanBannerIcon:SetKind("clock")
                 refs.loanBannerIcon:SetVisible(true)
-                refs.loanBannerLbl:SetText("QQ断单中 · 暂无新单，升名气可增频")
+                refs.loanBannerLbl:SetText("企聊断单中 · 暂无新单，升名气可增频")
                 refs.loanBannerLbl:SetFontColor(UITheme.PL.blue)
             end
         end
@@ -3879,7 +3879,7 @@ function PhoneModal.Refresh()
                 refs.btnPrimary:SetBtnDisabled(vDone)
             end
         elseif selectedNpcId_ == "baoge" then
-            refs.btnPrimary:SetLabel(loanPanelOpen_ and "收起借贷面板" or "借钱/还款")
+            refs.btnPrimary:SetLabel(loanPanelOpen_ and "收起周转面板" or "周转/还款")
             refs.btnPrimary:SetVariant(loanPanelOpen_ and "light_slate" or "gold")
             refs.btnPrimary:SetBtnDisabled(false)
         elseif selectedNpcId_ == "abiao" then

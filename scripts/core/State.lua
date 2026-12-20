@@ -75,14 +75,14 @@ function State.New(originCfg, ngPlusMeta)
             hasEverBooted = false,  -- 是否已完成过第一次上机开机
             companionFans = 0,      -- 《比心连麦》粉丝数量（0起号，养高后解锁高额打赏）
             fansFameTier = 0,       -- 每200粉丝触发一次名气里程碑
-            boostDispatch = {       -- 全品类QQ派单群队列（第2天10点后起步，含秒抢肥单/拼手速急单/冷门无人抢单）
+            boostDispatch = {       -- 全品类企聊派单群队列（第2天10点后起步，含秒抢肥单/拼手速急单/冷门无人抢单）
                 active = nil,
                 offers = {},
                 drySpell = false,
                 nextSpawnAt = 2 * 1440 + 10 * 60,
                 seq = 0,
             },
-            orderGroup = {          -- 企鹅QQ「极速搬砖派单群」群聊消息流与未读数
+            orderGroup = {          -- 企聊「极速搬砖派单群」群聊消息流与未读数
                 messages = {},
                 unread = false,
                 unreadCount = 0,
@@ -92,7 +92,7 @@ function State.New(originCfg, ngPlusMeta)
             },
             mustRest = false,       -- 精力耗尽必须休息回满标记
             seenLowHungerAlert = false, -- 首次饱腹<20精力双扣弹窗标记
-            loan = {                -- 豹哥应急借款账本
+            loan = {                -- 豹哥应急周转账本
                 principal = 0,
                 totalOwed = 0,
                 dailyRate = 0.12,
@@ -100,7 +100,7 @@ function State.New(originCfg, ngPlusMeta)
                 overdueDays = 0,
                 borrowedCount = 0,
             },
-            phoneLogs = {},         -- 手机微信分联系人真实时间线聊天记录 { npcId = { {from, text}, ... } }
+            phoneLogs = {},         -- 手机绿泡泡分联系人真实时间线聊天记录 { npcId = { {from, text}, ... } }
             phoneShakeDay = 0,      -- 今日「网吧扩列」日次标记
             phoneBuffs = {          -- 手机人脉实质短效增益
                 liuBoostSlices = 0,
@@ -115,7 +115,7 @@ function State.New(originCfg, ngPlusMeta)
             memLoad = 0,            -- 大厅老机内存压力 0..100
             cycleIndex = 1,         -- 当前第几个精力周期
             lastCycleSummary = nil, -- 上一精力周期结算快照
-            crew = {                -- 网吧在场人物与订单中心（QQ接单交付 / 常驻小弟 / 发薪博弈）
+            crew = {                -- 网吧在场人物与订单中心（企聊接单交付 / 常驻小弟 / 发薪博弈）
                 rep = st0.fm or 8,
                 members = {},
                 orderPool = {},
@@ -195,14 +195,14 @@ function State.New(originCfg, ngPlusMeta)
                 notifiedPatchDay = 0,
             },
             peripherals = {},       -- 桌边外设槽位(仅限外设替换网吧配置，最多5槽: keyboard/mouse/headset/mic/cooler)
-            privateBoss = {         -- 贴吧发帖引流 + 私人老板加QQ多轮谈单系统
+            privateBoss = {         -- 水吧论坛发帖引流 + 私人老板加企聊多轮谈单系统
                 seq = 0,
                 activePost = nil,
                 postHistoryCount = 0,
                 lastPostAt = 0,
                 bosses = {},
             },
-            browser = {             -- 电脑内置【闲鱼淘货 + 贴吧情报】浏览器状态
+            browser = {             -- 电脑内置【咸鱼淘货 + 水吧论坛情报】浏览器状态
                 offers = {},
                 inventory = {},
                 intel = {},
@@ -228,7 +228,7 @@ function State.New(originCfg, ngPlusMeta)
                 totalPrize = 0,
                 playedCount = 0,
             },
-            npcDaily = {},          -- 每日微信联系人聊过/动作冷却标记
+            npcDaily = {},          -- 每日绿泡泡联系人聊过/动作冷却标记
             gold = 0,
             wallets = {
                 gold = 0,
@@ -287,10 +287,10 @@ function State.New(originCfg, ngPlusMeta)
             seatNo = 38,
             deskItems = {},         -- 桌边实物摆件（最多3件）：{ id, name, icon, hot }
             deskTrash = 0,          -- 桌面空罐/泡面桶垃圾数量 0..4
-            bgmPlaying = false,     -- 电脑内网抑云/QQ音乐摸鱼听歌开关
+            bgmPlaying = false,     -- 电脑内云端歌单摸鱼听歌开关
             hallLagActive = false,  -- 大厅老机卡顿弹窗状态
-            qqUnread = false,       -- 桌面企鹅QQ未读提醒
-            qqReplied = {},         -- 已回复 QQ 消息 id
+            qqUnread = false,       -- 桌面企聊未读提醒
+            qqReplied = {},         -- 已回复企聊消息 id
             lowBalWarnedDay = 0,
             dawnNotifiedDay = 0,
             suwanqing = {
@@ -349,7 +349,6 @@ function State.New(originCfg, ngPlusMeta)
             idleAccumSec = 0,       -- A3: 实时挂机秒级余数缓冲
             _hourlySamples = {},    -- A1: 近2小时实收流水滑窗样本 { t, v }
             bigRedBag = {},         -- B6: 摸出并可择时在交易行出售的大红物品背包
-            hasSmokePack = 0,       -- 剩余烟盒可发烟次数
             banWaveDays = 0,
             regularBonus = false,   -- 老顾客身份
             ateAt = -999,
@@ -376,8 +375,8 @@ function State.New(originCfg, ngPlusMeta)
             lastDailySummary = nil,
             pendingDailySummary = false,
             assetHistory = {},      -- 每日盘店资产进度快照 { { day, assets, cash, delta }, ... }
-            redbullDay = 0,         -- 红牛上次购买日（每日限2瓶）
-            redbullCount = 0,       -- 今日已购红牛瓶数
+            redbullDay = 0,         -- 能量饮上次购买日（每日限2瓶）
+            redbullCount = 0,       -- 今日已购能量饮瓶数
             adBuffs = {
                 needFreezeDays = 0,
                 dailyBonusClaimedDay = 0,

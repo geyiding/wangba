@@ -6,7 +6,7 @@
 local GirlfriendData = {}
 
 GirlfriendData.NAME = "莉莉"
-GirlfriendData.ROLE = "粘人小女友 · 喜欢报备"
+GirlfriendData.ROLE = "贴心女友 · 喜欢分享日常"
 GirlfriendData.AVATAR = "Textures/ui_hd/lily/lily_avatar.png"
 
 GirlfriendData.INIT_TRUST = 55
@@ -92,7 +92,7 @@ GirlfriendData.ALBUM_ORDER = {
     { kind = "selfie", id = "selfie_08", title = "晚安自拍",   img = "Textures/ui_hd/lily/selfie_08.png",    cap = "洗漱好躺平等你晚安" },
 }
 
--- 日常高情感浓度小需求（外出陪玩每次 6~7 精，靠肩充电 0 耗精回精；「一起睡」需好感≥60且仅夜间触发，直接触发真实过夜睡眠至次日）
+-- 日常高情感浓度小需求（外出陪玩每次 6~7 精，靠肩充电 0 耗精回精；「一起休息」需好感≥60且仅夜间触发，直接触发真实过夜睡眠至次日）
 GirlfriendData.REQUESTS = {
     {
         id = "req_snack_walk",
@@ -141,8 +141,8 @@ GirlfriendData.REQUESTS = {
     },
     {
         id = "req_sleep_rest",
-        short = "好困，想靠着你早点睡",
-        ask = "今天好想粘着你，早点回来一起休息好嘛",
+        short = "好困，想和你早点休息",
+        ask = "今天好想粘着你，早点回来陪我休息好嘛",
         selfieId = "selfie_08",
         cgId = "sleep",
         isSleepInvite = true,
@@ -153,9 +153,9 @@ GirlfriendData.REQUESTS = {
         trustGain = 3,
         trustLoss = 10,
         moodGain = 4,
-        acceptMe = "这就收工回来陪你安心睡",
-        replyHappy = "终于肯歇了，有你在睡得最香",
-        replySad = "那我抱着枕头先睡了，小坏蛋",
+        acceptMe = "这就收工回来陪你安心休息",
+        replyHappy = "终于肯歇了，有你陪着最安心",
+        replySad = "那我先休息一会儿，小迷糊",
         sadSticker = "sleepy",
     },
     {
@@ -236,7 +236,7 @@ GirlfriendData.REQUESTS = {
     {
         id = "req_hug_tired",
         short = "想在你肩上靠三分钟",
-        ask = "今天累坏了，过来抱一下充电好不好呀",
+        ask = "今天累坏了，回来陪我聊会儿天好不好呀",
         selfieId = "selfie_06",
         cgId = "tease",
         enCost = 0,
@@ -246,7 +246,7 @@ GirlfriendData.REQUESTS = {
         moodGain = 16,
         acceptMe = "乖，借你肩膀靠到心情满格",
         replyHappy = "充完电又元气满满啦，最喜欢你",
-        replySad = "抱抱都要预约嘛，小气鬼…",
+        replySad = "聊会儿天都要预约嘛，小气鬼…",
         sadSticker = "sad",
     },
 }

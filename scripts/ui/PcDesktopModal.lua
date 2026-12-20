@@ -570,7 +570,7 @@ function NeutralGlassBar:Render(nvg)
         nvgFill(nvg)
     end
 
-    -- 温润透亮烟灰磨砂玻璃（置灰态显著沉暗）
+    -- 温润透亮雾面磨砂玻璃（置灰态显著沉暗）
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
     if self._muted then
@@ -1401,7 +1401,7 @@ function PcDesktopModal.Build(getStateFn, actions)
                 width = "100%", height = 18, alignItems = "center", gap = 5,
                 children = {
                     PcMiniIcon { kind = "qq", width = 12, height = 12 },
-                    UI.Label { text = "企鹅 2014", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1 },
+                    UI.Label { text = "企聊 2014", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.text, flexGrow = 1 },
                     UI.Panel {
                         width = 18, height = 18, justifyContent = "center", alignItems = "center", borderRadius = 4, backgroundColor = { 30, 44, 72, 185 },
                         children = { UI.Label { text = "×", fontSize = 10.5, color = UITheme.C.text } },
@@ -1533,7 +1533,7 @@ function PcDesktopModal.Build(getStateFn, actions)
     manualBarHost_:SetVisible(false)
 
     -- =======================================================================
-    -- C. 屏外温润烟灰磨砂桌面控制台（总高 218px，疏朗大字号 + 露出完整机械键盘）
+    -- C. 屏外温润雾面磨砂桌面控制台（总高 218px，疏朗大字号 + 露出完整机械键盘）
     -- =======================================================================
     -- C1. 未开机控台 (consoleBootView_, height = 218)
     local zoneBtns = {}
@@ -2449,7 +2449,7 @@ function PcDesktopModal.Refresh()
             elseif boostOrd then
                 refs.deckMultiTag:SetText("限时单"); refs.deckMultiTag:SetFontColor(UITheme.C.amber)
             else
-                refs.deckMultiTag:SetText("QQ派单"); refs.deckMultiTag:SetFontColor(UITheme.C.amber)
+                refs.deckMultiTag:SetText("企聊派单"); refs.deckMultiTag:SetFontColor(UITheme.C.amber)
             end
         else
             refs.deckMultiTag:SetText(g.exclusive and "独占" or (g.multiMode == "multi" and ("≤" .. (g.maxSame or 2) .. "窗") or "单开"))
@@ -2481,7 +2481,7 @@ function PcDesktopModal.Refresh()
                 refs.skillScalingLbl:SetText(string.format("押¥%d 赚¥%d · 胜%d%%", ord.deposit, ord.reward, winPct))
                 refs.skillScalingLbl:SetFontColor(ord.tier == "gamble" and UITheme.C.red or UITheme.C.white)
             else
-                refs.skillScalingLbl:SetText("去企鹅QQ盯飞姐派单")
+                refs.skillScalingLbl:SetText("去企聊盯飞姐派单")
                 refs.skillScalingLbl:SetFontColor(UITheme.C.textSub)
             end
         else

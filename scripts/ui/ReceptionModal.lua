@@ -1,6 +1,6 @@
 -- ============================================================================
 -- ReceptionModal: 极速网吧前台美女「苏晚晴」一站式对接中心（严格对齐概念图与铁律4/8）
---   * 顶部：苏晚晴全高半身立绘直接融于切角烟熏玻璃舞台（无缩略小方框/无裸几何边框）+ 动态台词气泡
+--   * 顶部：苏晚晴全高半身立绘直接融于切角暗金玻璃舞台（无缩略小方框/无裸几何边框）+ 动态台词气泡
 --   * 中部：4 分类页签 + 3×3 近方形大图格子（主图占格 ≥60%，尾行透明占位对齐不拉扁条）
 --   * 底部：固定高详情说明区（零跳变）+ 主操作按钮
 -- ============================================================================
@@ -38,7 +38,7 @@ local RECEPTION_ART = {
     r100           = "Textures/ui_hd/reception/rcp_recharge_100.png",
     r200           = "Textures/ui_hd/reception/rcp_recharge_200.png",
     night          = "Textures/ui_hd/reception/rcp_night_pass.png",
-    -- 过夜休息（4项）
+    -- 晚间休息（4项）
     seat           = "Textures/ui_hd/reception/rcp_sleep_seat.png",
     hostel         = "Textures/ui_hd/reception/rcp_sleep_hostel.png",
     hotel          = "Textures/ui_hd/reception/rcp_sleep_hotel.png",
@@ -219,7 +219,7 @@ local function buildTabItems(s)
                         num = okL and (cost > 0 and ("¥" .. cost) or "免费") or (lockTagL or "未解锁"),
                         fx = "回满·" .. (opt.hours or 10) .. "h陪伴·情+3",
                         desc = (not okL and lockHintL) and (lockHintL .. "。" .. opt.desc) or opt.desc,
-                        action = (not okL) and (lockTagL or "暂未解锁") or "去陪她",
+                        action = (not okL) and (lockTagL or "暂未解锁") or "去找她",
                         disabled = (not okL) or (cost > 0 and s.cash < cost),
                     }
                 end
@@ -229,7 +229,7 @@ local function buildTabItems(s)
                     key = opt.id,
                     icon = RECEPTION_ART.home_lily or RECEPTION_ART.home or opt.icon,
                     cover = true,
-                    name = "回单间陪莉莉",
+                    name = "回单间休息",
                     num = "免费",
                     fx = "回满·7h·心+18·情+2",
                     desc = "免费回出租屋和莉莉休息，解锁甜蜜过场。",
@@ -409,7 +409,7 @@ function ReceptionModal.Build(getStateFn, actions)
         },
     }
 
-    local tabNames = { "水吧点餐", "充卡/包夜", "过夜休息", "晚晴/顶班" }
+    local tabNames = { "水吧点餐", "充卡/包夜", "晚间休息", "晚晴/顶班" }
     local tabKids = {}
     for i = 1, 4 do
         local btn = UITheme.Button {

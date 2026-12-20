@@ -1,6 +1,6 @@
 -- ============================================================================
 -- PhoneApps: 智能手机主屏 + 内置 App（行情出金 / 收支账本）
---   * 与 PhoneModal（企鹅QQ + 打手小弟）、BrowserModal（闲鱼 + 贴吧）统一集成在同一手机机身内切换
+--   * 与 PhoneModal（企聊 + 打手小弟）、BrowserModal（咸鱼 + 水吧论坛）统一集成在同一手机机身内切换
 --   * 全部静态文本使用 UI.Label，0 静态 nvgText，固定高度防 360x667 裁剪
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -282,7 +282,7 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         return tile
     end
 
-    -- 上排桌面应用（闲鱼淘货 / 贴吧招单；抢注靓号与拍卖材料已并入下方「交易大厅」）
+    -- 上排桌面应用（咸鱼淘货 / 水吧论坛招单；抢注靓号与拍卖材料已并入下方「交易大厅」）
     local function makeEmptySlot()
         return UI.Panel {
             flexGrow = 1, flexBasis = 0, height = 82,
@@ -311,14 +311,14 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         },
     }
 
-    -- 底部毛玻璃 Dock 栏（4大核心 App：企鹅QQ / 订单中心 / 交易大厅 / 收支账本）
+    -- 底部毛玻璃 Dock 栏（4大核心 App：企聊 / 订单中心 / 交易大厅 / 收支账本）
     local dockBar = UI.Panel {
         width = "100%", height = 94, paddingHorizontal = 6, paddingVertical = 6,
         flexDirection = "row", alignItems = "center", justifyContent = "space-between", gap = 6,
         flexShrink = 0, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         children = {
             PhoneGlassCard { mode = "dock", radius = 22 },
-            makeAppTile({ id = "qq",     title = "企鹅QQ",   icon = "Textures/ui_hd/phone_apps/app_qq.png",     hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
+            makeAppTile({ id = "qq",     title = "企聊",   icon = "Textures/ui_hd/phone_apps/app_qq.png",     hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeAppTile({ id = "orders", title = "订单中心", icon = "Textures/ui_hd/phone_apps/app_orders.png", hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeAppTile({ id = "market", title = "交易大厅", icon = "Textures/ui_hd/phone_apps/app_market.png", hasDot = true,  iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
             makeAppTile({ id = "ledger", title = "收支账本", icon = "Textures/ui_hd/phone_apps/app_ledger.png", hasDot = false, iconSize = 58, tileHeight = 82, fontSize = 11.8 }),
@@ -367,7 +367,7 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         r.cardValLbl:SetFontColor(cardBal < 4 and UITheme.C.red or { 122, 236, 255, 255 })
         r.goldValLbl:SetText(string.format("%.1f万", p1.gold or 0))
 
-        -- 1. QQ 红点（仅真实未读消息 / 待处理好友申请，绝不因可选抢单常亮）
+        -- 1. 企聊 红点（仅真实未读消息 / 待处理好友申请，绝不因可选抢单常亮）
         local hasQq = false
         if OrderGroup and OrderGroup.HasUnread and OrderGroup.HasUnread(s) then hasQq = true end
         if not hasQq and QQBus and QQBus.HasAnyUnread and QQBus.HasAnyUnread(s) then hasQq = true end
@@ -385,7 +385,7 @@ function PhoneApps.BuildHome(getStateFn, callbacks)
         end
         if r.appCards.qq and r.appCards.qq.dot then r.appCards.qq.dot:SetVisible(hasQq) end
 
-        -- 2. 闲鱼 / 贴吧均为自由可选玩法，绝不强挂逼人点的红点；电竞赛事待出战时亮红点
+        -- 2. 咸鱼 / 水吧论坛均为自由可选玩法，绝不强挂逼人点的红点；电竞赛事待出战时亮红点
         if r.appCards.xianyu and r.appCards.xianyu.dot then r.appCards.xianyu.dot:SetVisible(false) end
         if r.appCards.tieba and r.appCards.tieba.dot then r.appCards.tieba.dot:SetVisible(false) end
         if r.appCards.esports and r.appCards.esports.dot then
@@ -642,7 +642,7 @@ function PhoneApps.BuildLedgerApp(getStateFn)
             { label = "靓号转手",   val = math.floor((incMap.sniper or 0) + 0.5) },
             { label = "拍卖倒爷",   val = math.floor((incMap.auction or 0) + 0.5) },
             { label = "日结零工",   val = math.floor((incMap.job or 0) + 0.5) },
-            { label = "借款入账",   val = math.floor((incMap.loan or 0) + 0.5) },
+            { label = "周转入账",   val = math.floor((incMap.loan or 0) + 0.5) },
             { label = "其他收入",   val = math.floor(((incMap.studio or 0) + (incMap.other or 0)) + 0.5) },
         }
         local incLines = {}
@@ -654,7 +654,7 @@ function PhoneApps.BuildLedgerApp(getStateFn)
         local expRows = {
             { label = "充上网卡", val = math.floor((expMap.card or 0) + 0.5) },
             { label = "水吧吃喝", val = math.floor((expMap.food or 0) + 0.5) },
-            { label = "过夜休息", val = math.floor((expMap.sleep or 0) + 0.5) },
+            { label = "晚间休息", val = math.floor((expMap.sleep or 0) + 0.5) },
             { label = "押金房租", val = math.floor((expMap.invest or 0) + 0.5) },
             { label = "淘外设",   val = math.floor((expMap.gear or 0) + 0.5) },
             { label = "机位网费", val = math.floor((expMap.seat or 0) + 0.5) },
