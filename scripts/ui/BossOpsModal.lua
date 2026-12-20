@@ -220,7 +220,7 @@ function BossOpsModal.Build(onDirty)
             UITheme.NineSlice { preset = "cell" },
             UITheme.HDImage { src = "gear/gear_box_vault.png", width = 108, height = 108 },
             UI.Label { text = "店内风平浪静", fontSize = 14, fontWeight = "bold", color = UITheme.C.white },
-            UI.Label { text = "接手奇案拿现金与威望", fontSize = 11, color = UITheme.C.textSub },
+            UI.Label { text = "接手奇案拿公账奖励与威望", fontSize = 11, color = UITheme.C.textSub },
             refs.mysteryGenBtn,
         },
     }

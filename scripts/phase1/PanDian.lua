@@ -1,7 +1,7 @@
 -- ============================================================================
 -- PanDian: 极速网吧股份制入股、尽调压价、管理/老板晋升与每5天分红系统
---   * 原始参考估值 ¥1,000,000，每日缓慢升值 0.08%~0.15%（累计涨幅封顶 ¥300,000）
---   * 老王老股转让价约为参考估值的 60%，1% 起价约 ¥6,000；见下
+--   * 原始参考估值 ¥1,000,000，每日缓涨 0.08%~0.15%（一阶段累计封顶 +¥300,000）
+--   * 老王老股按参考估值约60%转让，未议价时1%约¥6,000；尽调+好感可降至约¥4,200
 --   * 1% ~ 9%   ：网吧小股东（网费8折+效率+5%，每5天分红）
 --   * 10% ~ 19% ：核心股东（网费/包夜全免+效率+10%，留在最精彩的一阶段继续发育）
 --   * 20% ~ 29% ：准合伙人（一阶段分红+15%，老王松口筹备接班）
@@ -46,7 +46,7 @@ local function ensurePd(s)
     local pd = s.pandian
     pd.investigated = pd.investigated or { ledger = false, pcs = false, xiaoliu = false, lease = false }
     pd.sharePct = math.max(0, math.min(100, math.floor(tonumber(pd.sharePct) or 0)))
-    pd.askPrice = math.max(PanDian.BASE_VALUATION, tonumber(pd.askPrice) or PanDian.BASE_VALUATION)
+    pd.askPrice = math.max(0, tonumber(pd.askPrice) or PanDian.BASE_VALUATION)
     pd.minPrice = tonumber(pd.minPrice) or PanDian.MIN_VALUATION
     pd.pricePerShare = tonumber(pd.pricePerShare) or math.floor(PanDian.BASE_VALUATION * PanDian.ENTRY_PRICE_RATE / 100)
     pd.marketPricePerShare = tonumber(pd.marketPricePerShare) or math.floor(PanDian.BASE_VALUATION / 100)
@@ -109,16 +109,19 @@ function PanDian.RecomputeTerms(s)
         pd.allCluesDone = false
     end
     local lwTrust = (s.npcs and s.npcs.laowang and s.npcs.laowang.trust) or 15
-    local lwBonus = math.min(60000, math.floor(lwTrust * 600))
-    local taskDisc = math.max(0, tonumber(s.p1 and s.p1.tasks and s.p1.tasks.shareDiscountPerPct) or 0) * 100
+    -- 初始好感15不预先折价，保证开局挂牌估值正好100万；之后每点好感再让利¥706（满好感¥60,000封顶）。
+    local lwBonus = math.min(60000, math.max(0, math.floor((lwTrust - 15) * 706)))
+    local taskCutPerPct = math.max(0, tonumber(s.p1 and s.p1.tasks and s.p1.tasks.shareDiscountPerPct) or 0)
+    local taskDisc = taskCutPerPct * 100 -- 旧口径：每1%减¥200等价于估值减¥20,000
     if pd.valuationModel ~= 2 then
         -- 兼容未经过 State.Migrate 的旧状态：把旧存档估值统一换算到新口径（仅一次）。
-        local rawAsk = tonumber(pd.askPrice) or 500000
+        local rawAsk = math.max(500000, tonumber(pd.askPrice) or 500000)
         local rawNeg = tonumber(pd.negotiatedPrice) or rawAsk
         local oldDrift = math.max(0, rawAsk - 500000)
         local newDrift = math.min(PanDian.MAX_VALUATION_DRIFT, math.floor(oldDrift * 0.60 + 0.5))
+        local negRatio = math.max(0, math.min(1, rawNeg / rawAsk))
         pd.askPrice = PanDian.BASE_VALUATION + newDrift
-        pd.negotiatedPrice = math.max(PanDian.MIN_VALUATION + newDrift, pd.askPrice - math.max(0, rawAsk - rawNeg))
+        pd.negotiatedPrice = math.max(PanDian.MIN_VALUATION + newDrift, math.floor(pd.askPrice * negRatio + 0.5))
         pd.valuationDrift = newDrift
         pd.minPrice = PanDian.MIN_VALUATION
         pd.valuationModel = 2
@@ -129,9 +132,13 @@ function PanDian.RecomputeTerms(s)
     local negotiated = math.max(PanDian.BASE_VALUATION + drift - PanDian.MAX_VALUATION_DRIFT,
         pd.askPrice - totalDiscount)
     pd.negotiatedPrice = math.max(PanDian.MIN_VALUATION + drift, math.floor(negotiated + 0.5))
-    pd.marketPricePerShare = math.floor(pd.negotiatedPrice / 100)
-    pd.pricePerShare = math.max(math.floor((PanDian.BASE_VALUATION - PanDian.MAX_VALUATION_DRIFT) * PanDian.ENTRY_PRICE_RATE / 100),
-        math.floor(pd.marketPricePerShare * PanDian.ENTRY_PRICE_RATE + 0.5))
+    -- 老板持股市值按“参考估值”计量（1%≈参考估值/100）；谈后价与老股转让价用于实际收购成本。
+    pd.marketPricePerShare = math.floor(pd.askPrice / 100)
+    local negotiatedPerPct = math.floor(pd.negotiatedPrice / 100)
+    -- 履历4档承诺“每股再减¥200”，直接按名单价扣减，避免60%折让把权益缩水成¥120。
+    local basePrice = math.floor(negotiatedPerPct * PanDian.ENTRY_PRICE_RATE + 0.5)
+    local floorPrice = math.floor((PanDian.BASE_VALUATION - PanDian.MAX_VALUATION_DRIFT) * PanDian.ENTRY_PRICE_RATE / 100)
+    pd.pricePerShare = math.max(floorPrice, basePrice) - taskCutPerPct
     pd.managerTargetCost = PanDian.MANAGER_SHARE_MIN * pd.pricePerShare
     pd.bossTargetCost = PanDian.BOSS_SHARE_MIN * pd.pricePerShare
 
@@ -252,11 +259,11 @@ local function enterPhase2AsManager(s)
     local firstEntry = s.phase ~= 2
     s.phase = 2
     s.chapter = 5
-    -- 新接管周转金¥30,000从老板个人现金划入公司账户；旧存档不重复注资。
+    -- 新接手网吧自带¥30,000收银备用金进入公司公账；旧存档迁移不再重复发放。
     if firstEntry then
         local started = State.InitializeCompanyCash(s, 30000)
         if started and started > 0 then
-            State.runtime.lastFinanceNote = string.format("从个人资金划入网吧公账 ¥%d 作为周转金", started)
+            State.runtime.lastFinanceNote = string.format("接手网吧自带备用金 ¥%d，已入公司公账（个人资金另账）", started)
         end
         p2.cafeDay = 1
         p2.stage = "prep"
@@ -577,8 +584,8 @@ function PanDian.TickDailyValuation(s, rng)
     PanDian.RecomputeTerms(s)
     State.RecordAssetSnapshot(s)
     if s.p1 and s.p1.hasEverBooted then
-        State.AddLog(s, string.format("极速网吧估值上调 +¥%d（现估值 ¥%.1f万，每1%% ¥%d）",
-            delta, (pd.negotiatedPrice or pd.askPrice) / 10000, pd.pricePerShare or 6000))
+        State.AddLog(s, string.format("极速网吧参考估值上调 +¥%d（现参考估值 ¥%.1f万，1%%老股 ¥%d）",
+            delta, (pd.askPrice or pd.negotiatedPrice) / 10000, pd.pricePerShare or 6000))
     end
     State.Bump(s)
     return true, delta

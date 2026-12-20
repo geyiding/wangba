@@ -517,6 +517,10 @@ local function BuildRootUI()
             ModalRouter.OpenChapterGoal()
             RefreshAllHud()
         end,
+        onFinance = function()
+            ModalRouter.OpenFinance()
+            RefreshAllHud()
+        end,
         onBossOps = function() ModalRouter.OpenBossOps(1) end,
         onRivalWar = ModalRouter.OpenRivalWar,
         onEsportsClub = function() ModalRouter.OpenEsportsMatch(1) end,

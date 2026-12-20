@@ -100,6 +100,7 @@ function GameEngine.StartNewGame(originId)
     ShortVideo.Ensure(s, GameEngine.rng)
     DailyLucky.OnMorning(s, GameEngine.rng)
     Tasks.Ensure(s)
+    if s.pandian then PanDian.RecomputeTerms(s) end
     State.RecordAssetSnapshot(s)
     SaveService.ResetTimers()
     SaveService.SaveLocal(s)
@@ -129,6 +130,9 @@ function GameEngine.LoadStateIntoPlay(loadedState)
     end
     if SaveService.prefs.seenUpdateNoteId and SaveService.prefs.seenUpdateNoteId ~= "" then
         loadedState.seenUpdateNoteId = SaveService.prefs.seenUpdateNoteId
+    end
+    if loadedState.pandian then
+        PanDian.RecomputeTerms(loadedState)
     end
     GameEngine.mode = "playing"
     State.ClearRuntime()
@@ -280,12 +284,13 @@ function GameEngine.DismissActiveEvent()
     if s then State.Bump(s) end
 end
 
-local function buildEventBadges(cost, fx)
+local function buildEventBadges(cost, fx, isP2)
     local out = {}
-    if cost and cost > 0 then out[#out + 1] = string.format("现金 -¥%d", math.floor(cost)) end
+    local cashLabel = isP2 and "公账" or "现金"
+    if cost and cost > 0 then out[#out + 1] = string.format("%s -¥%d", cashLabel, math.floor(cost)) end
     if not fx then return out end
     if fx.cash and fx.cash ~= 0 then
-        out[#out + 1] = string.format("现金 %s¥%d", fx.cash > 0 and "+" or "-", math.abs(math.floor(fx.cash)))
+        out[#out + 1] = string.format("%s %s¥%d", cashLabel, fx.cash > 0 and "+" or "-", math.abs(math.floor(fx.cash)))
     end
     if fx.cardBalance and fx.cardBalance ~= 0 then
         out[#out + 1] = string.format("网卡 %s¥%d", fx.cardBalance > 0 and "+" or "-", math.abs(math.floor(fx.cardBalance)))
@@ -388,7 +393,7 @@ function GameEngine.ResolveEventChoice(choiceIdx)
         end
         Competitor.ApplyEffect(s, fx)
     end
-    local badges = buildEventBadges(ch.cost, fx)
+    local badges = buildEventBadges(ch.cost, fx, s.phase == 2)
     if ch.toast then State.Toast(ch.toast) end
     State.runtime.activeEvent = nil
     checkChapters()
@@ -2109,6 +2114,7 @@ function GameEngine.RedeemCode(rawCode)
         s.redeemedCodes[key] = true
     end
     if cfg.cash then
+        -- 兑换码属于平台给老板个人的礼包，不属于网吧营收，始终入个人钱包。
         s.cash = s.cash + cfg.cash
         if s.phase == 1 then State.RecordIncome(s, cfg.cash, "other") end
     end

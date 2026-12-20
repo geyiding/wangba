@@ -15,6 +15,13 @@ local Phase2TransitionOverlay = {}
 
 local CG_PATH = "image/phase2_transition_cg_20261219083712.jpg"
 
+local function fmtCash(v)
+    local n = math.floor(tonumber(v) or 0)
+    if n < 0 then return "-¥" .. tostring(-n) end
+    if n >= 10000 then return string.format("¥%.1f万", n / 10000) end
+    return "¥" .. tostring(n)
+end
+
 local T_FADE_IN     = 0.55
 local T_ACT1_LOCK   = 1.20
 local T_ACT1_CHIME  = 0.42
@@ -61,6 +68,7 @@ local refs = {
     slotRows      = {},
     slots         = {},
     act2EnterBtn  = nil,
+    financeNoteLbl = nil,
 }
 
 local function clamp01(v)
@@ -524,6 +532,10 @@ function Phase2TransitionOverlay.Build()
         text = "一阶段成果 · 自动继承", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan,
         width = "100%", whiteSpace = "nowrap",
     }
+    refs.financeNoteLbl = UI.Label {
+        text = "公账与个人分账核算 · 经营收支走公账", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
+    }
 
     refs.act2EnterBtn = UITheme.Button {
         text = "推门接管网吧", variant = "gold", width = "100%", height = 44, fontSize = 15,
@@ -541,6 +553,7 @@ function Phase2TransitionOverlay.Build()
             UITheme.NineSlice { preset = "panel" },
             headerRow,
             metricRow,
+            refs.financeNoteLbl,
             sectionLbl,
             slotRowNodes[1],
             slotRowNodes[2],
@@ -606,7 +619,6 @@ function Phase2TransitionOverlay.Play(s, opts)
     if refs.act1SubLbl then
         refs.act1SubLbl:SetText(isBoss_ and "钥匙落掌，全店今后由你做主" or "接管日常经营，迈向独资老板")
     end
-
     -- 填充第 2 幕指标与继承资产池
     if refs.act2RoleLbl then
         refs.act2RoleLbl:SetText(isBoss_
@@ -622,6 +634,11 @@ function Phase2TransitionOverlay.Play(s, opts)
     end
     if refs.metricVals[3] then refs.metricVals[3]:SetText(string.format("★ %.2f", rep)) end
     if refs.metricSubs[3] then refs.metricSubs[3]:SetText("初始口碑") end
+    if refs.financeNoteLbl then
+        local company = math.floor(tonumber(p2.companyCash) or 0)
+        local personal = math.floor(tonumber(s.cash) or 0)
+        refs.financeNoteLbl:SetText(string.format("公账 %s · 个人 %s · 两账独立", fmtCash(company), fmtCash(personal)))
+    end
 
     local items = collectLegacyItems(s)
     for r = 1, 3 do

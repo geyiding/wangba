@@ -74,16 +74,16 @@ V.atFrame(6, function()
     -- 2. promo_recharge 7 天冷却 & 3. 联赛每日限 1 场 + 超级联赛 + 战队集训
     local s = GameEngine.state
     s.cash = 800000
-    local okBuy, info = PanDian.BuyShares(s, 15)
-    V.assert(okBuy and info and info.enteredPhase2 and s.phase == 2, "认购15%应进入阶段2")
+    local okBuy, info = PanDian.BuyShares(s, 30)
+    V.assert(okBuy and info and info.enteredPhase2 and s.phase == 2, "认购30%应进入阶段2")
     V.assert((s.records and s.records.phase2Day or 0) == s.day, "进入阶段2应记录 phase2Day")
 
     -- promo_recharge 冷却测试
     local okPromo1 = CafeSim.RunMarketing(s, "promo_recharge")
     V.assert(okPromo1 and s.p2.promoRechargeCd == 7, "首次充100送30应成功并设7天冷却")
-    local cashBeforePromo2 = s.cash
+    local cashBeforePromo2 = State.GetCompanyCash(s)
     local okPromo2 = CafeSim.RunMarketing(s, "promo_recharge")
-    V.assert(not okPromo2 and s.cash == cashBeforePromo2, "冷却期间应拦截再次开启充100送30")
+    V.assert(not okPromo2 and State.GetCompanyCash(s) == cashBeforePromo2, "冷却期间应拦截再次开启充100送30")
 
     for _ = 1, 7 do
         CafeSim.StartDay(s)
@@ -94,7 +94,7 @@ V.atFrame(6, function()
 
     -- 联赛每日限 1 场 + 超级联赛
     s.p2.level = 5
-    s.cash = 2000000
+    s.p2.companyCash = 2000000
     V.assert(Expansion.Buy(s, "team", SaveService.prefs), "应可组建极速电竞战队")
     local m1 = Expansion.PrepareTournamentMatch(s, "steady", GameEngine.rng)
     V.assert(m1 ~= nil and not Expansion.CanPlayTournamentToday(s), "当日第1场应准备成功并锁定当日次数")
@@ -152,7 +152,7 @@ V.atFrame(9, function()
     local branchCfg
     for _, it in ipairs(P2Data.EXPANSIONS) do if it.id == "branch" then branchCfg = it end end
     local cost6 = Expansion.GetItemCost(s, branchCfg)
-    s.cash = 5000000
+    s.p2.companyCash = 5000000
     V.assert(Expansion.Buy(s, "branch", SaveService.prefs) and ex.branches == 6, "应可买下第6家跨城分店")
     local cost7 = Expansion.GetItemCost(s, branchCfg)
     V.assert(cost7 > cost6, "第7家跨城分店成本应高于第6家")
@@ -164,15 +164,15 @@ V.atFrame(9, function()
     local valAfter = Expansion.CalcEmpireValuation(s)
     V.assert(valAfter > valBefore, "品牌超频应直接提升商业估值")
 
-    local savedCash = s.cash
-    s.cash = 1000000
+    local savedCash = s.p2.companyCash
+    s.p2.companyCash = 1000000
     local tcS = Expansion.GetEmpireTier(s)
-    s.cash = 1000000000
+    s.p2.companyCash = 1000000000
     local valCap = Expansion.CalcEmpireValuation(s)
     local tcLeg = Expansion.GetEmpireTier(s)
     V.assert(valCap <= 2000000000, "估值必须封顶 <= 2,000,000,000 防止32位溢出，实际=" .. tostring(valCap))
     V.assert(tcLeg == "LEGEND" and (tcS == "S" or tcS == "SS" or tcS == "SSS" or tcS == "LEGEND"), "评级函数应正确分级")
-    s.cash = savedCash
+    s.p2.companyCash = savedCash
 
     -- Migrate 兼容性测试
     local migrated = State.Migrate({ phase = 2, p2 = { upgrades = { pc = 2 } } })
@@ -212,6 +212,17 @@ V.atFrame(12, function()
                 for k, v in pairs(ops.s) do store.values[k] = v end
                 for k, v in pairs(ops.i) do store.iscores[k] = v end
                 if ev and ev.ok then ev.ok() end
+            end
+            return b
+        end,
+        BatchGet = function(self)
+            local ops = {}
+            local b = {}
+            function b:Key(k) ops[#ops + 1] = k; return b end
+            function b:Fetch(ev)
+                local out = {}
+                for _, k in ipairs(ops) do out[k] = store.iscores[k] or 0 end
+                if ev and ev.ok then ev.ok(nil, out) end
             end
             return b
         end,

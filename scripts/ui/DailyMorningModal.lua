@@ -1047,17 +1047,18 @@ function DailyMorningModal.Refresh()
     local dl = DailyLucky.Ensure(s)
     local tr = DailyLucky.GetTrend(s)
     local pd = s.pandian or {}
-    local valTotal = floor(pd.negotiatedPrice or pd.askPrice or 1000000)
-    local pricePer = floor(pd.pricePerShare or floor(valTotal * 0.60 / 100))
+    local askTotal = floor(pd.askPrice or pd.negotiatedPrice or 1000000)
+    local negTotal = floor(pd.negotiatedPrice or askTotal)
+    local pricePer = floor(pd.pricePerShare or floor(negTotal * 0.60 / 100))
     local dayNum = max(1, floor(tonumber(s.day) or 1))
 
     refs.titleLbl:SetText(string.format("极速早报 · 第%d天", dayNum))
     local dPct = tonumber(pd.lastValPct) or 0
     if dPct > 0 then
-        refs.valLbl:SetText(string.format("估值%.1f万 ▲+%.1f%%", valTotal / 10000, dPct))
+        refs.valLbl:SetText(string.format("估值%.1f万 ▲+%.1f%%", askTotal / 10000, dPct))
         refs.valLbl:SetFontColor(UITheme.C.amber)
     else
-        refs.valLbl:SetText(string.format("估值%.1f万", valTotal / 10000))
+        refs.valLbl:SetText(string.format("估值%.1f万", askTotal / 10000))
         refs.valLbl:SetFontColor(UITheme.C.cyan)
     end
 
@@ -1084,7 +1085,11 @@ function DailyMorningModal.Refresh()
         refs.valSubLbl:SetText(string.format("1%%老股¥%d(今涨+¥%d)·已持%d%%", pricePer, pd.lastValDelta or 0, myPct))
         refs.valSubLbl:SetFontColor(UITheme.C.cyan)
     else
-        refs.valSubLbl:SetText(string.format("当前1%%网吧老股 ¥%d · 已持%d%%", pricePer, myPct))
+        if negTotal < askTotal then
+            refs.valSubLbl:SetText(string.format("1%%老股¥%d·谈后%.0f万·已持%d%%", pricePer, negTotal / 10000, myPct))
+        else
+            refs.valSubLbl:SetText(string.format("1%%老股¥%d·已持%d%%", pricePer, myPct))
+        end
         refs.valSubLbl:SetFontColor(UITheme.C.cyan)
     end
 

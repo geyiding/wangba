@@ -1713,10 +1713,14 @@ function NarrativeModals.RefreshPanDian()
     local sharePct = pd.sharePct or 0
     local role = PanDian.GetRoleInfo(s)
     local pricePer = pd.pricePerShare or math.floor((pd.negotiatedPrice or 1000000) * 0.60 / 100)
+    local askVal = pd.askPrice or pd.negotiatedPrice or 1000000
+    local negVal = pd.negotiatedPrice or askVal
+    local valLine = (negVal < askVal)
+        and string.format("参考估值%s | 谈后%s | 1%%老股%s%s", UITheme.FormatCash(askVal), UITheme.FormatCash(negVal), UITheme.FormatCash(pricePer), allBonus)
+        or string.format("参考估值%s | 1%%老股%s%s", UITheme.FormatCash(askVal), UITheme.FormatCash(pricePer), allBonus)
     pdRefs.summary:SetText(string.format(
-        "估值%s | 1%%老股%s%s\n%s · 老王信任%d · 个人现金%s%s",
-        UITheme.FormatCash(pd.negotiatedPrice), UITheme.FormatCash(pricePer), allBonus,
-        role.label, math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash or 0), extra
+        "%s\n%s · 老王信任%d · 个人现金%s%s",
+        valLine, role.label, math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash or 0), extra
     ))
     for _, item in ipairs(pdRefs.invBtns) do
         local done = pd.investigated[item.cfg.key]

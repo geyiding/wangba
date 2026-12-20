@@ -151,6 +151,7 @@ function Expansion.CheckGraduation(s, prefs)
     if (s.records.graduatedDay or 0) <= 0 then
         local gDay = math.max(1, math.floor(tonumber(s.day) or 1))
         s.records.graduatedDay = gDay
+        s.endlessMode = true
         local lbr = ensurePrefsLb(prefs)
         if lbr and (lbr.bestGraduatedDay == 0 or gDay < lbr.bestGraduatedDay) then
             lbr.bestGraduatedDay = gDay

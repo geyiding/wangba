@@ -39,6 +39,18 @@ local Audio = require("core/AudioService")
 
 local ModalRouter = {}
 
+local onUiDirtyCb = nil
+local onLeaderboardCb = nil
+function ModalRouter.SetDirtyCallback(cb)
+    onUiDirtyCb = cb
+end
+function ModalRouter.SetLeaderboardCallback(cb)
+    onLeaderboardCb = cb
+end
+local function markDirty()
+    if onUiDirtyCb then onUiDirtyCb() end
+end
+
 -- 二阶段老板与公司是两个独立钱包：只允许明确标注的调拨，不能自动混用。
 local function financeTransfer(s, toPersonal, amount)
     if not s or s.phase ~= 2 or not s.p2 then return false, 0 end
@@ -75,6 +87,7 @@ local function financeTransfer(s, toPersonal, amount)
     end
     return true, amt
 end
+ModalRouter.TransferFinance = financeTransfer
 
 function ModalRouter.OpenFinance()
     local s = GameEngine.state
@@ -93,17 +106,17 @@ function ModalRouter.OpenFinance()
             local personal = math.floor(st.cash or 0)
             local company = math.floor(State.GetCompanyCash(st))
             return {
-                { icon = "icons/cafe/cashdesk.jpg", name = "公司 → 个人（分配利润）", num = fmtAmt(math.max(0, company - 3000)), fx = "公账余额 " .. fmtAmt(company) .. " · 至少留¥3k周转", desc = "将公司已实现结余明确分配给老板个人；公司升级、进货、工资仍走公账。", action = "分配", disabled = company <= 3000 },
-                { icon = "icons/cafe/cashdesk.jpg", name = "个人 → 公司（经营注资）", num = fmtAmt(personal), fx = "个人现金 " .. fmtAmt(personal), desc = "老板将个人储蓄转入网吧公账，用于补货、升级或扩张。", action = "注资", disabled = personal <= 0 },
+                { key = "distribute", icon = "icons/cafe/cashdesk.jpg", name = "公司 → 个人（分配利润）", num = fmtAmt(math.max(0, company - 3000)), fx = "公账余额 " .. fmtAmt(company) .. " · 至少留¥3k周转", desc = "将公司已实现结余明确分配给老板个人；公司升级、进货、工资仍走公账。", action = "分配", disabled = company <= 3000 },
+                { key = "inject", icon = "icons/cafe/cashdesk.jpg", name = "个人 → 公司（经营注资）", num = fmtAmt(personal), fx = "个人现金 " .. fmtAmt(personal), desc = "老板将个人储蓄转入网吧公账，用于补货、升级或扩张。", action = "注资", disabled = personal <= 0 },
             }
         end,
         onConfirm = function(_, sel)
             local st = GameEngine.state
             if not st then return false end
-            if sel.action == "分配" then
+            if sel.key == "distribute" then
                 local ok, moved = financeTransfer(st, true, math.max(0, math.floor(State.GetCompanyCash(st)) - 3000))
                 if ok then markDirty(st, true); State.Bump(st); return true end
-            elseif sel.action == "注资" then
+            elseif sel.key == "inject" then
                 local ok, moved = financeTransfer(st, false, math.floor(st.cash or 0))
                 if ok then markDirty(st, true); State.Bump(st); return true end
             end
@@ -112,18 +125,6 @@ function ModalRouter.OpenFinance()
     })
 end
 
-
-local onUiDirtyCb = nil
-local onLeaderboardCb = nil
-function ModalRouter.SetDirtyCallback(cb)
-    onUiDirtyCb = cb
-end
-function ModalRouter.SetLeaderboardCallback(cb)
-    onLeaderboardCb = cb
-end
-local function markDirty()
-    if onUiDirtyCb then onUiDirtyCb() end
-end
 
 -- ---------------------------------------------------------------------------
 -- 第一阶段面板

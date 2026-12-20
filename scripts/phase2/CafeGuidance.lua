@@ -515,7 +515,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
     -- 3. 股份增持 / 晋升老板 / 独资买断（全阶段）
     local pd = PanDian.RecomputeTerms(s)
     local curShare = math.floor(pd.sharePct or 0)
-    local px = math.floor(pd.pricePerShare or 4800)
+    local px = math.floor(pd.pricePerShare or 6000)
     if curShare < 100 then
         local name, icon = pickReporter(s, "shares")
         if curShare < PanDian.BOSS_SHARE_MIN then
@@ -953,9 +953,9 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
             tier = 2, priority = 3,
             tag = rName .. "急报 · 现金流",
             title = "开充100送30速回现？",
-            sub = "账面现金偏紧，0成本立收会员充值周转",
+            sub = "公司公账偏紧，0成本立收会员充值周转",
             icon = rIcon,
-            openLabel = "回笼现金",
+            openLabel = "回笼资金",
             action = "run_marketing",
             data = { id = "promo_recharge", cost = 0 },
             accent = "gold", openVar = "gold",
@@ -1303,7 +1303,7 @@ function CafeGuidance.IsStillValid(s, guide)
         if cur >= 100 then return false end
         if d.expectedShare ~= nil and cur ~= d.expectedShare then return false end
         local pct = math.floor(d.pct or 1)
-        return personalCash >= pct * math.floor(pd.pricePerShare or 4800)
+        return personalCash >= pct * math.floor(pd.pricePerShare or 6000)
     elseif act == "investigate_pd" then
         local pd = PanDian.RecomputeTerms(s)
         if (pd.sharePct or 0) >= 100 or not d.key then return false end

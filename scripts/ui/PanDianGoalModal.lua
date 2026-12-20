@@ -261,8 +261,15 @@ function PanDianGoalModal.Refresh()
     end
 
     if refs.heroTitleLbl then
-        local driftTag = ((pd.lastValDelta or 0) > 0) and string.format(" (今▲+¥%d)", pd.lastValDelta) or ""
-        refs.heroTitleLbl:SetText(string.format("网吧估值%s · 1%%老股%s%s", fmtWanShort(valTotal), fmtWanShort(pricePer), driftTag))
+        local askVal = math.floor(pd.askPrice or pd.negotiatedPrice or PanDian.BASE_VALUATION)
+        local driftTag = ((pd.lastValDelta or 0) > 0) and string.format(" ▲+¥%d", pd.lastValDelta) or ""
+        if valTotal < askVal then
+            refs.heroTitleLbl:SetText(string.format("参考%s·谈后%s·1%%老股%s%s",
+                fmtWanShort(askVal), fmtWanShort(valTotal), fmtWanShort(pricePer), driftTag))
+        else
+            refs.heroTitleLbl:SetText(string.format("参考%s·1%%老股%s%s",
+                fmtWanShort(askVal), fmtWanShort(pricePer), driftTag))
+        end
     end
     if refs.heroSubLbl then
         if sharePct >= 100 then
@@ -286,8 +293,11 @@ function PanDianGoalModal.Refresh()
         refs.shareValLbl:SetText(string.format("%d%%", sharePct))
     end
     if refs.walletLbl then
-        local companyCash = s.phase == 2 and State.GetCompanyCash(s) or 0
-        refs.walletLbl:SetText(string.format("个人现金 %s · 公司公账 %s", UITheme.FormatCash(s.cash or 0), UITheme.FormatCash(companyCash)))
+        if s.phase == 2 then
+            refs.walletLbl:SetText(string.format("个人现金 %s · 公司公账 %s", UITheme.FormatCash(s.cash or 0), UITheme.FormatCash(State.GetCompanyCash(s))))
+        else
+            refs.walletLbl:SetText(string.format("个人现金 %s · 入股仅扣个人资金", UITheme.FormatCash(s.cash or 0)))
+        end
     end
     if refs.divNextLbl then
         if sharePct <= 0 then

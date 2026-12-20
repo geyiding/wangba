@@ -214,8 +214,8 @@ function HudP2.Build(actions)
 
     refs.cafeName = UI.Label { text = "极速网吧", fontSize = 12.5, fontWeight = "bold", color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.lvLbl    = UI.Label { text = "Lv.1 · 管理", fontSize = 10, color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.cashLbl  = UI.Label { text = "公¥0", fontSize = 13, fontWeight = "bold", color = UITheme.C.green, flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden" }
-    refs.personalLbl = UI.Label { text = "私¥0", fontSize = 10, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap", overflow = "hidden" }
+    refs.cashLbl  = UI.Label { text = "公 ¥0", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.green, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.personalLbl = UI.Label { text = "私 ¥0", fontSize = 9.5, fontWeight = "bold", color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
     -- 顶栏下方单条 KPI 玻璃条数据标签
     refs.starLbl   = UI.Label { text = "3.2", fontSize = 11.5, fontWeight = "bold", color = UITheme.C.gold, whiteSpace = "nowrap", overflow = "hidden" }
@@ -337,15 +337,17 @@ function HudP2.Build(actions)
     local navShop = makeTileBtn { icon = "icons/cafe/nav_shop.jpg",  label = "商店", height = 54, labelSize = 11, radius = 10, onClick = wrapCloseMore(actions.onShop) }
 
     refs.cashBox = UI.Panel {
-        flexGrow = 1, flexBasis = 0, height = 34, paddingHorizontal = 8, gap = 4,
+        flexGrow = 1, flexBasis = 0, height = 34, paddingHorizontal = 8, gap = 5,
         flexDirection = "row", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        onClick = wrapCloseMore(actions.onShares),
+        onClick = wrapCloseMore(actions.onFinance or actions.onShares),
         children = {
             UITheme.NineSlice { preset = "pill" },
             UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/cashdesk.jpg", width = 18, height = 18 },
-            refs.cashLbl,
-            refs.personalLbl,
+            UI.Column {
+                flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 0, justifyContent = "center",
+                children = { refs.cashLbl, refs.personalLbl },
+            },
         },
     }
 
@@ -510,9 +512,9 @@ function HudP2.Refresh()
     if refs.shareLbl then
         refs.shareLbl:SetText(string.format("%d日分红›", divDaysLeft))
     end
-    refs.cashLbl:SetText("公" .. UITheme.FormatCash(State.GetCompanyCash(s)))
+    refs.cashLbl:SetText("公 " .. UITheme.FormatCash(State.GetCompanyCash(s)))
     if refs.personalLbl then
-        refs.personalLbl:SetText("私" .. UITheme.FormatCash(s.cash))
+        refs.personalLbl:SetText("私 " .. UITheme.FormatCash(s.cash))
     end
     refs.starLbl:SetText(string.format("%.1f", p2.reputation or 3.0))
     if refs.empireLbl then
@@ -622,6 +624,12 @@ function HudP2.SetTasksExpanded(exp)
 end
 
 function HudP2.GetCashTarget()
+    if refs.cashLbl and refs.cashLbl.GetAbsoluteLayout then
+        local l = refs.cashLbl:GetAbsoluteLayout()
+        if l and (l.w or 0) > 0 then
+            return l.x + l.w * 0.5, l.y + l.h * 0.5
+        end
+    end
     if refs.cashBox and refs.cashBox.GetAbsoluteLayout then
         local l = refs.cashBox:GetAbsoluteLayout()
         if l and (l.w or 0) > 0 then

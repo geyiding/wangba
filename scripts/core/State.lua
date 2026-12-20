@@ -1158,8 +1158,8 @@ function State.Migrate(raw)
         end
     end
     if base.phase == 2 and base.p2 then
-        if not hasFinanceMarker then
-            local legacyCash = tonumber(base.cash) or 0
+        if not hasFinanceMarker and (type(raw.p2) ~= "table" or raw.p2.companyCash == nil) then
+            local legacyCash = tonumber(raw.cash) or tonumber(base.cash) or 0
             if legacyCash > 0 then
                 -- 旧档混合余额按75%公司周转、25%个人储蓄拆分，两者相加严格等于原余额，不凭空发钱。
                 local company = math.floor(legacyCash * 0.75 + 0.5)
@@ -1190,14 +1190,15 @@ function State.Migrate(raw)
             pd.bossPromoted = true
         end
         if not hasValuationModel then
-            -- 旧版50万基准 -> 新版100万基准：保留旧档已累计涨幅的60%，压低封顶避免更高复利制造长期追不上。
-            local oldBase = tonumber(pd.askPrice) or 500000
-            local oldDrift = math.max(0, oldBase - 500000)
+            -- 旧版50万基准 -> 新版100万基准：按旧版谈价比例折算挂牌估值，涨幅只保留60%且封顶30万，防止旧档复利滚过头。
+            local oldRaw = raw.pandian or {}
+            local oldAsk = math.max(500000, tonumber(oldRaw.askPrice) or 500000)
+            local oldNeg = tonumber(oldRaw.negotiatedPrice) or oldAsk
+            local oldDrift = math.max(0, oldAsk - 500000)
             local retainedDrift = math.min(300000, math.floor(oldDrift * 0.60 + 0.5))
-            local oldNeg = tonumber(pd.negotiatedPrice) or oldBase
-            local oldDiscount = math.max(0, oldBase - oldNeg)
+            local negRatio = math.max(0, math.min(1, oldNeg / oldAsk))
             pd.askPrice = 1000000 + retainedDrift
-            pd.negotiatedPrice = math.max(700000 + retainedDrift, pd.askPrice - oldDiscount)
+            pd.negotiatedPrice = math.max(700000 + retainedDrift, math.floor(pd.askPrice * negRatio + 0.5))
             pd.minPrice = 700000
             pd.valuationDrift = retainedDrift
             pd.valuationModel = 2
@@ -1206,8 +1207,11 @@ function State.Migrate(raw)
         pd.valuationDrift = math.max(0, math.min(300000, pd.askPrice - 1000000))
         pd.minPrice = 700000
         pd.negotiatedPrice = math.max(700000 + pd.valuationDrift, math.min(pd.askPrice, tonumber(pd.negotiatedPrice) or pd.askPrice))
-        pd.marketPricePerShare = math.max(1, math.floor(pd.negotiatedPrice / 100))
-        pd.pricePerShare = math.max(1, math.floor(pd.negotiatedPrice * 0.60 / 100 + 0.5))
+        pd.marketPricePerShare = math.max(1, math.floor(pd.askPrice / 100))
+        local negPerPct = math.floor(pd.negotiatedPrice / 100)
+        local taskCut = math.max(0, tonumber(base.p1 and base.p1.tasks and base.p1.tasks.shareDiscountPerPct) or 0)
+        local floorPrice = math.floor((1000000 - 300000) * 0.60 / 100)
+        pd.pricePerShare = math.max(1, math.max(floorPrice, math.floor(negPerPct * 0.60 + 0.5)) - taskCut)
         pd.managerTargetCost = 30 * pd.pricePerShare
         pd.bossTargetCost = 51 * pd.pricePerShare
         pd.downPayment = tonumber(pd.downPayment) or pd.managerTargetCost
@@ -1430,12 +1434,11 @@ function State.ChargeCompanyCash(s, amount)
     return true
 end
 
--- 承接第一阶段由老板个人资金支付的股份认购：新公司只建立一次运营周转金。
+-- 接手网吧时由店内收银备用金建立公司公账（不扣老板个人资金），只初始化一次。
 function State.InitializeCompanyCash(s, openingCash)
-    if not s or not s.p2 or s.p2.financeMigrated == true then return false end
+    if not s or not s.p2 or s.p2.financeMigrated == true then return 0 end
+    -- 接手时由网吧原有收银备用金进入公司公账，不向玩家个人余额扣一次“创业费”。
     local capital = math.max(0, math.floor(tonumber(openingCash) or 0))
-    capital = math.min(capital, math.max(0, tonumber(s.cash) or 0))
-    s.cash = (tonumber(s.cash) or 0) - capital
     s.p2.companyCash = capital
     s.p2.financeMigrated = true
     return capital

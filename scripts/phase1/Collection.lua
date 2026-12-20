@@ -124,6 +124,16 @@ function Collection.GetYieldBonus(s)
     return math.min(0.15, bonus)
 end
 
+local function addCollectionReward(s, catKey, amt)
+    if not s or (tonumber(amt) or 0) <= 0 then return end
+    local v = math.floor(tonumber(amt) or 0)
+    -- 图鉴/收藏是老板个人探索奖励（不属于网吧经营营收），始终进入个人钱包。
+    s.cash = (s.cash or 0) + v
+    if s.phase == 1 then
+        State.RecordIncome(s, v, "other", false)
+    end
+end
+
 function Collection.Record(s, idOrName, value)
     if not s or not idOrName then return nil end
     local col = Collection.Ensure(s)
@@ -145,10 +155,7 @@ function Collection.Record(s, idOrName, value)
     if isNew then
         firstReward = cfg.reward or 0
         if firstReward > 0 then
-            s.cash = (s.cash or 0) + firstReward
-            if s.phase == 1 then
-                State.RecordIncome(s, firstReward, "other", false)
-            end
+            addCollectionReward(s, cfg.cat, firstReward)
         end
         State.AddLog(s, string.format("图鉴点亮【%s】！首次发现奖 +¥%d", cfg.name, firstReward))
         State.Toast(string.format("图鉴上新：%s (+¥%d)", cfg.name, firstReward))
@@ -159,8 +166,7 @@ function Collection.Record(s, idOrName, value)
             if not col.claimedSets.raid_red then
                 col.claimedSets.raid_red = true
                 local bonusCash = 180
-                s.cash = (s.cash or 0) + bonusCash
-                if s.phase == 1 then State.RecordIncome(s, bonusCash, "other", false) end
+                addCollectionReward(s, cfg.cat, bonusCash)
                 setCompleted = "raid_red"
                 Audio.Play("wb_bigdrop")
                 State.Toast("集齐5种大红！解锁奖杯+产出+5%")
@@ -171,8 +177,7 @@ function Collection.Record(s, idOrName, value)
             for _, c in ipairs(Collection.CATEGORIES) do
                 if c.key == cfg.cat then setReward = c.setReward or 160; break end
             end
-            s.cash = (s.cash or 0) + setReward
-            if s.phase == 1 then State.RecordIncome(s, setReward, "other", false) end
+            addCollectionReward(s, cfg.cat, setReward)
             setCompleted = cfg.cat
             Audio.Play("wb_bigdrop")
             State.Toast("图鉴套装集齐！永久全产+2%")

@@ -83,7 +83,8 @@ do
     V.assert(Work.OpenWindow(s, "gold"), "开机后打开《毒奶粉》失败")
     GameEngine.AdvanceMinutes(60)
     V.assert((s.p1.pcSessionMinutes or 0) == 60, "上机时长未累计为60分钟: " .. tostring(s.p1.pcSessionMinutes))
-    V.assert(math.abs((s.p1.cardBalance or 0) - 56) < 0.01, "大厅1小时网费应只从卡内扣¥4，现余:" .. tostring(s.p1.cardBalance))
+    local expectCard = 60 - 4 * Needs.PACE_YIELD_MUL
+    V.assert(math.abs((s.p1.cardBalance or 0) - expectCard) < 0.01, "大厅1小时网费应只从卡内按节奏扣费，现余:" .. tostring(s.p1.cardBalance))
     V.assert(s.cash == 18, "上网费竟然误扣了现金!")
 
     -- 切换电竞区：应自动结账下机，再次刷卡开机后支持双开
@@ -196,6 +197,15 @@ do
     -- 陪玩途中可能解锁「老板娘」好友申请(属真实可操作红点)，此处清空NPC标志以隔离验证“仅群内可选抢单”不亮QQ红点
     for _, n in pairs(s.npcs or {}) do n.unread = false; n.requestPending = false end
     for _, lf in pairs(s.p1.lifeFriends or {}) do lf.unread = false end
+    -- 隔离证明：清掉期间真实玩法自然产生的跑友/熟人私聊提醒，仅保留“群内可选抢单”状态
+    for _, pf in pairs(s.p1.patronFriends or {}) do pf.unread = false; pf.requestPending = false end
+    for k in pairs(s.p1.qqUnreadCrew or {}) do s.p1.qqUnreadCrew[k] = nil end
+    if s.p1.orderGroup then s.p1.orderGroup.unread = false; s.p1.orderGroup.unreadCount = 0 end
+    if s.p1.redPacketGroup then s.p1.redPacketGroup.unread = false end
+    if s.p1.girlfriend then s.p1.girlfriend.unread = false; s.p1.girlfriend.activeReq = nil end
+    if s.p1.privateBoss and s.p1.privateBoss.bosses then
+        for _, b in ipairs(s.p1.privateBoss.bosses) do b.unread = false; b.requestPending = false end
+    end
     V.assert(PhoneModal.HasAlert(s) == false, "群内可选抢单不应强挂QQ红点逼玩家接单")
     -- 用《农药》QQ单测强切打断（同时测试全品类单进ClaimQQOrder）
     local boostCut = GameEngine.RollBoostOrder(s, "normal", "boost")
@@ -399,7 +409,7 @@ do
     GameEngine.AdvanceMinutes(480)
 
     -- Ch3 包厢工作室（租单间不自动解锁；需3名铁杆好感≥82小弟+¥3200）& Ch4 盘店
-    s.cash = 105000
+    s.cash = 200000
     s.npcs.xiaoliu.trust = 55
     s.npcs.abiao.trust = 40
     V.assert(Needs.RentRoom(s), "租城中村单间失败")
@@ -460,7 +470,8 @@ do
     local e3 = Expansion.CheckEnding(s)
     V.assert(e3 and e3.id == "keeper", "未触发守店人结局")
 
-    s.cash = -3000
+    s.p2.companyCash = -3000
+    s.p2.overdraftDays = 2
     local e4 = Expansion.CheckEnding(s)
     V.assert(e4 and e4.id == "bankrupt", "未触发破产隐藏结局")
 
@@ -2485,15 +2496,6 @@ do
     V.assert(rp.status == "dissolved" and RedPacketGroup.HasAlert(s) == false, "下个精力周期开始后群聊应显示已解散")
     V.assert(State.EnsureAdBuffs(s).energyCycleId == oldCycle + 1, "精力周期序号应递增")
 
-    -- 3. 广告点3：八宝粥装备赞助 (+25%产出, 4轮, 日限3次)
-    AdService.ShowRewardAd("raid_drop_2x", nil, function() GameEngine.ActivateRaidDoubleAd() end)
-    V.assert(State.EnsureAdBuffs(s).raidDoubleRounds == 4, "八宝粥装备赞助激活失败")
-    s.p1.st.en = 90; s.p1.st.fu = 85; s.p1.st.he = 90; s.p1.st.mo = 90
-    s.p1.windows = {}; s.p1.activity = nil
-    Work.OpenWindow(s, "raid")
-    for _ = 1, 2 do Work.StepSlice(s, GameEngine.rng, false) end
-    V.assert(State.EnsureAdBuffs(s).raidDoubleRounds == 3, "八宝粥结算一轮应消耗1次装备赞助")
-
     -- 4. 广告点4：每日总结加班费 (固定50%, 日限1次)
     local cashPreBonus = s.cash
     local bonusRes = nil
@@ -3202,15 +3204,16 @@ do
     s62.p1.gear.mouse = true
     s62.p1.gear.headset = true
 
-    -- 2. 盘店4线索全破额外折价¥20,000 + 完整二阶段继承
+    -- 2. 盘店4线索全破额外折价¥40,000 + 完整二阶段继承
+    s62.cash = 800000
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do
         PanDian.Investigate(s62, inv.key)
     end
     PanDian.RecomputeTerms(s62)
     V.assert(s62.pandian.allCluesDone == true, "查清4项线索后应解锁全破底牌折价")
-    local p3Price = s62.pandian.askPrice - 20000
-    for _, inv in ipairs(PanDian.INVESTIGATIONS) do p3Price = p3Price - inv.discount end
-    V.assert(s62.pandian.negotiatedPrice <= p3Price, "全破底牌额外¥20,000应准确计入盘店价")
+    local clueSum = 0
+    for _, inv in ipairs(PanDian.INVESTIGATIONS) do clueSum = clueSum + inv.discount end
+    V.assert(s62.pandian.negotiatedPrice <= s62.pandian.askPrice - clueSum - 40000, "全破底牌额外¥40,000应准确计入盘店价")
 
     V.assert(GameEngine.CompletePanDian("full") == true, "盘店接手极速网吧应成功")
     V.assert(s62.phase == 2 and s62.p2.suwanqingRetained == true, "盘店后苏晚晴应自动留任")
@@ -3228,9 +3231,9 @@ do
         { id = 9002, x = 0.5, y = 0.5, kind = "coin", label = "包夜", toastFmt = "包夜柜台结账 +¥%d", amount = 40, ttl = 14 },
         { id = 9003, x = 0.6, y = 0.5, kind = "mystery", label = "奇案", title = "奇案线索", ttl = 14 },
     }
-    local cashPreB = s62.cash
+    local cashPreB = State.GetCompanyCash(s62)
     local okB1, kindB1 = CafeSim.CollectBubble(s62, 9001, GameEngine.rng)
-    V.assert(okB1 and kindB1 == "coin" and s62.cash == cashPreB + 50, "点击充卡收银气泡应精准到账¥50")
+    V.assert(okB1 and kindB1 == "coin" and State.GetCompanyCash(s62) == cashPreB + 50, "点击充卡收银气泡应精准到公司账¥50")
     local okB3, kindB3 = CafeSim.CollectBubble(s62, 9003, GameEngine.rng)
     V.assert(okB3 and kindB3 == "mystery" and s62.p2.mystery ~= nil, "点击奇案气泡应生成奇案并在runtime标记开启")
     State.runtime.openBossMystery = false
@@ -3238,9 +3241,9 @@ do
     -- 4. 水吧9折一键补齐与自动补货开关
     s62.p2.barStock = { drinks = 5, noodles = 4, meals = 2 }
     V.assert(CafeSim.CanAutoRestock(s62) == true, "留任苏晚晴后应解锁水吧自动补货")
-    local cashPreR = s62.cash
+    local cashPreR = State.GetCompanyCash(s62)
     local okAll, costAll = CafeSim.RestockAll(s62)
-    V.assert(okAll and costAll == math.floor((55 + 70 + 110) * 0.90 + 0.5) and s62.cash == cashPreR - costAll, "水吧一键9折补齐扣款与入库异常")
+    V.assert(okAll and costAll == math.floor((55 + 70 + 110) * 0.90 + 0.5) and State.GetCompanyCash(s62) == cashPreR - costAll, "水吧一键9折补齐扣款与入库异常")
     V.assert(s62.p2.barStock.drinks == 30 and s62.p2.barStock.noodles == 24 and s62.p2.barStock.meals == 17, "一键补齐库存数量不匹配")
 
     -- 5. 硬件盲盒（开启 + 装机/折现 + 日限3次）
@@ -3251,19 +3254,19 @@ do
     V.assert(okRes and modeRes == "installed" and s62.p2.upgrades.pc == prePcLv + 1 and s62.p2.pendingBox == nil, "盲盒装机应直接提升对应硬件等级")
     local drop2 = CafeSim.OpenHardwareBox(s62, "diy_box", { Next = function() return 0.1 end })
     V.assert(drop2 ~= nil, "第2次拆盲盒应成功")
-    local cashPreSell = s62.cash
+    local cashPreSell = State.GetCompanyCash(s62)
     local okSell, modeSell = CafeSim.ResolveHardwareBox(s62, "sell")
-    V.assert(okSell and modeSell == "sold" and s62.cash == cashPreSell + drop2.sellCash, "盲盒折现应全额入账")
+    V.assert(okSell and modeSell == "sold" and State.GetCompanyCash(s62) == cashPreSell + drop2.sellCash, "盲盒折现应全额入账")
 
     -- 6. 奇案线索排查与破案指认
     local mys = s62.p2.mystery
     V.assert(mys ~= nil and mys.revealedCount == 1, "奇案初始应显示第1条线索")
     V.assert(CafeMystery.RevealClue(s62) == true and mys.revealedCount == 2, "查线索应推进至第2条")
-    local cashPreMys = s62.cash
+    local cashPreMys = State.GetCompanyCash(s62)
     local authPreMys = s62.p2.authority or 15
     local accRes = CafeMystery.Accuse(s62, mys.culpritIdx)
-    V.assert(accRes and accRes.win == true and s62.cash == cashPreMys + mys.rewardCash and s62.p2.authority == authPreMys + mys.rewardAuth,
-        "指认正确真凶应奖励现金与威望")
+    V.assert(accRes and accRes.win == true and State.GetCompanyCash(s62) == cashPreMys + mys.rewardCash and s62.p2.authority == authPreMys + mys.rewardAuth,
+        "指认正确真凶应奖励公司公账与威望")
 
     -- 7. 二阶段45条风味事件已全部升级为2选一威望抉择
     local flavor2Choices = 0
@@ -3282,12 +3285,16 @@ do
     s62.p2.competitor.threat = 45
     s62.p2.competitor.priceWarDays = 2
     s62.p2.competitor.reviewAttackDays = 2
+    s62.p2.competitor.actionDay = 0
+    s62.p2.companyCash = 200000
     V.assert(Competitor.ExecuteAction(s62, "member_coupon") == true and s62.p2.competitor.priceWarDays == 0, "夜宵会员礼应解除价格战")
+    s62.day = s62.day + 1
     V.assert(Competitor.ExecuteAction(s62, "esports_show") == true and s62.p2.competitor.reviewAttackDays == 0, "主播表演赛应消除水军差评")
+    s62.day = s62.day + 1
     V.assert(Competitor.ExecuteAction(s62, "license_banner") == true, "正版合规宣应成功击退并降威胁")
     local snap = Competitor.GetSnapshot(s62)
     V.assert(snap.countered >= 3 and snap.threat <= 25, "3招反制后应达收购条件（threat=" .. tostring(snap.threat) .. "）")
-    s62.cash = 90000
+    s62.p2.companyCash = 90000
     local preBr = s62.p2.expansion.branches or 1
     V.assert(Competitor.ExecuteAction(s62, "acquire_rival") == true and s62.p2.competitor.acquired == true, "达标后收购星耀馆应成功")
     V.assert(s62.p2.expansion.branches == preBr + 1, "收购星耀馆后连锁分店数应+1")
@@ -3295,7 +3302,7 @@ do
     -- 9. 城市联赛三局播报夺冠 + 弹窗实例状态无报错
     s62.chapter = 8
     s62.p2.level = 4
-    s62.cash = 160000
+    s62.p2.companyCash = 160000
     V.assert(Expansion.Buy(s62, "team") == true and s62.p2.expansion.esportsTeam == true, "组建极速电竞战队应成功")
     local md = Expansion.PrepareTournamentMatch(s62, "carry", { Next = function() return 0.1 end })
     V.assert(md ~= nil and #md.rounds == 3 and md.won == true, "城市赛三局预演在高胜率下应全胜")
@@ -3394,6 +3401,8 @@ do
     V.assert(okR2 == true and br.round == 3 and br.sfWinners[1] == 3, "半决赛胜出应晋级总决赛")
     local cashBeforeFin = sE.cash
     local fameBeforeFin = State.GetFame(sE)
+    sE.collection = sE.collection or { items = {}, claimedSets = {} }
+    sE.collection.items.st_champ = { count = 1, firstDay = 1, bestValue = 150 }
     local okR3 = EsportsApp.PlayCurrentRound(sE, highRollRng)
     V.assert(okR3 == true and br.status == "done" and br.championSlot == 3 and br.placement == "冠军", "总决赛胜出应夺冠完赛")
     V.assert(sE.cash == cashBeforeFin + 1200 and State.GetFame(sE) == fameBeforeFin + 10, "夺冠应到账 ¥1200 与 +10 名气")
@@ -3582,7 +3591,7 @@ do
     local rBlock, rMsg = Browser.RefreshOffers(sLim, Rng.New(6729), true, true)
     V.assert(rBlock == nil and rMsg == "刷新次数已用完", "第4次换一批必须被每日上限拦截")
 
-    -- 每日限淘 3 次 + 第 4 次被拦 + 看广告解锁 +1 次 + 第 5 次再拦
+    -- 每日限淘 3 次 + 第 4 次被拦（旧看广告扩容额度接口已随广告整改下线）
     sLim.p1.st.en = 100
     for k = 1, 3 do
         local okK = Browser.BuyOffer(sLim, brLim.offers[1].uid)
@@ -3591,18 +3600,7 @@ do
     local u0, c0, rem0 = Browser.GetDailyBuyQuota(sLim)
     V.assert(u0 == 3 and c0 == 3 and rem0 == 0, "买满3单后日限额应显示 3/3")
     local okOver3, msgOver3 = Browser.BuyOffer(sLim, brLim.offers[1].uid)
-    V.assert(okOver3 == false and msgOver3 == "日限已满", "第4单未经广告解锁必须拦截")
-
-    AdService.SetMockAutoComplete(true)
-    AdService.ShowRewardAd("xianyu_quota", "加1次", function(granted)
-        if granted then Browser.GrantAdBuyQuota(sLim) end
-    end)
-    AdService.SetMockAutoComplete(false)
-    local u1, c1, rem1 = Browser.GetDailyBuyQuota(sLim)
-    V.assert(u1 == 3 and c1 == 4 and rem1 == 1, "看广告后闲鱼每日限额应扩至 4")
-    V.assert(Browser.BuyOffer(sLim, brLim.offers[1].uid) == true, "广告解锁第4单应成功下单")
-    local okOver4, msgOver4 = Browser.BuyOffer(sLim, brLim.offers[1].uid)
-    V.assert(okOver4 == false and msgOver4 == "日限已满", "第5单(广告额度也用完)必须再度拦截")
+    V.assert(okOver3 == false and msgOver3 == "日限已满", "第4单应被每日限额拦截")
 
     -- 闲鱼大件高阶精力 + 拍卖行批量精力 + 装备行高值精力 + 抢注失败退 65%
     V.assert(Browser.GetBuyEnergyCost(300) == 4 and Browser.GetBuyEnergyCost(800) == 8 and Browser.GetBuyEnergyCost(1500) == 12,
@@ -3732,6 +3730,8 @@ do
     -- 决赛使用 Skip 直接快进拿冠
     local cashPre3 = sB.cash
     local famePre3 = State.GetFame(sB)
+    sB.collection = sB.collection or { items = {}, claimedSets = {} }
+    sB.collection.items.st_champ = { count = 1, firstDay = 1, bestValue = 150 }
     local okOpen3 = EsportsBattleModal.OpenBattle(sB, hiRng)
     V.assert(okOpen3 and EsportsBattleModal.GetStage() == "fighting", "决赛应成功拉起战斗弹窗")
     EsportsBattleModal.Skip()
@@ -3871,24 +3871,29 @@ do
     local CafeSim = W.CafeSim or require("phase2/CafeSim")
     local PanDianGoalModal = W.PanDianGoalModal
 
-    -- 1. 估值压价（48万 -> 最低36万）与一阶段小股东（1%..10%）
+    -- 1. 参考估值100万/老股60%，满尽调好感可谈至70万底线（1%约¥4,200，履历4档再减¥200）
     local s = GameEngine.StartNewGame("street")
     PanDian.RecomputeTerms(s)
-    V.assert(s.pandian.askPrice == 480000, "网吧基础总估值应为48万")
+    V.assert(s.pandian.askPrice == 1000000 and s.pandian.negotiatedPrice == 1000000, "网吧开局参考估值应为100万")
     s.npcs.laowang.trust = 100
     s.cash = 100000
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do
         PanDian.Investigate(s, inv.key)
     end
     PanDian.RecomputeTerms(s)
-    V.assert(s.pandian.negotiatedPrice == 360000 and s.pandian.pricePerShare == 3600,
-        "全线索+满好感压价后估值应精准触底 ¥360,000（每1% ¥3,600），实际=" .. tostring(s.pandian.negotiatedPrice))
+    local driftNow = s.pandian.valuationDrift or 0
+    V.assert(s.pandian.negotiatedPrice == 700000 + driftNow and s.pandian.pricePerShare == 4200,
+        "全线索+满好感谈后估值应触底70万底线、1%老股¥4,200，实际=" .. tostring(s.pandian.negotiatedPrice) .. "/" .. tostring(s.pandian.pricePerShare))
 
+    -- 隔离图鉴首发现/套装奖励，仅校验股份认购扣款本身
+    for _, it in ipairs(require("phase1/Collection").ITEMS) do
+        s.collection.items[it.id] = { count = 1, firstDay = 1, bestValue = 1 }
+    end
     local cashBefore = s.cash
     local ok1, info1 = GameEngine.BuyCafeShares(5)
-    V.assert(ok1 and info1.sharePct == 5 and s.phase == 1, "持股5%(<=10%)应仍留在一阶段")
-    V.assert(s.cash == cashBefore - 5 * 3600, "认购5%应准确扣除 ¥18,000")
-    V.assert(State.TotalAssets(s) >= s.cash + 5 * 3600, "总资产必须计入已购网吧股权价值")
+    V.assert(ok1 and info1.sharePct == 5 and s.phase == 1, "持股5%(<10%)应仍留在一阶段")
+    V.assert(s.cash == cashBefore - 5 * 4200, "认购5%应准确扣除 ¥21,000")
+    V.assert(State.TotalAssets(s) >= s.cash + 5 * s.pandian.marketPricePerShare, "总资产必须按每股参考市值计入已购网吧股权")
 
     -- 2. 一阶段每 5 天分红与同日防重入
     local divTotal = 0
@@ -3899,29 +3904,33 @@ do
     end
     s.day = 6
     local cPreDiv = s.cash
-    local paid5, amt5 = PanDian.OnDayPassed(s, 0, nil)
-    V.assert(paid5 and amt5 == 1100, "5%持股一阶段第5天应派发精准分红 ¥1,100（22000*5%），实际=" .. tostring(amt5))
-    V.assert(s.cash == cPreDiv + 1100, "分红现金必须精确到账")
+    -- 使用固定随机倍率0.9167（24000*(0.92+0.9167*0.16)=24200, 5%=1210）确保可复现
+    local fixedRng = { Next = function() return 0.5 end }
+    local paid5, amt5 = PanDian.OnDayPassed(s, 0, fixedRng)
+    local expectDiv = math.floor(math.floor(PanDian.P1_DIVIDEND_POOL * 1.0 + 0.5) * 5 / 100 + 0.5)
+    V.assert(paid5 and amt5 == expectDiv, "5%持股一阶段第5天应派发精准分红 ¥" .. expectDiv .. "，实际=" .. tostring(amt5))
+    V.assert(s.cash == cPreDiv + expectDiv, "分红现金必须精确到账")
     divTotal = divTotal + amt5
     local dupPaid, dupAmt = PanDian.OnDayPassed(s, 0, nil)
     V.assert(not dupPaid and dupAmt == 0, "同一游戏日多次调用 OnDayPassed 不得重复分红")
 
-    -- 3. 增持至 >10%（11%）自动以「网吧管理员」切入二阶段并可完整决策
-    s.cash = 300000
-    local okMgr, infoMgr = GameEngine.BuyCafeShares(6)
-    V.assert(okMgr and infoMgr.sharePct == 11 and infoMgr.enteredPhase2 == true,
-        "持股从5%增至11%(>10%)必须触发进入二阶段")
+    -- 3. 增持至30%触发管理员二阶段，持股5%→30%需补25%
+    s.cash = 500000
+    local okMgr, infoMgr = GameEngine.BuyCafeShares(25)
+    V.assert(okMgr and infoMgr.sharePct == 30 and infoMgr.enteredPhase2 == true,
+        "持股从5%增至30%必须触发进入二阶段")
     V.assert(s.phase == 2 and s.chapter == 5, "进二阶段后 phase=2, chapter=5")
     V.assert(s.pandian.bossPromoted == false and PanDian.GetRoleInfo(s).id == "manager",
-        "11%应为网吧管理员而非老板")
+        "30%应为网吧管理员而非老板")
     V.assert(CafeSim.GetBossTitle(s) == "网吧管理员", "管理期头衔应为网吧管理员")
+    s.p2.companyCash = 100000
     V.assert(CafeSim.AdjustPrice(s, "hall", "day", 1) == true, "管理员二阶段可正常调价")
     V.assert(CafeSim.BuyUpgrade(s, "periph") == true, "管理员二阶段可正常买升级")
     V.assert(CafeSim.HireStaff(s, "clerk_a") == true, "管理员二阶段可正常雇员工")
 
-    -- 4. 二阶段管理期老王抽成 & 5 日分红核算
+    -- 4. 二阶段管理期老王抽成 & 5 日分红核算（从公司公账派发）
     local cutMgr = PanDian.GetLaoWangCutRate(s)
-    V.assert(math.abs(cutMgr - (0.89 * 0.35)) < 0.001, "11%管理期老王抽成率应为 (1-11%)*35%")
+    V.assert(math.abs(cutMgr - (0.70 * 0.35)) < 0.001, "30%管理期老王抽成率应为 (1-30%)*35%")
     local gotDivP2 = false
     for i = 1, 5 do
         s.p2.daily.revSeat = 4000
@@ -3935,9 +3944,9 @@ do
 
     -- 5. 二阶段增持至 >50%（51%）晋升老板、老王抽成骤降、100% 独资 0 抽成
     s.cash = 500000
-    local okBoss, infoBoss = GameEngine.BuyCafeShares(40)
+    local okBoss, infoBoss = GameEngine.BuyCafeShares(21)
     V.assert(okBoss and infoBoss.sharePct == 51 and infoBoss.promotedBoss == true,
-        "持股从11%增至51%(>50%)必须触发晋升网吧老板")
+        "持股从30%增至51%(>50%)必须触发晋升网吧老板")
     V.assert(s.pandian.bossPromoted == true and s.achievements.new_boss == true, "晋升老板后必须激活 bossPromoted 与 new_boss 成就")
     local cutBoss = PanDian.GetLaoWangCutRate(s)
     V.assert(math.abs(cutBoss - (0.49 * 0.20)) < 0.001, "51%老板期老王抽成率应骤降至 (1-51%)*20%")
@@ -3976,15 +3985,15 @@ do
     GameEngine.state = sP01
     sP01.cash = 500000
     V.assert(GameEngine.BuyCafeShares(51) == true and sP01.phase == 2, "P0-1: 认购51%股份进入二阶段应成功")
-    sP01.cash = 100000
+    sP01.p2.companyCash = 100000
     V.assert(sP01.p2.upgrades.diskless == 1 and sP01.p2.upgrades.expand == 1,
         "P0-1: 新开二阶段 diskless 与 expand 必须从 1 级起步")
-    local cashPreD = sP01.cash
+    local cashPreD = State.GetCompanyCash(sP01)
     V.assert(CafeSim.BuyUpgrade(sP01, "diskless") == true, "P0-1: 购买无盘系统应成功")
-    V.assert(cashPreD - sP01.cash == 7500, "P0-1: 购买无盘系统应精准扣除 ¥7,500")
-    local cashPreE = sP01.cash
+    V.assert(cashPreD - State.GetCompanyCash(sP01) == 7500, "P0-1: 购买无盘系统应精准扣除 ¥7,500")
+    local cashPreE = State.GetCompanyCash(sP01)
     V.assert(CafeSim.BuyUpgrade(sP01, "expand") == true, "P0-1: 购买扩店区应成功")
-    V.assert(cashPreE - sP01.cash == 55000, "P0-1: 购买扩店区应精准扣除 ¥55,000")
+    V.assert(cashPreE - State.GetCompanyCash(sP01) == 55000, "P0-1: 购买扩店区应精准扣除 ¥55,000")
     local legSave = State.New()
     legSave.phase = 2
     legSave.p2 = legSave.p2 or {}
@@ -4085,10 +4094,7 @@ do
     local adRes = GameEngine.ClaimDailySummaryAdBonus(5, 200)
     V.assert(adRes and adRes.ok and adRes.pct == 50 and adRes.amount == 100,
         "B7: 每日加班费广告应固定发 50% (¥100)")
-    for k = 1, 3 do
-        V.assert(GameEngine.ActivateRaidDoubleAd() == true, "B7: 装备赞助第" .. k .. "次应成功")
-    end
-    V.assert(GameEngine.ActivateRaidDoubleAd() == false, "B7: 装备赞助第4次应被每日3次上限拦截")
+    -- 旧八宝粥装备赞助广告位已下线，由双倍爆金/角落广告位替代（见下方广告位校验）
 
     local sRp = GameEngine.StartNewGame("street")
     for k = 1, 3 do
@@ -4218,7 +4224,7 @@ do
         "A5: P2_DIVIDEND_FLOOR 应为4500，分红比率应为0.25")
 
     local s2 = State.New()
-    s2.phase = 2; s2.chapter = 6; s2.cash = 20000
+    s2.phase = 2; s2.chapter = 6; s2.cash = 20000; s2.p2.companyCash = 20000
     V.assert(CafeSim.ClaimCheckin(s2, "2026-12-07") == true, "A5: 首次真实自然日签到应成功")
     s2.day = s2.day + 1
     V.assert(CafeSim.ClaimCheckin(s2, "2026-12-07") == false, "A5: 同一真实自然日即使推游戏天也不可重复签到")
@@ -4535,7 +4541,7 @@ do
 
         local p1Days, p2Days = 0, 0
         local nextBoostAt = 0
-        for day = 1, 90 do
+        for day = 1, 220 do
             s.day = day
             p1Days = day
             if (s.p1.phoneLostDays or 0) > 0 then
@@ -4639,13 +4645,13 @@ do
         if reachedP2 then
             local p2Upgrades = { "pc", "monitor", "chair", "periph", "diskless", "net", "expand" }
             local p2Staff = { "clerk_a", "tech_b", "barista_c" }
-            for d2 = 1, 60 do
+            for d2 = 1, 100 do
                 p2Days = d2
                 s.day = p1Days + d2
                 if d2 <= 5 then
-                    local c0 = s.cash
+                    local c0 = State.GetCompanyCash(s)
                     if CafeSim.ClaimCheckin(s, "2026-12-" .. string.format("%02d", d2)) then
-                        nonBizSum = nonBizSum + math.max(0, s.cash - c0)
+                        nonBizSum = nonBizSum + math.max(0, State.GetCompanyCash(s) - c0)
                     end
                 end
                 CafeSim.StartDay(s)
@@ -4658,15 +4664,15 @@ do
                 end
                 CafeSim.RestockAll(s, true)
                 for _, uk in ipairs(p2Upgrades) do
-                    if s.cash >= 4200 then CafeSim.BuyUpgrade(s, uk) end
+                    if State.GetCompanyCash(s) >= 4200 then CafeSim.BuyUpgrade(s, uk) end
                 end
                 for _, sid in ipairs(p2Staff) do
-                    if s.cash >= 2500 and #(s.p2.staff or {}) < 3 then CafeSim.HireStaff(s, sid) end
+                    if State.GetCompanyCash(s) >= 2500 and #(s.p2.staff or {}) < 3 then CafeSim.HireStaff(s, sid) end
                 end
                 if s.chapter == 5 and (s.p2.upgradesDone or 0) >= 3 and s.p2.reputation >= 3.6 then s.chapter = 6 end
                 if s.chapter == 6 and s.p2.level >= 3 and s.p2.reputation >= 4.0 then s.chapter = 7 end
                 if s.chapter == 7 and s.p2.reputation >= 4.1 then s.chapter = 8 end
-                if s.chapter >= 8 and s.cash >= 16000 then Expansion.Buy(s, "branch") end
+                if s.chapter >= 8 and State.GetCompanyCash(s) >= 16000 then Expansion.Buy(s, "branch") end
                 endingReached = Expansion.CheckEnding(s)
                 if endingReached then break end
             end
@@ -5133,9 +5139,9 @@ do
     -- 6档：极速接班人（再赠 2% 干股；且当持有至 >=11% 触发二阶段时附带额外口碑权威）
     V.assert(Tasks.ClaimTier(sTier, 6) == true and sTier.pandian.sharePct == sh0 + 3,
         "B34: 6档应再赠 2% 干股")
-    local okGr, grRes = PanDian.GrantFreeShares(sTier, 8, "测试补齐")
-    V.assert(okGr and grRes and grRes.enteredPhase2 == true and sTier.phase == 2,
-        "B34: 免费干股合计满11%应正常切入二阶段管理员")
+    local okGr, grRes = PanDian.GrantFreeShares(sTier, 27, "测试补齐")
+    V.assert(okGr and grRes and grRes.enteredPhase2 == true and sTier.phase == 2 and sTier.pandian.sharePct >= 30,
+        "B34: 免费干股合计满30%应正常切入二阶段管理员")
     V.assert(sTier.p2.reputation >= 3.4 and sTier.p2.authority >= 25,
         "B34: 6档履历二阶段开局口碑+0.2与权威+10未生效")
 
