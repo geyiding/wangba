@@ -1047,7 +1047,7 @@ function DailyMorningModal.Refresh()
     local dl = DailyLucky.Ensure(s)
     local tr = DailyLucky.GetTrend(s)
     local pd = s.pandian or {}
-    local valTotal = floor(pd.negotiatedPrice or pd.askPrice or 480000)
+    local valTotal = floor(pd.negotiatedPrice or pd.askPrice or 500000)
     local pricePer = floor(pd.pricePerShare or floor(valTotal / 100))
     local dayNum = max(1, floor(tonumber(s.day) or 1))
 
@@ -1076,10 +1076,16 @@ function DailyMorningModal.Refresh()
     refs.trendTitle:SetText("今日风口：" .. (tr.name or "深渊金光日"))
     refs.trendDesc:SetText(tr.desc or tr.short or "今日搬砖加成中")
     local myPct = floor(tonumber(pd.sharePct) or 0)
-    if (pd.lastValDelta or 0) > 0 then
+    local clubHead = (s.phase == 2 and s.p2 and s.p2.expansion and s.p2.expansion.club and s.p2.expansion.club.lastHeadline) or nil
+    if clubHead and (dayNum - (tonumber(clubHead.day) or 0)) <= 2 and clubHead.title then
+        refs.valSubLbl:SetText("【头版】" .. tostring(clubHead.title))
+        refs.valSubLbl:SetFontColor(UITheme.C.gold)
+    elseif (pd.lastValDelta or 0) > 0 then
         refs.valSubLbl:SetText(string.format("每股¥%d(今涨+¥%d)·已持%d%%", pricePer, pd.lastValDelta, myPct))
+        refs.valSubLbl:SetFontColor(UITheme.C.cyan)
     else
         refs.valSubLbl:SetText(string.format("当前1%%网吧干股 ¥%d · 已持%d%%", pricePer, myPct))
+        refs.valSubLbl:SetFontColor(UITheme.C.cyan)
     end
 
     local activeLabels = DailyLucky.GetActiveBuffLabels(s)

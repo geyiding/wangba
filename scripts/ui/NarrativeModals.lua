@@ -878,7 +878,7 @@ function NarrativeModals.BuildAll(onActionRefresh)
         invList[i] = b
     end
     pdRefs.btnInst = UITheme.Button {
-        text = "冲11%当管理", flexGrow = 1.2, flexBasis = 0, height = 38, fontSize = 12.5, variant = "gold",
+        text = "冲30%当管理", flexGrow = 1.2, flexBasis = 0, height = 38, fontSize = 12.5, variant = "gold",
         onClick = function()
             local ok, info = GameEngine.BuyCafeShares(pdRefs.milePct or 11)
             if ok then
@@ -1710,9 +1710,9 @@ function NarrativeModals.RefreshPanDian()
     local allBonus = pd.allCluesDone and " · 四线索再减2万" or ""
     local sharePct = pd.sharePct or 0
     local role = PanDian.GetRoleInfo(s)
-    local pricePer = pd.pricePerShare or math.floor((pd.negotiatedPrice or 480000) / 100)
+    local pricePer = pd.pricePerShare or math.floor((pd.negotiatedPrice or 500000) / 100)
     pdRefs.summary:SetText(string.format(
-        "原¥48万 | 现估值%s | 每1%% %s%s\n%s · 老王信任%d · 现金%s%s",
+        "原¥50万 | 现估值%s | 每1%% %s%s\n%s · 老王信任%d · 现金%s%s",
         UITheme.FormatCash(pd.negotiatedPrice), UITheme.FormatCash(pricePer), allBonus,
         role.label, math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash), extra
     ))
@@ -1732,7 +1732,7 @@ function NarrativeModals.RefreshPanDian()
         pdRefs.btnFull:SetBtnDisabled((s.cash or 0) < pricePer)
         local targetPct, prefix = 100, "全收"
         if sharePct < PanDian.MANAGER_SHARE_MIN then
-            targetPct, prefix = PanDian.MANAGER_SHARE_MIN, "冲11%管理"
+            targetPct, prefix = PanDian.MANAGER_SHARE_MIN, "冲30%管理"
         elseif sharePct < PanDian.BOSS_SHARE_MIN then
             targetPct, prefix = PanDian.BOSS_SHARE_MIN, "升51%老板"
         end

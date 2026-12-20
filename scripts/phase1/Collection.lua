@@ -69,7 +69,7 @@ Collection.ITEMS = {
     { id = "st_first_pot",   cat = "story_end",   name = "第一桶金纪念",     icon = "Textures/ui_hd/icons/cash.png",         reward = 50,  hint = "总资产首次突破 ¥1,000" },
     { id = "st_custom_rig",  cat = "story_end",   name = "自配神机证书",     icon = "Textures/ui_hd/gear/gear_box_gpu.png",  reward = 80,  hint = "攒钱组装第一台主力机" },
     { id = "st_studio",      cat = "story_end",   name = "包厢工头牌匾",     icon = "Textures/ui_hd/icons/studio.png",       reward = 100, hint = "包下VIP包厢带队产金" },
-    { id = "st_share_mgr",   cat = "story_end",   name = "网吧管理聘书",     icon = "Textures/ui_hd/portraits/npc_laowang.png", reward = 120, hint = "持股超10%就任管理员" },
+    { id = "st_share_mgr",   cat = "story_end",   name = "网吧管理聘书",     icon = "Textures/ui_hd/portraits/npc_laowang.png", reward = 120, hint = "持股达30%就任管理员" },
     { id = "st_share_boss",  cat = "story_end",   name = "极速老板勋章",     icon = "Textures/ui_hd/icons/achieve.png",      reward = 180, hint = "持股超50%晋升大老板" },
     { id = "st_champ",       cat = "story_end",   name = "城市网吧赛杯",     icon = "Textures/ui_hd/icons/achieve.png",      reward = 150, hint = "夺得夜场/城市赛冠军" },
 }

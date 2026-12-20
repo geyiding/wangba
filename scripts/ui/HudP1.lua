@@ -21,6 +21,7 @@ local Crew = require("phase1/Crew")
 local UpdateNotes = require("data/UpdateNotes")
 local SaveService = require("core/SaveService")
 local DailyLucky = require("phase1/DailyLucky")
+local PanDian = require("phase1/PanDian")
 local PhoneModal = require("ui/PhoneModal")
 
 local HudP1 = {}
@@ -486,12 +487,18 @@ function HudP1.Refresh()
     local assets = State.TotalAssets(s)
     local pd = s.pandian or {}
     local sharePct = pd.sharePct or 0
-    local target = pd.managerTargetCost or pd.negotiatedDown or 52800
+    local target = pd.managerTargetCost or pd.negotiatedDown or 150000
+    local mgrMin = PanDian.MANAGER_SHARE_MIN or 30
     if sharePct > 0 then
         local daysLeft = math.max(1, 5 - (pd.dividendDays or 0))
         refs.goalTitle:SetText(string.format("持股%d%%·%d日分红›", sharePct, daysLeft))
-        refs.goalText:SetText(string.format("%d/11%%冲管理", sharePct))
-        refs.goalBar:SetProgress(math.max(0.05, sharePct / 11))
+        if sharePct < 10 then
+            refs.goalText:SetText(string.format("%d/10%%免网费", sharePct))
+            refs.goalBar:SetProgress(math.max(0.05, sharePct / 10))
+        else
+            refs.goalText:SetText(string.format("%d/%d%%冲管理", sharePct, mgrMin))
+            refs.goalBar:SetProgress(math.max(0.08, sharePct / mgrMin))
+        end
     else
         refs.goalTitle:SetText((s.chapter >= 4 or pd.unlocked) and "可入股›" or "入股目标›")
         local tgtWan = target / 10000

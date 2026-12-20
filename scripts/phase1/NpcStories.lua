@@ -140,7 +140,7 @@ NpcStories.DAILY_CHATS = {
     suwanqing = {
         { npcLine = "眼皮打架了没？刷图别忘看卡里余额。", choices = { { text = "谢姐提醒！帮理桌面", reply = "卡里多留点底，省得打BOSS突然黑屏。", trustDelta = 5, fx = { mo = 4 } }, { text = "问晚晴推荐哪个区", reply = "大厅省钱，稳帧加产早点换电竞区。", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "几点了还泡机房？少啃泡面多喝热汤。", choices = { { text = "有姐盯着踏实多啦", reply = "好感50打9折、65充卡加赠15%网费！", trustDelta = 6, fx = { mo = 5 } }, { text = "夸她热饭手艺喷香", reply = "给熟客专门留的火候蛋，可不白给。", trustDelta = 5, fx = { mo = 4 } } } },
-        { npcLine = "老王刚才又在吧台核上个月电费单。", choices = { { text = "真想早点攒钱入股", reply = "持股超10%就能进管理层定排班啦。", trustDelta = 6, fx = { mo = 5 } }, { text = "帮吧台擦擦玻璃柜", reply = "手脚真麻利，绝对能省半个帮工。", trustDelta = 5, fx = { mo = 4 } } } },
+        { npcLine = "老王刚才又在吧台核上个月电费单。", choices = { { text = "真想早点攒钱入股", reply = "持股10%免网费，达30%就能进管理层啦。", trustDelta = 6, fx = { mo = 5 } }, { text = "帮吧台擦擦玻璃柜", reply = "手脚真麻利，绝对能省半个帮工。", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "刚有迷糊大叔把身份证忘读卡器上了。", choices = { { text = "快帮喊住退还人家", reply = "多亏眼尖，不然人家赶车就麻烦了。", trustDelta = 6, fx = { mo = 5, fame = 1 } }, { text = "顺手提醒大伙看包", reply = "夜深人多确实得常提醒几句。", trustDelta = 4, fx = { mo = 3 } } } },
         { npcLine = "新到两箱冰柠檬茶，要不要带瓶回去？", choices = { { text = "好感攒够直接蹭一口", reply = "少贫嘴，注意别熬到精力见底哦。", trustDelta = 5, fx = { mo = 5 } }, { text = "聊起今晚包夜人数", reply = "今晚电竞区快满座了，夜班挺忙。", trustDelta = 4, fx = { mo = 3 } } } },
         { npcLine = "对门又换灯箱，整条街就咱家灯光最暖。", choices = { { text = "极速胜在老客有人情", reply = "以后换你装修，一定把这份暖意留住。", trustDelta = 6, fx = { mo = 6 } }, { text = "打听对手那边定价", reply = "听熟客说那家贵两块还禁自带水。", trustDelta = 5, fx = { mo = 4 } } } },
@@ -182,7 +182,7 @@ NpcStories.DAILY_CHATS = {
         { npcLine = "周末城市女队拉练，来凑局陪练吗？", choices = { { text = "随时捧场顺便练配合", reply = "就喜欢你这种手稳不抢话的搭档。", trustDelta = 5, fx = { mo = 5 } } } },
         { npcLine = "刚刚看你在论坛发闲置贴被秒拍了？", choices = { { text = "验货熟手了不会看走眼", reply = "会淘还会卖才是真本事！", trustDelta = 5, fx = { mo = 4 } } } },
         { npcLine = "熬夜久了头发油，中场得洗洗再来。", choices = { { text = "清洁度低确实掉效率", reply = "体体面面搬砖才能走得长远~", trustDelta = 5, fx = { mo = 4 } } } },
-        { npcLine = "听说你已经开始认购极速股份啦？", choices = { { text = "还在攒，离大老板远着", reply = "先拿10%管理权管事，稳步滚雪球！", trustDelta = 5, fx = { mo = 5 } } } },
+        { npcLine = "听说你已经开始认购极速股份啦？", choices = { { text = "还在攒，离大老板远着", reply = "先拿10%免网费，30%接管管事滚雪球！", trustDelta = 5, fx = { mo = 5 } } } },
         { npcLine = "不管搬砖开店，都要当网吧技术担当！", choices = { { text = "合作愉快一路顺风", reply = "干杯~ 下局继续连胜！", trustDelta = 6, fx = { mo = 6 } } } },
     },
 }

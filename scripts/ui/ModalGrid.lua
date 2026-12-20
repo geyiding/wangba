@@ -37,7 +37,8 @@ function GridCellArt:SetSource(src, alpha, fitMode, collected, locked)
     if fitMode then
         self._mode = fitMode
     else
-        self._mode = (tostring(src):find("portraits/") ~= nil) and "cover" or "contain"
+        local lower = tostring(src):lower()
+        self._mode = (lower:find("portraits/") ~= nil or lower:sub(-4) == ".jpg") and "cover" or "contain"
     end
 end
 function GridCellArt:Render(nvg)

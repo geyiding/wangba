@@ -1,8 +1,10 @@
 -- ============================================================================
 -- PanDian: 极速网吧股份制入股、尽调压价、管理/老板晋升与每5天分红系统
---   * 100% 原始估值 ¥480,000（¥4,800/1%），四项尽调+老王好感最高压至 ¥360,000（¥3,600/1%）
---   * 1% ~ 10% ：网吧小股东（保留一阶段自由活动，每5天领一次分红）
---   * > 10% (≥11%) ：晋升网吧管理员并切入第二阶段（解锁全部二阶段经营/人事/扩张决策）
+--   * 100% 原始估值 ¥500,000（¥5,000/1%），四项尽调+老王好感最高压至 ¥380,000（¥3,800/1%）
+--   * 1% ~ 9%   ：网吧小股东（网费8折+效率+5%，每5天分红）
+--   * 10% ~ 19% ：核心股东（网费/包夜全免+效率+10%，留在最精彩的一阶段继续发育）
+--   * 20% ~ 29% ：准合伙人（一阶段分红+15%，老王松口筹备接班）
+--   * ≥ 30%     ：晋升网吧管理员并切入第二阶段（解锁全部二阶段经营/人事/扩张/职业战队）
 --   * > 50% (≥51%) ：正式晋升网吧老板（解锁大老板头衔与成就，老王每日抽成大幅下降）
 --   * 100% ：独资老板（老王彻底退股，0抽成，独享全额派息分红）
 -- ============================================================================
@@ -13,14 +15,16 @@ local GameAlgoService = require("core/GameAlgoService")
 
 local PanDian = {}
 
-PanDian.BASE_VALUATION      = 480000
-PanDian.MIN_VALUATION       = 360000
-PanDian.MAX_VALUATION_DRIFT = 240000
-PanDian.MANAGER_SHARE_MIN   = 11      -- > 10% 即 11% 起任网吧管理员（切入第二阶段）
+PanDian.BASE_VALUATION      = 500000
+PanDian.MIN_VALUATION       = 380000
+PanDian.MAX_VALUATION_DRIFT = 250000
+PanDian.CORE_SHARE_MIN      = 10      -- ≥10% 核心股东（网费/包夜全免 + 效率+10%）
+PanDian.PARTNER_SHARE_MIN   = 20      -- ≥20% 准合伙人（一阶段分红+15%）
+PanDian.MANAGER_SHARE_MIN   = 30      -- ≥30% 晋升网吧管理员（切入第二阶段）
 PanDian.BOSS_SHARE_MIN      = 51      -- > 50% 即 51% 起晋升网吧老板
 PanDian.DIVIDEND_CYCLE_DAYS = 5       -- 每 5 天分红一次
 PanDian.DIVIDEND_PAYOUT_RATE = 0.25   -- 二阶段 5 天累计净留存的 25% 作为分红池
-PanDian.P1_DIVIDEND_POOL    = 22000   -- 一阶段老王代管时每 5 天基准分红池（1%≈¥220，10%≈¥2,200）
+PanDian.P1_DIVIDEND_POOL    = 24000   -- 一阶段老王代管时每 5 天基准分红池（1%≈¥240，10%≈¥2,400）
 PanDian.P2_DIVIDEND_FLOOR   = 4500    -- 二阶段刚接手期少量保底 5 天分红池
 
 PanDian.INVESTIGATIONS = {
@@ -144,21 +148,37 @@ function PanDian.GetRoleInfo(s)
             nextPct = 100 - pct,
             nextLabel = "独资100%",
         }
-    elseif pct >= PanDian.MANAGER_SHARE_MIN then
+    elseif pct >= PanDian.MANAGER_SHARE_MIN or (s and s.phase == 2) then
         return {
             id = "manager",
             label = string.format("网吧管理员(%d%%)", pct),
             shortLabel = "管理员",
-            nextPct = PanDian.BOSS_SHARE_MIN - pct,
+            nextPct = math.max(0, PanDian.BOSS_SHARE_MIN - pct),
             nextLabel = "晋升老板(51%)",
+        }
+    elseif pct >= PanDian.PARTNER_SHARE_MIN then
+        return {
+            id = "partner",
+            label = string.format("准合伙人(%d%%)", pct),
+            shortLabel = "准合伙人",
+            nextPct = PanDian.MANAGER_SHARE_MIN - pct,
+            nextLabel = "管理员(30%)",
+        }
+    elseif pct >= PanDian.CORE_SHARE_MIN then
+        return {
+            id = "core_shareholder",
+            label = string.format("核心股东(%d%%)", pct),
+            shortLabel = "核心股东",
+            nextPct = PanDian.MANAGER_SHARE_MIN - pct,
+            nextLabel = "管理员(30%)",
         }
     elseif pct >= 1 then
         return {
             id = "shareholder",
             label = string.format("小股东(%d%%)", pct),
             shortLabel = "小股东",
-            nextPct = PanDian.MANAGER_SHARE_MIN - pct,
-            nextLabel = "管理员(11%)",
+            nextPct = PanDian.CORE_SHARE_MIN - pct,
+            nextLabel = "核心股东(10%)",
         }
     else
         return {
@@ -166,7 +186,7 @@ function PanDian.GetRoleInfo(s)
             label = "普通上网客",
             shortLabel = "未持股",
             nextPct = PanDian.MANAGER_SHARE_MIN,
-            nextLabel = "管理员(11%)",
+            nextLabel = "管理员(30%)",
         }
     end
 end
@@ -192,7 +212,8 @@ function PanDian.EstimateNextDividend(s)
         return 0, daysLeft
     end
     if s.phase == 1 then
-        local est = math.max(50, math.floor(PanDian.P1_DIVIDEND_POOL * pct / 100 + 0.5))
+        local partnerMul = (pct >= PanDian.PARTNER_SHARE_MIN) and 1.15 or 1.0
+        local est = math.max(50, math.floor(PanDian.P1_DIVIDEND_POOL * pct / 100 * partnerMul + 0.5))
         return est, daysLeft
     end
     local periodNet = math.max(0, pd.dividendPeriodProfit or 0)
@@ -362,12 +383,15 @@ function PanDian.BuyShares(s, pct)
     if s.phase == 1 and State.RecordExpense then
         State.RecordExpense(s, cost, "invest")
     end
-    pd.sharePct = (pd.sharePct or 0) + buyPct
+    local prevPct = pd.sharePct or 0
+    pd.sharePct = prevPct + buyPct
     pd.totalInvested = (pd.totalInvested or 0) + cost
     if pd.sharePct >= 5 then
         pd.unlocked = true
     end
 
+    local crossedCore = (s.phase == 1 and prevPct < PanDian.CORE_SHARE_MIN and pd.sharePct >= PanDian.CORE_SHARE_MIN)
+    local crossedPartner = (s.phase == 1 and prevPct < PanDian.PARTNER_SHARE_MIN and pd.sharePct >= PanDian.PARTNER_SHARE_MIN)
     local enteredPhase2 = false
     local promotedBoss = false
 
@@ -399,22 +423,12 @@ function PanDian.BuyShares(s, pct)
 
     if promotedBoss and enteredPhase2 then
         Audio.Play("wb_mythic")
-        State.runtime.chapterBanner = {
-            title = "★ 控股超50% · 正式晋升网吧老板！",
-            subtitle = "一步入主极速网吧！开启第二阶段完整经营管理权！",
-            t = 4.2,
-        }
         State.AddLog(s, string.format("出资 ¥%d 认购至 %d%% 股份，一步晋升极速网吧老板！", math.floor(cost), pd.sharePct))
         State.Toast(string.format("持股达 %d%%！正式成为极速网吧老板！", pd.sharePct))
     elseif enteredPhase2 then
         Audio.Play("wb_bigdrop")
-        State.runtime.chapterBanner = {
-            title = "★ 持股超10% · 出任网吧管理员！",
-            subtitle = "进入第二阶段：接手定价、装机与商战经营！",
-            t = 4.2,
-        }
         State.AddLog(s, string.format("出资 ¥%d 认购至 %d%% 股份，晋升网吧管理员接手经营！", math.floor(cost), pd.sharePct))
-        State.Toast(string.format("持股 %d%%（>10%%）！进入第二阶段当管理员！", pd.sharePct))
+        State.Toast(string.format("持股 %d%%（≥30%%）！进入第二阶段当管理员！", pd.sharePct))
     elseif promotedBoss then
         Audio.Play("wb_mythic")
         State.runtime.chapterBanner = {
@@ -429,6 +443,10 @@ function PanDian.BuyShares(s, pct)
         State.AddLog(s, string.format("认购网吧 %d%% 股份（-¥%d），当前持股 %d%%", buyPct, math.floor(cost), pd.sharePct))
         if pd.sharePct >= 100 then
             State.Toast("恭喜！已 100% 全资买断极速网吧！")
+        elseif crossedPartner then
+            State.Toast("持股破20%！晋升准合伙人：分红+15%，30%即可接管！")
+        elseif crossedCore then
+            State.Toast("持股破10%！晋升核心股东：网费/包夜全免+效率10%！")
         else
             State.Toast(string.format("认购 +%d%% 股份成功（现持股 %d%% · 每5天分红）", buyPct, pd.sharePct))
         end
@@ -464,7 +482,10 @@ function PanDian.GrantFreeShares(s, pct, reason)
         return true, { granted = 0, sharePct = pd.sharePct, enteredPhase2 = false, promotedBoss = false }
     end
 
-    pd.sharePct = (pd.sharePct or 0) + grant
+    local prevPct = pd.sharePct or 0
+    pd.sharePct = prevPct + grant
+    local crossedCore = (s.phase == 1 and prevPct < PanDian.CORE_SHARE_MIN and pd.sharePct >= PanDian.CORE_SHARE_MIN)
+    local crossedPartner = (s.phase == 1 and prevPct < PanDian.PARTNER_SHARE_MIN and pd.sharePct >= PanDian.PARTNER_SHARE_MIN)
     local enteredPhase2 = false
     local promotedBoss = false
     if s.phase == 1 and pd.sharePct >= PanDian.MANAGER_SHARE_MIN then
@@ -488,6 +509,13 @@ function PanDian.GrantFreeShares(s, pct, reason)
     State.RecordAssetSnapshot(s)
     local why = reason or "履历干股"
     State.AddLog(s, string.format("%s获赠极速网吧 %d%% 干股（当前持股 %d%%）", why, grant, pd.sharePct))
+    if not enteredPhase2 and not promotedBoss then
+        if crossedPartner then
+            State.Toast("持股破20%！晋升准合伙人：分红+15%，30%即可接管！")
+        elseif crossedCore then
+            State.Toast("持股破10%！晋升核心股东：网费/包夜全免+效率10%！")
+        end
+    end
     State.Bump(s)
     return true, {
         granted = grant,
@@ -561,7 +589,8 @@ function PanDian.OnDayPassed(s, dailyNetProfit, rng)
         pool = math.max(PanDian.P2_DIVIDEND_FLOOR, math.floor(periodNet * PanDian.DIVIDEND_PAYOUT_RATE + 0.5))
     end
     local minPay = (s.phase == 2) and 100 or 50
-    local payout = math.max(minPay, math.floor(pool * pct / 100 + 0.5))
+    local partnerMul = (s.phase == 1 and pct >= PanDian.PARTNER_SHARE_MIN) and 1.15 or 1.0
+    local payout = math.max(minPay, math.floor(pool * pct / 100 * partnerMul + 0.5))
 
     s.cash = (s.cash or 0) + payout
     if s.phase == 1 and State.RecordIncome then
@@ -582,7 +611,7 @@ function PanDian.OnDayPassed(s, dailyNetProfit, rng)
 end
 
 -- 兼容旧版「盘店签约」入口：
---   * "installment" → 补齐至 11%（>10% 晋升管理员进二阶段）
+--   * "installment" → 补齐至 30%（晋升管理员进二阶段）
 --   * "full"        → 补齐至 51%（>50% 一步晋升网吧老板进二阶段）
 function PanDian.CompleteTransfer(s, mode)
     local pd = ensurePd(s)

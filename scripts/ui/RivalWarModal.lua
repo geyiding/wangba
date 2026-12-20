@@ -125,12 +125,21 @@ function RivalWarModal.Refresh()
     local snap = Competitor.GetSnapshot(s)
     local comp = (s.p2 and s.p2.competitor) or {}
     local actedToday = ((comp.actionDay or 0) == (s.day or 1))
+    local lockedBeforeCh7 = ((s.chapter or 5) < 7) and (not snap.active) and (not snap.acquired)
     if snap.acquired then
         if refs.threatLbl then
             refs.threatLbl:SetText("✓ 已吞并 · 日分红 ¥2,200")
             refs.threatLbl:SetFontColor(UITheme.C.green)
         end
         if refs.statusLbl then refs.statusLbl:SetText("星耀馆已改为极速分店") end
+    elseif lockedBeforeCh7 then
+        if refs.threatLbl then
+            refs.threatLbl:SetText("未开业 · 筹备中")
+            refs.threatLbl:SetFontColor(UITheme.C.cyan)
+        end
+        if refs.statusLbl then
+            refs.statusLbl:SetText(string.format("网吧Lv.%d/4且口碑%.1f/4.2★开启", math.floor((s.p2 and s.p2.level) or 1), (s.p2 and s.p2.reputation) or 3.0))
+        end
     else
         if refs.threatLbl then
             refs.threatLbl:SetText(string.format("威胁 %d/100 · 击退 %d/3 次", snap.threat, snap.countered))
@@ -145,6 +154,9 @@ function RivalWarModal.Refresh()
         local c = card.cfg
         if snap.acquired then
             card.btn:SetLabel("已吞并")
+            card.btn:SetBtnDisabled(true)
+        elseif lockedBeforeCh7 then
+            card.btn:SetLabel("Lv.4&4.2★解锁")
             card.btn:SetBtnDisabled(true)
         elseif c.id == "acquire_rival" then
             local okThreat = snap.threat <= (c.reqThreatMax or 25)

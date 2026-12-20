@@ -207,7 +207,7 @@ local function findTrend(id)
 end
 
 local function scalePhaseCash(s, baseP1, baseP2)
-    local isP2 = (s and s.phase == 2) or (s and s.pandian and (s.pandian.sharePct or 0) >= 11)
+    local isP2 = (s and s.phase == 2) or (s and s.pandian and (s.pandian.sharePct or 0) >= 30)
     if isP2 then return baseP2 end
     local dayMul = 1.0 + min(1.4, max(0, ((s and s.day or 1) - 1) * 0.08))
     return floor(baseP1 * dayMul + 0.5)
@@ -422,13 +422,15 @@ local function buildDrawResult(s, dl, ticket, rng)
 end
 
 local function applyPrizeReward(s, dl, prize, sourceTag)
-    if not s or not prize then return end
+    if not s or not prize then return false end
     local msgs = {}
+    local enteredPhase2 = false
     if (prize.sharePct or 0) > 0 then
         local ok, info = PanDian.GrantFreeShares(s, prize.sharePct, sourceTag or "早报头奖")
         if ok and info and (info.granted or 0) > 0 then
             msgs[#msgs + 1] = string.format("干股+%d%%", info.granted)
             dl.grandSharesWon = (dl.grandSharesWon or 0) + info.granted
+            if info.enteredPhase2 then enteredPhase2 = true end
         else
             local altCash = 4200
             s.cash = (s.cash or 0) + altCash
@@ -564,7 +566,8 @@ function DailyLucky.ClaimScratch(s, rng)
     else
         dl.scratchPity = (dl.scratchPity or 0) + 1
     end
-    applyPrizeReward(s, dl, prize, "早报刮刮卡")
+    local enteredPhase2 = applyPrizeReward(s, dl, prize, "早报刮刮卡")
+    if enteredPhase2 then prize._enteredPhase2 = true end
     State.Bump(s)
     return true, prize
 end
@@ -609,7 +612,8 @@ function DailyLucky.ClaimDraw(s)
         dl.jackpotPool = min(50000, (dl.jackpotPool or 3000) + 1500)
         dl.lotteryPity = (dl.lotteryPity or 0) + 1
     end
-    applyPrizeReward(s, dl, draw.prize, "锦鲤摇号")
+    local enteredPhase2 = applyPrizeReward(s, dl, draw.prize, "锦鲤摇号")
+    if enteredPhase2 and draw.prize then draw.prize._enteredPhase2 = true end
     State.Bump(s)
     return true, draw.prize
 end

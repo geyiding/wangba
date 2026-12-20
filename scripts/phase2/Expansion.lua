@@ -7,6 +7,7 @@ local Chapters = require("config/Chapters")
 local Origins = require("config/Origins")
 local Audio = require("core/AudioService")
 local GameAlgoService = require("core/GameAlgoService")
+local EsportsClub = require("phase2/EsportsClub")
 
 local Expansion = {}
 
@@ -62,7 +63,9 @@ function Expansion.CalcEmpireValuation(s)
     if p2.competitor and p2.competitor.acquired then base = base + 120000 end
     if ex.esportsHotel then base = base + 280000 end
     if ex.studioBranch then base = base + 160000 end
-    if ex.esportsTeam then base = base + 180000 end
+    if ex.esportsTeam then
+        base = base + 180000 + EsportsClub.GetValuationBonus(s)
+    end
 
     local extraBr = math.max(0, (ex.branches or 1) - 1)
     local coreBr = math.min(4, extraBr)
@@ -116,7 +119,9 @@ function Expansion.IsGraduated(s)
     if not (p2.competitor and p2.competitor.acquired) then return false end
     if (ex.branches or 1) < 5 then return false end
     if not (ex.esportsHotel and ex.studioBranch and ex.esportsTeam) then return false end
-    if (ex.teamWins or 0) < 3 then return false end
+    local club = ex.club
+    local esportsOk = ((ex.teamWins or 0) >= 3) or (club and club.cupsWon and (club.cupsWon.national == true or club.cupsWon.worlds == true))
+    if not esportsOk then return false end
     if (p2.reputation or 0) < 4.95 then return false end
     return true
 end
@@ -280,8 +285,8 @@ function Expansion.Buy(s, expId, prefs)
                 ex.studioBranch = true
                 State.Toast("合规代练基地并入网吧版图！")
             elseif item.id == "team" then
-                ex.esportsTeam = true
-                State.Toast("极速电竞战队成立！可出征城市赛！")
+                EsportsClub.FormClub(s, prefs)
+                State.Toast("职业电竞俱乐部成立！5名老伙计集结完毕！")
             end
             p2.reputation = math.min(5.0, p2.reputation + 0.10)
             p2.authority = math.min(100, (p2.authority or 15) + 5)
@@ -530,8 +535,9 @@ function Expansion.CheckEnding(s)
     if (ex.branches or 1) >= 5 then
         return Chapters.ENDINGS.chain
     end
-    -- 3) 电竞战队老板：3座城市赛冠军
-    if (ex.teamWins or 0) >= 3 then
+    -- 3) 电竞战队老板：夺得全国/全球冠军或累计3冠
+    local club = ex.club
+    if (ex.teamWins or 0) >= 3 or (club and club.cupsWon and (club.cupsWon.national or club.cupsWon.worlds)) then
         return Chapters.ENDINGS.esports
     end
     -- 4) 全城口碑第一守店人：仅1家老店但口碑 >= 4.75★ 且经营满10天

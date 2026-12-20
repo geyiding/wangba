@@ -121,6 +121,12 @@ function GameEngine.LoadStateIntoPlay(loadedState)
         ShortVideo.Ensure(loadedState, GameEngine.rng)
         Tasks.Ensure(loadedState)
     end
+    if loadedState.phase == 2 then
+        loadedState._phase2CeremonyShown = true
+        if loadedState.p2 then
+            loadedState.p2.ceremonyShown = true
+        end
+    end
     if SaveService.prefs.seenUpdateNoteId and SaveService.prefs.seenUpdateNoteId ~= "" then
         loadedState.seenUpdateNoteId = SaveService.prefs.seenUpdateNoteId
     end
@@ -197,10 +203,10 @@ local function checkChapters()
             s.chapter = 4
             s.pandian.unlocked = true
             GameAlgoService.GlobalPoint(GameAlgoService.GLOBAL_POINTS.PASS_CHAPTER_4)
-            QQBus.PushNpc(s, "laowang", "「老王松口愿意放股了：先尽调压估值，超10%就能当管理员！」", {
+            QQBus.PushNpc(s, "laowang", "「老王松口愿意放股了：先尽调压估值，10%免网费、30%就能当管理员！」", {
                 toastShort = "老王松口放股，速来QQ看消息",
             })
-            State.runtime.chapterBanner = { title = "★ 开启网吧股份认购期", subtitle = "持股>10%当管理员进二阶段，>50%当老板，每5天分红！", t = 3.8 }
+            State.runtime.chapterBanner = { title = "★ 开启网吧股份认购期", subtitle = "10%免网费，30%进二阶段，>50%当老板！", t = 3.8 }
             State.AddLog(s, "资产达标，开启极速网吧尽调与股份认购")
         end
         if GameEngine.CheckFriendUnlocks then
@@ -2048,8 +2054,8 @@ function GameEngine.BuyCafeShares(pct)
     if ok then
         if info and info.enteredPhase2 then
             LeaderboardService.SubmitProgress(s, true)
-            SaveService.SaveLocal(s)
             if onPhaseChangedCb then onPhaseChangedCb(s) end
+            SaveService.SaveLocal(s)
         else
             if info and (info.sharePct or 0) >= 100 then
                 LeaderboardService.SubmitProgress(s, true)
@@ -2067,8 +2073,8 @@ function GameEngine.CompletePanDian(mode)
     if ok then
         if info and info.enteredPhase2 then
             LeaderboardService.SubmitProgress(s, true)
-            SaveService.SaveLocal(s)
             if onPhaseChangedCb then onPhaseChangedCb(s) end
+            SaveService.SaveLocal(s)
         else
             SaveService.MarkDirty(s, true)
         end

@@ -414,10 +414,10 @@ function State.New(originCfg, ngPlusMeta)
         pandian = {
             unlocked = false,
             investigated = { ledger = false, pcs = false, xiaoliu = false, lease = false },
-            askPrice = 480000,
-            minPrice = 360000,
+            askPrice = 500000,
+            minPrice = 380000,
             downPayment = 52800,
-            negotiatedPrice = 480000,
+            negotiatedPrice = 500000,
             negotiatedDown = 52800,
             pricePerShare = 4800,
             managerTargetCost = 52800,
@@ -518,6 +518,7 @@ function State.New(originCfg, ngPlusMeta)
             mysteryHistory = {},     -- 已展示案件 ID，避免短期内重复
             mysterySeenCount = 0,
             inheritedCrew = 0,
+            ceremonyShown = false,
             stage = "prep",        -- "prep" | "running" | "report"
             minute = 9 * 60,       -- 营业日 09:00..24:00
             prices = {
@@ -571,6 +572,27 @@ function State.New(originCfg, ngPlusMeta)
                 superStreak = 0,
                 bestSuperStreak = 0,
                 lastTourneyDay = 0,
+                club = {
+                    formed = false,
+                    roster = { top = "", jg = "", mid = "", adc = "", sup = "" },
+                    rosterTier = { top = 1, jg = 1, mid = 1, adc = 1, sup = 1 },
+                    roleTrain = { top = 0, jg = 0, mid = 0, adc = 0, sup = 0 },
+                    roleTrainDay = { top = 0, jg = 0, mid = 0, adc = 0, sup = 0 },
+                    recruitMode = "buddy",
+                    synergy = 55,
+                    form = 82,
+                    scrimDay = 0,
+                    rehabDay = 0,
+                    leagueProgress = { netcafe = 1, city = 1, provincial = 1, national = 1, worlds = 1 },
+                    facilities = { training = 0, coach = 0, analyst = 0, recovery = 0 },
+                    cupsWon = {},
+                    nationalTitles = 0,
+                    worldTitles = 0,
+                    totalWins = 0,
+                    totalSeries = 0,
+                    fans = 0,
+                    lastHeadline = nil,
+                },
             },
             reportHistory = {},
             adBuffs = {
@@ -1009,6 +1031,9 @@ function State.Migrate(raw)
         base.p2.mysteryHistory = base.p2.mysteryHistory or {}
         base.p2.mysterySeenCount = base.p2.mysterySeenCount or #base.p2.mysteryHistory
         base.p2.inheritedCrew = base.p2.inheritedCrew or 0
+        base.p2.ceremonyShown = (base.p2.ceremonyShown == true)
+            or (base._phase2CeremonyShown == true)
+            or (base.phase == 2 and (base.p2.cafeDay or 0) > 1)
         base.p2.checkinRealDate = tostring(base.p2.checkinRealDate or "")
         if type(base.p2.competitor) ~= "table" then
             base.p2.competitor = {
@@ -1047,6 +1072,51 @@ function State.Migrate(raw)
             ex.superStreak = math.max(0, math.floor(tonumber(ex.superStreak) or 0))
             ex.bestSuperStreak = math.max(0, math.floor(tonumber(ex.bestSuperStreak) or 0))
             ex.lastTourneyDay = math.max(0, math.floor(tonumber(ex.lastTourneyDay) or 0))
+            if type(ex.club) ~= "table" then
+                ex.club = {
+                    formed = (ex.esportsTeam == true),
+                    roster = { top = "", jg = "", mid = "", adc = "", sup = "" },
+                    rosterTier = { top = 1, jg = 1, mid = 1, adc = 1, sup = 1 },
+                    roleTrain = { top = 0, jg = 0, mid = 0, adc = 0, sup = 0 },
+                    roleTrainDay = { top = 0, jg = 0, mid = 0, adc = 0, sup = 0 },
+                    recruitMode = "buddy",
+                    synergy = 55,
+                    form = 82,
+                    scrimDay = 0,
+                    rehabDay = 0,
+                    leagueProgress = { netcafe = 1, city = 1, provincial = 1, national = 1, worlds = 1 },
+                    facilities = { training = 0, coach = 0, analyst = 0, recovery = 0 },
+                    cupsWon = {},
+                    nationalTitles = 0,
+                    worldTitles = 0,
+                    totalWins = 0,
+                    totalSeries = 0,
+                    fans = 0,
+                    lastHeadline = nil,
+                }
+            else
+                local c = ex.club
+                c.formed = (c.formed == true) or (ex.esportsTeam == true)
+                if type(c.roster) ~= "table" then c.roster = { top = "", jg = "", mid = "", adc = "", sup = "" } end
+                if type(c.rosterTier) ~= "table" then c.rosterTier = { top = 1, jg = 1, mid = 1, adc = 1, sup = 1 } end
+                if type(c.roleTrain) ~= "table" then c.roleTrain = { top = 0, jg = 0, mid = 0, adc = 0, sup = 0 } end
+                if type(c.roleTrainDay) ~= "table" then c.roleTrainDay = { top = 0, jg = 0, mid = 0, adc = 0, sup = 0 } end
+                if c.recruitMode ~= "buddy" and c.recruitMode ~= "star" then c.recruitMode = "buddy" end
+                c.synergy = math.max(0, math.min(100, math.floor(tonumber(c.synergy) or 55)))
+                c.form = math.max(0, math.min(100, math.floor(tonumber(c.form) or 82)))
+                c.scrimDay = math.max(0, math.floor(tonumber(c.scrimDay) or 0))
+                c.rehabDay = math.max(0, math.floor(tonumber(c.rehabDay) or 0))
+                if type(c.leagueProgress) ~= "table" then
+                    c.leagueProgress = { netcafe = 1, city = 1, provincial = 1, national = 1, worlds = 1 }
+                end
+                if type(c.facilities) ~= "table" then c.facilities = { training = 0, coach = 0, analyst = 0, recovery = 0 } end
+                if type(c.cupsWon) ~= "table" then c.cupsWon = {} end
+                c.nationalTitles = math.max(0, math.floor(tonumber(c.nationalTitles) or 0))
+                c.worldTitles = math.max(0, math.floor(tonumber(c.worldTitles) or 0))
+                c.totalWins = math.max(0, math.floor(tonumber(c.totalWins) or 0))
+                c.totalSeries = math.max(0, math.floor(tonumber(c.totalSeries) or 0))
+                c.fans = math.max(0, math.floor(tonumber(c.fans) or 0))
+            end
         end
         if type(base.p2.zoneOpen) ~= "table" then
             base.p2.zoneOpen = { hall = true, esports = true, booth = true }
@@ -1092,14 +1162,14 @@ function State.Migrate(raw)
             pd.completed = true
             pd.bossPromoted = true
         elseif base.phase == 1 and (tonumber(pd.askPrice) or 0) < 300000 then
-            pd.askPrice = 480000
-            pd.negotiatedPrice = math.max(360000, (tonumber(pd.negotiatedPrice) or 480000))
+            pd.askPrice = 500000
+            pd.negotiatedPrice = math.max(380000, (tonumber(pd.negotiatedPrice) or 500000))
         end
-        pd.askPrice = math.max(360000, tonumber(pd.askPrice) or 480000)
-        pd.minPrice = tonumber(pd.minPrice) or 360000
+        pd.askPrice = math.max(380000, tonumber(pd.askPrice) or 500000)
+        pd.minPrice = tonumber(pd.minPrice) or 380000
         pd.negotiatedPrice = math.max(pd.minPrice, tonumber(pd.negotiatedPrice) or pd.askPrice)
         pd.pricePerShare = tonumber(pd.pricePerShare) or math.floor(pd.negotiatedPrice / 100)
-        pd.managerTargetCost = tonumber(pd.managerTargetCost) or (11 * pd.pricePerShare)
+        pd.managerTargetCost = tonumber(pd.managerTargetCost) or (30 * pd.pricePerShare)
         pd.bossTargetCost = tonumber(pd.bossTargetCost) or (51 * pd.pricePerShare)
         pd.downPayment = tonumber(pd.downPayment) or pd.managerTargetCost
         pd.negotiatedDown = tonumber(pd.negotiatedDown) or pd.managerTargetCost
@@ -1227,7 +1297,7 @@ function State.TotalAssets(s)
     end
     local equityVal = 0
     if s.pandian and (s.pandian.sharePct or 0) > 0 then
-        local pxPerPct = s.pandian.pricePerShare or math.floor((s.pandian.negotiatedPrice or 480000) / 100)
+        local pxPerPct = s.pandian.pricePerShare or math.floor((s.pandian.negotiatedPrice or 500000) / 100)
         equityVal = (s.pandian.sharePct or 0) * pxPerPct
     end
     return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal + bagVal + vaultVal + equityVal - loanOwed)
@@ -1527,7 +1597,12 @@ function State.EstimateIncomePerHour(s, override)
     end
     if p1.phoneBuffs and (p1.phoneBuffs.liuBoostSlices or 0) > 0 then eff = eff * 1.08 end
     if gear.chairPad then eff = eff * 1.04 end
-    if (s.pandian and (s.pandian.sharePct or 0) >= 1) then eff = eff * 1.05 end
+    local sp = (s.pandian and s.pandian.sharePct) or 0
+    if sp >= 10 then
+        eff = eff * 1.10
+    elseif sp >= 1 then
+        eff = eff * 1.05
+    end
     eff = math.max(0.20, math.min(1.30, eff))
 
     local act = override.gameKey or p1.activity or (p1.windows and p1.windows[1] and p1.windows[1].key) or "gold"
@@ -1568,7 +1643,10 @@ function State.EstimateIncomePerHour(s, override)
         gross = gross + stRate + crewCnt * 12.0
     end
     local seatPrice = seat.price or 4
-    if (s.pandian and (s.pandian.sharePct or 0) >= 1) then
+    local sp = (s.pandian and s.pandian.sharePct) or 0
+    if sp >= 10 then
+        seatPrice = 0
+    elseif sp >= 1 then
         seatPrice = math.max(1, math.floor(seatPrice * 0.80 + 0.5))
     end
     local gInt = math.floor(gross + 0.5)

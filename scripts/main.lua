@@ -80,6 +80,11 @@ local LeaderboardModal = require("ui/LeaderboardModal")
 local DailyLucky = require("phase1/DailyLucky")
 local DailyMorningModal = require("ui/DailyMorningModal")
 local ModalRouter = require("ui/ModalRouter")
+local PanDian = require("phase1/PanDian")
+local Phase2TransitionOverlay = require("ui/Phase2TransitionOverlay")
+local P2GoalBlueprintModal = require("ui/P2GoalBlueprintModal")
+local EsportsClub = require("phase2/EsportsClub")
+local EsportsChampionOverlay = require("ui/EsportsChampionOverlay")
 
 local CONFIG = {
     Title = "我要买下这个网吧",
@@ -93,7 +98,7 @@ local lastScreenW_, lastScreenH_ = 0, 0
 local toastPanel_, toastLbl_
 local lastToastModal = false
 local bannerPanel_, bannerTitle_, bannerSub_
-local phase2TransitionPanel_, phase2TransitionTitle_, phase2TransitionSub_, phase2TransitionArt_, phase2TransitionFinish_
+local lastBannerBottom_ = 186
 local p2ContentNudgeCooldown_ = 16.0
 local p2ContentNudgeIndex_ = 0
 local lastToastText = ""
@@ -108,26 +113,6 @@ local function ApplyPortraitOrientation()
 end
 
 local syncingScreens_ = false
-
-local function PlayPhase2Transition(onFinish)
-    if not phase2TransitionPanel_ then
-        if onFinish then onFinish() end
-        return
-    end
-    phase2TransitionPanel_:SetVisible(true)
-    phase2TransitionTitle_:SetText("接手极速网吧")
-    phase2TransitionSub_:SetText("钥匙已经交到你手里。现在，店里的每一盏灯、每一张桌子，都由你来决定。")
-    phase2TransitionArt_:SetSource("image/phase2_transition_cg_20261219083712.png")
-    phase2TransitionPanel_:SetStyle({ opacity = 1.0 })
-    print("[main] phase2 transition: show ceremony")
-    local function finishTransition()
-        if not phase2TransitionPanel_ then return end
-        phase2TransitionPanel_:SetVisible(false)
-        phase2TransitionFinish_ = nil
-        if onFinish then onFinish() end
-    end
-    phase2TransitionFinish_ = finishTransition
-end
 
 local function SyncScreens()
     if syncingScreens_ then return end
@@ -162,6 +147,8 @@ local function SyncScreens()
         PanDianGoalModal.Close()
         LeaderboardModal.Close()
         DailyMorningModal.Close()
+        P2GoalBlueprintModal.Close()
+        Phase2TransitionOverlay.Close()
         TitleScreen.SetVisible(true)
         HudP1.SetVisible(false)
         HudP2.SetVisible(false)
@@ -194,6 +181,8 @@ local function SyncScreens()
             BossOpsModal.Close()
             RivalWarModal.Close()
             EsportsMatchModal.Close()
+            P2GoalBlueprintModal.Close()
+            EsportsChampionOverlay.Close()
         end
         HudP1.SetVisible(not p2)
         HudP2.SetVisible(p2)
@@ -239,6 +228,9 @@ local MODAL_GUARDS = {
     function() return LeaderboardModal.IsOpen() end,
     function() return DailyMorningModal.IsOpen() end,
     function() return WorkModeGuideModal.IsOpen() end,
+    function() return Phase2TransitionOverlay.IsOpen() end,
+    function() return P2GoalBlueprintModal.IsOpen() end,
+    function() return EsportsChampionOverlay.IsOpen() end,
 }
 
 --- 逐项求值；skip 指定要跳过的判断（用于「桌面本身不算遮挡」这类场景）
@@ -347,9 +339,65 @@ local function RefreshAllHud(force)
     if RivalWarModal.IsOpen() then RivalWarModal.Refresh() end
     if EsportsMatchModal.IsOpen() then EsportsMatchModal.Refresh() end
     if PanDianGoalModal.IsOpen() then PanDianGoalModal.Refresh() end
+    if P2GoalBlueprintModal.IsOpen() then P2GoalBlueprintModal.Refresh() end
     if LeaderboardModal.IsOpen() then LeaderboardModal.Refresh() end
     if SystemModals.IsOpen() then SystemModals.Refresh() end
     TutorialGuide.Refresh(AnyModalOpen(TUTORIAL_GUARD_IDX))
+end
+
+local function TriggerPhase2HandoverIfNeeded(s, skipSyncIfNotTriggered)
+    if s and s.phase == 2 and not (s._phase2CeremonyShown or (s.p2 and s.p2.ceremonyShown)) then
+        s._phase2CeremonyShown = true
+        if s.p2 then s.p2.ceremonyShown = true end
+        LeaderboardService.SubmitProgress(s, true)
+        SaveService.SaveLocal(s)
+        CornerPopupOverlay.ClearAll()
+        if State.runtime then
+            State.runtime.chapterBanner = nil
+            State.runtime.p2WelcomePending = false
+        end
+        Phase2TransitionOverlay.Play(s, {
+            onMidpointSwap = function()
+                DailyMorningModal.Close()
+                NarrativeModals.Close()
+                ModalGrid.Close()
+                SystemModals.CloseAll()
+                PanDianGoalModal.Close()
+                TaskModal.Close()
+                CornerPopupOverlay.ClearAll()
+                SyncScreens()
+                InvalidateHudRefresh()
+                RefreshAllHud(true)
+            end,
+            onFinish = function()
+                local cur = GameEngine.state
+                local pct = (cur and cur.pandian and cur.pandian.sharePct) or 0
+                local isBoss = pct >= PanDian.BOSS_SHARE_MIN
+                if State.runtime then
+                    State.runtime.chapterBanner = isBoss and {
+                        title = "★ 控股超50% · 正式晋升网吧老板！",
+                        subtitle = "一步入主极速网吧，开启完整经营权！",
+                        t = 3.6,
+                    } or {
+                        title = "★ 持股达30% · 出任网吧管理员！",
+                        subtitle = "接手定价、装机与商战经营！",
+                        t = 3.6,
+                    }
+                    State.runtime.p2WelcomePending = true
+                    State.runtime.p2NudgeCooldown = 0.6
+                end
+                SyncScreens()
+                InvalidateHudRefresh()
+                RefreshAllHud(true)
+            end,
+        })
+        return true
+    end
+    if not skipSyncIfNotTriggered and not Phase2TransitionOverlay.IsOpen() then
+        SyncScreens()
+        RefreshAllHud()
+    end
+    return false
 end
 
 local function RunStartupCloudSync()
@@ -471,6 +519,8 @@ local function BuildRootUI()
         end,
         onBossOps = function() ModalRouter.OpenBossOps(1) end,
         onRivalWar = ModalRouter.OpenRivalWar,
+        onEsportsClub = function() ModalRouter.OpenEsportsMatch(1) end,
+        onBlueprint = function() P2GoalBlueprintModal.Open(1); RefreshAllHud() end,
         onDaily = function() DailyMorningModal.Open(1); RefreshAllHud() end,
         onNotice = SystemModals.OpenUpdateNotes,
         onComplaints = ModalRouter.OpenComplaints,
@@ -829,13 +879,7 @@ local function BuildRootUI()
     local taskOverlay = TaskModal.Build(function() return GameEngine.state end, {
         onAction = function(meta)
             if meta and meta.enteredPhase2 then
-                if not (GameEngine.state and GameEngine.state._phase2CeremonyShown) then
-                    GameEngine.state._phase2CeremonyShown = true
-                    PlayPhase2Transition(function()
-                        SyncScreens()
-                        RefreshAllHud()
-                    end)
-                end
+                TriggerPhase2HandoverIfNeeded(GameEngine.state, true)
             end
             RefreshAllHud()
         end,
@@ -846,10 +890,24 @@ local function BuildRootUI()
     })
     local bossOpsOverlay = BossOpsModal.Build(function() RefreshAllHud() end)
     local rivalWarOverlay = RivalWarModal.Build(function() RefreshAllHud() end)
-    local esportsMatchOverlay = EsportsMatchModal.Build(function() RefreshAllHud() end)
+    local esportsMatchOverlay = EsportsMatchModal.Build(function() RefreshAllHud() end, function(payload)
+        EsportsChampionOverlay.Play(payload, function() RefreshAllHud(true) end)
+    end)
+    local p2GoalBlueprintOverlay = P2GoalBlueprintModal.Build(function() return GameEngine.state end, {
+        onOpenShares = function() ModalRouter.OpenChapterGoal(); RefreshAllHud() end,
+        onOpenUpgrade = function() ModalRouter.OpenUpgrade(); RefreshAllHud() end,
+        onOpenRival = function() ModalRouter.OpenRivalWar(); RefreshAllHud() end,
+        onOpenExpand = function() ModalRouter.OpenManage(2); RefreshAllHud() end,
+        onOpenClub = function() ModalRouter.OpenEsportsMatch(1); RefreshAllHud() end,
+        onOpenLeaderboard = function() LeaderboardModal.Open("valuation"); RefreshAllHud() end,
+    })
     local panDianGoalOverlay = PanDianGoalModal.Build(function() return GameEngine.state end, {
         onOpenPanDian = function()
             NarrativeModals.OpenPanDian()
+            RefreshAllHud()
+        end,
+        onOpenEmpireGoal = function()
+            P2GoalBlueprintModal.Open(1)
             RefreshAllHud()
         end,
         onBuyShares = function(pct)
@@ -892,7 +950,9 @@ local function BuildRootUI()
             ModalRouter.OpenReception(1)
             RefreshAllHud()
         else
-            SyncScreens()
+            if not Phase2TransitionOverlay.IsOpen() then
+                SyncScreens()
+            end
             RefreshAllHud()
         end
     end)
@@ -944,40 +1004,6 @@ local function BuildRootUI()
     }
     bannerPanel_:SetVisible(false)
 
-    phase2TransitionTitle_ = UI.Label {
-        text = "接手极速网吧", fontSize = 22, fontWeight = "bold", color = UITheme.C.gold,
-        width = "100%", textAlign = "center", whiteSpace = "nowrap",
-    }
-    phase2TransitionSub_ = UI.Label {
-        text = "钥匙已经交到你手里。", fontSize = 14, color = UITheme.C.white,
-        width = "86%", textAlign = "center", whiteSpace = "normal",
-    }
-    phase2TransitionArt_ = UITheme.HDImage {
-        src = "image/phase2_transition_cg_20261219083712.png", width = "100%", height = "100%",
-    }
-    phase2TransitionPanel_ = UI.Panel {
-        position = "absolute", left = 0, top = 0, width = "100%", height = "100%", zIndex = 120,
-        backgroundColor = { 3, 5, 13, 245 }, justifyContent = "center", alignItems = "center",
-        pointerEvents = "auto",
-        onClick = function()
-            if phase2TransitionFinish_ then phase2TransitionFinish_() end
-        end,
-        children = {
-            phase2TransitionArt_,
-            UI.Panel {
-                position = "absolute", left = "8%", width = "84%", bottom = 74, padding = 14,
-                gap = 6, flexDirection = "column", alignItems = "center",
-                backgroundColor = { 7, 12, 27, 224 }, borderWidth = 0,
-                children = {
-                    UITheme.NineSlice { preset = "panel" },
-                    phase2TransitionTitle_, phase2TransitionSub_,
-                    UI.Label { text = "点击任意位置继续", fontSize = 11, color = UITheme.C.cyan, width = "100%", textAlign = "center" },
-                },
-            },
-        },
-    }
-    phase2TransitionPanel_:SetVisible(false)
-
     -- 底部动作区上方轻提示 Toast（located above bottom dock zIndex=75，永不与顶部横幅重叠）
     toastLbl_ = UI.Label {
         text = "", fontSize = 12, fontWeight = "normal", color = UITheme.C.white,
@@ -993,8 +1019,10 @@ local function BuildRootUI()
 
     local leaderboardOverlay = LeaderboardModal.Build(function() return GameEngine.state end)
     local dailyMorningOverlay = DailyMorningModal.Build(function() return GameEngine.state end, function()
-        SyncScreens()
-        RefreshAllHud()
+        if not TriggerPhase2HandoverIfNeeded(GameEngine.state, true) then
+            SyncScreens()
+            RefreshAllHud()
+        end
     end)
     local pcMiniPlayOverlay = PcMiniPlayStage.Build(function() return GameEngine.state end, function()
         RefreshAllHud()
@@ -1013,7 +1041,7 @@ local function BuildRootUI()
         end,
     })
     local dockOverlay = HudP1.GetDockOverlay()
-    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, workModeGuideOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay, leaderboardOverlay, dailyMorningOverlay }
+    local rootChildren = { scene_, titleRoot, hudP1Root, hudP2Root, tutorialCard, bannerPanel_, gridModalOverlay, pcDesktopOverlay, pcMiniPlayOverlay, workModeGuideOverlay, dockOverlay, receptionOverlay, socialOverlay, crewOverlay, orderOverlay, skillOverlay, taskOverlay, phoneOverlay, esportsBattleOverlay, panDianGoalOverlay, p2GoalBlueprintOverlay, sidePlayOverlay, nightShiftOverlay, bossOpsOverlay, rivalWarOverlay, esportsMatchOverlay, leaderboardOverlay, dailyMorningOverlay }
     if browserAlertOverlay then rootChildren[#rootChildren + 1] = browserAlertOverlay end
     for _, ov in ipairs(narrativeOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = dialogChatOverlay
@@ -1021,7 +1049,8 @@ local function BuildRootUI()
     rootChildren[#rootChildren + 1] = MultiOpenModal.Build()
     for _, ov in ipairs(sysOverlays) do rootChildren[#rootChildren + 1] = ov end
     rootChildren[#rootChildren + 1] = toastPanel_
-    rootChildren[#rootChildren + 1] = phase2TransitionPanel_
+    rootChildren[#rootChildren + 1] = Phase2TransitionOverlay.Build()
+    rootChildren[#rootChildren + 1] = EsportsChampionOverlay.Build()
     rootChildren[#rootChildren + 1] = CornerPopupOverlay.Build()
     rootChildren[#rootChildren + 1] = LootDropOverlay.Build()
     rootChildren[#rootChildren + 1] = CashFxOverlay.Build(function() HudP1.PulseCash() end)
@@ -1076,16 +1105,7 @@ function Start()
     )
     GameEngine.SetHooks({
         onPhaseChanged = function(s)
-            if s and s.phase == 2 and not s._phase2CeremonyShown then
-                s._phase2CeremonyShown = true
-                PlayPhase2Transition(function()
-                    SyncScreens()
-                    RefreshAllHud()
-                end)
-            else
-                SyncScreens()
-                RefreshAllHud()
-            end
+            TriggerPhase2HandoverIfNeeded(s, false)
         end,
         onOpenEvent = function(ev)
             local sNow = GameEngine.state
@@ -1220,6 +1240,11 @@ function Start()
         LeaderboardService = LeaderboardService,
         LeaderboardModal = LeaderboardModal,
         WorkModeGuideModal = WorkModeGuideModal,
+        Phase2TransitionOverlay = Phase2TransitionOverlay,
+        P2GoalBlueprintModal = P2GoalBlueprintModal,
+        EsportsClub = EsportsClub,
+        EsportsChampionOverlay = EsportsChampionOverlay,
+        TriggerPhase2Handover = TriggerPhase2HandoverIfNeeded,
         IsPcDesktopExclusive = IsPcDesktopExclusive,
         IsCornerPopupAllowed = IsCornerPopupAllowed,
         SyncScreens = SyncScreens,
@@ -1274,7 +1299,7 @@ end
 function HandleKeyDown(eventType, eventData)
     local key = eventData["Key"]:GetInt()
     if key ~= KEY_ESCAPE and (not KEY_AC_BACK or key ~= KEY_AC_BACK) then return end
-    if ConsumeModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or SweetSceneOverlay.IsOpen() or AdService.IsShowing() then
+    if ConsumeModal.IsOpen() or SleepCutsceneOverlay.IsOpen() or SweetSceneOverlay.IsOpen() or AdService.IsShowing() or Phase2TransitionOverlay.IsOpen() or EsportsChampionOverlay.IsOpen() then
         return
     end
     if SystemModals.IsOpen() then SystemModals.CloseAll()
@@ -1286,6 +1311,7 @@ function HandleKeyDown(eventType, eventData)
     elseif MultiOpenModal.IsOpen() then MultiOpenModal.Close()
     elseif DialogChatModal.IsOpen() then DialogChatModal.Close()
     elseif PanDianGoalModal.IsOpen() then PanDianGoalModal.Close()
+    elseif P2GoalBlueprintModal.IsOpen() then P2GoalBlueprintModal.Close()
     elseif EsportsMatchModal.IsOpen() then EsportsMatchModal.Close()
     elseif RivalWarModal.IsOpen() then RivalWarModal.Close()
     elseif BossOpsModal.IsOpen() then BossOpsModal.Close()
@@ -1325,13 +1351,14 @@ function HandleUpdate(eventType, eventData)
     local phoneBlocking = PhoneModal.IsOpen() and (not PhoneModal.IsNonBlockingMode())
     local secOpen = ReceptionModal.IsOpen() or SocialModal.IsOpen() or phoneBlocking
         or CrewModal.IsOpen() or SidePlayModal.IsOpen() or NightShiftModal.IsOpen()
-        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen()
+        or BossOpsModal.IsOpen() or RivalWarModal.IsOpen() or EsportsMatchModal.IsOpen() or P2GoalBlueprintModal.IsOpen()
         or EsportsBattleModal.IsOpen() or SweetSceneOverlay.IsOpen() or SleepCutsceneOverlay.IsOpen() or PanDianGoalModal.IsOpen()
         or ConsumeModal.IsOpen() or DialogChatModal.IsOpen() or TutorialGuide.IsBlockingModalOpen()
         or LeaderboardModal.IsOpen() or DailyMorningModal.IsOpen() or WorkModeGuideModal.IsOpen()
     local anyModal = IsAnyModalOpen()
     local pauseSim = ModalGrid.IsOpen() or NarrativeModals.IsOpen() or SystemModals.IsOpen()
         or BrowserModal.IsAlertOpen() or InteractiveAlertModal.IsOpen() or AdService.IsShowing() or SweetSceneOverlay.IsOpen()
+        or Phase2TransitionOverlay.IsOpen() or EsportsChampionOverlay.IsOpen()
         or (PcDesktopModal.HasInlineLiveEvent and PcDesktopModal.HasInlineLiveEvent())
         or (pcOpen and not pcLive and not (PhoneModal.IsOpen() and hasRunningWins))
         or (PhoneModal.IsOpen() and not hasRunningWins)
@@ -1354,6 +1381,8 @@ function HandleUpdate(eventType, eventData)
     EsportsBattleModal.Update(dt)
     SleepCutsceneOverlay.Update(dt)
     SweetSceneOverlay.Update(dt)
+    Phase2TransitionOverlay.Update(dt)
+    EsportsChampionOverlay.Update(dt)
     AdService.Update(dt)
     LeaderboardService.Tick(dt)
     HudP1.Update(dt)
@@ -1429,11 +1458,12 @@ function HandleUpdate(eventType, eventData)
 
     local canModalInterrupt = not NarrativeModals.IsOpen() and not SleepCutsceneOverlay.IsOpen() and not SweetSceneOverlay.IsOpen()
         and not PanDianGoalModal.IsOpen() and not EsportsBattleModal.IsOpen()
-        and not BossOpsModal.IsOpen() and not RivalWarModal.IsOpen() and not EsportsMatchModal.IsOpen()
+        and not BossOpsModal.IsOpen() and not RivalWarModal.IsOpen() and not EsportsMatchModal.IsOpen() and not P2GoalBlueprintModal.IsOpen()
         and not DailyMorningModal.IsOpen() and not ConsumeModal.IsOpen() and not DialogChatModal.IsOpen()
         and not WorkModeGuideModal.IsOpen() and not LeaderboardModal.IsOpen() and not MultiOpenModal.IsOpen()
         and not BrowserModal.IsAlertOpen()
         and not AdService.IsShowing() and not InteractiveAlertModal.IsOpen()
+        and not Phase2TransitionOverlay.IsOpen() and not EsportsChampionOverlay.IsOpen()
         and not SystemModals.IsOpen() and not ModalGrid.IsOpen()
     if State.runtime.pendingOfflineReport and canModalInterrupt then
         NarrativeModals.OpenOfflineReport(State.runtime.pendingOfflineReport)
@@ -1737,7 +1767,7 @@ function HandleUpdate(eventType, eventData)
                     elseif ad.placementKey == "cafe_airdrop" then
                         local _, res = CornerAds.ClaimAirdrop(stNow)
                         if res and res.enteredPhase2 then
-                            SyncScreens()
+                            TriggerPhase2HandoverIfNeeded(stNow, false)
                         end
                     elseif ad.placementKey == "p2_influencer" then
                         CornerAds.ClaimP2Influencer(stNow)
@@ -1756,6 +1786,9 @@ function HandleUpdate(eventType, eventData)
         end
     end
     if sNow and sNow.phase == 2 then
+        if rt.p2WelcomePending and sNow.p2 and sNow.p2.stage ~= "prep" then
+            rt.p2WelcomePending = false
+        end
         if modalBlocksPopup then
             rt.p2WasModalBlocked = true
         else
@@ -1821,6 +1854,9 @@ function HandleUpdate(eventType, eventData)
                     titleCol = guide.titleCol,
                     onOpen = function()
                         rt.activeP2Guide = nil
+                        if guide.key == "welcome_open_day" then
+                            rt.p2WelcomePending = false
+                        end
                         local latest = GameEngine.state
                         if latest and latest.phase == 2 then
                             local ok, meta = CafeGuidance.Resolve(latest, guide, GameEngine.rng, SaveService.prefs, rt)
@@ -1829,6 +1865,9 @@ function HandleUpdate(eventType, eventData)
                                 SaveService.MarkDirty(latest, true)
                                 if meta and meta.submitLb then
                                     LeaderboardService.SubmitProgress(latest, true)
+                                end
+                                if meta and meta.openClubMatch then
+                                    EsportsMatchModal.Open(1)
                                 end
                                 SyncScreens()
                                 rt.p2NudgeCooldown = guide.cooldownAfter or 5.0
@@ -1840,6 +1879,9 @@ function HandleUpdate(eventType, eventData)
                     end,
                     onDismiss = function()
                         rt.activeP2Guide = nil
+                        if guide.key == "welcome_open_day" then
+                            rt.p2WelcomePending = false
+                        end
                         rt.p2DismissedUntil = rt.p2DismissedUntil or {}
                         rt.p2DismissedUntil[guide.dismissKey or guide.key] = (rt.p2ElapsedSec or 0) + (guide.dismissCooldown or 55.0)
                         rt.p2NudgeCooldown = 6.0
@@ -1944,6 +1986,11 @@ function HandleUpdate(eventType, eventData)
     end
 
     if rt.chapterBanner then
+        local bb = CornerPopupOverlay.IsOpen() and ((sNow and sNow.phase == 2) and 294 or 226) or 186
+        if lastBannerBottom_ ~= bb then
+            lastBannerBottom_ = bb
+            bannerPanel_:SetStyle({ bottom = bb })
+        end
         bannerTitle_:SetText(rt.chapterBanner.title or "")
         bannerSub_:SetText(rt.chapterBanner.subtitle or "")
         bannerPanel_:SetVisible(true)

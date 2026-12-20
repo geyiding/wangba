@@ -1,6 +1,6 @@
 -- ============================================================================
 -- PanDianGoalModal: 极速网吧股份认购与管理/老板晋升蓝图（一二阶段通用 · 实时可查）
---   * 展示当前网吧估值、每1%股价、持股进度条（标注10%管理员线与50%老板线）
+--   * 展示当前网吧估值、每1%股价、持股进度条（标注10%核心股东/30%管理员/50%老板线）
 --   * 展示每5天分红倒计时与预估分红、每日总资产成长折线图与四阶段里程碑
 --   * 支持随时快捷认购 +1% / +5% / 冲刺里程碑股份，或进入尽调压低估值
 -- ============================================================================
@@ -65,7 +65,7 @@ local function fmtWanShort(v)
 end
 
 -- ---------------------------------------------------------------------------
--- NanoVG 股权占比渐变进度条（带 10% 管理线与 50% 老板线刻度）
+-- NanoVG 股权占比渐变进度条（带 10% 核心股东 / 30% 管理员 / 50% 老板刻度）
 -- ---------------------------------------------------------------------------
 local PanDianProgressBar = UI.Widget:Extend("PanDianProgressBar")
 function PanDianProgressBar:Init(props)
@@ -102,8 +102,12 @@ function PanDianProgressBar:Render(nvg)
         nvgFill(nvg)
     end
 
-    -- 10% (管理员门槛) 与 50% (大老板门槛) 刻度线
-    for _, tick in ipairs({ { pct = 0.10, col = { 104, 232, 255 } }, { pct = 0.50, col = { 255, 214, 92 } } }) do
+    -- 10% (核心股东) / 30% (管理员进二阶段) / 50% (大老板) 刻度线
+    for _, tick in ipairs({
+        { pct = 0.10, col = { 104, 232, 255 } },
+        { pct = 0.30, col = { 96, 240, 160 } },
+        { pct = 0.50, col = { 255, 214, 92 } },
+    }) do
         local tx = x + w * tick.pct
         nvgBeginPath(nvg)
         nvgMoveTo(nvg, tx, y + 1)
@@ -261,10 +265,20 @@ function PanDianGoalModal.Refresh()
         refs.heroTitleLbl:SetText(string.format("估值%s·每1%%%s%s", fmtWanShort(valTotal), fmtWanShort(pricePer), driftTag))
     end
     if refs.heroSubLbl then
-        if sharePct >= 1 then
-            refs.heroSubLbl:SetText("股东特权生效：网费/包夜8折 · 效率+5% · 每5天分红")
+        if sharePct >= 100 then
+            refs.heroSubLbl:SetText("已100%独资！点击下方查看帝国与冠军蓝图")
+        elseif sharePct >= PanDian.BOSS_SHARE_MIN then
+            refs.heroSubLbl:SetText("老板权限：老王抽成骤降 · 冲100%独资退股")
+        elseif sharePct >= PanDian.MANAGER_SHARE_MIN then
+            refs.heroSubLbl:SetText("管理员特权已生效 · 持股>50%晋升网吧老板")
+        elseif sharePct >= PanDian.PARTNER_SHARE_MIN then
+            refs.heroSubLbl:SetText("准合伙人：免网费+效率10%+分红15% · 30%进P2")
+        elseif sharePct >= PanDian.CORE_SHARE_MIN then
+            refs.heroSubLbl:SetText("核心股东：网费包夜全免+效率10% · 30%进P2")
+        elseif sharePct >= 1 then
+            refs.heroSubLbl:SetText("小股东：网费8折+效率5% · 10%免网费/30%进P2")
         else
-            refs.heroSubLbl:SetText("持股≥1%即享网费/包夜8折+效率5% · >10%进二阶段")
+            refs.heroSubLbl:SetText("1%享8折 · 10%免网费 · 30%进二阶段")
         end
     end
 
@@ -319,8 +333,8 @@ function PanDianGoalModal.Refresh()
 
     -- 4 阶段股权里程碑
     local mChecks = {
-        sharePct >= 1,
-        sharePct >= PanDian.MANAGER_SHARE_MIN,
+        sharePct >= PanDian.CORE_SHARE_MIN,
+        sharePct >= PanDian.MANAGER_SHARE_MIN or (s.phase == 2),
         sharePct >= PanDian.BOSS_SHARE_MIN,
         sharePct >= 100,
     }
@@ -380,6 +394,17 @@ function PanDianGoalModal.Refresh()
             refs.btnBuyMile:SetBtnDisabled(cash < cMile)
         end
     end
+    if refs.btnInvestigate then
+        if s.phase == 2 and sharePct >= 100 then
+            refs.btnInvestigate:SetLabel("帝国与冠军蓝图 ›")
+            refs.btnInvestigate:SetVariant("gold")
+            refs.btnInvestigate._openEmpire = true
+        else
+            refs.btnInvestigate:SetLabel("尽调老王压低估值")
+            refs.btnInvestigate:SetVariant("slate")
+            refs.btnInvestigate._openEmpire = false
+        end
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -420,11 +445,11 @@ function PanDianGoalModal.Build(stateRef, callbacks)
 
     -- 主视觉横幅
     refs.heroTitleLbl = UI.Label {
-        text = "网吧估值 ¥48万 · 每1% ¥4.8k", fontSize = 12, fontWeight = "bold",
+        text = "网吧估值 ¥50万 · 每1% ¥5.0k", fontSize = 12, fontWeight = "bold",
         color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.heroSubLbl = UI.Label {
-        text = ">10%任管理员(进二阶段) · >50%当老板 · 每5天分红", fontSize = 9.5,
+        text = "10%免网费 · 30%任管理(进P2) · >50%当老板", fontSize = 9.5,
         color = UITheme.C.white, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     local heroStage = UI.Panel {
@@ -452,7 +477,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
     }
     refs.progBar = PanDianProgressBar { width = "100%", height = 16 }
     refs.gapLbl = UI.Label {
-        text = "差11%进二阶段当管理", fontSize = 10.5, fontWeight = "bold",
+        text = "差30%进二阶段当管理", fontSize = 10.5, fontWeight = "bold",
         color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.divMetaLbl = UI.Label {
@@ -506,8 +531,8 @@ function PanDianGoalModal.Build(stateRef, callbacks)
 
     -- 4 阶段股权里程碑
     local mDefs = {
-        { title = "入股分红", amt = "1%起",   icon = ASSET_CASH },
-        { title = "网吧管理", amt = ">10%",   icon = ASSET_STAFF },
+        { title = "核心股东", amt = "10%免网", icon = ASSET_CASH },
+        { title = "网吧管理", amt = "30%进P2", icon = ASSET_STAFF },
         { title = "网吧老板", amt = ">50%",   icon = ASSET_SHOP },
         { title = "独资控股", amt = "100%",   icon = ASSET_TROPHY },
     }
@@ -556,7 +581,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
         onClick = function() doBuy(5) end,
     }
     refs.btnBuyMile = UITheme.Button {
-        text = "冲管理+11%", variant = "gold", flexGrow = 1.25, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
+        text = "冲管理+30%", variant = "gold", flexGrow = 1.25, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
         onClick = function() doBuy(refs.btnBuyMile._buyPct or 11) end,
     }
     local buyRow = UI.Row {
@@ -570,7 +595,11 @@ function PanDianGoalModal.Build(stateRef, callbacks)
         onClick = function()
             Audio.Play("wb_click")
             PanDianGoalModal.Close()
-            if callbacks_.onOpenPanDian then
+            if refs.btnInvestigate and refs.btnInvestigate._openEmpire then
+                if callbacks_.onOpenEmpireGoal then
+                    callbacks_.onOpenEmpireGoal()
+                end
+            elseif callbacks_.onOpenPanDian then
                 callbacks_.onOpenPanDian()
             end
         end,

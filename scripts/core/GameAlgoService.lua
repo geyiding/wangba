@@ -43,7 +43,7 @@ GameAlgoService.POINTS = {
     START_WORK = "开始第一次搬砖",        -- 第一次开始搬砖/接单
     FINISH_FIRST_ROUND = "完成首轮搬砖",  -- 第一次完成一轮搬砖结算
     FIRST_INCOME = "赚到第一笔现金",      -- 首次获得搬砖现金收入
-    REACH_PHASE2 = "晋升网吧管理员",      -- 持股 >10% 进入二阶段
+    REACH_PHASE2 = "晋升网吧管理员",      -- 持股 ≥30% 进入二阶段
     BECOME_BOSS = "成为网吧老板",         -- 持股 >=50% 晋升老板
     FIRST_ENDING = "达成首个结局",        -- 首次触发结局
 }

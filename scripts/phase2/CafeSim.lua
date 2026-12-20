@@ -5,6 +5,7 @@ local State = require("core/State")
 local Clock = require("core/Clock")
 local P2Data = require("config/Phase2Data")
 local CafeMystery = require("phase2/CafeMystery")
+local EsportsClub = require("phase2/EsportsClub")
 local PanDian = require("phase1/PanDian")
 local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
@@ -105,13 +106,18 @@ function CafeSim.SetZoneOpen(s, zoneKey, isOpen)
 end
 
 function CafeSim.GenerateDailyTasks(s)
-    local lv = s.p2.level or 1
-    local targetRev = 1400 + lv * 450
+    local lv = math.max(1, math.floor(s.p2.level or 1))
+    local curRep = s.p2.reputation or 3.2
+    local targetRev = 1400 + lv * 550
     local targetGuests = 32 + lv * 8
+    local repT = math.min(49, math.max(36, math.floor(curRep * 10 + 0.5) + 1))
+    local revRwd = 180 + lv * 140
+    local guestRwd = 150 + lv * 120
+    local repRwd = 180 + lv * 140
     s.p2.tasks = {
-        { id = "rev",    text = string.format("日收 ¥%d", targetRev), cur = 0, target = targetRev, reward = 80, done = false },
-        { id = "guests", text = string.format("迎客 %d位", targetGuests), cur = 0, target = targetGuests, reward = 60, done = false },
-        { id = "rep",    text = "口碑 ≥3.6★", cur = math.floor(s.p2.reputation * 10), target = 36, reward = 80, done = false },
+        { id = "rev",    text = string.format("日收 ¥%d", targetRev), cur = 0, target = targetRev, reward = revRwd, done = false },
+        { id = "guests", text = string.format("迎客 %d位", targetGuests), cur = 0, target = targetGuests, reward = guestRwd, done = false },
+        { id = "rep",    text = string.format("口碑 ≥%.1f★", repT / 10), cur = math.floor(curRep * 10), target = repT, reward = repRwd, done = false },
     }
 end
 
@@ -152,10 +158,12 @@ function CafeSim.GetWillingPrices(s)
     local upg = p2.upgrades or {}
     local periphLv = upg.periph or 1
     local rep = p2.reputation or 3.0
+    local halo = EsportsClub.GetCafeHalo(s)
+    local pMul = (halo and halo.priceMul) or 1.0
     return {
-        hall    = 4.8  + (upg.pc or 1) * 1.3 + periphLv * 0.45 + (rep - 3.0) * 1.2,
-        esports = 10.5 + (upg.pc or 1) * 1.8 + (upg.monitor or 0) * 1.2 + periphLv * 0.65 + (rep - 3.0) * 1.6,
-        booth   = 18.0 + (upg.pc or 1) * 2.2 + (upg.chair or 0) * 1.4 + periphLv * 0.90 + (rep - 3.0) * 2.0,
+        hall    = (4.8  + (upg.pc or 1) * 1.3 + periphLv * 0.45 + (rep - 3.0) * 1.2) * pMul,
+        esports = (10.5 + (upg.pc or 1) * 1.8 + (upg.monitor or 0) * 1.2 + periphLv * 0.65 + (rep - 3.0) * 1.6) * pMul,
+        booth   = (18.0 + (upg.pc or 1) * 2.2 + (upg.chair or 0) * 1.4 + periphLv * 0.90 + (rep - 3.0) * 2.0) * pMul,
     }
 end
 
@@ -893,7 +901,9 @@ function CafeSim.StepHour(s, rng)
     end
     local hallCap, espCap, boothCap = CafeSim.ZoneCapacities(s)
 
-    local baseDemand = cap * 0.44 * timeWeight * cycle.traffic * repMul * (0.7 + hwScore * 0.35) * promoMul * warPenalty * dailyTraffic * adTrafficMul
+    local halo = EsportsClub.GetCafeHalo(s)
+    local haloTraffic = (halo and halo.trafficMul) or 1.0
+    local baseDemand = cap * 0.44 * timeWeight * cycle.traffic * repMul * (0.7 + hwScore * 0.35) * promoMul * warPenalty * dailyTraffic * adTrafficMul * haloTraffic
     if isNight and p2.zones and p2.zones.lounge then baseDemand = baseDemand * 1.25 end
     if p2.policyBrickFriendly then baseDemand = baseDemand + 3 end
 
@@ -1045,13 +1055,18 @@ function CafeSim.FinishDay(s, rng)
     end
     if ex.esportsHotel then passive = passive + 2400 end
     if ex.studioBranch then passive = passive + 1100 end
+    local halo = EsportsClub.GetCafeHalo(s)
+    if halo and (halo.sponsorDaily or 0) > 0 then
+        passive = passive + halo.sponsorDaily
+    end
     s.cash = s.cash + passive
     d.revOther = (d.revOther or 0) + passive
 
-    -- 每日固定支出：房租摊销 + 工资 + 维修 + 水电 + 老王分成
+    -- 每日固定支出：房租摊销 + 工资(含职业战队日薪) + 维修 + 水电 + 老王分成
     local rent = 320 + ((p2.upgrades.expand or 1) >= 2 and 260 or 0)
     local wages = 0
     for _, st in ipairs(p2.staff) do wages = wages + (st.wage or 120) end
+    wages = wages + EsportsClub.GetDailyWage(s)
     local failRate = (p2.upgrades.pc == 1) and 0.04 or 0.015
     if (p2.upgrades.diskless or 1) >= 2 then failRate = failRate * 0.4 end
     for _, st in ipairs(p2.staff) do
@@ -1128,6 +1143,7 @@ function CafeSim.FinishDay(s, rng)
     local retainedProfit = math.max(0, netProfit - ownerCut)
     local divPaid, divAmt = PanDian.OnDayPassed(s, retainedProfit, rng)
     PanDian.TickDailyValuation(s, rng)
+    EsportsClub.OnDayPassed(s)
     local okDl2, dl2 = pcall(require, "phase1/DailyLucky")
     if okDl2 and dl2 then
         dl2.OnMorning(s, rng)

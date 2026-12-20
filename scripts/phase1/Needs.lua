@@ -88,8 +88,13 @@ function Needs.Efficiency(s)
     if (pb.effBonus or 0) > 0 then
         e = e * (1.0 + pb.effBonus)
     end
-    if s and s.pandian and (s.pandian.sharePct or 0) >= 1 then
-        e = e * 1.05
+    if s and s.pandian then
+        local sp = s.pandian.sharePct or 0
+        if sp >= 10 then
+            e = e * 1.10
+        elseif sp >= 1 then
+            e = e * 1.05
+        end
     end
     local tEff = (p1.tasks and p1.tasks.effBonus) or 0
     if tEff > 0 then
@@ -101,7 +106,8 @@ end
 function Needs.GetSeatCostFactor(s)
     local p1 = s and s.p1
     local reg = (p1 and p1.regularBonus) and 0.85 or 1.0
-    local share = (s and s.pandian and (s.pandian.sharePct or 0) >= 1) and 0.80 or 1.0
+    local sp = (s and s.pandian and s.pandian.sharePct) or 0
+    local share = (sp >= 10) and 0 or ((sp >= 1) and 0.80 or 1.0)
     local dl = (s and s.dailyLucky) and (pcall(require, "phase1/DailyLucky") and require("phase1/DailyLucky") or nil) or nil
     local dMods = dl and dl.GetModifiers(s) or nil
     local dailyMul = (dMods and dMods.freeNetFee) and 0 or ((dMods and dMods.netFeeMul) or 1.0)

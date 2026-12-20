@@ -338,11 +338,11 @@ function ModalRouter.OpenManage(defaultTab)
             {
                 label = "日常经营",
                 items = {
-                    { key = "price", icon = "ui_hd/icons/cash.png", name = "分时定价", num = "调价", fx = "大厅/电竞/包厢", desc = "调节白天/晚间/包夜各区收费", action = "调整价格" },
-                    { key = "report", icon = "ui_hd/icons/market.png", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日座费、水吧毛利与负债", action = "查看日报" },
-                    { key = "toggle_biz", icon = "ui_hd/icons/nav_work.png", name = s.p2.stage == "prep" and "开门营业" or "营业状态", num = s.p2.stage == "prep" and "待开" or "营业中", fx = "推进一天", desc = "确认价格、货架和人员后开门迎客", action = s.p2.stage == "prep" and "立即营业" or "暂停/继续" },
-                    { key = "boss_ops", icon = "gear/gear_box_gpu.png", name = "老板控制台", num = "批发/奇案", fx = "硬件与探案", desc = "二手硬件批发、破网吧奇案、一键补货", action = "打开老板台" },
-                    { key = "rival_war", icon = "ui_hd/icons/game_moba.png", name = "星耀商战", num = "反制/收购", fx = "击退对门抢客", desc = "反制1元价格战、压水军、收购星耀馆", action = "进入商战" },
+                    { key = "price", icon = "icons/cafe/price_v2.jpg", name = "分时定价", num = "调价", fx = "大厅/电竞/包厢", desc = "调节白天/晚间/包夜各区收费", action = "调整价格" },
+                    { key = "report", icon = "icons/cafe/report_v2.jpg", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日座费、水吧毛利与负债", action = "查看日报" },
+                    { key = "toggle_biz", icon = "icons/cafe/open.jpg", name = s.p2.stage == "prep" and "开门营业" or "营业状态", num = s.p2.stage == "prep" and "待开" or "营业中", fx = "推进一天", desc = "确认价格、货架和人员后开门迎客", action = s.p2.stage == "prep" and "立即营业" or "暂停/继续" },
+                    { key = "boss_ops", icon = "icons/cafe/hud_boss.jpg", name = "老板控制台", num = "批发/奇案", fx = "硬件与探案", desc = "二手硬件批发、破网吧奇案、一键补货", action = "打开老板台" },
+                    { key = "rival_war", icon = "icons/cafe/rival_v2.jpg", name = "星耀商战", num = "反制/收购", fx = "击退对门抢客", desc = "反制1元价格战、压水军、收购星耀馆", action = "进入商战" },
                 },
             },
             {
@@ -357,7 +357,12 @@ function ModalRouter.OpenManage(defaultTab)
                         local fxTxt = "目标冲刺结局"
                         local descTxt = item.desc
                         local actTxt = "投入 " .. UITheme.FormatCash(realCost)
-                        local dis = (s.p2.level < 4) or (s.cash < realCost)
+                        local lvLocked = (s.p2.level or 1) < 4
+                        local dis = lvLocked or (s.cash < realCost)
+                        if lvLocked then
+                            statusTxt = string.format("需Lv.4(现Lv.%d)", math.floor(s.p2.level or 1))
+                            actTxt = "Lv.4解锁"
+                        end
                         if item.id == "branch" then
                             local br = ex.branches or 1
                             if br >= 5 then
@@ -367,15 +372,17 @@ function ModalRouter.OpenManage(defaultTab)
                                 descTxt = string.format("商业帝国跨城扩店（上限%d家），大幅拉升估值", Expansion.MAX_EMPIRE_BRANCHES)
                                 actTxt = (br >= Expansion.MAX_EMPIRE_BRANCHES) and "已达上限" or ("扩建 " .. UITheme.FormatCash(realCost))
                                 if br >= Expansion.MAX_EMPIRE_BRANCHES then dis = true end
-                            else
+                            elseif not lvLocked then
                                 statusTxt = br .. "/5家"
                             end
                         elseif item.id == "hotel" and ex.esportsHotel then statusTxt = "已建成"; actTxt = "已建成"; dis = true
                         elseif item.id == "studio_b" and ex.studioBranch then statusTxt = "已并网"; actTxt = "已并网"; dis = true
                         elseif item.id == "team" and ex.esportsTeam then
-                            statusTxt = ((ex.teamWins or 0) >= 3) and ("超级" .. (ex.superWins or 0) .. "胜") or ((ex.teamWins or 0) .. "/3冠")
-                            actTxt = "已组建"
-                            dis = true
+                            local okC, EsportsClub = pcall(require, "phase2/EsportsClub")
+                            local cupCnt = (okC and EsportsClub and EsportsClub.GetCupCount(s)) or 0
+                            statusTxt = string.format("奖杯 %d/5", cupCnt)
+                            actTxt = "进俱乐部"
+                            dis = false
                         end
                         out[#out + 1] = {
                             key = "exp_" .. item.id, expId = item.id, icon = item.icon, name = nameTxt,
@@ -389,7 +396,7 @@ function ModalRouter.OpenManage(defaultTab)
                         local bMaxed = bLv >= Expansion.MAX_BRAND_LV
                         local bCost = Expansion.GetBrandUpgradeCost(s)
                         out[#out + 1] = {
-                            key = "brand_upg", icon = "ui_hd/icons/star.png", name = "品牌超频精装",
+                            key = "brand_upg", icon = "icons/cafe/exp_brand.jpg", name = "品牌超频精装",
                             num = bMaxed and "满级" or ("Lv." .. bLv .. "/" .. Expansion.MAX_BRAND_LV),
                             fx = string.format("全营收+%d%% · 估值+%d%%", bLv * 4, bLv * 5),
                             desc = "升级连锁高端视觉超频，全店与分店营收大涨",
@@ -415,7 +422,7 @@ function ModalRouter.OpenManage(defaultTab)
                             local trMaxed = trLv >= Expansion.MAX_TRAIN_LV
                             local trCost = Expansion.GetTeamTrainCost(s)
                             out[#out + 1] = {
-                                key = "team_train", icon = "ui_hd/icons/nav_upgrade.png", name = "战队赛前集训",
+                                key = "team_train", icon = "icons/cafe/exp_train.jpg", name = "战队赛前集训",
                                 num = trMaxed and "满级" or ("Lv." .. trLv .. "/" .. Expansion.MAX_TRAIN_LV),
                                 fx = string.format("联赛胜率+%d%%", trLv * 3),
                                 desc = "聘退役教练封闭特训，冲刺国家级国际大赛",
@@ -447,6 +454,10 @@ function ModalRouter.OpenManage(defaultTab)
                 elseif s.p2.stage == "running" then GameEngine.TogglePause()
                 elseif s.p2.stage == "report" then s.p2.stage = "prep"; s.p2.minute = 9 * 60 end
                 markDirty(); return false
+            elseif sel.expId == "team" and s.p2 and s.p2.expansion and s.p2.expansion.esportsTeam then
+                ModalGrid.Close()
+                EsportsMatchModal.Open()
+                return false
             elseif sel.expId then
                 Expansion.Buy(s, sel.expId, SaveService and SaveService.prefs)
                 if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
@@ -527,9 +538,9 @@ function ModalRouter.OpenUpgrade()
                     local zOpen = s.p2.zoneOpen or { hall = true, esports = true, booth = true }
                     local baseNet = State.EstimateP2DailyNet(s)
                     local zList = {
-                        { key = "hall", name = "大厅经济区", icon = "icons/nav_seat.png", desc = "客流量大、单价低，适合薄利多销。" },
-                        { key = "esports", name = "高刷电竞区", icon = "icons/game_moba.png", desc = "中高配置客群主力，兼顾网费与水吧。" },
-                        { key = "booth", name = "VIP 豪华包厢", icon = "icons/studio.png", desc = "需扩建二档或建成特色包房后开放。" },
+                        { key = "hall", name = "大厅经济区", icon = "icons/cafe/zone_hall.jpg", desc = "客流量大、单价低，适合薄利多销。" },
+                        { key = "esports", name = "高刷电竞区", icon = "icons/cafe/zone_esports.jpg", desc = "中高配置客群主力，兼顾网费与水吧。" },
+                        { key = "booth", name = "VIP 豪华包厢", icon = "icons/cafe/zone_booth.jpg", desc = "需扩建二档或建成特色包房后开放。" },
                     }
                     for _, z in ipairs(zList) do
                         local isOn = (zOpen[z.key] ~= false)
@@ -653,13 +664,13 @@ function ModalRouter.OpenShop()
             local canAuto = CafeSim.CanAutoRestock(s)
             local out = {
                 {
-                    kind = "restock_all", icon = "ui_hd/icons/nav_shop.png", name = "一键9折补齐",
+                    kind = "restock_all", icon = "icons/cafe/shop_restock.jpg", name = "一键9折补齐",
                     num = "9折省10%", fx = "自动补足缺货品类",
                     desc = "一键按批发价9折补齐库存不满30的货架",
                     action = "一键补齐", disabled = false,
                 },
                 {
-                    kind = "toggle_auto", icon = "ui_hd/icons/settings.png", name = "自动补货开关",
+                    kind = "toggle_auto", icon = "icons/cafe/shop_auto.jpg", name = "自动补货开关",
                     num = s.p2.autoRestock and "已开启" or "未开启",
                     fx = canAuto and "开门前低库存自动补" or "需主管或水吧妹解锁",
                     desc = "营业前若水吧快见底自动9折补齐",
@@ -706,7 +717,7 @@ function ModalRouter.OpenCheckin()
                 local isToday = (rw.day == curDay) and canClaim
                 local claimed = (rw.day <= (s.p2.checkinStreak or 0)) and not isToday
                 out[#out + 1] = {
-                    icon = "ui_hd/icons/checkin.png", name = "第" .. rw.day .. "天",
+                    icon = "icons/cafe/hud_checkin.jpg", name = "第" .. rw.day .. "天",
                     num = claimed and "已领" or ("+¥" .. rw.cash),
                     fx = rw.label, desc = rw.rep and ("额外提升口碑 +" .. rw.rep .. "★") or "稳定补贴门店现金流",
                     action = isToday and "立即签到" or (claimed and "已领取" or "未到日期"),
@@ -832,7 +843,7 @@ function ModalRouter.OpenComplaints()
             local out = {}
             for i, c in ipairs(s.p2.daily.complaints or {}) do
                 out[#out + 1] = {
-                    idx = i, icon = "ui_hd/icons/complaint.png", name = c.title,
+                    idx = i, icon = "icons/cafe/hud_complaint.jpg", name = c.title,
                     num = "¥" .. (c.fixCost or 30), fx = "不处理打烊掉口碑",
                     desc = "客人对「" .. c.title .. "」表示不满，赔礼安抚并现场整改可转危为安。",
                     action = "赔礼处理",

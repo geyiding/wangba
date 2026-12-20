@@ -6,7 +6,7 @@ local Chapters = {}
 Chapters.LIST = {
     [0] = {
         id = 0, phase = 1, code = "搬砖篇", title = "落地南城",
-        goalText = "攒钱认购网吧股份，超10%进二阶段",
+        goalText = "攒钱认购网吧股份，30%进二阶段",
         subGoals = {
             { id = "c0_id",   label = "前台核验开卡",   check = function(s) return s.p1 and s.p1.idVerified == true end },
             { id = "c0_pc",   label = "刷卡上机开一单", check = function(s) return s.p1 and ((s.p1.totalEarnedP1 or 0) >= 30 or s.p1.pcOnline == true) end },
@@ -49,46 +49,47 @@ Chapters.LIST = {
     },
     [4] = {
         id = 4, phase = 1, code = "可盘店", title = "盘店谈判",
-        goalText = "持股突破 10% 就任管理员进二阶段",
+        goalText = "10%免网费，达 30% 接管进二阶段",
         subGoals = {
-            { id = "c4_10",   label = "认购网吧股份≥10%", check = function(s) return s.pandian and (s.pandian.sharePct or 0) >= 10 end },
-            { id = "c4_sq",   label = "苏晚晴好感≥50",    check = function(s) return s.p1 and s.p1.suwanqing and (s.p1.suwanqing.trust or 0) >= 50 end },
+            { id = "c4_10",   label = "核心股东(持股≥10%)", check = function(s) return s.pandian and (s.pandian.sharePct or 0) >= 10 end },
+            { id = "c4_30",   label = "管理员接管(≥30%)",   check = function(s) return s.pandian and (s.pandian.sharePct or 0) >= 30 end },
+            { id = "c4_sq",   label = "苏晚晴好感≥50",     check = function(s) return s.p1 and s.p1.suwanqing and (s.p1.suwanqing.trust or 0) >= 50 end },
         },
         nextChapter = 5,
     },
     [5] = {
-        id = 5, phase = 2, code = "老板篇", title = "接手店铺",
-        goalText = "整顿证照设备，拉升口碑与硬件",
+        id = 5, phase = 2, code = "老板篇", title = "站稳脚跟",
+        goalText = "升级硬件并拉升口碑，步入正轨",
         subGoals = {
-            { id = "c5_lic",  label = "续办正规网吧证照", check = function(s) return s.p2 and s.p2.licensed == true end },
-            { id = "c5_upg",  label = "完成首批硬件升级", check = function(s) return s.p2 and (s.p2.upgradesDone or 0) >= 2 end },
+            { id = "c5_upg",  label = "完成硬件升级≥3次", check = function(s) return s.p2 and (s.p2.upgradesDone or 0) >= 3 end },
+            { id = "c5_rep",  label = "店铺口碑≥3.6★",    check = function(s) return s.p2 and (s.p2.reputation or 0) >= 3.6 end },
         },
         nextChapter = 6,
     },
     [6] = {
-        id = 6, phase = 2, code = "老板篇", title = "翻身做主",
-        goalText = "买正版授权、扩分区并提档次",
+        id = 6, phase = 2, code = "老板篇", title = "控股扩张",
+        goalText = "升至Lv.4并达4.2★，迎战星耀馆",
         subGoals = {
-            { id = "c6_stf",  label = "在岗员工≥2名",     check = function(s) return s.p2 and #(s.p2.staff or {}) >= 2 end },
-            { id = "c6_50",   label = "冲刺控股≥50%做老板", check = function(s) return s.pandian and (s.pandian.sharePct or 0) >= 50 end },
+            { id = "c6_lv",   label = "网吧升至 Lv.4",    check = function(s) return s.p2 and (s.p2.level or 1) >= 4 end },
+            { id = "c6_rep",  label = "店铺口碑≥4.2★",    check = function(s) return s.p2 and (s.p2.reputation or 0) >= 4.2 end },
         },
         nextChapter = 7,
     },
     [7] = {
-        id = 7, phase = 2, code = "老板篇", title = "应对商战",
-        goalText = "稳住口碑与团队，反制对门商战",
+        id = 7, phase = 2, code = "老板篇", title = "决战星耀",
+        goalText = "反制对门商战并收购星耀馆",
         subGoals = {
-            { id = "c7_rep",  label = "店铺口碑冲上4.2★", check = function(s) return s.p2 and (s.p2.reputation or 0) >= 4.2 end },
-            { id = "c7_war",  label = "压制星耀商战威胁", check = function(s) return s.p2 and s.p2.competitor and (s.p2.competitor.threat or 50) <= 30 end },
+            { id = "c7_war",  label = "击退星耀商战≥2次", check = function(s) return s.p2 and s.p2.competitor and (s.p2.competitor.countered or 0) >= 2 end },
+            { id = "c7_rep",  label = "店铺口碑≥4.4★",    check = function(s) return s.p2 and (s.p2.reputation or 0) >= 4.4 end },
         },
         nextChapter = 8,
     },
     [8] = {
-        id = 8, phase = 2, code = "老板篇", title = "商业版图",
-        goalText = "冲击连锁、口碑王或电竞战队结局",
+        id = 8, phase = 2, code = "老板篇", title = "电竞王朝",
+        goalText = "养职业战队夺全球总冠军",
         subGoals = {
-            { id = "c8_br",   label = "扩张分店或建战队", check = function(s) local ex = s.p2 and s.p2.expansion; return ex ~= nil and ((ex.branches or 1) >= 2 or (ex.teamWins or 0) >= 1 or ex.esportsTeam == true) end },
-            { id = "c8_end",  label = "达成任一传奇结局", check = function(s) return s.ended == true end },
+            { id = "c8_br",   label = "建职业俱乐部或扩店", check = function(s) local ex = s.p2 and s.p2.expansion; return ex ~= nil and (ex.esportsTeam == true or (ex.branches or 1) >= 2) end },
+            { id = "c8_wc",   label = "夺全球总决赛冠军",   check = function(s) local c = s.p2 and s.p2.expansion and s.p2.expansion.club; return c ~= nil and c.cupsWon ~= nil and c.cupsWon.worlds == true end },
         },
         nextChapter = nil,
     },

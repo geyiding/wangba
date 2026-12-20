@@ -702,6 +702,85 @@ function UITheme.DrawSquareCellArt(nvg, path, x, y, w, h, selected, disabled)
     nvgRestore(nvg)
 end
 
+-- 单层全幅圆角图标按钮渲染（供主界面右侧工具栏与底部导航栏复用，零嵌套框）
+function UITheme.DrawIconTile(nvg, path, x, y, w, h, label, active, pressed, radius, labelSize)
+    if not nvg or w <= 6 or h <= 6 then return end
+    local r = math.min(radius or 10, math.min(w, h) * 0.28)
+    local yOff = pressed and 1.0 or 0
+    local by = y + yOff
+    local bh = math.max(6, h - yOff)
+    local innerR = math.max(3, r - 0.5)
+
+    nvgSave(nvg)
+    -- 柔和外投影
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x - 2, by + 1, w + 4, bh + 4, r + 2)
+    nvgFillPaint(nvg, nvgBoxGradient(nvg, x, by + 2, w, bh, r, 7,
+        nvgRGBA(4, 8, 20, 145), nvgRGBA(4, 8, 20, 0)))
+    nvgFill(nvg)
+
+    -- 选中态金色柔光
+    if active then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x - 2.5, by - 2.5, w + 5, bh + 5, r + 2.5)
+        nvgFillPaint(nvg, nvgBoxGradient(nvg, x, by, w, bh, r, 6,
+            nvgRGBA(252, 206, 86, 98), nvgRGBA(252, 206, 86, 0)))
+        nvgFill(nvg)
+    end
+
+    -- 全幅圆角深蓝霓虹原画
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.8, by + 0.8, w - 1.6, bh - 1.6, innerR)
+    nvgFillColor(nvg, nvgRGBA(12, 20, 42, 240))
+    nvgFill(nvg)
+
+    if path and path ~= "" then
+        UITheme.DrawImageRounded(nvg, path, x + 0.8, by + 0.8, w - 1.6, bh - 1.6, innerR, pressed and 0.88 or 1.0, "cover")
+    end
+
+    -- 底部丝滑暗渐变托起文字
+    if label and label ~= "" then
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, x + 0.8, by + 0.8, w - 1.6, bh - 1.6, innerR)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, x, by + bh * 0.44, x, by + bh - 0.8,
+            nvgRGBA(6, 11, 24, 0), nvgRGBA(6, 11, 24, 228)))
+        nvgFill(nvg)
+
+        nvgFontFace(nvg, UITheme.fontFace or "sans")
+        nvgFontSize(nvg, labelSize or 10.5)
+        nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_BOTTOM or 32))
+        nvgFillColor(nvg, nvgRGBA(0, 0, 0, 210))
+        nvgText(nvg, x + w * 0.5, by + bh - 2.6, label)
+        if active then
+            nvgFillColor(nvg, nvgRGBA(255, 224, 108, 255))
+        else
+            nvgFillColor(nvg, nvgRGBA(246, 250, 255, 255))
+        end
+        nvgText(nvg, x + w * 0.5, by + bh - 3.6, label)
+    end
+
+    -- 顶部微高光
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, x + r, by + 1.2)
+    nvgLineTo(nvg, x + w - r, by + 1.2)
+    nvgStrokeWidth(nvg, 0.85)
+    nvgStrokeColor(nvg, active and nvgRGBA(255, 236, 168, 180) or nvgRGBA(220, 238, 255, 118))
+    nvgStroke(nvg)
+
+    -- 唯一单层细轮廓描边
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 0.75, by + 0.75, w - 1.5, bh - 1.5, r)
+    if active then
+        nvgStrokeWidth(nvg, 1.8)
+        nvgStrokeColor(nvg, nvgRGBA(252, 212, 92, 255))
+    else
+        nvgStrokeWidth(nvg, 1.0)
+        nvgStrokeColor(nvg, nvgRGBA(138, 186, 242, 132))
+    end
+    nvgStroke(nvg)
+    nvgRestore(nvg)
+end
+
 function UITheme.DrawTrustBar(nvg, x, y, w, h, ratio)
     if not nvg or w <= 4 or h <= 2 then return end
     local r = h * 0.5

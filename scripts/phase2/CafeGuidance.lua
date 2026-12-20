@@ -9,6 +9,7 @@ local CafeSim = require("phase2/CafeSim")
 local PanDian = require("phase1/PanDian")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
+local EsportsClub = require("phase2/EsportsClub")
 local P2Data = require("config/Phase2Data")
 local Audio = require("core/AudioService")
 
@@ -380,6 +381,42 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
         else
             tier2[#tier2 + 1] = card
         end
+    end
+
+    -- 0. 接班首日即时迎新汇报（从高仪式感交接过场淡出后立即触发）
+    if rt and rt.p2WelcomePending and stage == "prep" then
+        local isBoss = ((s.pandian and s.pandian.sharePct) or 0) >= PanDian.BOSS_SHARE_MIN
+        local wTag, wTitle, wSub, wIcon
+        if p2.suwanqingRetained then
+            wIcon = PORTRAITS.suwanqing
+            wTag = "苏晚晴迎新 · 接班首日"
+            wTitle = isBoss and "老板好！准备开门营业吗？" or "管理员就位！先开门迎客？"
+            wSub = "已0薪留任并开自动补货，点确定即刻开门"
+        elseif p2.xiaoliuManager then
+            wIcon = PORTRAITS.xiaoliu
+            wTag = "小刘报到 · 接班首日"
+            wTitle = isBoss and "老板好！全场就绪开门吗？" or "接班成功！先开门迎客吗？"
+            wSub = "我留任店长帮您盯场，点确定开第1天营业"
+        else
+            wIcon = PORTRAITS.laowang
+            wTag = "老王交班 · 接班首日"
+            wTitle = "钥匙已交！现在开门迎客？"
+            wSub = "28台机子全通电就绪，点确定开首日营业"
+        end
+        return makeCard({
+            key = "welcome_open_day",
+            dismissKey = "welcome_open_day",
+            tier = 1, priority = 1,
+            tag = wTag,
+            title = wTitle,
+            sub = wSub,
+            icon = wIcon,
+            openLabel = "立即开门",
+            closeLabel = "先看看店",
+            action = "open_day",
+            accent = "gold", openVar = "gold",
+            cooldownAfter = 5.0, dismissCooldown = 9999,
+        })
     end
 
     -- 1. 顾客实时投诉（running，仅在员工不能自动解决时）
@@ -925,25 +962,150 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
         }))
     end
 
-    -- 15. 商业帝国扩张 / 战队联赛 / 品牌精装 / 魔鬼集训（全阶段）
+    -- 15. 职业电竞俱乐部（转会签约 / 基地设施 / 职业联赛）& 商业扩张
     local ex = p2.expansion or {}
-    if ex.esportsTeam and Expansion.CanPlayTournamentToday(s) then
-        local tier = Expansion.GetTournamentTier(s)
-        if cash >= (tier.fee + 500) then
-            local rName, rIcon = pickReporter(s, "tourney")
-            push(makeCard({
-                key = "play_tourney",
-                tier = 2, priority = 3,
-                tag = rName .. "汇报 · 电竞联赛",
-                title = string.format("出征今日%s？", tier.name),
-                sub = string.format("经费%s，夺冠赏金%s起并涨威望", fmtMoney(tier.fee), fmtMoney(tier.basePrize)),
-                icon = rIcon,
-                openLabel = "出战 -" .. fmtMoney(tier.fee),
-                action = "play_tourney",
-                data = { fee = tier.fee },
-                accent = "gold", openVar = "gold",
-                cooldownAfter = 6.0, dismissCooldown = 55.0,
-            }))
+    if ex.esportsTeam then
+        local club = EsportsClub.Ensure(s)
+        -- 15a. 职业联赛出征建议（点击直接进入赛前 BP 与实况直播间）
+        if EsportsClub.CanPlayToday(s) then
+            local nextLg = EsportsClub.GetNextLeague(s)
+            if nextLg then
+                local stCfg, stIdx = EsportsClub.GetCurrentStage(s, nextLg.id)
+                local fee = EsportsClub.GetStageFee(nextLg, stIdx)
+                local teamPow = EsportsClub.GetTeamPower(s)
+                if teamPow >= math.floor(((stCfg and stCfg.recPower) or nextLg.recPower or 1850) * 0.80) and cash >= fee then
+                    local rName, rIcon = pickReporter(s, "tourney")
+                    push(makeCard({
+                        key = "play_pro_league",
+                        dismissKey = "play_pro_league:" .. nextLg.id,
+                        tier = 2, priority = 3,
+                        tag = rName .. "战报 · 职业联赛",
+                        title = string.format("出征%s(%s)？", nextLg.short, (stCfg and stCfg.name) or "决赛"),
+                        sub = string.format("BO%d战%s · 战力%d/%d，进BP指挥出征", (stCfg and stCfg.bo) or 3, (stCfg and stCfg.rival) or nextLg.rival, teamPow, (stCfg and stCfg.recPower) or nextLg.recPower),
+                        icon = rIcon,
+                        openLabel = "进场 BP ›",
+                        action = "play_pro_league",
+                        data = { leagueId = nextLg.id, fee = fee },
+                        accent = "gold", openVar = "gold",
+                        cooldownAfter = 6.0, dismissCooldown = 55.0,
+                    }))
+                end
+            end
+        end
+        -- 15a2. 俱乐部理疗休整 / 约训练赛 / 个人特训建议
+        if (club.form or 82) < 60 and EsportsClub.CanRehabToday(s) then
+            local rCost = EsportsClub.GetRehabCost(s)
+            if cash >= rCost + 8000 then
+                local rName, rIcon = pickReporter(s, "tourney")
+                push(makeCard({
+                    key = "club_rehab",
+                    dismissKey = "club_rehab",
+                    tier = 2, priority = 3,
+                    tag = rName .. "提醒 · 选手状态",
+                    title = "安排全队护腕理疗？",
+                    sub = string.format("当前状态%d偏低！花%s恢复状态防掉队", club.form or 0, fmtMoney(rCost)),
+                    icon = rIcon,
+                    openLabel = "理疗 -" .. fmtMoney(rCost),
+                    action = "club_rehab",
+                    data = { cost = rCost },
+                    accent = "cyan", openVar = "cyan",
+                    cooldownAfter = 6.0, dismissCooldown = 55.0,
+                }))
+            end
+        elseif (club.synergy or 55) < 85 and (club.form or 82) >= 55 and EsportsClub.CanScrimToday(s) then
+            local sCost = EsportsClub.GetScrimCost(s)
+            if cash >= sCost + 12000 then
+                local rName, rIcon = pickReporter(s, "tourney")
+                push(makeCard({
+                    key = "club_scrim",
+                    dismissKey = "club_scrim",
+                    tier = 2, priority = 4,
+                    tag = rName .. "建议 · 战队磨合",
+                    title = "今天约一场强队训练赛？",
+                    sub = string.format("当前默契%d%%，花%s大幅提默契稳战力", club.synergy or 0, fmtMoney(sCost)),
+                    icon = rIcon,
+                    openLabel = "约训 -" .. fmtMoney(sCost),
+                    action = "club_scrim",
+                    data = { cost = sCost },
+                    accent = "cyan", openVar = "cyan",
+                    cooldownAfter = 6.0, dismissCooldown = 60.0,
+                }))
+            end
+        end
+        for _, r in ipairs(P2Data.PRO_ROLES or {}) do
+            if EsportsClub.CanTrainRoleToday(s, r.id) then
+                local tCost = EsportsClub.GetTrainCost(s, r.id)
+                local rInfo = EsportsClub.GetRoleInfo(s, r.id)
+                if tCost > 0 and cash >= tCost + 18000 then
+                    local rName, rIcon = pickReporter(s, "tourney")
+                    push(makeCard({
+                        key = "train_pro_" .. r.id,
+                        dismissKey = "train_pro_player:" .. r.id,
+                        tier = 2, priority = 4,
+                        tag = rName .. "汇报 · 个人特训",
+                        title = string.format("给%s「%s」加练？", r.name, rInfo.displayName),
+                        sub = string.format("花%s升至Lv.%d，基础战力+12%%且默契+2", fmtMoney(tCost), rInfo.trainLv + 1),
+                        icon = rIcon,
+                        openLabel = "特训 -" .. fmtMoney(tCost),
+                        action = "train_pro_player",
+                        data = { roleId = r.id, cost = tCost },
+                        accent = "cyan", openVar = "cyan",
+                        cooldownAfter = 6.0, dismissCooldown = 60.0,
+                    }))
+                    break
+                end
+            end
+        end
+        -- 15b. 签约更高阶职业选手 / 老友破境
+        for _, r in ipairs(P2Data.PRO_ROLES or {}) do
+            local nextP, curP = EsportsClub.GetNextUpgradeForRole(s, r.id)
+            if nextP and cash >= (nextP.cost or 0) + 15000 then
+                local rName, rIcon = pickReporter(s, "tourney")
+                local curBase = (curP and (curP.basePower or curP.power)) or 0
+                local delta = math.max(0, (nextP.power or 0) - curBase)
+                local isAwk = (nextP.isAwaken == true)
+                push(makeCard({
+                    key = "sign_pro_" .. r.id,
+                    dismissKey = "sign_pro_player:" .. r.id,
+                    tier = 2, priority = 3,
+                    tag = rName .. (isAwk and "汇报 · 老友破境" or "汇报 · 转会市场"),
+                    title = isAwk and string.format("让%s「%s」破境？", r.name, nextP.name) or string.format("签下%s「%s」？", r.name, nextP.name),
+                    sub = string.format("花%s，基础战力+%d%s", fmtMoney(nextP.cost), delta, isAwk and "且默契+4" or "（需磨合-12）"),
+                    icon = rIcon,
+                    openLabel = (isAwk and "破境 -" or "签约 -") .. fmtMoney(nextP.cost),
+                    action = "sign_pro_player",
+                    data = { roleId = r.id, playerId = nextP.id, tier = nextP.tier, cost = nextP.cost },
+                    accent = "cyan", openVar = "gold",
+                    cooldownAfter = 6.0, dismissCooldown = 60.0,
+                }))
+                break
+            end
+        end
+        -- 15c. 升级俱乐部基地设施
+        for _, fac in ipairs(P2Data.CLUB_FACILITIES or {}) do
+            local lv = (club and club.facilities and club.facilities[fac.id]) or 0
+            if lv < (fac.maxLv or 5) then
+                local cost = fac.costs[lv + 1] or 0
+                if cash >= cost + 12000 then
+                    local nextPow = (fac.powers[lv + 1] or 0) - ((lv > 0 and fac.powers[lv]) or 0)
+                    local rName, rIcon = pickReporter(s, "hardware")
+                    push(makeCard({
+                        key = "club_fac_" .. fac.id,
+                        dismissKey = "upgrade_club_fac:" .. fac.id,
+                        tier = 2, priority = 4,
+                        tag = rName .. "汇报 · 俱乐部基地",
+                        title = string.format("升级%s至Lv.%d？", fac.name, lv + 1),
+                        sub = string.format("花%s，全队战力+%d冲世界冠军", fmtMoney(cost), nextPow),
+                        icon = rIcon,
+                        openLabel = "升级 -" .. fmtMoney(cost),
+                        action = "upgrade_club_fac",
+                        data = { facId = fac.id, expectedLv = lv, cost = cost },
+                        accent = "cyan", openVar = "cyan",
+                        cooldownAfter = 6.5, dismissCooldown = 65.0,
+                    }))
+                    break
+                end
+            end
         end
     end
 
@@ -1215,6 +1377,24 @@ function CafeGuidance.IsStillValid(s, guide)
         if math.floor(ex.teamTrainLv or 0) ~= d.expectedLv then return false end
         if math.floor(ex.teamTrainLv or 0) >= Expansion.MAX_TRAIN_LV then return false end
         return cash >= math.floor(Expansion.GetTeamTrainCost(s))
+    elseif act == "play_pro_league" then
+        return EsportsClub.CanPlayToday(s) and cash >= math.floor(d.fee or 2000)
+    elseif act == "club_scrim" then
+        return EsportsClub.CanScrimToday(s) and cash >= math.floor(EsportsClub.GetScrimCost(s))
+    elseif act == "club_rehab" then
+        return EsportsClub.CanRehabToday(s) and cash >= math.floor(EsportsClub.GetRehabCost(s))
+    elseif act == "train_pro_player" then
+        return EsportsClub.CanTrainRoleToday(s, d.roleId) and cash >= math.floor(EsportsClub.GetTrainCost(s, d.roleId))
+    elseif act == "sign_pro_player" then
+        local nextP = EsportsClub.GetNextUpgradeForRole(s, d.roleId)
+        return nextP ~= nil and nextP.id == d.playerId and (not d.tier or nextP.tier == d.tier) and cash >= math.floor(nextP.cost or 0)
+    elseif act == "upgrade_club_fac" then
+        local club = EsportsClub.Ensure(s)
+        local fac = EsportsClub.GetFacilityCfg(d.facId)
+        if not club or not fac then return false end
+        local lv = club.facilities[d.facId] or 0
+        if lv ~= d.expectedLv or lv >= (fac.maxLv or 5) then return false end
+        return cash >= math.floor(fac.costs[lv + 1] or 0)
     elseif act == "play_tourney" then
         local ex = p2.expansion or {}
         if not ex.esportsTeam or not Expansion.CanPlayTournamentToday(s) then return false end
@@ -1312,6 +1492,23 @@ function CafeGuidance.Resolve(s, guide, rng, prefs, rt)
         return ok, { submitLb = ok }
     elseif act == "train_team" then
         local ok = Expansion.TrainTeam(s, prefs)
+        return ok, { submitLb = ok }
+    elseif act == "play_pro_league" then
+        return true, { openClubMatch = true }
+    elseif act == "club_scrim" then
+        local ok = EsportsClub.RunScrim(s, prefs)
+        return ok, nil
+    elseif act == "club_rehab" then
+        local ok = EsportsClub.RunRehab(s, prefs)
+        return ok, nil
+    elseif act == "train_pro_player" then
+        local ok = EsportsClub.TrainRole(s, d.roleId, prefs)
+        return ok, { submitLb = ok }
+    elseif act == "sign_pro_player" then
+        local ok = EsportsClub.SignPlayer(s, d.roleId, prefs)
+        return ok, { submitLb = ok }
+    elseif act == "upgrade_club_fac" then
+        local ok = EsportsClub.UpgradeFacility(s, d.facId, prefs)
         return ok, { submitLb = ok }
     elseif act == "play_tourney" then
         local ok = Expansion.PlayTournament(s, rng, prefs)
