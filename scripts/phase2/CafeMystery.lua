@@ -196,13 +196,13 @@ function CafeMystery.Accuse(s, idx)
     m.accusedIdx = idx
     if idx == m.culpritIdx then
         m.solved = true
-        s.cash = (s.cash or 0) + (m.rewardCash or 600)
+        State.AddCompanyCash(s, (m.rewardCash or 600))
         p2.daily.revOther = (p2.daily.revOther or 0) + (m.rewardCash or 600)
         p2.reputation = math.min(5.0, (p2.reputation or 3.0) + (m.rewardRep or 0.08))
         p2.authority = math.min(100, (p2.authority or 15) + (m.rewardAuth or 6))
         p2.mysterySolvedCount = (p2.mysterySolvedCount or 0) + 1
         Audio.Play("wb_bigdrop")
-        State.TriggerCashFx(m.rewardCash or 600, "破案追赃 +¥" .. (m.rewardCash or 600))
+        State.TriggerCashFx(m.rewardCash or 600, "破案追赃 +¥" .. (m.rewardCash or 600), "company")
         State.Toast(string.format("破案！追赃 +¥%d · 威望+%d", m.rewardCash or 600, m.rewardAuth or 6))
         State.AddLog(s, "侦破「" .. m.title .. "」追回¥" .. (m.rewardCash or 600))
         State.Bump(s)
@@ -210,8 +210,8 @@ function CafeMystery.Accuse(s, idx)
     else
         m.failed = true
         local culprit = m.suspects and m.suspects[m.culpritIdx]
-        local comp = math.min(math.max(0, s.cash or 0), 120)
-        s.cash = (s.cash or 0) - comp
+        local comp = math.min(math.max(0, State.GetCompanyCash(s) or 0), 120)
+        State.ChargeCompanyCash(s, comp)
         p2.mysteryDay = s.day or 1
         p2.reputation = math.max(1.0, (p2.reputation or 3.0) - 0.04)
         Audio.Play("wb_alert")

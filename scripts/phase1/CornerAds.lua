@@ -474,13 +474,13 @@ function CornerAds.ClaimP2RivalCounter(s)
 
     if c.acquired then
         local bonus = 1200
-        s.cash = (s.cash or 0) + bonus
+        State.AddCompanyCash(s, bonus)
         p2.daily = p2.daily or {}
         p2.daily.revOther = (p2.daily.revOther or 0) + bonus
         markDirty(s)
         State.Bump(s)
         Audio.Play("wb_cash")
-        State.TriggerCashFx(bonus, "商战宣发补贴 +¥" .. bonus)
+        State.TriggerCashFx(bonus, "商战宣发补贴 +¥" .. bonus, "company")
         State.Toast("星耀馆已被吞并，改发全城口碑推广金 +¥" .. bonus)
         State.AddLog(s, "KOL商战推广改发补贴金 +¥" .. bonus)
         return true, { acquiredFallback = true, cash = bonus }

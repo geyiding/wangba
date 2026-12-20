@@ -490,11 +490,11 @@ function EsportsClub.TrainRole(s, roleId, prefs)
         return false
     end
     local cost = EsportsClub.GetTrainCost(s, roleId)
-    if (s.cash or 0) < cost then
+    if State.GetCompanyCash(s) < cost then
         State.Toast(string.format("特训经费不足，需 ¥%d", cost))
         return false
     end
-    s.cash = s.cash - cost
+    State.ChargeCompanyCash(s, cost)
     club.roleTrain[roleId] = info.trainLv + 1
     club.roleTrainDay[roleId] = curDayOf(s)
     club.synergy = clamp((club.synergy or 55) + 2, 0, 100)
@@ -531,11 +531,11 @@ function EsportsClub.UpgradeRoleTier(s, roleId, prefs)
         return false
     end
     local cost = math.floor(nextOpt.cost or 0)
-    if (s.cash or 0) < cost then
+    if State.GetCompanyCash(s) < cost then
         State.Toast(string.format("资金不足，需 ¥%d", cost))
         return false
     end
-    s.cash = s.cash - cost
+    State.ChargeCompanyCash(s, cost)
     club.rosterTier[roleId] = nextOpt.tier
     if nextOpt.isAwaken then
         club.synergy = clamp((club.synergy or 55) + 4, 0, 100)
@@ -583,11 +583,11 @@ function EsportsClub.RunScrim(s, prefs)
         return false
     end
     local cost = EsportsClub.GetScrimCost(s)
-    if (s.cash or 0) < cost then
+    if State.GetCompanyCash(s) < cost then
         State.Toast(string.format("训练赛经费不足，需 ¥%d", cost))
         return false
     end
-    s.cash = s.cash - cost
+    State.ChargeCompanyCash(s, cost)
     club.scrimDay = curDayOf(s)
     local trLv = club.facilities.training or 0
     local recLv = club.facilities.recovery or 0
@@ -624,11 +624,11 @@ function EsportsClub.RunRehab(s, prefs)
         return false
     end
     local cost = EsportsClub.GetRehabCost(s)
-    if (s.cash or 0) < cost then
+    if State.GetCompanyCash(s) < cost then
         State.Toast(string.format("理疗经费不足，需 ¥%d", cost))
         return false
     end
-    s.cash = s.cash - cost
+    State.ChargeCompanyCash(s, cost)
     club.rehabDay = curDayOf(s)
     local recLv = club.facilities.recovery or 0
     local formGain = 26 + recLv * 5
@@ -667,11 +667,11 @@ function EsportsClub.UpgradeFacility(s, facId, prefs)
         return false
     end
     local cost = math.floor(fac.costs[curLv + 1] or 0)
-    if (s.cash or 0) < cost then
+    if State.GetCompanyCash(s) < cost then
         State.Toast(string.format("设施升级资金不足，需 ¥%d", cost))
         return false
     end
-    s.cash = s.cash - cost
+    State.ChargeCompanyCash(s, cost)
     club.facilities[facId] = curLv + 1
     s.p2.authority = math.min(100, (s.p2.authority or 15) + 3)
     local okEx, Expansion = pcall(require, "phase2/Expansion")
@@ -894,11 +894,11 @@ function EsportsClub.PrepareMatch(s, leagueId, tacticId, banId, rng)
     local winProb, info = EsportsClub.EstimateWinProb(s, lg.id, tacticId, banId)
     local stageCfg = info.stageCfg
     local fee = EsportsClub.GetStageFee(lg, info.stageIdx)
-    if (s.cash or 0) < fee then
+    if State.GetCompanyCash(s) < fee then
         State.Toast(string.format("赛事费用不足，需 ¥%d", fee))
         return nil
     end
-    s.cash = s.cash - fee
+    State.ChargeCompanyCash(s, fee)
     s.p2.expansion.lastTourneyDay = curDayOf(s)
 
     local bo = (stageCfg and stageCfg.bo) or 3
@@ -1019,7 +1019,7 @@ function EsportsClub.CommitMatch(s, matchData, prefs)
     if matchData.won then
         club.totalWins = (club.totalWins or 0) + 1
         club.synergy = clamp((club.synergy or 55) + 3, 0, 100)
-        s.cash = (s.cash or 0) + (matchData.prize or 0)
+        State.AddCompanyCash(s, (matchData.prize or 0))
 
         if matchData.isFinal then
             local firstCup = not (club.cupsWon[matchData.leagueId] == true)
@@ -1101,7 +1101,7 @@ function EsportsClub.CommitMatch(s, matchData, prefs)
         if matchData.isWorlds then ex.superStreak = 0 end
         club.leagueProgress[matchData.leagueId] = 1
         club.synergy = clamp((club.synergy or 55) - 2, 0, 100)
-        s.cash = (s.cash or 0) + (matchData.prize or 0)
+        State.AddCompanyCash(s, (matchData.prize or 0))
         p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.01)
         Audio.Play("wb_alert")
         State.Toast(string.format("%s止步(%s)，已重置轮次待明日重战", matchData.stageName, matchData.finalScore))

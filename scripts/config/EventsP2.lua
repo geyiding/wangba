@@ -1,6 +1,8 @@
 -- ============================================================================
 -- EventsP2: 第二阶段（老板篇）60 个运营/合规/客群/竞争事件池
 -- ============================================================================
+local State = require("core/State")
+
 local EventsP2 = {}
 
 local CORE = {
@@ -117,7 +119,7 @@ local CORE = {
                 cond = function(s)
                     local Expansion = require("phase2/Expansion")
                     local tier = Expansion.GetTournamentTier(s)
-                    return Expansion.CanPlayTournamentToday(s) and (s.cash or 0) >= (tier.fee or 1500)
+                    return Expansion.CanPlayTournamentToday(s) and State.GetCompanyCash(s) >= (tier.fee or 1500)
                 end,
                 fx = { playTourney = true },
                 toast = "出征城市赛！",

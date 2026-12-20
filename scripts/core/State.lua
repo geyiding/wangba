@@ -413,14 +413,16 @@ function State.New(originCfg, ngPlusMeta)
         pandian = {
             unlocked = false,
             investigated = { ledger = false, pcs = false, xiaoliu = false, lease = false },
-            askPrice = 500000,
-            minPrice = 380000,
-            downPayment = 52800,
-            negotiatedPrice = 500000,
-            negotiatedDown = 52800,
-            pricePerShare = 4800,
-            managerTargetCost = 52800,
-            bossTargetCost = 244800,
+            askPrice = 1000000,
+            minPrice = 700000,
+            downPayment = 180000,
+            negotiatedPrice = 1000000,
+            negotiatedDown = 180000,
+            pricePerShare = 6000, -- 1%交易价=网吧参考估值60%（本次接手股份按约60%折让，不拿估值当成交价）
+            marketPricePerShare = 10000,
+            valuationModel = 2,    -- 估值口径版本，用于安全升级旧存档
+            managerTargetCost = 180000,
+            bossTargetCost = 306000,
             sharePct = 0,
             totalInvested = 0,
             dividendDays = 0,
@@ -499,6 +501,8 @@ function State.New(originCfg, ngPlusMeta)
             xp = 0,
             xpNeed = 300,
             reputation = 3.2,
+            companyCash = 0,        -- 二阶段网吧公司经营现金；个人现金仍使用顶层 cash
+            financeMigrated = false,
             memberLiability = 0,
             memberTier = 1,        -- 1: 普通, 2: 银卡, 3: 金卡
             promoRecharge = false,
@@ -667,7 +671,9 @@ end
 
 function State.Migrate(raw)
     if type(raw) ~= "table" then return nil end
-    local base = State.New()
+    local s = State.New()
+    local hasFinanceMarker = type(raw.p2) == "table" and raw.p2.financeMigrated == true
+    local hasValuationModel = type(raw.pandian) == "table" and raw.pandian.valuationModel == 2
     local function merge(dst, src)
         for k, v in pairs(src) do
             if type(v) == "table" and type(dst[k]) == "table" then
@@ -682,7 +688,8 @@ function State.Migrate(raw)
             end
         end
     end
-    merge(base, raw)
+    merge(s, raw)
+    local base = s
     base.version = State.VERSION
     if base.p1 then
         if base.p1.sleepKind == "bath" then base.p1.sleepKind = "hotel" end
@@ -1150,6 +1157,27 @@ function State.Migrate(raw)
             ab2.lastP2AdKey = type(ab2.lastP2AdKey) == "string" and ab2.lastP2AdKey or ""
         end
     end
+    if base.phase == 2 and base.p2 then
+        if not hasFinanceMarker then
+            local legacyCash = tonumber(base.cash) or 0
+            if legacyCash > 0 then
+                -- 旧档混合余额按75%公司周转、25%个人储蓄拆分，两者相加严格等于原余额，不凭空发钱。
+                local company = math.floor(legacyCash * 0.75 + 0.5)
+                base.p2.companyCash = company
+                base.cash = legacyCash - company
+            else
+                -- 旧档透支继续留在公司账，保留经营破产风险。
+                base.p2.companyCash = legacyCash
+                base.cash = 0
+            end
+            base.p2.financeMigrated = true
+        else
+            base.p2.companyCash = tonumber(base.p2.companyCash) or 0
+            base.cash = tonumber(base.cash) or 0
+        end
+    elseif base.p2 then
+        base.p2.companyCash = tonumber(base.p2.companyCash) or 0
+    end
     if base.pandian then
         local pd = base.pandian
         pd.investigated = pd.investigated or { ledger = false, pcs = false, xiaoliu = false, lease = false }
@@ -1160,16 +1188,28 @@ function State.Migrate(raw)
             pd.debtLeft = 0
             pd.completed = true
             pd.bossPromoted = true
-        elseif base.phase == 1 and (tonumber(pd.askPrice) or 0) < 300000 then
-            pd.askPrice = 500000
-            pd.negotiatedPrice = math.max(380000, (tonumber(pd.negotiatedPrice) or 500000))
         end
-        pd.askPrice = math.max(380000, tonumber(pd.askPrice) or 500000)
-        pd.minPrice = tonumber(pd.minPrice) or 380000
-        pd.negotiatedPrice = math.max(pd.minPrice, tonumber(pd.negotiatedPrice) or pd.askPrice)
-        pd.pricePerShare = tonumber(pd.pricePerShare) or math.floor(pd.negotiatedPrice / 100)
-        pd.managerTargetCost = tonumber(pd.managerTargetCost) or (30 * pd.pricePerShare)
-        pd.bossTargetCost = tonumber(pd.bossTargetCost) or (51 * pd.pricePerShare)
+        if not hasValuationModel then
+            -- 旧版50万基准 -> 新版100万基准：保留旧档已累计涨幅的60%，压低封顶避免更高复利制造长期追不上。
+            local oldBase = tonumber(pd.askPrice) or 500000
+            local oldDrift = math.max(0, oldBase - 500000)
+            local retainedDrift = math.min(300000, math.floor(oldDrift * 0.60 + 0.5))
+            local oldNeg = tonumber(pd.negotiatedPrice) or oldBase
+            local oldDiscount = math.max(0, oldBase - oldNeg)
+            pd.askPrice = 1000000 + retainedDrift
+            pd.negotiatedPrice = math.max(700000 + retainedDrift, pd.askPrice - oldDiscount)
+            pd.minPrice = 700000
+            pd.valuationDrift = retainedDrift
+            pd.valuationModel = 2
+        end
+        pd.askPrice = 1000000 + math.max(0, math.min(300000, math.floor(tonumber(pd.valuationDrift) or 0)))
+        pd.valuationDrift = math.max(0, math.min(300000, pd.askPrice - 1000000))
+        pd.minPrice = 700000
+        pd.negotiatedPrice = math.max(700000 + pd.valuationDrift, math.min(pd.askPrice, tonumber(pd.negotiatedPrice) or pd.askPrice))
+        pd.marketPricePerShare = math.max(1, math.floor(pd.negotiatedPrice / 100))
+        pd.pricePerShare = math.max(1, math.floor(pd.negotiatedPrice * 0.60 / 100 + 0.5))
+        pd.managerTargetCost = 30 * pd.pricePerShare
+        pd.bossTargetCost = 51 * pd.pricePerShare
         pd.downPayment = tonumber(pd.downPayment) or pd.managerTargetCost
         pd.negotiatedDown = tonumber(pd.negotiatedDown) or pd.managerTargetCost
         pd.totalInvested = tonumber(pd.totalInvested) or (pd.sharePct * pd.pricePerShare)
@@ -1179,7 +1219,6 @@ function State.Migrate(raw)
         pd.lastTickDay = math.floor(tonumber(pd.lastTickDay) or 0)
         pd.lastDividendDay = math.floor(tonumber(pd.lastDividendDay) or 0)
         pd.lastDividendAmt = tonumber(pd.lastDividendAmt) or 0
-        pd.valuationDrift = math.max(0, math.min(240000, math.floor(tonumber(pd.valuationDrift) or 0)))
         pd.lastValDay = math.max(1, math.floor(tonumber(pd.lastValDay) or 1))
         pd.lastValDelta = math.max(0, math.floor(tonumber(pd.lastValDelta) or 0))
         pd.lastValPct = tonumber(pd.lastValPct) or 0
@@ -1225,7 +1264,11 @@ function State.ProgressScore(s)
         score = score + 200000 + (s.p2.cafeDay or 0) * 500 + (s.p2.level or 1) * 2000
         score = score + ((s.p2.expansion and s.p2.expansion.branches) or 1) * 25000
     end
-    score = score + math.floor(math.max(0, s.cash or 0))
+    if s.phase == 2 then
+        score = score + math.floor(math.max(0, State.TotalAssets(s))) + math.floor(math.max(0, State.GetCompanyCash(s)))
+    else
+        score = score + math.floor(math.max(0, s.cash or 0))
+    end
     return score
 end
 
@@ -1296,7 +1339,9 @@ function State.TotalAssets(s)
     end
     local equityVal = 0
     if s.pandian and (s.pandian.sharePct or 0) > 0 then
-        local pxPerPct = s.pandian.pricePerShare or math.floor((s.pandian.negotiatedPrice or 500000) / 100)
+        -- 个人资产按股权参考市值计量，而不是按老王让利后的买入成本计量。
+        local pxPerPct = s.pandian.marketPricePerShare
+            or math.floor((s.pandian.askPrice or s.pandian.negotiatedPrice or 1000000) / 100)
         equityVal = (s.pandian.sharePct or 0) * pxPerPct
     end
     return math.max(0, (s.cash or 0) + cardBal + pendingSum + goldVal + holdingsVal + bagVal + vaultVal + equityVal - loanOwed)
@@ -1341,6 +1386,59 @@ function State.RecordAssetSnapshot(s)
             table.remove(hist, 1)
         end
     end
+end
+
+function State.GetCash(s)
+    if not s then return 0 end
+    return s.phase == 2 and State.GetCompanyCash(s) or (tonumber(s.cash) or 0)
+end
+
+function State.GetCompanyCash(s)
+    if not s or not s.p2 then return 0 end
+    return tonumber(s.p2.companyCash) or 0
+end
+
+function State.CanSpendCompanyCash(s, amount)
+    local cost = math.max(0, tonumber(amount) or 0)
+    return State.GetCompanyCash(s) >= cost
+end
+
+function State.AddCompanyCash(s, amount)
+    if not s or not s.p2 then return false end
+    s.p2.companyCash = State.GetCompanyCash(s) + (tonumber(amount) or 0)
+    return true
+end
+
+function State.SetCompanyCash(s, amount)
+    if not s or not s.p2 then return false end
+    s.p2.companyCash = tonumber(amount) or 0
+    return true
+end
+
+function State.SpendCompanyCash(s, amount)
+    if not s or not s.p2 then return false end
+    local cost = math.max(0, tonumber(amount) or 0)
+    if not State.CanSpendCompanyCash(s, cost) then return false end
+    s.p2.companyCash = State.GetCompanyCash(s) - cost
+    return true
+end
+
+-- 强制经营支出（工资、租金等）允许账面透支，供宽限期/破产系统处理。
+function State.ChargeCompanyCash(s, amount)
+    if not s or not s.p2 then return false end
+    s.p2.companyCash = State.GetCompanyCash(s) - (tonumber(amount) or 0)
+    return true
+end
+
+-- 承接第一阶段由老板个人资金支付的股份认购：新公司只建立一次运营周转金。
+function State.InitializeCompanyCash(s, openingCash)
+    if not s or not s.p2 or s.p2.financeMigrated == true then return false end
+    local capital = math.max(0, math.floor(tonumber(openingCash) or 0))
+    capital = math.min(capital, math.max(0, tonumber(s.cash) or 0))
+    s.cash = (tonumber(s.cash) or 0) - capital
+    s.p2.companyCash = capital
+    s.p2.financeMigrated = true
+    return capital
 end
 
 function State.GetHeldDeposits(s)
@@ -1906,7 +2004,7 @@ function State.ClearRuntime()
     State.runtime.logs = {}
 end
 
-function State.TriggerCashFx(amount, label)
+function State.TriggerCashFx(amount, label, account)
     local amt = math.floor((tonumber(amount) or 0) + 0.5)
     if amt <= 0 then return end
     local q = State.runtime.cashFxQueue
@@ -1914,6 +2012,7 @@ function State.TriggerCashFx(amount, label)
     q[#q + 1] = {
         amount = amt,
         label = label or string.format("+¥%d 到账!", amt),
+        account = account or "company", -- 二阶段默认公司账；个人到账需显式传 personal
     }
 end
 

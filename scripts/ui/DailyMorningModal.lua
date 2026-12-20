@@ -650,7 +650,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
         flexShrink = 0, whiteSpace = "nowrap",
     }
     refs.valLbl = UI.Label {
-        text = "估值48万", fontSize = 11, color = UITheme.C.cyan,
+        text = "估值100万", fontSize = 11, color = UITheme.C.cyan,
         flexGrow = 1, flexBasis = 0, minWidth = 0, textAlign = "right", whiteSpace = "nowrap", overflow = "hidden",
     }
     local closeBtn = UITheme.Button {
@@ -696,7 +696,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
         width = "100%", height = 18, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.valSubLbl = UI.Label {
-        text = "今日1%干股¥4800", fontSize = 11, color = UITheme.C.cyan,
+        text = "1%老股约¥6000", fontSize = 11, color = UITheme.C.cyan,
         width = "100%", height = 17, whiteSpace = "nowrap", overflow = "hidden",
     }
     local trendBanner = UI.Panel {
@@ -1047,8 +1047,8 @@ function DailyMorningModal.Refresh()
     local dl = DailyLucky.Ensure(s)
     local tr = DailyLucky.GetTrend(s)
     local pd = s.pandian or {}
-    local valTotal = floor(pd.negotiatedPrice or pd.askPrice or 500000)
-    local pricePer = floor(pd.pricePerShare or floor(valTotal / 100))
+    local valTotal = floor(pd.negotiatedPrice or pd.askPrice or 1000000)
+    local pricePer = floor(pd.pricePerShare or floor(valTotal * 0.60 / 100))
     local dayNum = max(1, floor(tonumber(s.day) or 1))
 
     refs.titleLbl:SetText(string.format("极速早报 · 第%d天", dayNum))
@@ -1081,10 +1081,10 @@ function DailyMorningModal.Refresh()
         refs.valSubLbl:SetText("【头版】" .. tostring(clubHead.title))
         refs.valSubLbl:SetFontColor(UITheme.C.gold)
     elseif (pd.lastValDelta or 0) > 0 then
-        refs.valSubLbl:SetText(string.format("每股¥%d(今涨+¥%d)·已持%d%%", pricePer, pd.lastValDelta, myPct))
+        refs.valSubLbl:SetText(string.format("1%%老股¥%d(今涨+¥%d)·已持%d%%", pricePer, pd.lastValDelta or 0, myPct))
         refs.valSubLbl:SetFontColor(UITheme.C.cyan)
     else
-        refs.valSubLbl:SetText(string.format("当前1%%网吧干股 ¥%d · 已持%d%%", pricePer, myPct))
+        refs.valSubLbl:SetText(string.format("当前1%%网吧老股 ¥%d · 已持%d%%", pricePer, myPct))
         refs.valSubLbl:SetFontColor(UITheme.C.cyan)
     end
 

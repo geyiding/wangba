@@ -1398,7 +1398,11 @@ function HandleUpdate(eventType, eventData)
         cx, cy = HudP1.GetCashTarget()
     end
     local hrRef = (sNow and sNow.phase == 1) and math.max(15, State.EstimateIncomePerHour(sNow)) or 80
-    CashFxOverlay.Update(dt, cx, cy, hrRef)
+    local px, py = nil, nil
+    if sNow and sNow.phase == 2 and HudP2.GetPersonalCashTarget then
+        px, py = HudP2.GetPersonalCashTarget()
+    end
+    CashFxOverlay.Update(dt, cx, cy, hrRef, px and { px, py } or nil)
     local ltx, lty = PcDesktopModal.GetCoinTarget()
     if not ltx then ltx, lty = cx, cy end
     local pcExclusive = IsPcDesktopExclusive()

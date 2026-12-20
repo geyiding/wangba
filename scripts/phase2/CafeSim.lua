@@ -131,7 +131,7 @@ function CafeSim.UpdateTasks(s)
         end
         if not t.done and t.cur >= t.target then
             t.done = true
-            s.cash = s.cash + t.reward
+            State.AddCompanyCash(s, t.reward)
             s.p2.xp = (s.p2.xp or 0) + 45
             s.p2.reputation = math.min(5.0, (s.p2.reputation or 3.0) + 0.04)
             State.Toast(string.format("完成今日任务「%s」+¥%d · 口碑↑！", t.text, t.reward))
@@ -189,11 +189,11 @@ function CafeSim.BuyUpgrade(s, key)
                 return false
             end
             local cost = u.costs[cur + 1] or 99999
-            if s.cash < cost then
+            if State.GetCompanyCash(s) < cost then
                 State.Toast("资金不足 ¥" .. cost)
                 return false
             end
-            s.cash = s.cash - cost
+            State.ChargeCompanyCash(s, cost)
             p2.upgrades[key] = cur + 1
             p2.upgradesDone = (p2.upgradesDone or 0) + 1
             p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.08)
@@ -221,11 +221,11 @@ function CafeSim.UnlockZone(s, zoneKey)
     end
     for _, z in ipairs(P2Data.ZONES) do
         if z.key == zoneKey then
-            if s.cash < z.cost then
+            if State.GetCompanyCash(s) < z.cost then
                 State.Toast("扩建分区需要 ¥" .. z.cost)
                 return false
             end
-            s.cash = s.cash - z.cost
+            State.ChargeCompanyCash(s, z.cost)
             p2.zones[zoneKey] = true
             p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.12)
             CafeSim.GainXP(s, 140)
@@ -324,11 +324,11 @@ function CafeSim.HireStaff(s, candId)
             local isFreeRetain = (c.id == "suwanqing_mgr" and p2.suwanqingRetained)
             local signFee = isFreeRetain and 0 or (c.wage * 2)
             local realWage = isFreeRetain and 0 or c.wage
-            if s.cash < signFee then
+            if State.GetCompanyCash(s) < signFee then
                 State.Toast("入职签字费需 ¥" .. signFee)
                 return false
             end
-            s.cash = s.cash - signFee
+            State.ChargeCompanyCash(s, signFee)
             p2.staff[#p2.staff + 1] = {
                 id = c.id, name = c.name, role = c.role, wage = realWage, skill = c.skill, morale = 85, retained = isFreeRetain,
             }
@@ -366,11 +366,11 @@ function CafeSim.RestockBar(s, goodKey)
     local p2 = s.p2
     for _, g in ipairs(P2Data.BAR_GOODS) do
         if g.key == goodKey then
-            if s.cash < g.cost then
+            if State.GetCompanyCash(s) < g.cost then
                 State.Toast("进货款不足 ¥" .. g.cost)
                 return false
             end
-            s.cash = s.cash - g.cost
+            State.ChargeCompanyCash(s, g.cost)
             p2.barStock[goodKey] = (p2.barStock[goodKey] or 0) + g.batch
             p2.daily.costStock = (p2.daily.costStock or 0) + g.cost
             Audio.Play("wb_click")
@@ -442,7 +442,7 @@ function CafeSim.RestockQuote(s)
     local p2 = s and s.p2
     if not p2 then return false, 0, 0, false, {} end
     local needList, discCost, refillAll = collectRestockNeedList(p2)
-    return (s.cash or 0) >= discCost, discCost, #needList, refillAll, needList
+    return State.GetCompanyCash(s) >= discCost, discCost, #needList, refillAll, needList
 end
 
 function CafeSim.RestockAll(s, silent)
@@ -453,7 +453,7 @@ function CafeSim.RestockAll(s, silent)
         if not silent then State.Toast("一键补齐批发款不足 ¥" .. discCost) end
         return false
     end
-    s.cash = s.cash - discCost
+    State.ChargeCompanyCash(s, discCost)
     p2.barStock = p2.barStock or {}
     for _, g in ipairs(needList) do
         p2.barStock[g.key] = (p2.barStock[g.key] or 0) + g.batch
@@ -554,11 +554,11 @@ function CafeSim.OpenHardwareBox(s, boxId, rng)
         if b.id == boxId then box = b; break end
     end
     if not box then return nil, "无此批次" end
-    if (s.cash or 0) < box.cost then
+    if State.GetCompanyCash(s) < box.cost then
         State.Toast("采购资金不足 ¥" .. box.cost)
         return nil, "资金不足"
     end
-    s.cash = s.cash - box.cost
+    State.ChargeCompanyCash(s, box.cost)
     p2.hardBoxDayCount = (p2.hardBoxDayCount or 0) + 1
     local insp = p2.boxInspect and p2.boxInspect[boxId]
     local band = (insp and insp.day == (s.day or 1)) and insp.band or nil
@@ -641,11 +641,11 @@ function CafeSim.GrantFreeHardwareBox(s, boxId, rng)
     end
 
     local cashOut = drop.sellCash or 3350
-    s.cash = (s.cash or 0) + cashOut
+    State.AddCompanyCash(s, cashOut)
     p2.daily = p2.daily or {}
     p2.daily.revOther = (p2.daily.revOther or 0) + cashOut
     Audio.Play("wb_cash")
-    State.TriggerCashFx(cashOut, "免费显卡批直售 +¥" .. cashOut)
+    State.TriggerCashFx(cashOut, "免费显卡批直售 +¥" .. cashOut, "company")
     State.Toast(string.format("机房已有待处置硬件，免费「%s」已直接折现 +¥%d", drop.name, cashOut))
     State.AddLog(s, string.format("批发商赠送【%s】直接折现 +¥%d", drop.name, cashOut))
     State.Bump(s)
@@ -675,11 +675,11 @@ function CafeSim.ResolveHardwareBox(s, mode)
         end
     end
     local cashOut = pb.sellCash or 800
-    s.cash = (s.cash or 0) + cashOut
+    State.AddCompanyCash(s, cashOut)
     p2.daily.revOther = (p2.daily.revOther or 0) + cashOut
     p2.pendingBox = nil
     Audio.Play("wb_cash")
-    State.TriggerCashFx(cashOut, "硬件折现 +¥" .. cashOut)
+    State.TriggerCashFx(cashOut, "硬件折现 +¥" .. cashOut, "company")
     State.Toast(string.format("「%s」二手转出 +¥%d", pb.name, cashOut))
     State.Bump(s)
     return true, "sold"
@@ -693,11 +693,11 @@ function CafeSim.RunMarketing(s, campId)
                 State.Toast(string.format("会员充值活动冷却中，还需 %d 天后可再次开启", p2.promoRechargeCd))
                 return false
             end
-            if m.cost > 0 and s.cash < m.cost then
+            if m.cost > 0 and State.GetCompanyCash(s) < m.cost then
                 State.Toast("活动预算不足 ¥" .. m.cost)
                 return false
             end
-            s.cash = s.cash - m.cost
+            State.ChargeCompanyCash(s, m.cost)
             if campId == "license" then
                 p2.licensed = true
                 p2.licenseDays = (p2.licenseDays or 0) + m.days
@@ -707,7 +707,7 @@ function CafeSim.RunMarketing(s, campId)
                 p2.promoRecharge = true
                 p2.promoRechargeCd = m.days or 7
                 local bonusCash = 1200 + math.floor(p2.reputation * 300)
-                s.cash = s.cash + bonusCash
+                State.AddCompanyCash(s, bonusCash)
                 p2.daily.revRecharge = (p2.daily.revRecharge or 0) + bonusCash
                 p2.memberLiability = (p2.memberLiability or 0) + math.floor(bonusCash * 0.30)
                 State.Toast(string.format("预付充100送30！收现 +¥%d（新增负债 +¥%d，冷却%d天）", bonusCash, math.floor(bonusCash * 0.30), p2.promoRechargeCd))
@@ -749,7 +749,7 @@ function CafeSim.ClaimCheckin(s, dateStr)
     for _, item in ipairs(P2Data.CHECKIN_REWARDS) do
         if item.day == p2.checkinStreak then rw = item; break end
     end
-    s.cash = s.cash + rw.cash
+    State.AddCompanyCash(s, rw.cash)
     if rw.rep then
         p2.reputation = math.min(5.0, p2.reputation + rw.rep)
     end
@@ -791,10 +791,10 @@ function CafeSim.CollectBubble(s, bubbleId, rng)
         if b.id == bubbleId then
             table.remove(bs, i)
             if b.kind == "coin" then
-                s.cash = s.cash + b.amount
+                State.AddCompanyCash(s, b.amount)
                 s.p2.daily.revOther = (s.p2.daily.revOther or 0) + b.amount
                 Audio.Play("wb_cash")
-                State.TriggerCashFx(b.amount, (b.label or "收银") .. " +¥" .. b.amount)
+                State.TriggerCashFx(b.amount, (b.label or "收银") .. " +¥" .. b.amount, "company")
                 State.Float((b.label or "收银") .. " +¥" .. b.amount, "amber")
                 local fmt = b.toastFmt or "柜台结账收银 +¥%d"
                 State.Toast(string.format(fmt, b.amount))
@@ -811,8 +811,8 @@ function CafeSim.CollectBubble(s, bubbleId, rng)
                 State.Bump(s)
                 return true, "mystery"
             elseif b.kind == "alert" then
-                local cost = math.min(math.max(0, s.cash or 0), b.fixCost or 20)
-                if cost > 0 then s.cash = s.cash - cost end
+                local cost = math.min(math.max(0, State.GetCompanyCash(s) or 0), b.fixCost or 20)
+                if cost > 0 then State.ChargeCompanyCash(s, cost) end
                 local cs = s.p2.daily and s.p2.daily.complaints
                 if cs then
                     for ci = #cs, 1, -1 do
@@ -849,8 +849,8 @@ function CafeSim.ResolveComplaint(s, idx, expectedTitle)
             end
         end
     end
-    local cost = math.min(math.max(0, s.cash or 0), c.fixCost or 30)
-    s.cash = s.cash - cost
+    local cost = math.min(math.max(0, State.GetCompanyCash(s) or 0), c.fixCost or 30)
+    State.ChargeCompanyCash(s, cost)
     s.p2.reputation = math.min(5.0, s.p2.reputation + 0.04)
     Audio.Play("wb_click")
     State.Toast("赔礼安抚「" .. c.title .. "」(-¥" .. cost .. "，口碑+0.04★)")
@@ -964,7 +964,7 @@ function CafeSim.StepHour(s, rng)
     local brandLv = math.max(0, math.floor((p2.expansion and p2.expansion.brandLv) or 0))
     local brandMul = (1.0 + brandLv * 0.04) * dailyRev
     cashSeat = math.floor(cashSeat * brandMul + 0.5)
-    s.cash = s.cash + cashSeat
+    State.AddCompanyCash(s, cashSeat)
     p2.daily.revSeat = (p2.daily.revSeat or 0) + cashSeat
 
     -- 水吧消耗（高毛利）
@@ -990,7 +990,7 @@ function CafeSim.StepHour(s, rng)
     p2.barStock.meals = (p2.barStock.meals or 0) - mSold
     barSales = math.floor((barSales + mSold * 16) * brandMul + 0.5)
 
-    s.cash = s.cash + barSales
+    State.AddCompanyCash(s, barSales)
     p2.daily.revBar = (p2.daily.revBar or 0) + barSales
 
     -- 场景互动气泡生成（前台买单气泡 / 神秘奇案气泡 / 投诉气泡）
@@ -1035,7 +1035,7 @@ function CafeSim.FinishDay(s, rng)
             end
         end
         if autoCollect > 0 then
-            s.cash = s.cash + autoCollect
+            State.AddCompanyCash(s, autoCollect)
             d.revOther = (d.revOther or 0) + autoCollect
         end
     end
@@ -1059,7 +1059,7 @@ function CafeSim.FinishDay(s, rng)
     if halo and (halo.sponsorDaily or 0) > 0 then
         passive = passive + halo.sponsorDaily
     end
-    s.cash = s.cash + passive
+    State.AddCompanyCash(s, passive)
     d.revOther = (d.revOther or 0) + passive
 
     -- 每日固定支出：房租摊销 + 工资(含职业战队日薪) + 维修 + 水电 + 老王分成
@@ -1077,7 +1077,7 @@ function CafeSim.FinishDay(s, rng)
 
     local totalCost = rent + wages + repair + util
     d.costRent, d.costWage, d.costRepair, d.costUtil = rent, wages, repair, util
-    s.cash = s.cash - totalCost
+    State.ChargeCompanyCash(s, totalCost)
 
     local grossRev = (d.revSeat or 0) + (d.revBar or 0) + (d.revOther or 0)
     local netProfit = grossRev - totalCost
@@ -1088,7 +1088,7 @@ function CafeSim.FinishDay(s, rng)
     local cutRate = PanDian.GetLaoWangCutRate(s)
     if cutRate > 0 and netProfit > 0 then
         ownerCut = math.floor(netProfit * cutRate)
-        s.cash = s.cash - ownerCut
+        State.ChargeCompanyCash(s, ownerCut)
     end
     d.costOwnerCut = ownerCut
     d.costDebt = ownerCut
@@ -1177,13 +1177,13 @@ function CafeSim.FinishDay(s, rng)
     while #p2.reportHistory > 7 do table.remove(p2.reportHistory, 1) end
 
     -- 现金健康度：转负时给 2 天欠费宽限期并预警，避免玩家毫无防备直接进破产结局
-    if s.cash < 0 then
+    if State.GetCompanyCash(s) < 0 then
         p2.overdraftDays = (p2.overdraftDays or 0) + 1
         if p2.overdraftDays <= 2 then
             local left = 3 - p2.overdraftDays
-            State.Toast(string.format("资金已透支 ¥%d！%s", math.floor(-s.cash),
+            State.Toast(string.format("资金已透支 ¥%d！%s", math.floor(-State.GetCompanyCash(s)),
                 left > 0 and ("还剩 " .. left .. " 个营业日筹钱，否则将被清退") or "明日再不还清将被清退"))
-            State.AddLog(s, string.format("资金透支 ¥%d（宽限第%d天）", math.floor(-s.cash), p2.overdraftDays))
+            State.AddLog(s, string.format("资金透支 ¥%d（宽限第%d天）", math.floor(-State.GetCompanyCash(s)), p2.overdraftDays))
             Audio.Play("wb_alert")
         end
     else
@@ -1194,8 +1194,8 @@ function CafeSim.FinishDay(s, rng)
         p2.overdraftDays = 0
     end
     -- 现金偏低（但仍为正）提前提示，让玩家有时间调整定价/裁员
-    if s.cash >= 0 and s.cash < 300 and p2.cafeDay >= 2 then
-        State.Toast(string.format("账面仅剩 ¥%d，注意控制成本", math.floor(s.cash)))
+    if State.GetCompanyCash(s) >= 0 and State.GetCompanyCash(s) < 300 and p2.cafeDay >= 2 then
+        State.Toast(string.format("账面仅剩 ¥%d，注意控制成本", math.floor(State.GetCompanyCash(s))))
     end
     local Expansion = require("phase2/Expansion")
     if Expansion.CheckGraduation(s, SaveService and SaveService.prefs) then

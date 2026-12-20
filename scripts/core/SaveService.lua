@@ -352,6 +352,7 @@ function SaveService.PeekLocalSummary()
     return {
         day = loaded.day or 1,
         cash = loaded.cash or 0,
+        companyCash = State.GetCompanyCash(loaded),
         cardBalance = (loaded.p1 and loaded.p1.cardBalance) or 0,
         phase = loaded.phase or 1,
         originId = loaded.originId or "street",

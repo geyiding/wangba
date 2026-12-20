@@ -262,7 +262,7 @@ function PanDianGoalModal.Refresh()
 
     if refs.heroTitleLbl then
         local driftTag = ((pd.lastValDelta or 0) > 0) and string.format(" (今▲+¥%d)", pd.lastValDelta) or ""
-        refs.heroTitleLbl:SetText(string.format("估值%s·每1%%%s%s", fmtWanShort(valTotal), fmtWanShort(pricePer), driftTag))
+        refs.heroTitleLbl:SetText(string.format("网吧估值%s · 1%%老股%s%s", fmtWanShort(valTotal), fmtWanShort(pricePer), driftTag))
     end
     if refs.heroSubLbl then
         if sharePct >= 100 then
@@ -284,6 +284,10 @@ function PanDianGoalModal.Refresh()
 
     if refs.shareValLbl then
         refs.shareValLbl:SetText(string.format("%d%%", sharePct))
+    end
+    if refs.walletLbl then
+        local companyCash = s.phase == 2 and State.GetCompanyCash(s) or 0
+        refs.walletLbl:SetText(string.format("个人现金 %s · 公司公账 %s", UITheme.FormatCash(s.cash or 0), UITheme.FormatCash(companyCash)))
     end
     if refs.divNextLbl then
         if sharePct <= 0 then
@@ -353,6 +357,7 @@ function PanDianGoalModal.Refresh()
     -- 3 枚认购快捷按钮
     local avail = math.max(0, 100 - sharePct)
     local cash = s.cash or 0
+    local personalCash = math.floor(tonumber(s.cash) or 0)
     if refs.btnBuy1 then
         if avail <= 0 then
             refs.btnBuy1:SetLabel("已满股")
@@ -445,7 +450,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
 
     -- 主视觉横幅
     refs.heroTitleLbl = UI.Label {
-        text = "网吧估值 ¥50万 · 每1% ¥5.0k", fontSize = 12, fontWeight = "bold",
+        text = "网吧估值 ¥100万 · 1%老股约¥6.0k", fontSize = 12, fontWeight = "bold",
         color = UITheme.C.gold, width = "100%", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.heroSubLbl = UI.Label {
@@ -475,6 +480,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
     refs.divNextLbl = UI.Label {
         text = "买1%即享5日分红", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap",
     }
+    refs.walletLbl = UI.Label { text = "个人现金 ¥0 · 公司公账 ¥0", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.progBar = PanDianProgressBar { width = "100%", height = 16 }
     refs.gapLbl = UI.Label {
         text = "差30%进二阶段当管理", fontSize = 10.5, fontWeight = "bold",
@@ -501,6 +507,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
                     refs.divNextLbl,
                 },
             },
+            refs.walletLbl,
             refs.progBar,
             UI.Row {
                 width = "100%", alignItems = "center", gap = 6,
@@ -573,11 +580,11 @@ function PanDianGoalModal.Build(stateRef, callbacks)
     end
 
     refs.btnBuy1 = UITheme.Button {
-        text = "+1% ¥4.8k", variant = "cyan", flexGrow = 0.85, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
+        text = "+1% ¥6.0k", variant = "cyan", flexGrow = 0.85, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
         onClick = function() doBuy(1) end,
     }
     refs.btnBuy5 = UITheme.Button {
-        text = "+5% ¥2.4万", variant = "slate", flexGrow = 0.95, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
+        text = "+5% ¥3.0万", variant = "slate", flexGrow = 0.95, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
         onClick = function() doBuy(5) end,
     }
     refs.btnBuyMile = UITheme.Button {

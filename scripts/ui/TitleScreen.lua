@@ -406,7 +406,13 @@ function TitleScreen.Refresh()
     refs.newGameBtn:SetBtnDisabled(not canPlay)
     if st.hasLocalSave then
         local sum = SaveService.PeekLocalSummary()
-        local contLbl = sum and string.format("▶ 继续(D%d ¥%.0f)", sum.day or 1, sum.cash or 0) or "▶ 继续上次进度"
+        local contLbl = "▶ 继续上次进度"
+        if sum then
+            local cashTxt = (sum.phase == 2)
+                and string.format("公¥%.0f 私¥%.0f", sum.companyCash or 0, sum.cash or 0)
+                or string.format("¥%.0f", sum.cash or 0)
+            contLbl = string.format("▶ 继续(D%d %s)", sum.day or 1, cashTxt)
+        end
         refs.continueBtn:SetLabel(contLbl)
         refs.continueBtn:SetVariant("gold")
         refs.newGameBtn:SetVariant("slate")

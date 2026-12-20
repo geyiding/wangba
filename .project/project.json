@@ -6,7 +6,7 @@
     "name": "geyiding"
   },
   "entry": "main.lua",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "taptap_publish": {
     "title": "我要买下这个网吧",
     "description": "揣68元去网吧打金，攒钱入股从网管逆袭买下整座网吧！",
@@ -48,7 +48,7 @@
     "long": "网吧搬砖模拟器"
   },
   "metadata": {
-    "updated_at": "2026-12-20T09:15:15.854Z",
+    "updated_at": "2026-12-20T09:25:41.144Z",
     "promo_dependent_hash": "191215ae626ae140caab23313b324c58"
   },
   "dc_publish_sync": {

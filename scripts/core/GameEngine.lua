@@ -324,12 +324,20 @@ function GameEngine.ResolveEventChoice(choiceIdx)
         return nil
     end
     if ch.cost and ch.cost > 0 then
-        if s.cash < ch.cost then
-            State.Toast("现金不够 ¥" .. ch.cost)
-            return nil
+        if s.phase == 2 then
+            if State.GetCompanyCash(s) < ch.cost then
+                State.Toast("公司资金不足 ¥" .. ch.cost)
+                return nil
+            end
+            State.ChargeCompanyCash(s, ch.cost)
+        else
+            if s.cash < ch.cost then
+                State.Toast("现金不够 ¥" .. ch.cost)
+                return nil
+            end
+            s.cash = s.cash - ch.cost
+            State.RecordExpense(s, ch.cost, "other")
         end
-        s.cash = s.cash - ch.cost
-        if s.phase == 1 then State.RecordExpense(s, ch.cost, "other") end
     end
     local fx = ch.fx or {}
     if s.phase == 1 then
@@ -338,7 +346,9 @@ function GameEngine.ResolveEventChoice(choiceIdx)
             State.RecordIncome(s, fx.cash, "other", string.format("+¥%d 到账!", math.floor(fx.cash)))
         end
     else
-        if fx.cash then s.cash = s.cash + fx.cash end
+        if fx.cash and fx.cash ~= 0 then
+            if fx.cash > 0 then State.AddCompanyCash(s, fx.cash) else State.ChargeCompanyCash(s, -fx.cash) end
+        end
         if fx.rep then s.p2.reputation = math.max(1.0, math.min(5.0, s.p2.reputation + fx.rep)) end
         if fx.authority then CafeSim.AddAuthority(s, fx.authority) end
         if fx.licenseDays then
@@ -367,7 +377,7 @@ function GameEngine.ResolveEventChoice(choiceIdx)
             local roll = GameEngine.rng and GameEngine.rng:Next() or 0.5
             if roll < fx.fineRisk then
                 local fine = 380
-                s.cash = s.cash - fine
+                State.ChargeCompanyCash(s, fine)
                 s.p2.reputation = math.max(1.0, (s.p2.reputation or 3.0) - 0.12)
                 State.AddLog(s, string.format("违规接待遭巡查处罚 -¥%d · 口碑-0.12★", fine))
                 State.Toast(string.format("巡查突检翻车！罚款 -¥%d · 口碑-0.12★", fine))
@@ -2217,13 +2227,18 @@ function GameEngine.ClaimOfflineReport()
     State.runtime.pendingOfflineReport = nil
     if not s or not rep or (rep.amount or 0) <= 0 then return 0 end
     local amt = math.floor(rep.amount)
-    s.cash = (s.cash or 0) + amt
-    if s.phase == 1 and s.p1 then
-        s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + amt
-        State.RecordIncome(s, amt, "studio", "离线收益+¥" .. amt)
-    elseif s.phase == 2 and s.p2 and s.p2.daily then
-        s.p2.daily.revOther = (s.p2.daily.revOther or 0) + amt
-        s.p2.totalRevP2 = (s.p2.totalRevP2 or 0) + amt
+    if s.phase == 2 then
+        State.AddCompanyCash(s, amt)
+        if s.p2 and s.p2.daily then
+            s.p2.daily.revOther = (s.p2.daily.revOther or 0) + amt
+        end
+        if s.p2 then s.p2.totalRevP2 = (s.p2.totalRevP2 or 0) + amt end
+    else
+        s.cash = (s.cash or 0) + amt
+        if s.p1 then
+            s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + amt
+            State.RecordIncome(s, amt, "studio", "离线收益+¥" .. amt)
+        end
     end
     Audio.Play("wb_bigdrop")
     State.Float("离线收益 +¥" .. amt, "gold")

@@ -5,6 +5,7 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local GameEngine = require("core/GameEngine")
+local State = require("core/State")
 local P2Data = require("config/Phase2Data")
 local CafeSim = require("phase2/CafeSim")
 local CafeMystery = require("phase2/CafeMystery")
@@ -404,10 +405,10 @@ function BossOpsModal.Refresh()
     else
         local used = ((p2.hardBoxOpenedDay or 0) == (s.day or 1)) and (p2.hardBoxDayCount or 0) or 0
         local left = math.max(0, 3 - used)
-        refs.boxQuotaLbl:SetText(string.format("今日余 %d/3 次 · 现金 %s", left, UITheme.FormatCash(s.cash)))
+        refs.boxQuotaLbl:SetText(string.format("今日余 %d/3 次 · 公账 %s", left, UITheme.FormatCash(State.GetCompanyCash(s))))
         for i = 1, 2 do
             local bc = refs.boxCards[i]
-            bc.btn:SetBtnDisabled(left <= 0 or (s.cash or 0) < bc.cfg.cost)
+            bc.btn:SetBtnDisabled(left <= 0 or State.GetCompanyCash(s) < bc.cfg.cost)
             local insp = p2.boxInspect and p2.boxInspect[bc.cfg.id]
             local isInsp = insp and insp.day == (s.day or 1)
             if bc.hintL then

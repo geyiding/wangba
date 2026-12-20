@@ -481,7 +481,7 @@ local function applyPrizeReward(s, dl, prize, sourceTag)
 
     local fxCash = (prize.cash or 0) + ((prize.sharePct or 0) > 0 and 4000 or 0)
     if fxCash > 0 and State.TriggerCashFx then
-        State.TriggerCashFx(max(40, prize.cash or 120), prize.title or "开奖到手")
+        State.TriggerCashFx(max(40, prize.cash or 120), prize.title or "开奖到手", "personal")
     end
     Audio.Play((prize.tier == "grand" or prize.tier == "gold") and "wb_grand_bell" or "wb_bigdrop")
     local summary = table.concat(msgs, " ")

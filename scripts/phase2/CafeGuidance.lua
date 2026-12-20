@@ -369,7 +369,8 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
         return nil
     end
 
-    local cash = math.floor(tonumber(s.cash) or 0)
+    local cash = math.floor(State.GetCompanyCash(s) or 0)
+    local personalCash = math.floor(tonumber(s.cash) or 0)
     local tier1, tier2, tier3 = {}, {}, {}
     local function push(card)
         if not card then return end
@@ -520,14 +521,14 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
         if curShare < PanDian.BOSS_SHARE_MIN then
             local need = PanDian.BOSS_SHARE_MIN - curShare
             local cost = need * px
-            if cash >= cost + 1000 then
+            if personalCash >= cost + 1000 then
                 push(makeCard({
                     key = "buy_shares_boss",
                     dismissKey = "buy_shares",
                     tier = 1, priority = 2,
                     tag = name .. "汇报 · 晋升老板",
                     title = string.format("增持%d%%直接晋升老板？", need),
-                    sub = string.format("账上现金充裕，花%s达51%%，老王抽成骤降", fmtMoney(cost)),
+                    sub = string.format("个人现金充裕，花%s达51%%，老王抽成骤降", fmtMoney(cost)),
                     icon = icon,
                     openLabel = "升老板 -" .. fmtMoney(cost),
                     action = "buy_shares",
@@ -539,7 +540,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
                 for _, cand in ipairs({ 10, 5, 1 }) do
                     local chunk = math.min(cand, 100 - curShare)
                     local cCost = chunk * px
-                    if cash >= cCost + math.max(2000, math.floor(cCost * 0.25)) then
+                    if personalCash >= cCost + math.max(2000, math.floor(cCost * 0.25)) then
                         push(makeCard({
                             key = "buy_shares_" .. tostring(chunk),
                             dismissKey = "buy_shares",
@@ -561,7 +562,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
         else
             local need = 100 - curShare
             local cost = need * px
-            if cash >= cost + 1500 then
+            if personalCash >= cost + 1500 then
                 push(makeCard({
                     key = "buy_shares_sole",
                     dismissKey = "buy_shares",
@@ -580,7 +581,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
                 for _, cand in ipairs({ 10, 5, 1 }) do
                     local chunk = math.min(cand, 100 - curShare)
                     local cCost = chunk * px
-                    if cash >= cCost + math.max(2000, math.floor(cCost * 0.25)) then
+                    if personalCash >= cCost + math.max(2000, math.floor(cCost * 0.25)) then
                         push(makeCard({
                             key = "buy_shares_" .. tostring(chunk),
                             dismissKey = "buy_shares",
@@ -603,7 +604,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
 
         -- 4. 尽调压价（全阶段，仅当持股 < 100%）
         for _, inv in ipairs(PanDian.INVESTIGATIONS) do
-            if not (pd.investigated and pd.investigated[inv.key]) and cash >= (inv.cost or 0) then
+            if not (pd.investigated and pd.investigated[inv.key]) and personalCash >= (inv.cost or 0) then
                 local rName, rIcon = pickReporter(s, "ops")
                 push(makeCard({
                     key = "investigate_" .. inv.key,
@@ -1270,7 +1271,8 @@ function CafeGuidance.IsStillValid(s, guide)
     if not s or s.phase ~= 2 or not s.p2 or not guide then return false end
     local p2 = s.p2
     local d = guide.data or {}
-    local cash = math.floor(tonumber(s.cash) or 0)
+    local cash = math.floor(State.GetCompanyCash(s) or 0)
+    local personalCash = math.floor(tonumber(s.cash) or 0)
     local act = guide.action
 
     if act == "resolve_complaint" then
@@ -1301,12 +1303,12 @@ function CafeGuidance.IsStillValid(s, guide)
         if cur >= 100 then return false end
         if d.expectedShare ~= nil and cur ~= d.expectedShare then return false end
         local pct = math.floor(d.pct or 1)
-        return cash >= pct * math.floor(pd.pricePerShare or 4800)
+        return personalCash >= pct * math.floor(pd.pricePerShare or 4800)
     elseif act == "investigate_pd" then
         local pd = PanDian.RecomputeTerms(s)
         if (pd.sharePct or 0) >= 100 or not d.key then return false end
         if pd.investigated and pd.investigated[d.key] then return false end
-        return cash >= math.floor(d.cost or 0)
+        return personalCash >= math.floor(d.cost or 0)
     elseif act == "adjust_price" then
         if not d.zone or not d.slot or not p2.prices or not p2.prices[d.zone] then return false end
         local hallCap, espCap, boothCap = CafeSim.ZoneCapacities(s)
@@ -1519,14 +1521,14 @@ function CafeGuidance.Resolve(s, guide, rng, prefs, rt)
         local ev = findMicroEvent(d.id)
         if not ev then return false, nil end
         local cost = math.floor(ev.cost or 0)
-        if (s.cash or 0) < cost then
+        if State.GetCompanyCash(s) < cost then
             State.Toast("资金不足 " .. fmtMoney(cost))
             return false, nil
         end
-        s.cash = s.cash - cost
+        State.ChargeCompanyCash(s, cost)
         local gain = math.floor(ev.gainCash or 0)
         if gain > 0 then
-            s.cash = s.cash + gain
+            State.AddCompanyCash(s, gain)
             if p2.daily then
                 p2.daily.revOther = (p2.daily.revOther or 0) + gain
             end

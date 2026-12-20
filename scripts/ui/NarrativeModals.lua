@@ -1557,7 +1557,9 @@ function NarrativeModals.OpenEvent(ev)
             evRefs.choices[i]:SetLabel(ch.label)
             if evRefs.choices[i].SetBtnDisabled then
                 local okCond = (not ch.cond) or (sNow ~= nil and ch.cond(sNow) == true)
-                local okCost = (not ch.cost or ch.cost <= 0) or (sNow ~= nil and (sNow.cash or 0) >= ch.cost)
+                local availCash = 0
+                if sNow then availCash = (sNow.phase == 2) and State.GetCompanyCash(sNow) or (sNow.cash or 0) end
+                local okCost = (not ch.cost or ch.cost <= 0) or (sNow ~= nil and availCash >= ch.cost)
                 evRefs.choices[i]:SetBtnDisabled(not (okCond and okCost))
             end
         else
@@ -1707,14 +1709,14 @@ function NarrativeModals.RefreshPanDian()
     PanDian.RecomputeTerms(s)
     local pd = s.pandian
     local extra = pdRefs.findingText and ("\n线索：" .. pdRefs.findingText) or ""
-    local allBonus = pd.allCluesDone and " · 四线索再减2万" or ""
+    local allBonus = pd.allCluesDone and " · 四线索再减4万" or ""
     local sharePct = pd.sharePct or 0
     local role = PanDian.GetRoleInfo(s)
-    local pricePer = pd.pricePerShare or math.floor((pd.negotiatedPrice or 500000) / 100)
+    local pricePer = pd.pricePerShare or math.floor((pd.negotiatedPrice or 1000000) * 0.60 / 100)
     pdRefs.summary:SetText(string.format(
-        "原¥50万 | 现估值%s | 每1%% %s%s\n%s · 老王信任%d · 现金%s%s",
+        "估值%s | 1%%老股%s%s\n%s · 老王信任%d · 个人现金%s%s",
         UITheme.FormatCash(pd.negotiatedPrice), UITheme.FormatCash(pricePer), allBonus,
-        role.label, math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash), extra
+        role.label, math.floor(s.npcs.laowang.trust or 15), UITheme.FormatCash(s.cash or 0), extra
     ))
     for _, item in ipairs(pdRefs.invBtns) do
         local done = pd.investigated[item.cfg.key]
@@ -1788,12 +1790,12 @@ function NarrativeModals.OpenDailyReport(rep)
         "--------------------------\n" ..
         "当前持股：%d%%  |  %s\n" ..
         "接待客流：%d 人  |  嫌贵走掉：%d 人\n" ..
-        "会员余额（负债）：¥%d\n" ..
-        "店铺星级：%.2f★（%+.2f★）",
+        "会员余额（负债）：¥%d  |  公账：¥%d\n" ..
+        "个人现金：¥%d  |  店铺星级：%.2f★（%+.2f★）",
         rep.cafeDay or 1, rep.revSeat, rep.revBar, rep.revOther, rep.revRecharge,
         rep.totalCost, rep.ownerCut or 0, rep.netProfit >= 0 and "+" or "", rep.netProfit,
         rep.sharePct or (s.pandian and s.pandian.sharePct) or 100, divLine,
-        rep.guests, rep.walkedAway, rep.memberLiability, rep.rep, rep.repDelta or 0
+        rep.guests, rep.walkedAway, rep.memberLiability, math.floor(State.GetCompanyCash(s)), math.floor(s.cash or 0), rep.rep, rep.repDelta or 0
     )
     repRefs.body:SetText(txt)
     overlays.report:SetVisible(true)
@@ -1832,8 +1834,8 @@ function NarrativeModals.OpenEnding(ending)
     endRefs.badge:SetText(ending.badge or "")
     local epilogue = s and NpcStories.BuildEpilogue(s) or ""
     local epText = (epilogue or ""):gsub("^\n+", "")
-    local statsLine = string.format("总历时 %d天 · 资产 %s · 口碑 %.2f★",
-        s and s.day or 1, UITheme.FormatCash(s and s.cash or 0), s and s.p2 and s.p2.reputation or 3.0)
+    local statsLine = string.format("总历时 %d天 · 个人资产 %s · 公司余额 %s · 口碑 %.2f★",
+        s and s.day or 1, UITheme.FormatCash(State.TotalAssets(s)), UITheme.FormatCash(State.GetCompanyCash(s)), s and s.p2 and s.p2.reputation or 3.0)
     local parts = { ending.desc or "", ending.subtitle or "" }
     if epText ~= "" then parts[#parts + 1] = epText end
     parts[#parts + 1] = statsLine

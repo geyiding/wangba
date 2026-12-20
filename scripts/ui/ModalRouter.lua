@@ -39,6 +39,80 @@ local Audio = require("core/AudioService")
 
 local ModalRouter = {}
 
+-- 二阶段老板与公司是两个独立钱包：只允许明确标注的调拨，不能自动混用。
+local function financeTransfer(s, toPersonal, amount)
+    if not s or s.phase ~= 2 or not s.p2 then return false, 0 end
+    local amt = math.max(0, math.floor(tonumber(amount) or 0))
+    if amt <= 0 then return false, 0 end
+    if toPersonal then
+        local companyCash = State.GetCompanyCash(s)
+        amt = math.min(amt, math.max(0, math.floor(companyCash)))
+        if amt <= 0 then
+            State.Toast("公司公账余额不足，无法向个人分配")
+            return false, 0
+        end
+        -- 避免把公司必要周转金全部抽空：保留至少 3,000 元经营周转(不足时不强制，可转剩余)。
+        local kept = math.min(amt, math.max(0, math.floor(companyCash - 3000)))
+        if kept <= 0 then
+            State.Toast("公司需保留至少 ¥3,000 周转金")
+            return false, 0
+        end
+        amt = kept
+        State.SetCompanyCash(s, companyCash - amt)
+        s.cash = (s.cash or 0) + amt
+        State.AddLog(s, string.format("公司向老板个人分配利润 ¥%d", amt))
+        State.Toast(string.format("公司 → 个人 ¥%d 已分配", amt))
+    else
+        amt = math.min(amt, math.max(0, math.floor(s.cash or 0)))
+        if amt <= 0 then
+            State.Toast("个人现金不足，无法向公司注资")
+            return false, 0
+        end
+        s.cash = (s.cash or 0) - amt
+        State.AddCompanyCash(s, amt)
+        State.AddLog(s, string.format("老板个人向公司注资 ¥%d", amt))
+        State.Toast(string.format("个人 → 公司 ¥%d 注资完成", amt))
+    end
+    return true, amt
+end
+
+function ModalRouter.OpenFinance()
+    local s = GameEngine.state
+    if not s or s.phase ~= 2 then return end
+    local function fmtAmt(v) return UITheme.FormatCash(v or 0) end
+    ModalGrid.Open({
+        title = "个人与公司资金",
+        subtitle = function()
+            local st = GameEngine.state
+            if not st then return "" end
+            return string.format("个人 %s · 公司 %s（两账独立）", fmtAmt(st.cash), fmtAmt(State.GetCompanyCash(st)))
+        end,
+        items = function()
+            local st = GameEngine.state
+            if not st then return {} end
+            local personal = math.floor(st.cash or 0)
+            local company = math.floor(State.GetCompanyCash(st))
+            return {
+                { icon = "icons/cafe/cashdesk.jpg", name = "公司 → 个人（分配利润）", num = fmtAmt(math.max(0, company - 3000)), fx = "公账余额 " .. fmtAmt(company) .. " · 至少留¥3k周转", desc = "将公司已实现结余明确分配给老板个人；公司升级、进货、工资仍走公账。", action = "分配", disabled = company <= 3000 },
+                { icon = "icons/cafe/cashdesk.jpg", name = "个人 → 公司（经营注资）", num = fmtAmt(personal), fx = "个人现金 " .. fmtAmt(personal), desc = "老板将个人储蓄转入网吧公账，用于补货、升级或扩张。", action = "注资", disabled = personal <= 0 },
+            }
+        end,
+        onConfirm = function(_, sel)
+            local st = GameEngine.state
+            if not st then return false end
+            if sel.action == "分配" then
+                local ok, moved = financeTransfer(st, true, math.max(0, math.floor(State.GetCompanyCash(st)) - 3000))
+                if ok then markDirty(st, true); State.Bump(st); return true end
+            elseif sel.action == "注资" then
+                local ok, moved = financeTransfer(st, false, math.floor(st.cash or 0))
+                if ok then markDirty(st, true); State.Bump(st); return true end
+            end
+            return false
+        end,
+    })
+end
+
+
 local onUiDirtyCb = nil
 local onLeaderboardCb = nil
 function ModalRouter.SetDirtyCallback(cb)
@@ -341,6 +415,7 @@ function ModalRouter.OpenManage(defaultTab)
                     { key = "price", icon = "icons/cafe/price_v2.jpg", name = "分时定价", num = "调价", fx = "大厅/电竞/包厢", desc = "调节白天/晚间/包夜各区收费", action = "调整价格" },
                     { key = "report", icon = "icons/cafe/report_v2.jpg", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日座费、水吧毛利与负债", action = "查看日报" },
                     { key = "toggle_biz", icon = "icons/cafe/open.jpg", name = s.p2.stage == "prep" and "开门营业" or "营业状态", num = s.p2.stage == "prep" and "待开" or "营业中", fx = "推进一天", desc = "确认价格、货架和人员后开门迎客", action = s.p2.stage == "prep" and "立即营业" or "暂停/继续" },
+                    { key = "finance", icon = "icons/cafe/cashdesk.jpg", name = "个人与公司资金", num = "公账/个人", fx = "分账管理", desc = "查看个人现金与网吧公账，手动注资或分配利润", action = "查看资金" },
                     { key = "boss_ops", icon = "icons/cafe/hud_boss.jpg", name = "老板控制台", num = "批发/奇案", fx = "硬件与探案", desc = "二手硬件批发、破网吧奇案、一键补货", action = "打开老板台" },
                     { key = "rival_war", icon = "icons/cafe/rival_v2.jpg", name = "星耀商战", num = "反制/收购", fx = "击退对门抢客", desc = "反制1元价格战、压水军、收购星耀馆", action = "进入商战" },
                 },
@@ -358,7 +433,7 @@ function ModalRouter.OpenManage(defaultTab)
                         local descTxt = item.desc
                         local actTxt = "投入 " .. UITheme.FormatCash(realCost)
                         local lvLocked = (s.p2.level or 1) < 4
-                        local dis = lvLocked or (s.cash < realCost)
+                        local dis = lvLocked or State.GetCompanyCash(s) < realCost
                         if lvLocked then
                             statusTxt = string.format("需Lv.4(现Lv.%d)", math.floor(s.p2.level or 1))
                             actTxt = "Lv.4解锁"
@@ -401,7 +476,7 @@ function ModalRouter.OpenManage(defaultTab)
                             fx = string.format("全营收+%d%% · 估值+%d%%", bLv * 4, bLv * 5),
                             desc = "升级连锁高端视觉超频，全店与分店营收大涨",
                             action = bMaxed and "已满级" or ("投入 " .. UITheme.FormatCash(bCost)),
-                            disabled = bMaxed or (s.cash < bCost),
+                            disabled = bMaxed or State.GetCompanyCash(s) < bCost,
                         }
                     end
                     if ex.esportsTeam then
@@ -415,7 +490,7 @@ function ModalRouter.OpenManage(defaultTab)
                             fx = tStatus .. " · " .. tFx,
                             desc = tier.isSuper and "无尽超级联赛，连胜叠加丰厚奖金与传奇估值！" or "选战术看三局自动直播打城市赛！",
                             action = canToday and "进赛场" or "明日再战",
-                            disabled = (not canToday) or (s.cash < tier.fee),
+                            disabled = (not canToday) or State.GetCompanyCash(s) < tier.fee,
                         }
                         if (ex.teamWins or 0) >= 3 then
                             local trLv = math.max(0, math.floor(ex.teamTrainLv or 0))
@@ -427,7 +502,7 @@ function ModalRouter.OpenManage(defaultTab)
                                 fx = string.format("联赛胜率+%d%%", trLv * 3),
                                 desc = "聘退役教练封闭特训，冲刺国家级国际大赛",
                                 action = trMaxed and "已满级" or ("特训 " .. UITheme.FormatCash(trCost)),
-                                disabled = trMaxed or (s.cash < trCost),
+                                disabled = trMaxed or State.GetCompanyCash(s) < trCost,
                             }
                         end
                     end
@@ -447,6 +522,7 @@ function ModalRouter.OpenManage(defaultTab)
         onConfirm = function(_, sel)
             if sel.key == "price" then ModalGrid.Close(); NarrativeModals.OpenPricing(); return false
             elseif sel.key == "report" then ModalGrid.Close(); NarrativeModals.OpenDailyReport(); return false
+            elseif sel.key == "finance" then ModalGrid.Close(); ModalRouter.OpenFinance(); return false
             elseif sel.key == "boss_ops" then ModalGrid.Close(); BossOpsModal.Open(1); return false
             elseif sel.key == "rival_war" then ModalGrid.Close(); RivalWarModal.Open(); return false
             elseif sel.key == "toggle_biz" then
@@ -508,7 +584,7 @@ function ModalRouter.OpenUpgrade()
                             num = maxed and "满级" or UITheme.FormatCash(cost),
                             fx = diffFx,
                             desc = u.desc, action = maxed and "已满级" or ("升级 " .. UITheme.FormatCash(cost)),
-                            disabled = maxed or s.cash < cost,
+                            disabled = maxed or State.GetCompanyCash(s) < cost,
                         }
                     end
                     return out
@@ -525,7 +601,7 @@ function ModalRouter.OpenUpgrade()
                             num = built and "已建成" or UITheme.FormatCash(z.cost),
                             fx = z.capBonus > 0 and ("+" .. z.capBonus .. "座") or "高毛利/客流加成",
                             desc = z.desc, action = built and "已建成" or ("扩建 " .. UITheme.FormatCash(z.cost)),
-                            disabled = built or s.cash < z.cost,
+                            disabled = built or State.GetCompanyCash(s) < z.cost,
                         }
                     end
                     return out
@@ -596,7 +672,7 @@ function ModalRouter.OpenStaff()
                     fx = c.role .. " · 能力" .. c.skill,
                     desc = descText,
                     action = hired and "解除雇用" or (isFree and "免费上岗" or ("聘用(¥" .. fee .. ")")),
-                    disabled = (not hired) and (s.cash < fee),
+                    disabled = (not hired) and State.GetCompanyCash(s) < fee,
                 }
             end
             return out
@@ -643,7 +719,7 @@ function ModalRouter.OpenMarketing()
                     num = inCd and ("冷却" .. rechCd .. "天") or (m.cost > 0 and UITheme.FormatCash(m.cost) or "吸储现金"),
                     fx = "持续 " .. m.days .. " 天", desc = m.desc,
                     action = inCd and ("冷却中(" .. rechCd .. "天)") or (m.cost > 0 and ("投入 " .. UITheme.FormatCash(m.cost)) or "立刻开启"),
-                    disabled = inCd or (m.cost > 0 and s.cash < m.cost),
+                    disabled = inCd or (m.cost > 0 and State.GetCompanyCash(s) < m.cost),
                 }
             end
             return out
@@ -683,7 +759,7 @@ function ModalRouter.OpenShop()
                 out[#out + 1] = {
                     key = g.key, icon = g.icon, name = g.name,
                     num = "存 " .. stock, fx = string.format("进¥%d/%d份 · 售¥%.1f", g.cost, g.batch, g.sell),
-                    desc = g.desc, action = "补货 ¥" .. g.cost, disabled = s.cash < g.cost,
+                    desc = g.desc, action = "补货 ¥" .. g.cost, disabled = State.GetCompanyCash(s) < g.cost,
                 }
             end
             return out

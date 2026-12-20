@@ -31,7 +31,7 @@ end
 function Expansion.CalcEmpireValuation(s)
     if not s then return 0 end
     if s.phase ~= 2 then
-        local a = State.TotalAssets and State.TotalAssets(s) or (s.cash or 0)
+        local a = State.TotalAssets and State.TotalAssets(s) or State.GetCompanyCash(s)
         if s.p1 and s.p1.customRig then a = a + 2600 end
         if s.studio and s.studio.unlocked then
             a = a + (s.studio.seats or s.studio.pcs or 0) * 1500
@@ -42,8 +42,9 @@ function Expansion.CalcEmpireValuation(s)
     local p2 = s.p2 or {}
     local ex = p2.expansion or {}
     local sharePct = math.max(0, math.min(100, math.floor((s.pandian and s.pandian.sharePct) or 100)))
-    local pxPerPct = (s.pandian and s.pandian.pricePerShare) or 4800
-    local base = math.max(0, s.cash or 0) + sharePct * pxPerPct
+    -- 股权市值使用网吧参考估值的每股价值（1%≈参考估值/100），不用老王折让后的成本价。
+    local pxPerPct = (s.pandian and (s.pandian.marketPricePerShare or math.floor((s.pandian.askPrice or 1000000) / 100))) or 10000
+    local base = math.max(0, State.GetCompanyCash(s) or 0) + sharePct * pxPerPct
 
     local hwInvest = 0
     for _, u in ipairs(P2Data.UPGRADES or {}) do
@@ -202,11 +203,11 @@ function Expansion.UpgradeBrand(s, prefs)
         return false
     end
     local cost = Expansion.GetBrandUpgradeCost(s)
-    if (s.cash or 0) < cost then
+    if State.GetCompanyCash(s) < cost then
         State.Toast("品牌精装资金不足 ¥" .. cost)
         return false
     end
-    s.cash = s.cash - cost
+    State.ChargeCompanyCash(s, cost)
     ex.brandLv = lv + 1
     ex.empireUnlocked = true
     p2.authority = math.min(100, (p2.authority or 15) + 2)
@@ -231,11 +232,11 @@ function Expansion.TrainTeam(s, prefs)
         return false
     end
     local cost = Expansion.GetTeamTrainCost(s)
-    if (s.cash or 0) < cost then
+    if State.GetCompanyCash(s) < cost then
         State.Toast("战队集训经费不足 ¥" .. cost)
         return false
     end
-    s.cash = s.cash - cost
+    State.ChargeCompanyCash(s, cost)
     ex.teamTrainLv = lv + 1
     Audio.Play("wb_upgrade")
     State.AddLog(s, string.format("战队赛前集训升至 Lv.%d（联赛胜率+%d%%）", ex.teamTrainLv, ex.teamTrainLv * 3))
@@ -265,11 +266,11 @@ function Expansion.Buy(s, expId, prefs)
             end
 
             local cost = Expansion.GetItemCost(s, item)
-            if s.cash < cost then
+            if State.GetCompanyCash(s) < cost then
                 State.Toast("扩张资金不足 ¥" .. cost)
                 return false
             end
-            s.cash = s.cash - cost
+            State.ChargeCompanyCash(s, cost)
             if item.id == "branch" then
                 ex.branches = (ex.branches or 1) + 1
                 if ex.branches >= 6 then
@@ -359,11 +360,11 @@ function Expansion.PrepareTournamentMatch(s, tacticId, rng, skipCost)
         return nil
     end
     if not skipCost then
-        if (s.cash or 0) < tier.fee then
+        if State.GetCompanyCash(s) < tier.fee then
             State.Toast(string.format("出征%s经费不足 ¥%d", tier.name, tier.fee))
             return nil
         end
-        s.cash = s.cash - tier.fee
+        State.ChargeCompanyCash(s, tier.fee)
     end
     ex.lastTourneyDay = curDay
 
@@ -430,7 +431,7 @@ function Expansion.CommitTournamentResult(s, matchData, prefs)
                 s.records.bestSuperStreak = ex.bestSuperStreak
             end
         end
-        s.cash = (s.cash or 0) + (matchData.prize or 8500)
+        State.AddCompanyCash(s, (matchData.prize or 8500))
         p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.12)
         p2.authority = math.min(100, (p2.authority or 15) + 8)
         Audio.Play("wb_bigdrop")
@@ -446,7 +447,7 @@ function Expansion.CommitTournamentResult(s, matchData, prefs)
         if matchData.isSuper then
             ex.superStreak = 0
         end
-        s.cash = (s.cash or 0) + (matchData.prize or 600)
+        State.AddCompanyCash(s, (matchData.prize or 600))
         p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.03)
         Audio.Play("wb_alert")
         State.Toast("四强惜败，收获入围分红 +¥" .. (matchData.prize or 600))
@@ -468,12 +469,12 @@ function Expansion.PlayTournament(s, rng, prefs)
         State.Toast("今日已出战" .. tier.name .. "，明日再来！")
         return false
     end
-    if (s.cash or 0) < tier.fee then
+    if State.GetCompanyCash(s) < tier.fee then
         State.Toast(string.format("出征%s经费不足 ¥%d", tier.name, tier.fee))
         return false
     end
     local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
-    s.cash = s.cash - tier.fee
+    State.ChargeCompanyCash(s, tier.fee)
     ex.lastTourneyDay = curDay
 
     local winProb = Expansion.EstimateTournamentWinProb(s, "steady")
@@ -495,7 +496,7 @@ function Expansion.PlayTournament(s, rng, prefs)
         else
             prize = 8500 + ex.teamWins * 3000
         end
-        s.cash = s.cash + prize
+        State.AddCompanyCash(s, prize)
         p2.reputation = math.min(5.0, p2.reputation + 0.12)
         p2.authority = math.min(100, (p2.authority or 15) + 8)
         Audio.Play("wb_bigdrop")
@@ -504,7 +505,7 @@ function Expansion.PlayTournament(s, rng, prefs)
     else
         if tier.isSuper then ex.superStreak = 0 end
         local consolation = math.max(600, math.floor(tier.fee * 0.4))
-        s.cash = s.cash + consolation
+        State.AddCompanyCash(s, consolation)
         p2.reputation = math.min(5.0, p2.reputation + 0.02)
         Audio.Play("wb_alert")
         State.Toast(tier.name .. "惜败四强，收获分红 +¥" .. consolation)
@@ -522,10 +523,10 @@ function Expansion.CheckEnding(s)
     -- 1) 破产隐藏结局：现金跌破 -3000 或负债无法运转
     --    现金为负时先给 2 个营业日宽限期（欠费催缴），期间不判破产，让玩家有机会翻盘
     local inGrace = (p2.overdraftDays or 0) < 2
-    if s.cash < -2500 and not inGrace then
+    if State.GetCompanyCash(s) < -2500 and not inGrace then
         return Chapters.ENDINGS.bankrupt
     end
-    if (s.cash <= 5 and p2.cafeDay >= 4 and (s.pandian.debtLeft or 0) > 20000 and (p2.daily.lastReport and p2.daily.lastReport.netProfit < -600)) then
+    if (State.GetCompanyCash(s) <= 5 and p2.cafeDay >= 4 and (s.pandian.debtLeft or 0) > 20000 and (p2.daily.lastReport and p2.daily.lastReport.netProfit < -600)) then
         return Chapters.ENDINGS.bankrupt
     end
 

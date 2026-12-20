@@ -13,6 +13,7 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local GameEngine = require("core/GameEngine")
+local State = require("core/State")
 local SaveService = require("core/SaveService")
 local P2Data = require("config/Phase2Data")
 local EsportsClub = require("phase2/EsportsClub")
@@ -979,7 +980,7 @@ function EsportsMatchModal.Refresh()
                 refs.heroWageLbl:SetText(string.format("日薪 ¥%d · 特训 Lv.%d/5", curInfo.wage, curInfo.trainLv))
 
                 local tCost = EsportsClub.GetTrainCost(s, curInfo.role.id)
-                local canTr = formed and EsportsClub.CanTrainRoleToday(s, curInfo.role.id) and (s.cash or 0) >= tCost
+                local canTr = formed and EsportsClub.CanTrainRoleToday(s, curInfo.role.id) and State.GetCompanyCash(s) >= tCost
                 refs.trainBtn:SetLabel(curInfo.trainLv >= 5 and "特训已满" or (curInfo.trainedToday and "今日已训" or ("特训 " .. UITheme.FormatCash(tCost))))
                 refs.trainBtn:SetBtnDisabled(not canTr)
 
@@ -992,7 +993,7 @@ function EsportsMatchModal.Refresh()
                     refs.upgBtn:SetBtnDisabled(true)
                 else
                     refs.upgBtn:SetLabel((nextOpt.isAwaken and "破境 " or "签约 ") .. UITheme.FormatCash(nextOpt.cost))
-                    refs.upgBtn:SetBtnDisabled((s.cash or 0) < (nextOpt.cost or 0))
+                    refs.upgBtn:SetBtnDisabled(State.GetCompanyCash(s) < (nextOpt.cost or 0))
                 end
             end
             local isBuddyMode = ((club and club.recruitMode) ~= "star")
@@ -1018,7 +1019,7 @@ function EsportsMatchModal.Refresh()
                 else
                     local cost = fac.costs[lv + 1] or 0
                     fc.priceLbl:SetText(UITheme.FormatCash(cost))
-                    fc.priceLbl:SetFontColor((s.cash or 0) >= cost and UITheme.C.gold or UITheme.C.red)
+                    fc.priceLbl:SetFontColor(State.GetCompanyCash(s) >= cost and UITheme.C.gold or UITheme.C.red)
                 end
             end
         end
@@ -1052,7 +1053,7 @@ function EsportsMatchModal.Refresh()
             end
         end
         local fee = EsportsClub.GetStageFee(lg, stIdx)
-        local canGo = formed and EsportsClub.IsLeagueUnlocked(s, selLeagueIdx_) and EsportsClub.CanPlayToday(s) and (s.cash or 0) >= fee
+        local canGo = formed and EsportsClub.IsLeagueUnlocked(s, selLeagueIdx_) and EsportsClub.CanPlayToday(s) and State.GetCompanyCash(s) >= fee
         refs.bpLockBtn:SetLabel("锁定出征 " .. UITheme.FormatCash(fee))
         refs.bpLockBtn:SetBtnDisabled(not canGo)
 

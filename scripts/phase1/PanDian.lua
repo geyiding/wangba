@@ -1,6 +1,7 @@
 -- ============================================================================
 -- PanDian: 极速网吧股份制入股、尽调压价、管理/老板晋升与每5天分红系统
---   * 100% 原始估值 ¥500,000（¥5,000/1%），四项尽调+老王好感最高压至 ¥380,000（¥3,800/1%）
+--   * 原始参考估值 ¥1,000,000，每日缓慢升值 0.08%~0.15%（累计涨幅封顶 ¥300,000）
+--   * 老王老股转让价约为参考估值的 60%，1% 起价约 ¥6,000；见下
 --   * 1% ~ 9%   ：网吧小股东（网费8折+效率+5%，每5天分红）
 --   * 10% ~ 19% ：核心股东（网费/包夜全免+效率+10%，留在最精彩的一阶段继续发育）
 --   * 20% ~ 29% ：准合伙人（一阶段分红+15%，老王松口筹备接班）
@@ -15,9 +16,11 @@ local GameAlgoService = require("core/GameAlgoService")
 
 local PanDian = {}
 
-PanDian.BASE_VALUATION      = 500000
-PanDian.MIN_VALUATION       = 380000
-PanDian.MAX_VALUATION_DRIFT = 250000
+PanDian.BASE_VALUATION      = 1000000
+PanDian.MIN_VALUATION       = 700000 -- 线索议价后的参考估值底线
+PanDian.MAX_VALUATION_DRIFT = 300000
+PanDian.MAX_PHASE1_VALUATION = 1300000
+PanDian.ENTRY_PRICE_RATE    = 0.60 -- 老王转让价约为参考市值60%，区分股权市值与实际收购成本
 PanDian.CORE_SHARE_MIN      = 10      -- ≥10% 核心股东（网费/包夜全免 + 效率+10%）
 PanDian.PARTNER_SHARE_MIN   = 20      -- ≥20% 准合伙人（一阶段分红+15%）
 PanDian.MANAGER_SHARE_MIN   = 30      -- ≥30% 晋升网吧管理员（切入第二阶段）
@@ -28,13 +31,13 @@ PanDian.P1_DIVIDEND_POOL    = 24000   -- 一阶段老王代管时每 5 天基准
 PanDian.P2_DIVIDEND_FLOOR   = 4500    -- 二阶段刚接手期少量保底 5 天分红池
 
 PanDian.INVESTIGATIONS = {
-    { key = "ledger",  name = "核查三年账本", cost = 0,  discount = 25000, downCut = 2750,
+    { key = "ledger",  name = "核查三年账本", cost = 0,  discount = 50000, downCut = 5500,
       finding = "把节日峰值当均值！水吧赚但实际总估值虚高不少。" },
-    { key = "pcs",     name = "挨排开机验机", cost = 0,  discount = 35000, downCut = 3850,
+    { key = "pcs",     name = "挨排开机验机", cost = 0,  discount = 70000, downCut = 7700,
       finding = "28台机有9台电源鼓包，入股后续维修成本得折价！" },
-    { key = "xiaoliu", name = "私下问小刘客流", cost = 50, discount = 20000, downCut = 2200,
+    { key = "xiaoliu", name = "私下问小刘客流", cost = 50, discount = 40000, downCut = 4400,
       finding = "对门连锁下月考察租铺，但小刘愿留任帮忙盯店！" },
-    { key = "lease",   name = "查房东剩余租约", cost = 0,  discount = 20000, downCut = 2200,
+    { key = "lease",   name = "查房东剩余租约", cost = 0,  discount = 40000, downCut = 4400,
       finding = "租约剩3年且带现成《网吧许可证》，估值可再让利！" },
 }
 
@@ -43,8 +46,10 @@ local function ensurePd(s)
     local pd = s.pandian
     pd.investigated = pd.investigated or { ledger = false, pcs = false, xiaoliu = false, lease = false }
     pd.sharePct = math.max(0, math.min(100, math.floor(tonumber(pd.sharePct) or 0)))
-    pd.askPrice = math.max(PanDian.MIN_VALUATION, tonumber(pd.askPrice) or PanDian.BASE_VALUATION)
+    pd.askPrice = math.max(PanDian.BASE_VALUATION, tonumber(pd.askPrice) or PanDian.BASE_VALUATION)
     pd.minPrice = tonumber(pd.minPrice) or PanDian.MIN_VALUATION
+    pd.pricePerShare = tonumber(pd.pricePerShare) or math.floor(PanDian.BASE_VALUATION * PanDian.ENTRY_PRICE_RATE / 100)
+    pd.marketPricePerShare = tonumber(pd.marketPricePerShare) or math.floor(PanDian.BASE_VALUATION / 100)
     pd.totalInvested = tonumber(pd.totalInvested) or 0
     pd.dividendDays = math.max(0, math.floor(tonumber(pd.dividendDays) or 0))
     pd.dividendPeriodProfit = tonumber(pd.dividendPeriodProfit) or 0
@@ -90,29 +95,43 @@ end
 
 function PanDian.RecomputeTerms(s)
     local pd = ensurePd(s)
-    local price = pd.askPrice
-    local doneCount = 0
+    local discountTotal, doneCount = 0, 0
     for _, inv in ipairs(PanDian.INVESTIGATIONS) do
         if pd.investigated[inv.key] then
-            price = price - inv.discount
+            discountTotal = discountTotal + inv.discount
             doneCount = doneCount + 1
         end
     end
-    -- 全破 4 项底牌再折 ¥20,000，使老王好感满 100 时总估值可降至 ¥360,000（每股 ¥3,600）
     if doneCount >= #PanDian.INVESTIGATIONS then
-        price = price - 20000
+        discountTotal = discountTotal + 40000
         pd.allCluesDone = true
     else
         pd.allCluesDone = false
     end
     local lwTrust = (s.npcs and s.npcs.laowang and s.npcs.laowang.trust) or 15
-    local lwBonus = math.min(30000, math.floor(lwTrust * 300))
+    local lwBonus = math.min(60000, math.floor(lwTrust * 600))
     local taskDisc = math.max(0, tonumber(s.p1 and s.p1.tasks and s.p1.tasks.shareDiscountPerPct) or 0) * 100
+    if pd.valuationModel ~= 2 then
+        -- 兼容未经过 State.Migrate 的旧状态：把旧存档估值统一换算到新口径（仅一次）。
+        local rawAsk = tonumber(pd.askPrice) or 500000
+        local rawNeg = tonumber(pd.negotiatedPrice) or rawAsk
+        local oldDrift = math.max(0, rawAsk - 500000)
+        local newDrift = math.min(PanDian.MAX_VALUATION_DRIFT, math.floor(oldDrift * 0.60 + 0.5))
+        pd.askPrice = PanDian.BASE_VALUATION + newDrift
+        pd.negotiatedPrice = math.max(PanDian.MIN_VALUATION + newDrift, pd.askPrice - math.max(0, rawAsk - rawNeg))
+        pd.valuationDrift = newDrift
+        pd.minPrice = PanDian.MIN_VALUATION
+        pd.valuationModel = 2
+    end
     local drift = math.max(0, math.min(PanDian.MAX_VALUATION_DRIFT, math.floor(tonumber(pd.valuationDrift) or 0)))
     pd.askPrice = PanDian.BASE_VALUATION + drift
-    local minCap = math.max(340000, PanDian.MIN_VALUATION + drift - taskDisc)
-    pd.negotiatedPrice = math.max(minCap, pd.askPrice - (PanDian.BASE_VALUATION + drift - price) - lwBonus - taskDisc)
-    pd.pricePerShare = math.max(3400, math.floor(pd.negotiatedPrice / 100))
+    local totalDiscount = math.min(PanDian.MAX_VALUATION_DRIFT, discountTotal + lwBonus + taskDisc)
+    local negotiated = math.max(PanDian.BASE_VALUATION + drift - PanDian.MAX_VALUATION_DRIFT,
+        pd.askPrice - totalDiscount)
+    pd.negotiatedPrice = math.max(PanDian.MIN_VALUATION + drift, math.floor(negotiated + 0.5))
+    pd.marketPricePerShare = math.floor(pd.negotiatedPrice / 100)
+    pd.pricePerShare = math.max(math.floor((PanDian.BASE_VALUATION - PanDian.MAX_VALUATION_DRIFT) * PanDian.ENTRY_PRICE_RATE / 100),
+        math.floor(pd.marketPricePerShare * PanDian.ENTRY_PRICE_RATE + 0.5))
     pd.managerTargetCost = PanDian.MANAGER_SHARE_MIN * pd.pricePerShare
     pd.bossTargetCost = PanDian.BOSS_SHARE_MIN * pd.pricePerShare
 
@@ -222,6 +241,8 @@ function PanDian.EstimateNextDividend(s)
     local projPeriod = (pd.dividendDays or 0) > 0 and math.floor(periodNet * (PanDian.DIVIDEND_CYCLE_DAYS / elapsed) + 0.5) or 0
     local pool = math.max(PanDian.P2_DIVIDEND_FLOOR, math.floor(math.max(periodNet, projPeriod) * PanDian.DIVIDEND_PAYOUT_RATE + 0.5))
     local est = math.max(100, math.floor(pool * pct / 100 + 0.5))
+    local companyCash = State.GetCompanyCash(s)
+    if companyCash > 0 then est = math.min(est, math.floor(companyCash)) end
     return est, daysLeft
 end
 
@@ -231,7 +252,12 @@ local function enterPhase2AsManager(s)
     local firstEntry = s.phase ~= 2
     s.phase = 2
     s.chapter = 5
+    -- 新接管周转金¥30,000从老板个人现金划入公司账户；旧存档不重复注资。
     if firstEntry then
+        local started = State.InitializeCompanyCash(s, 30000)
+        if started and started > 0 then
+            State.runtime.lastFinanceNote = string.format("从个人资金划入网吧公账 ¥%d 作为周转金", started)
+        end
         p2.cafeDay = 1
         p2.stage = "prep"
         p2.minute = 9 * 60
@@ -375,10 +401,11 @@ function PanDian.BuyShares(s, pct)
     local buyPct = math.min(req, avail)
     local cost = buyPct * pd.pricePerShare
     if (s.cash or 0) < cost then
-        State.Toast(string.format("资金不足！认购 %d%% 需 ¥%s", buyPct, tostring(cost)))
+        State.Toast(string.format("个人资金不足！认购 %d%% 需 ¥%s", buyPct, tostring(cost)))
         return false
     end
 
+    -- 股权转让走个人资金，不能拿公司经营款替老板买股。
     s.cash = s.cash - cost
     if s.phase == 1 and State.RecordExpense then
         State.RecordExpense(s, cost, "invest")
@@ -525,7 +552,7 @@ function PanDian.GrantFreeShares(s, pct, reason)
     }
 end
 
---- 每日极速网吧估值缓涨（+0.65%~+1.05%/天，营造轻微紧迫感；第1天保持 ¥480,000 基准不变）
+-- 从参考估值约100万起每日缓涨0.08%~0.15%，第一阶段累计涨幅封顶¥300,000。
 function PanDian.TickDailyValuation(s, rng)
     if not s or not s.pandian then return false, 0 end
     local pd = ensurePd(s)
@@ -540,9 +567,8 @@ function PanDian.TickDailyValuation(s, rng)
         return false, 0
     end
     local r = (rng and rng.Next) and rng:Next() or math.random()
-    local rate = 0.0065 + r * 0.0040
-    local curBase = PanDian.BASE_VALUATION + (pd.valuationDrift or 0)
-    local delta = math.floor(curBase * rate / 100 + 0.5) * 100
+    local rate = 0.0008 + r * 0.0007
+    local delta = math.floor(PanDian.BASE_VALUATION * rate / 100 + 0.5) * 100
     delta = math.min(PanDian.MAX_VALUATION_DRIFT - (pd.valuationDrift or 0), math.max(100, delta))
     pd.valuationDrift = (pd.valuationDrift or 0) + delta
     pd.askPrice = PanDian.BASE_VALUATION + pd.valuationDrift
@@ -552,7 +578,7 @@ function PanDian.TickDailyValuation(s, rng)
     State.RecordAssetSnapshot(s)
     if s.p1 and s.p1.hasEverBooted then
         State.AddLog(s, string.format("极速网吧估值上调 +¥%d（现估值 ¥%.1f万，每1%% ¥%d）",
-            delta, (pd.negotiatedPrice or pd.askPrice) / 10000, pd.pricePerShare or 4800))
+            delta, (pd.negotiatedPrice or pd.askPrice) / 10000, pd.pricePerShare or 6000))
     end
     State.Bump(s)
     return true, delta
@@ -581,16 +607,40 @@ function PanDian.OnDayPassed(s, dailyNetProfit, rng)
     end
 
     local pool
+    local minPay = (s.phase == 2) and 100 or 50
+    local partnerMul = (s.phase == 1 and pct >= PanDian.PARTNER_SHARE_MIN) and 1.15 or 1.0
+    local payout
     if s.phase == 1 then
         local mul = rng and (0.92 + rng:Next() * 0.16) or 1.0
         pool = math.floor(PanDian.P1_DIVIDEND_POOL * mul + 0.5)
+        payout = math.max(minPay, math.floor(pool * pct / 100 * partnerMul + 0.5))
     else
         local periodNet = math.max(0, pd.dividendPeriodProfit or 0)
         pool = math.max(PanDian.P2_DIVIDEND_FLOOR, math.floor(periodNet * PanDian.DIVIDEND_PAYOUT_RATE + 0.5))
+        payout = math.max(minPay, math.floor(pool * pct / 100 + 0.5))
+        local companyCash = State.GetCompanyCash(s)
+        if companyCash <= 0 then
+            -- 二阶段分红只能由网吧公司公账派发；账上无钱时不能悬空增发个人余额。
+            pd.lastDividendDay = curDay
+            pd.lastDividendAmt = 0
+            pd.dividendDays = 0
+            pd.dividendPeriodProfit = 0
+            State.Toast("本期无可分配公司利润，暂不派发股东分红")
+            State.AddLog(s, string.format("第 %d 日分红暂缓：公司账面无可分配现金", curDay))
+            State.Bump(s)
+            return false, 0
+        end
+        payout = math.min(payout, math.floor(companyCash))
+        if payout <= 0 then
+            pd.lastDividendDay = curDay
+            pd.lastDividendAmt = 0
+            pd.dividendDays = 0
+            pd.dividendPeriodProfit = 0
+            State.Bump(s)
+            return false, 0
+        end
+        State.SetCompanyCash(s, companyCash - payout)
     end
-    local minPay = (s.phase == 2) and 100 or 50
-    local partnerMul = (s.phase == 1 and pct >= PanDian.PARTNER_SHARE_MIN) and 1.15 or 1.0
-    local payout = math.max(minPay, math.floor(pool * pct / 100 * partnerMul + 0.5))
 
     s.cash = (s.cash or 0) + payout
     if s.phase == 1 and State.RecordIncome then
@@ -603,7 +653,7 @@ function PanDian.OnDayPassed(s, dailyNetProfit, rng)
     pd.lastDividendAmt = payout
 
     Audio.Play("wb_bigdrop")
-    State.TriggerCashFx(payout, string.format("5日分红 +¥%d", payout))
+    State.TriggerCashFx(payout, string.format("5日分红 +¥%d", payout), "personal")
     State.AddLog(s, string.format("网吧 5 日期满派息分红！按 %d%% 股权到账 +¥%d", pct, payout))
     State.Toast(string.format("网吧 5 日分红到账 +¥%d（持股 %d%%）！", payout, pct))
     State.Bump(s)

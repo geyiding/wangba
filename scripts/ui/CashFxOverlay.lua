@@ -242,7 +242,7 @@ function CashFxOverlay.Clear()
     if overlay_ then overlay_:SetStyle({ left = 0, top = 0 }) end
 end
 
-function CashFxOverlay.Update(dt, targetX, targetY, hourlyRef)
+function CashFxOverlay.Update(dt, targetX, targetY, hourlyRef, personalTarget)
     local step = math.min(math.max(dt or 0, 0), 0.05)
     if shakeTime_ > 0 then
         shakeTime_ = math.max(0, shakeTime_ - step)
@@ -261,7 +261,11 @@ function CashFxOverlay.Update(dt, targetX, targetY, hourlyRef)
     local q = State.runtime and State.runtime.cashFxQueue
     if q and #q > 0 then
         for _, item in ipairs(q) do
-            spawnEffect(item.amount, item.label, targetX, targetY, hourlyRef)
+            local tx, ty = targetX, targetY
+            if item.account == "personal" and type(personalTarget) == "table" then
+                tx, ty = personalTarget[1], personalTarget[2]
+            end
+            spawnEffect(item.amount, item.label, tx, ty, hourlyRef)
         end
         State.runtime.cashFxQueue = {}
     end

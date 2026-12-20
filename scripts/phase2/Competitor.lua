@@ -112,11 +112,11 @@ function Competitor.ExecuteAction(s, actionId)
             State.Toast(string.format("需威胁≤%d且击退≥%d次方可收购", cfg.reqThreatMax or 25, cfg.reqCounterMin or 3))
             return false, "条件不足"
         end
-        if (s.cash or 0) < cfg.cost then
+        if State.GetCompanyCash(s) < cfg.cost then
             State.Toast("收购资金不足 ¥" .. cfg.cost)
             return false, "现金不足"
         end
-        s.cash = s.cash - cfg.cost
+        State.ChargeCompanyCash(s, cfg.cost)
         c.acquired = true
         c.active = true
         c.threat = 0
@@ -137,11 +137,11 @@ function Competitor.ExecuteAction(s, actionId)
         State.Toast("今日商战招式已用过，明日再出招反制")
         return false, "今日已出招"
     end
-    if (s.cash or 0) < cfg.cost then
+    if State.GetCompanyCash(s) < cfg.cost then
         State.Toast("行动经费不足 ¥" .. cfg.cost)
         return false, "现金不足"
     end
-    s.cash = s.cash - cfg.cost
+    State.ChargeCompanyCash(s, cfg.cost)
     c.actionDay = s.day or 1
     c.active = true
     c.countered = (c.countered or 0) + (cfg.counterAdd or 1)

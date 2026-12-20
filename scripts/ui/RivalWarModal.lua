@@ -4,6 +4,7 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local GameEngine = require("core/GameEngine")
+local State = require("core/State")
 local P2Data = require("config/Phase2Data")
 local Competitor = require("phase2/Competitor")
 local Audio = require("core/AudioService")
@@ -163,10 +164,10 @@ function RivalWarModal.Refresh()
             local okCounter = snap.countered >= (c.reqCounterMin or 3)
             local okCond = okThreat and okCounter
             card.btn:SetLabel(okCond and "收购 ¥6.8万" or (not okCounter and "击退不足" or "威胁>25"))
-            card.btn:SetBtnDisabled((not okCond) or (s.cash or 0) < c.cost)
+            card.btn:SetBtnDisabled((not okCond) or State.GetCompanyCash(s) < c.cost)
         else
             card.btn:SetLabel(actedToday and "今日已出招" or ("出招 " .. UITheme.FormatCash(c.cost)))
-            card.btn:SetBtnDisabled(actedToday or (s.cash or 0) < c.cost)
+            card.btn:SetBtnDisabled(actedToday or State.GetCompanyCash(s) < c.cost)
         end
     end
 end
