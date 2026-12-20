@@ -24,14 +24,14 @@ GirlfriendData.SCHEDULE_MINS = {
 }
 
 GirlfriendData.SELFIES = {
-    selfie_01 = { id = "selfie_01", img = "Textures/ui_hd/lily/selfie_01.png", cap = "双倍珍珠奶茶到账啦" },
-    selfie_02 = { id = "selfie_02", img = "Textures/ui_hd/lily/selfie_02.png", cap = "我在巷口招手等你呢" },
-    selfie_03 = { id = "selfie_03", img = "Textures/ui_hd/lily/selfie_03.png", cap = "夜市烤串刚出炉超香" },
-    selfie_04 = { id = "selfie_04", img = "Textures/ui_hd/lily/selfie_04.png", cap = "今天阳光超好比个耶" },
-    selfie_05 = { id = "selfie_05", img = "Textures/ui_hd/lily/selfie_05.png", cap = "买好菜回去做拿手菜" },
-    selfie_06 = { id = "selfie_06", img = "Textures/ui_hd/lily/selfie_06.png", cap = "冲鸭 今天搬砖必爆金" },
-    selfie_07 = { id = "selfie_07", img = "Textures/ui_hd/lily/selfie_07.png", cap = "下雨了记得撑伞来接" },
-    selfie_08 = { id = "selfie_08", img = "Textures/ui_hd/lily/selfie_08.png", cap = "洗漱好躺平等你晚安" },
+    selfie_01 = { id = "selfie_01", img = "Textures/ui_hd/lily/selfie_01.jpg", cap = "双倍珍珠奶茶到账啦" },
+    selfie_02 = { id = "selfie_02", img = "Textures/ui_hd/lily/selfie_02.jpg", cap = "我在巷口招手等你呢" },
+    selfie_03 = { id = "selfie_03", img = "Textures/ui_hd/lily/selfie_03.jpg", cap = "夜市烤串刚出炉超香" },
+    selfie_04 = { id = "selfie_04", img = "Textures/ui_hd/lily/selfie_04.jpg", cap = "今天阳光超好比个耶" },
+    selfie_05 = { id = "selfie_05", img = "Textures/ui_hd/lily/selfie_05.jpg", cap = "买好菜回去做拿手菜" },
+    selfie_06 = { id = "selfie_06", img = "Textures/ui_hd/lily/selfie_06.jpg", cap = "冲鸭 今天搬砖必爆金" },
+    selfie_07 = { id = "selfie_07", img = "Textures/ui_hd/lily/selfie_07.jpg", cap = "下雨了记得撑伞来接" },
+    selfie_08 = { id = "selfie_08", img = "Textures/ui_hd/lily/selfie_08.jpg", cap = "洗漱好躺平等你晚安" },
 }
 
 GirlfriendData.STICKERS = {
@@ -47,49 +47,49 @@ GirlfriendData.CGS = {
     shopping = {
         id = "shopping",
         title = "晚风逛街",
-        img = "Textures/ui_hd/lily/cg_shopping.png",
+        img = "Textures/ui_hd/lily/cg_shopping.jpg",
         cap = "夕阳下的小吃街，牵着的手没松开",
     },
     dinner = {
         id = "dinner",
         title = "出租屋热饭",
-        img = "Textures/ui_hd/lily/cg_dinner.png",
+        img = "Textures/ui_hd/lily/cg_dinner.jpg",
         cap = "小屋一盏暖灯，两碗热汤面刚刚好",
     },
     sleep = {
         id = "sleep",
         title = "安心相依",
-        img = "Textures/ui_hd/lily/cg_sleep.png",
+        img = "Textures/ui_hd/lily/cg_sleep.jpg",
         cap = "忙完一整天，靠在一起安稳睡去",
     },
     tease = {
         id = "tease",
         title = "日常打闹",
-        img = "Textures/ui_hd/lily/cg_tease.png",
+        img = "Textures/ui_hd/lily/cg_tease.jpg",
         cap = "偷喝半口奶茶，笑着捏住你脸颊",
     },
     reunion = {
         id = "reunion",
         title = "街角重逢",
-        img = "Textures/ui_hd/lily/cg_reunion.png",
+        img = "Textures/ui_hd/lily/cg_reunion.jpg",
         cap = "路灯下重新牵手，说好别再置气",
     },
 }
 
 GirlfriendData.ALBUM_ORDER = {
-    { kind = "cg",     id = "shopping",  title = "晚风逛街",   img = "Textures/ui_hd/lily/cg_shopping.png",  cap = "夕阳下的小吃街，牵着的手没松开" },
-    { kind = "cg",     id = "dinner",    title = "出租屋热饭", img = "Textures/ui_hd/lily/cg_dinner.png",    cap = "小屋一盏暖灯，两碗热汤面刚刚好" },
-    { kind = "cg",     id = "sleep",     title = "安心相依",   img = "Textures/ui_hd/lily/cg_sleep.png",     cap = "忙完一整天，靠在一起安稳睡去" },
-    { kind = "cg",     id = "tease",     title = "日常打闹",   img = "Textures/ui_hd/lily/cg_tease.png",     cap = "偷喝半口奶茶，笑着捏住你脸颊" },
-    { kind = "cg",     id = "reunion",   title = "街角重逢",   img = "Textures/ui_hd/lily/cg_reunion.png",   cap = "路灯下重新牵手，说好别再置气" },
-    { kind = "selfie", id = "selfie_01", title = "双倍奶茶",   img = "Textures/ui_hd/lily/selfie_01.png",    cap = "双倍珍珠奶茶到账啦" },
-    { kind = "selfie", id = "selfie_02", title = "巷口等你",   img = "Textures/ui_hd/lily/selfie_02.png",    cap = "我在巷口招手等你呢" },
-    { kind = "selfie", id = "selfie_03", title = "夜市烤串",   img = "Textures/ui_hd/lily/selfie_03.png",    cap = "夜市烤串刚出炉超香" },
-    { kind = "selfie", id = "selfie_04", title = "午后比耶",   img = "Textures/ui_hd/lily/selfie_04.png",    cap = "今天阳光超好比个耶" },
-    { kind = "selfie", id = "selfie_05", title = "下厨做饭",   img = "Textures/ui_hd/lily/selfie_05.png",    cap = "买好菜回去做拿手菜" },
-    { kind = "selfie", id = "selfie_06", title = "元气加油",   img = "Textures/ui_hd/lily/selfie_06.png",    cap = "冲鸭 今天搬砖必爆金" },
-    { kind = "selfie", id = "selfie_07", title = "雨天撑伞",   img = "Textures/ui_hd/lily/selfie_07.png",    cap = "下雨了记得撑伞来接" },
-    { kind = "selfie", id = "selfie_08", title = "晚安自拍",   img = "Textures/ui_hd/lily/selfie_08.png",    cap = "洗漱好躺平等你晚安" },
+    { kind = "cg",     id = "shopping",  title = "晚风逛街",   img = "Textures/ui_hd/lily/cg_shopping.jpg",  cap = "夕阳下的小吃街，牵着的手没松开" },
+    { kind = "cg",     id = "dinner",    title = "出租屋热饭", img = "Textures/ui_hd/lily/cg_dinner.jpg",    cap = "小屋一盏暖灯，两碗热汤面刚刚好" },
+    { kind = "cg",     id = "sleep",     title = "安心相依",   img = "Textures/ui_hd/lily/cg_sleep.jpg",     cap = "忙完一整天，靠在一起安稳睡去" },
+    { kind = "cg",     id = "tease",     title = "日常打闹",   img = "Textures/ui_hd/lily/cg_tease.jpg",     cap = "偷喝半口奶茶，笑着捏住你脸颊" },
+    { kind = "cg",     id = "reunion",   title = "街角重逢",   img = "Textures/ui_hd/lily/cg_reunion.jpg",   cap = "路灯下重新牵手，说好别再置气" },
+    { kind = "selfie", id = "selfie_01", title = "双倍奶茶",   img = "Textures/ui_hd/lily/selfie_01.jpg",    cap = "双倍珍珠奶茶到账啦" },
+    { kind = "selfie", id = "selfie_02", title = "巷口等你",   img = "Textures/ui_hd/lily/selfie_02.jpg",    cap = "我在巷口招手等你呢" },
+    { kind = "selfie", id = "selfie_03", title = "夜市烤串",   img = "Textures/ui_hd/lily/selfie_03.jpg",    cap = "夜市烤串刚出炉超香" },
+    { kind = "selfie", id = "selfie_04", title = "午后比耶",   img = "Textures/ui_hd/lily/selfie_04.jpg",    cap = "今天阳光超好比个耶" },
+    { kind = "selfie", id = "selfie_05", title = "下厨做饭",   img = "Textures/ui_hd/lily/selfie_05.jpg",    cap = "买好菜回去做拿手菜" },
+    { kind = "selfie", id = "selfie_06", title = "元气加油",   img = "Textures/ui_hd/lily/selfie_06.jpg",    cap = "冲鸭 今天搬砖必爆金" },
+    { kind = "selfie", id = "selfie_07", title = "雨天撑伞",   img = "Textures/ui_hd/lily/selfie_07.jpg",    cap = "下雨了记得撑伞来接" },
+    { kind = "selfie", id = "selfie_08", title = "晚安自拍",   img = "Textures/ui_hd/lily/selfie_08.jpg",    cap = "洗漱好躺平等你晚安" },
 }
 
 -- 日常高情感浓度小需求（外出陪玩每次 6~7 精，靠肩充电 0 耗精回精；「一起休息」需好感≥60且仅夜间触发，直接触发真实过夜睡眠至次日）

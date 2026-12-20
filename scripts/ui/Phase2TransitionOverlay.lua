@@ -13,7 +13,7 @@ local PanDian = require("phase1/PanDian")
 
 local Phase2TransitionOverlay = {}
 
-local CG_PATH = "image/phase2_transition_cg_20261219083712.png"
+local CG_PATH = "image/phase2_transition_cg_20261219083712.jpg"
 
 local T_FADE_IN     = 0.55
 local T_ACT1_LOCK   = 1.20

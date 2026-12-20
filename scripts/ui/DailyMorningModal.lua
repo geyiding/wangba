@@ -17,9 +17,9 @@ local floor, min, max, sqrt, sin, cos, pi = math.floor, math.min, math.max, math
 local MASK_COLS, MASK_ROWS = 36, 14
 local SCRATCH_GOAL = 0.58
 
-local TEX_FOIL   = "Textures/ui_hd/daily/scratch_foil_coat.png"
-local TEX_PRIZE  = "Textures/ui_hd/daily/scratch_prize_bg.png"
-local TEX_BANNER = "Textures/ui_hd/daily/news_banner_bg.png"
+local TEX_FOIL   = "Textures/ui_hd/daily/scratch_foil_coat.jpg"
+local TEX_PRIZE  = "Textures/ui_hd/daily/scratch_prize_bg.jpg"
+local TEX_BANNER = "Textures/ui_hd/daily/news_banner_bg.jpg"
 local TEX_COIN   = "Textures/ui_hd/daily/icon_coin_scratch.png"
 local TEX_NEWS   = "Textures/ui_hd/daily/icon_daily_news.png"
 local TEX_SHARE  = "Textures/ui_hd/daily/icon_share_cert.png"

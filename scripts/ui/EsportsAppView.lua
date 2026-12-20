@@ -15,7 +15,7 @@ local EsportsAppView = {}
 local ASSET_TROPHY  = "Textures/ui_hd/icons/esports_trophy.png"
 local ASSET_BADGE_S = "Textures/ui_hd/icons/esports_badge_s.png"
 local ASSET_BADGE_D = "Textures/ui_hd/icons/esports_badge_d.png"
-local ASSET_ARENA   = "Textures/ui_hd/pc/esports_arena_bg.png"
+local ASSET_ARENA   = "Textures/ui_hd/pc/esports_arena_bg.jpg"
 local ASSET_APPICON = "Textures/ui_hd/phone_apps/app_esports.png"
 
 local RANK_META = {

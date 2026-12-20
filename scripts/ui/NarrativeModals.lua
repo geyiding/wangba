@@ -119,7 +119,7 @@ function RestChoiceCard:Init(props)
     props = props or {}
     props.pointerEvents = "auto"
     UI.Widget.Init(self, props)
-    self._img = UITheme.ResolvePath(props.img or "Textures/ui_hd/sleep/sleep_seat_night.png")
+    self._img = UITheme.ResolvePath(props.img or "Textures/ui_hd/sleep/sleep_seat_night.jpg")
     self._title = props.title or ""
     self._price = props.price or "免费"
     self._tag = props.tag or ""
@@ -424,7 +424,7 @@ function RestChoiceCard:Init(props)
     props = props or {}
     props.pointerEvents = "auto"
     UI.Widget.Init(self, props)
-    self._img = UITheme.ResolvePath(props.img or "Textures/ui_hd/sleep/sleep_seat_night.png")
+    self._img = UITheme.ResolvePath(props.img or "Textures/ui_hd/sleep/sleep_seat_night.jpg")
     self._title = props.title or ""
     self._price = props.price or "免费"
     self._tag = props.tag or ""
@@ -558,13 +558,13 @@ function NarrativeModals.BuildAll(onActionRefresh)
     local built = {}
     if cache then
         local prewarm = {
-            "Textures/ui_hd/sleep/sleep_seat_night.png",
-            "Textures/ui_hd/sleep/sleep_hostel_night.png",
-            "Textures/ui_hd/sleep/sleep_hotel_night.png",
-            "Textures/ui_hd/sleep/sleep_home_night.png",
-            "Textures/ui_hd/lily/cg_sleep.png",
-            "Textures/ui_hd/lily/cg_sleep_morning.png",
-            "Textures/ui_hd/lily/selfie_08.png",
+            "Textures/ui_hd/sleep/sleep_seat_night.jpg",
+            "Textures/ui_hd/sleep/sleep_hostel_night.jpg",
+            "Textures/ui_hd/sleep/sleep_hotel_night.jpg",
+            "Textures/ui_hd/sleep/sleep_home_night.jpg",
+            "Textures/ui_hd/lily/cg_sleep.jpg",
+            "Textures/ui_hd/lily/cg_sleep_morning.jpg",
+            "Textures/ui_hd/lily/selfie_08.jpg",
             "Textures/ui_hd/icons/nav_sleep.png",
             "Textures/ui_hd/icons/gold.png",
         }
@@ -2125,36 +2125,36 @@ function NarrativeModals.OpenRestPrompt()
 
     if p1.hasHome then
         local homeCard = dating
-            and buildMeta(slot1Opt, "Textures/ui_hd/lily/cg_sleep.png", "回单间休息", "7h·情+2·心+18", { 244, 122, 174 })
-            or  buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_home_night.png", "租房单间", "7h·卫生满", { 112, 224, 175 })
+            and buildMeta(slot1Opt, "Textures/ui_hd/lily/cg_sleep.jpg", "回单间休息", "7h·情+2·心+18", { 244, 122, 174 })
+            or  buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_home_night.jpg", "租房单间", "7h·卫生满", { 112, 224, 175 })
         if dating then
             homeCard.badge = "双人"
             homeCard.isLilyHome = true
         end
         restRefs.cardMeta = {
             homeCard,
-            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
-            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.png", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
+            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.jpg", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
+            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.jpg", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
         }
     elseif dating then
         local okL, lockTagL, lockHintL = Girlfriend.CanSleepTogether(s)
         local costL = lilyOpt.cost or 0
-        local lilyCard = buildMeta(lilyOpt, "Textures/ui_hd/lily/cg_sleep.png", "陪莉莉休息", "10h·情+3·心+16", { 244, 122, 174 })
+        local lilyCard = buildMeta(lilyOpt, "Textures/ui_hd/lily/cg_sleep.jpg", "陪莉莉休息", "10h·情+3·心+16", { 244, 122, 174 })
         lilyCard.disabled = (not okL) or (cashNow < costL)
         lilyCard.lockTag = (not okL) and (lockTagL or "未解锁") or "现金不足"
         lilyCard.lockHint = (not okL) and lockHintL or (hasCoins and "现金不足，先点现价出金" or "现金不足，可选网吧趴着休息")
         lilyCard.badge = "甜蜜"
         restRefs.cardMeta = {
-            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴着休息", "6h回满", { 145, 175, 215 }),
+            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.jpg", "网吧趴着休息", "6h回满", { 145, 175, 215 }),
             lilyCard,
-            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
-            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.png", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
+            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.jpg", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
+            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.jpg", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
         }
     else
         restRefs.cardMeta = {
-            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.png", "网吧趴着休息", "6h回满", { 145, 175, 215 }),
-            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.png", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
-            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.png", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
+            buildMeta(slot1Opt, "Textures/ui_hd/sleep/sleep_seat_night.jpg", "网吧趴着休息", "6h回满", { 145, 175, 215 }),
+            buildMeta(slot2Opt, "Textures/ui_hd/sleep/sleep_hostel_night.jpg", "青旅床位", "5h·卫生+40", { 96, 205, 255 }),
+            buildMeta(slot3Opt, "Textures/ui_hd/sleep/sleep_hotel_night.jpg", "快捷酒店", "5h·吃饱卫生满", { 248, 202, 92 }),
         }
     end
 

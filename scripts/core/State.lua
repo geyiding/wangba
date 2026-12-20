@@ -922,7 +922,7 @@ function State.Migrate(raw)
                 unread = false,
                 logs = {
                     { from = "npc", text = "刚买好双倍波波，记得早点下机" },
-                    { from = "npc", img = "Textures/ui_hd/lily/selfie_01.png", cap = "双倍珍珠奶茶到账啦" },
+                    { from = "npc", img = "Textures/ui_hd/lily/selfie_01.jpg", cap = "双倍珍珠奶茶到账啦" },
                 },
                 album = { "selfie_01" },
                 totalDone = 0,

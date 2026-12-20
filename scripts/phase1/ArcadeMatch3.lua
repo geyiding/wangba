@@ -13,7 +13,7 @@ local ArcadeMatch3 = {}
 
 local floor, min, max, abs, sin = math.floor, math.min, math.max, math.abs, math.sin
 
-local BG_TEX    = "Textures/ui_hd/pc/scene_match3.png"
+local BG_TEX    = "Textures/ui_hd/pc/scene_match3.jpg"
 local GEM_SPR   = "Textures/ui_hd/pc/manual/arcade_match3_gems.png"
 local VFX_FIRE  = "Textures/ui_hd/pc/vfx/vfx_fire.png"
 local VFX_BURST = "Textures/ui_hd/pc/vfx/vfx_burst.png"

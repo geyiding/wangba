@@ -13,7 +13,7 @@ local ArcadeMerge = {}
 
 local floor, min, max, sqrt, abs, sin = math.floor, math.min, math.max, math.sqrt, math.abs, math.sin
 
-local BG_TEX    = "Textures/ui_hd/pc/scene_merge.png"
+local BG_TEX    = "Textures/ui_hd/pc/scene_merge.jpg"
 local SPR_TEX   = "Textures/ui_hd/pc/manual/arcade_merge_tiers.png"
 local VFX_BURST = "Textures/ui_hd/pc/vfx/vfx_burst.png"
 

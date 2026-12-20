@@ -13,7 +13,7 @@ local ArcadeTetris = {}
 
 local floor, min, max, abs, sin = math.floor, math.min, math.max, math.abs, math.sin
 
-local BG_TEX     = "Textures/ui_hd/pc/scene_tetris.png"
+local BG_TEX     = "Textures/ui_hd/pc/scene_tetris.jpg"
 local BLOCK_SPR  = "Textures/ui_hd/pc/manual/arcade_tetris_blocks.png"
 local VFX_BURST  = "Textures/ui_hd/pc/vfx/vfx_burst.png"
 

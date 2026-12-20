@@ -94,10 +94,10 @@ function InteractiveAlertModal.Build(getStateFn, callbacks)
     callbacksRef = callbacks or {}
     if cache and cache.GetResource then
         for _, p in ipairs({
-            "Textures/ui_hd/alerts/alert_scam_box.png",
-            "Textures/ui_hd/alerts/alert_scam_gold.png",
-            "Textures/ui_hd/alerts/alert_trojan_cpu.png",
-            "Textures/ui_hd/alerts/alert_flash_deal.png",
+            "Textures/ui_hd/alerts/alert_scam_box.jpg",
+            "Textures/ui_hd/alerts/alert_scam_gold.jpg",
+            "Textures/ui_hd/alerts/alert_trojan_cpu.jpg",
+            "Textures/ui_hd/alerts/alert_flash_deal.jpg",
         }) do
             pcall(function() cache:GetResource("Texture2D", p) end)
         end
@@ -120,7 +120,7 @@ function InteractiveAlertModal.Build(getStateFn, callbacks)
     -- -----------------------------------------------------------------------
     refs.scamHero = UITheme.HeroBanner {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        src = "Textures/ui_hd/alerts/alert_scam_box.png", radius = 12, scrim = true,
+        src = "Textures/ui_hd/alerts/alert_scam_box.jpg", radius = 12, scrim = true,
     }
     refs.scamBadgeLbl = UI.Label {
         text = "限时清仓", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap",
@@ -190,7 +190,7 @@ function InteractiveAlertModal.Build(getStateFn, callbacks)
     -- -----------------------------------------------------------------------
     refs.procHero = UITheme.HeroBanner {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        src = "Textures/ui_hd/alerts/alert_trojan_cpu.png", radius = 12, scrim = true,
+        src = "Textures/ui_hd/alerts/alert_trojan_cpu.jpg", radius = 12, scrim = true,
     }
     refs.procCpuBadge = UI.Label {
         text = "CPU 96%", fontSize = 12, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap",
@@ -280,7 +280,7 @@ function InteractiveAlertModal.Build(getStateFn, callbacks)
     -- -----------------------------------------------------------------------
     refs.dealHero = UITheme.HeroBanner {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        src = "Textures/ui_hd/alerts/alert_flash_deal.png", radius = 12, scrim = true,
+        src = "Textures/ui_hd/alerts/alert_flash_deal.jpg", radius = 12, scrim = true,
     }
     local dealHeroWrap = UI.Panel {
         width = "100%", height = 138, padding = 10,
@@ -577,7 +577,7 @@ function InteractiveAlertModal.Refresh()
     if al.kind == "scam_ad" then
         local isBox = (al.variant ~= "gold")
         local isLegit = (al.isLegit == true)
-        refs.scamHero:SetSource(isBox and "Textures/ui_hd/alerts/alert_scam_box.png" or "Textures/ui_hd/alerts/alert_scam_gold.png")
+        refs.scamHero:SetSource(isBox and "Textures/ui_hd/alerts/alert_scam_box.jpg" or "Textures/ui_hd/alerts/alert_scam_gold.jpg")
         if step_ == 1 then
             refs.cardFrame:SetPreset("panel", nil, 1.0, "gold")
             refs.scamBadgePill:SetStyle({ backgroundColor = { 176, 110, 26, 238 } })
@@ -637,7 +637,7 @@ function InteractiveAlertModal.Refresh()
     elseif al.kind == "phone_push" then
         local isReal = (al.isReal == true)
         refs.cardFrame:SetPreset("panel", nil, 1.0, isReal and "green" or "danger")
-        refs.smsHero:SetSource(isReal and "Textures/ui_hd/portraits/npc_suwanqing.png" or "Textures/ui_hd/alerts/alert_scam_gold.png")
+        refs.smsHero:SetSource(isReal and "Textures/ui_hd/portraits/npc_suwanqing.png" or "Textures/ui_hd/alerts/alert_scam_gold.jpg")
         refs.smsBadgePill:SetStyle({ backgroundColor = isReal and { 32, 136, 92, 238 } or { 186, 44, 50, 240 } })
         refs.smsBadgeLbl:SetText(isReal and "蓝V官方" or "陌生境外号")
         refs.smsHeadline:SetText(isReal and string.format("会员补贴 ¥%d", al.rewardCash or 18) or "快递理赔 ¥80？")

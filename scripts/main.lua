@@ -1509,10 +1509,10 @@ function HandleUpdate(eventType, eventData)
         State.runtime.pendingDeskAlert = nil
         if al then
             local cKind = (al.kind == "taskmgr" and "sys") or (al.kind == "phone_push" and "phone") or "ad"
-            local cIcon = (al.kind == "taskmgr" and "Textures/ui_hd/alerts/alert_trojan_cpu.png")
-                or (al.kind == "flash_deal" and "Textures/ui_hd/alerts/alert_flash_deal.png")
+            local cIcon = (al.kind == "taskmgr" and "Textures/ui_hd/alerts/alert_trojan_cpu.jpg")
+                or (al.kind == "flash_deal" and "Textures/ui_hd/alerts/alert_flash_deal.jpg")
                 or (al.kind == "phone_push" and "Textures/ui_hd/phone_apps/app_qq.png")
-                or "Textures/ui_hd/alerts/alert_scam_box.png"
+                or "Textures/ui_hd/alerts/alert_scam_box.jpg"
             local openTxt = (al.kind == "taskmgr" and "打开排查") or (al.kind == "phone_push" and "打开查看") or "打开看看"
             local closeTxt = (al.kind == "taskmgr" and "忽略") or "关闭"
             CornerPopupOverlay.Enqueue({

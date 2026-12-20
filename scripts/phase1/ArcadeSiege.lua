@@ -15,7 +15,7 @@ local floor, min, max, sin, cos, sqrt, abs, rad =
     math.floor, math.min, math.max, math.sin, math.cos, math.sqrt, math.abs, math.rad
 local atan2 = math.atan
 
-local BG_TEX     = "Textures/ui_hd/pc/scene_siege.png"
+local BG_TEX     = "Textures/ui_hd/pc/scene_siege.jpg"
 local SPR_TEX    = "Textures/ui_hd/pc/manual/arcade_siege_sprites.png"
 local BLOCK_TEX  = "Textures/ui_hd/pc/manual/arcade_siege_blocks.png"
 local VFX_FIRE   = "Textures/ui_hd/pc/vfx/vfx_fire.png"

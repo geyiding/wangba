@@ -15,7 +15,7 @@ local PrivateBlade = {}
 local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.sin, math.cos, math.abs, math.pi
 
 local BG_SABAK  = "Textures/ui_hd/pc/scene_private.png"
-local BG_MOLONG = "Textures/ui_hd/pc/scene_private_molong.png"
+local BG_MOLONG = "Textures/ui_hd/pc/scene_private_molong.jpg"
 local HERO_SPR  = "Textures/ui_hd/pc/manual/priv_hero_sheet.png"
 local BOSS_SPR  = "Textures/ui_hd/pc/manual/priv_boss_sheet.png"
 local LOOT_SPR  = "Textures/ui_hd/pc/manual/priv_loot_sheet.png"

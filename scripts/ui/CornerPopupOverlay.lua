@@ -51,7 +51,7 @@ local refs = {
 local KIND_STYLE = {
     ad = {
         defaultTag = "弹窗广告",
-        defaultIcon = "Textures/ui_hd/alerts/alert_flash_deal.png",
+        defaultIcon = "Textures/ui_hd/alerts/alert_flash_deal.jpg",
         accent = "gold",
         tagBg = { 160, 108, 18, 235 },
         tagCol = UITheme.C.gold,
@@ -62,7 +62,7 @@ local KIND_STYLE = {
     },
     sys = {
         defaultTag = "安全警报",
-        defaultIcon = "Textures/ui_hd/alerts/alert_trojan_cpu.png",
+        defaultIcon = "Textures/ui_hd/alerts/alert_trojan_cpu.jpg",
         accent = "danger",
         tagBg = { 155, 36, 48, 235 },
         tagCol = UITheme.C.red,

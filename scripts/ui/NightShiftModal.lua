@@ -64,7 +64,7 @@ function NightShiftModal.Build(getStateFn, callbacks)
     callbacksRef = callbacks or {}
 
     local heroBanner = UITheme.HeroBanner {
-        src = "Textures/ui_hd/pc/scene_nightshift.png",
+        src = "Textures/ui_hd/pc/scene_nightshift.jpg",
         width = "100%", height = 88, radius = 10, scrim = true, flexShrink = 0,
     }
 

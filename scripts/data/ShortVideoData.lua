@@ -13,7 +13,7 @@ ShortVideoData.LIST = {
         caption = "盖子刚掀开，汤直接喷上天花板",
         hotComment = "热评：宿管阿姨已经在提刀路上",
         baseLikes = 18400, baseComments = 940,
-        img = "Textures/ui_hd/shortvideo/sv_01.png",
+        img = "Textures/ui_hd/shortvideo/sv_01.jpg",
         kb = { z0 = 1.02, z1 = 1.11, px = -0.022, py = 0.016 },
     },
     {
@@ -23,7 +23,7 @@ ShortVideoData.LIST = {
         caption = "他说今年翻倍，我先啃两口垫垫",
         hotComment = "热评：这张金饼够全组吃三年了",
         baseLikes = 32600, baseComments = 1850,
-        img = "Textures/ui_hd/shortvideo/sv_02.png",
+        img = "Textures/ui_hd/shortvideo/sv_02.jpg",
         kb = { z0 = 1.03, z1 = 1.10, px = 0.020, py = -0.015 },
     },
     {
@@ -33,7 +33,7 @@ ShortVideoData.LIST = {
         caption = "旁边键盘冒火星，老板看得肉疼",
         hotComment = "热评：网管小刘连夜掏出赔偿表",
         baseLikes = 14900, baseComments = 730,
-        img = "Textures/ui_hd/shortvideo/sv_03.png",
+        img = "Textures/ui_hd/shortvideo/sv_03.jpg",
         kb = { z0 = 1.02, z1 = 1.12, px = 0.024, py = 0.014 },
     },
     {
@@ -43,7 +43,7 @@ ShortVideoData.LIST = {
         caption = "穿着限量红鞋跑完八百米楼道",
         hotComment = "热评：保安大叔追三层愣是没撵上",
         baseLikes = 46800, baseComments = 2410,
-        img = "Textures/ui_hd/shortvideo/sv_04.png",
+        img = "Textures/ui_hd/shortvideo/sv_04.jpg",
         kb = { z0 = 1.04, z1 = 1.12, px = -0.024, py = -0.018 },
     },
     {
@@ -53,7 +53,7 @@ ShortVideoData.LIST = {
         caption = "刚喊完这把稳赢，人直接向后倒",
         hotComment = "热评：五个轮子直接滚出网吧大门",
         baseLikes = 27300, baseComments = 1390,
-        img = "Textures/ui_hd/shortvideo/sv_05.png",
+        img = "Textures/ui_hd/shortvideo/sv_05.jpg",
         kb = { z0 = 1.02, z1 = 1.11, px = 0.018, py = 0.022 },
     },
     {
@@ -63,7 +63,7 @@ ShortVideoData.LIST = {
         caption = "小伙看完默默收起自己的小音箱",
         hotComment = "热评：大爷这卡点比我还丝滑三分",
         baseLikes = 65400, baseComments = 3180,
-        img = "Textures/ui_hd/shortvideo/sv_06.png",
+        img = "Textures/ui_hd/shortvideo/sv_06.jpg",
         kb = { z0 = 1.03, z1 = 1.11, px = -0.018, py = -0.020 },
     },
     {
@@ -73,7 +73,7 @@ ShortVideoData.LIST = {
         caption = "风衣配霓虹街景，这气质太绝了",
         hotComment = "热评：看十遍直接提神醒脑回精力",
         baseLikes = 89200, baseComments = 4120,
-        img = "Textures/ui_hd/shortvideo/sv_07.png",
+        img = "Textures/ui_hd/shortvideo/sv_07.jpg",
         kb = { z0 = 1.02, z1 = 1.10, px = 0.016, py = -0.016 },
     },
     {
@@ -83,7 +83,7 @@ ShortVideoData.LIST = {
         caption = "熬夜搬砖别硬扛，歇会儿喝一口",
         hotComment = "热评：这谁顶得住，包夜立刻续费",
         baseLikes = 74500, baseComments = 3650,
-        img = "Textures/ui_hd/shortvideo/sv_08.png",
+        img = "Textures/ui_hd/shortvideo/sv_08.jpg",
         kb = { z0 = 1.03, z1 = 1.11, px = -0.016, py = 0.015 },
     },
     {
@@ -93,7 +93,7 @@ ShortVideoData.LIST = {
         caption = "火烧云配晚风，看完压力少一半",
         hotComment = "热评：看完我也想下楼去跑两圈了",
         baseLikes = 53800, baseComments = 2190,
-        img = "Textures/ui_hd/shortvideo/sv_09.png",
+        img = "Textures/ui_hd/shortvideo/sv_09.jpg",
         kb = { z0 = 1.02, z1 = 1.10, px = 0.022, py = -0.012 },
     },
     {
@@ -103,7 +103,7 @@ ShortVideoData.LIST = {
         caption = "紫蓝赛场灯光一打直接封神出场",
         hotComment = "热评：这颜值打游戏谁还看小地图",
         baseLikes = 96400, baseComments = 4890,
-        img = "Textures/ui_hd/shortvideo/sv_10.png",
+        img = "Textures/ui_hd/shortvideo/sv_10.jpg",
         kb = { z0 = 1.03, z1 = 1.12, px = -0.020, py = -0.014 },
     },
     {
@@ -113,7 +113,7 @@ ShortVideoData.LIST = {
         caption = "牛仔外套百褶裙拉满夏天青春感",
         hotComment = "热评：像极了当年青春暗恋的同桌",
         baseLikes = 68900, baseComments = 2870,
-        img = "Textures/ui_hd/shortvideo/sv_11.png",
+        img = "Textures/ui_hd/shortvideo/sv_11.jpg",
         kb = { z0 = 1.02, z1 = 1.11, px = 0.018, py = 0.014 },
     },
     {
@@ -123,7 +123,7 @@ ShortVideoData.LIST = {
         caption = "睡前刷到这条心情直接飞起来",
         hotComment = "热评：刷完精神百倍又可以搬两把",
         baseLikes = 81300, baseComments = 3520,
-        img = "Textures/ui_hd/shortvideo/sv_12.png",
+        img = "Textures/ui_hd/shortvideo/sv_12.jpg",
         kb = { z0 = 1.03, z1 = 1.10, px = -0.014, py = -0.018 },
     },
     {
@@ -133,7 +133,7 @@ ShortVideoData.LIST = {
         caption = "捡纸壳只是锻炼身体别太小看人",
         hotComment = "热评：街口大爷果然是真隐形富豪",
         baseLikes = 54200, baseComments = 2940,
-        img = "Textures/ui_hd/shortvideo/sv_13.png",
+        img = "Textures/ui_hd/shortvideo/sv_13.jpg",
         kb = { z0 = 1.02, z1 = 1.11, px = 0.022, py = 0.012 },
     },
     {
@@ -143,7 +143,7 @@ ShortVideoData.LIST = {
         caption = "白天搬砖攒学费，深夜悄悄刷真题",
         hotComment = "热评：太励志了，眼眶瞬间就湿了",
         baseLikes = 92100, baseComments = 5120,
-        img = "Textures/ui_hd/shortvideo/sv_14.png",
+        img = "Textures/ui_hd/shortvideo/sv_14.jpg",
         kb = { z0 = 1.03, z1 = 1.10, px = -0.018, py = -0.014 },
     },
     {
@@ -153,7 +153,7 @@ ShortVideoData.LIST = {
         caption = "头盔还没摘，一首曲子惊呆路人",
         hotComment = "热评：生活再忙心里也藏着星光",
         baseLikes = 78600, baseComments = 3840,
-        img = "Textures/ui_hd/shortvideo/sv_15.png",
+        img = "Textures/ui_hd/shortvideo/sv_15.jpg",
         kb = { z0 = 1.02, z1 = 1.11, px = 0.016, py = -0.018 },
     },
     {
@@ -163,7 +163,7 @@ ShortVideoData.LIST = {
         caption = "整条雨街都在发光像电影画面",
         hotComment = "热评：转发沾好运，今晚必爆大红",
         baseLikes = 49700, baseComments = 1960,
-        img = "Textures/ui_hd/shortvideo/sv_16.png",
+        img = "Textures/ui_hd/shortvideo/sv_16.jpg",
         kb = { z0 = 1.04, z1 = 1.12, px = -0.022, py = 0.016 },
     },
     {
@@ -173,7 +173,7 @@ ShortVideoData.LIST = {
         caption = "打开生锈侧板直接亮瞎我的双眼",
         hotComment = "热评：现在去咸鱼捡垃圾还来得及吗",
         baseLikes = 84500, baseComments = 4460,
-        img = "Textures/ui_hd/shortvideo/sv_17.png",
+        img = "Textures/ui_hd/shortvideo/sv_17.jpg",
         kb = { z0 = 1.02, z1 = 1.11, px = 0.020, py = 0.018 },
     },
     {
@@ -183,7 +183,7 @@ ShortVideoData.LIST = {
         caption = "研究行情三天不如猫咪随手一爪",
         hotComment = "热评：请问猫咪代打一小时多少钱",
         baseLikes = 63100, baseComments = 2780,
-        img = "Textures/ui_hd/shortvideo/sv_18.png",
+        img = "Textures/ui_hd/shortvideo/sv_18.jpg",
         kb = { z0 = 1.03, z1 = 1.11, px = -0.020, py = 0.012 },
     },
     {
@@ -193,7 +193,7 @@ ShortVideoData.LIST = {
         caption = "几个人凑钱租半小时狂拍一百张",
         hotComment = "热评：网上的富豪滤镜水实在太深",
         baseLikes = 57900, baseComments = 3210,
-        img = "Textures/ui_hd/shortvideo/sv_19.png",
+        img = "Textures/ui_hd/shortvideo/sv_19.jpg",
         kb = { z0 = 1.02, z1 = 1.10, px = 0.022, py = -0.015 },
     },
     {
@@ -203,7 +203,7 @@ ShortVideoData.LIST = {
         caption = "美颜一关居然变成花衬衫大叔",
         hotComment = "热评：别说大叔捧花造型还挺精神",
         baseLikes = 72400, baseComments = 4150,
-        img = "Textures/ui_hd/shortvideo/sv_20.png",
+        img = "Textures/ui_hd/shortvideo/sv_20.jpg",
         kb = { z0 = 1.03, z1 = 1.11, px = -0.018, py = 0.018 },
     },
     {
@@ -213,7 +213,7 @@ ShortVideoData.LIST = {
         caption = "门缝一看他手忙脚乱切回表格",
         hotComment = "热评：难怪催这么急原来借手机玩",
         baseLikes = 66800, baseComments = 3090,
-        img = "Textures/ui_hd/shortvideo/sv_21.png",
+        img = "Textures/ui_hd/shortvideo/sv_21.jpg",
         kb = { z0 = 1.02, z1 = 1.11, px = 0.018, py = -0.016 },
     },
     {
@@ -223,7 +223,7 @@ ShortVideoData.LIST = {
         caption = "拎着小行李箱满脸写着怀疑人生",
         hotComment = "热评：欢迎体验普通人搬砖第一天",
         baseLikes = 44200, baseComments = 2050,
-        img = "Textures/ui_hd/shortvideo/sv_22.png",
+        img = "Textures/ui_hd/shortvideo/sv_22.jpg",
         kb = { z0 = 1.03, z1 = 1.10, px = -0.022, py = -0.012 },
     },
     {
@@ -233,7 +233,7 @@ ShortVideoData.LIST = {
         caption = "八个人埋头干饭，我看余额手抖",
         hotComment = "热评：这顿吃完要在网吧多肝半月",
         baseLikes = 71500, baseComments = 3980,
-        img = "Textures/ui_hd/shortvideo/sv_23.png",
+        img = "Textures/ui_hd/shortvideo/sv_23.jpg",
         kb = { z0 = 1.02, z1 = 1.12, px = 0.020, py = 0.016 },
     },
     {
@@ -243,7 +243,7 @@ ShortVideoData.LIST = {
         caption = "他说没复习，转手掏出大红证书",
         hotComment = "热评：再信同事说没看书我就是狗",
         baseLikes = 83900, baseComments = 4270,
-        img = "Textures/ui_hd/shortvideo/sv_24.png",
+        img = "Textures/ui_hd/shortvideo/sv_24.jpg",
         kb = { z0 = 1.03, z1 = 1.11, px = -0.016, py = -0.020 },
     },
 }

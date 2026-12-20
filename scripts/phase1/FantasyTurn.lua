@@ -15,8 +15,8 @@ local FantasyTurn = {}
 local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.sin, math.cos, math.abs, math.pi
 
 local BG_BATTLE  = "Textures/ui_hd/pc/scene_account.png"
-local BG_FORGE   = "Textures/ui_hd/pc/scene_account_forge.png"
-local BG_SMITHY  = "Textures/ui_hd/pc/scene_account_smithy.png"
+local BG_FORGE   = "Textures/ui_hd/pc/scene_account_forge.jpg"
+local BG_SMITHY  = "Textures/ui_hd/pc/scene_account_smithy.jpg"
 local PARTY_SPR  = "Textures/ui_hd/pc/manual/mhxy_party_sheet.png"
 local MOBS_SPR   = "Textures/ui_hd/pc/manual/mhxy_mobs_sheet.png"
 local LOOT_SPR   = "Textures/ui_hd/pc/manual/mhxy_loot_sheet.png"

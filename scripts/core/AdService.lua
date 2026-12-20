@@ -17,7 +17,7 @@ AdService.PLACEMENTS = {
     redpacket_group = { id = "ad_redpacket_group", art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "大佬红包群", reward = "10-20轮现金红包" },
     daily_bonus     = { id = "ad_daily_bonus",     art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "今日加班费", reward = "领当日收益50% (日限1次)" },
     feijie_favor    = { id = "ad_feijie_favor",    art = "Textures/ui_hd/portraits/npc_feijie.png",     title = "飞姐青睐",  reward = "5天肥单优先私发" },
-    double_yield    = { id = "ad_double_yield",    art = "Textures/ui_hd/alerts/alert_flash_deal.png",  title = "双倍爆金通道", reward = "全游戏产出与大红爆率×2（6小时）" },
+    double_yield    = { id = "ad_double_yield",    art = "Textures/ui_hd/alerts/alert_flash_deal.jpg",  title = "双倍爆金通道", reward = "全游戏产出与大红爆率×2（6小时）" },
     warehouse_15x   = { id = "ad_warehouse_15x",   art = "Textures/ui_hd/pc/pc_coin_pile.png",          title = "神豪1.5倍收金", reward = "仓库存货按1.5倍现结秒到账" },
     cafe_airdrop    = { id = "ad_cafe_airdrop",    art = "Textures/ui_hd/daily/icon_share_cert.png",   title = "网吧周年空投", reward = "现金+网费，满5次必送1%干股" },
     p2_influencer    = { id = "ad_p2_influencer",    art = "Textures/ui_hd/icons/notice.png",         title = "网红探店爆场", reward = "今日客流×1.75 · 水吧×1.5 · 口碑+0.15★" },

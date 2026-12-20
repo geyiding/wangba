@@ -10,7 +10,7 @@ local Audio = require("core/AudioService")
 
 local EsportsChampionOverlay = {}
 
-local CG_PATH = "image/esports_champion_arena_cg.png"
+local CG_PATH = "image/esports_champion_arena_cg.jpg"
 local T_ACT1_LOCK = 1.00
 local T_ACT2_LOCK = 0.45
 local T_FADE_OUT = 0.48

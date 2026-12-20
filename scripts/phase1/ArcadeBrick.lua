@@ -13,7 +13,7 @@ local ArcadeBrick = {}
 
 local floor, min, max, abs, sqrt = math.floor, math.min, math.max, math.abs, math.sqrt
 
-local BG_TEX    = "Textures/ui_hd/pc/scene_brick.png"
+local BG_TEX    = "Textures/ui_hd/pc/scene_brick.jpg"
 local SPR_TEX   = "Textures/ui_hd/pc/manual/arcade_brick_sprites.png"
 local VFX_BURST = "Textures/ui_hd/pc/vfx/vfx_burst.png"
 local VFX_FIRE  = "Textures/ui_hd/pc/vfx/vfx_fire.png"

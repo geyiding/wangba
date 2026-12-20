@@ -43,8 +43,8 @@ local RECEPTION_ART = {
     hostel         = "Textures/ui_hd/reception/rcp_sleep_hostel.png",
     hotel          = "Textures/ui_hd/reception/rcp_sleep_hotel.png",
     home           = "Textures/ui_hd/reception/rcp_sleep_home.png",
-    lily           = "Textures/ui_hd/lily/selfie_08.png",
-    home_lily      = "Textures/ui_hd/lily/cg_sleep.png",
+    lily           = "Textures/ui_hd/lily/selfie_08.jpg",
+    home_lily      = "Textures/ui_hd/lily/cg_sleep.jpg",
     -- 晚晴 / 顶班（8项）
     sq_chat        = "Textures/ui_hd/reception/rcp_sq_chat.png",
     sq_gift        = "Textures/ui_hd/reception/rcp_sq_gift.png",

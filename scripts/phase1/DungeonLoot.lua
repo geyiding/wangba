@@ -14,9 +14,9 @@ local DungeonLoot = {}
 
 local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.sin, math.cos, math.abs, math.pi
 
-local BG_POWER  = "Textures/ui_hd/pc/scene_gold_power.png"
+local BG_POWER  = "Textures/ui_hd/pc/scene_gold_power.jpg"
 local BG_RIFT   = "Textures/ui_hd/pc/scene_gold.png"
-local BG_ABYSS  = "Textures/ui_hd/pc/scene_gold_abyss.png"
+local BG_ABYSS  = "Textures/ui_hd/pc/scene_gold_abyss.jpg"
 local HERO_SPR  = "Textures/ui_hd/pc/manual/dnf_hero_sheet.png"
 local MOBS_SPR  = "Textures/ui_hd/pc/manual/dnf_mobs_sheet.png"
 local DROPS_SPR = "Textures/ui_hd/pc/manual/dnf_drops_sheet.png"

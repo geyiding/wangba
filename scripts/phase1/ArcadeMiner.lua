@@ -13,7 +13,7 @@ local ArcadeMiner = {}
 
 local floor, min, max, sin, cos, sqrt, rad = math.floor, math.min, math.max, math.sin, math.cos, math.sqrt, math.rad
 
-local BG_TEX    = "Textures/ui_hd/pc/scene_miner.png"
+local BG_TEX    = "Textures/ui_hd/pc/scene_miner.jpg"
 local SPR_TEX   = "Textures/ui_hd/pc/manual/arcade_miner_sprites.png"
 local VFX_BURST = "Textures/ui_hd/pc/vfx/vfx_burst.png"
 local VFX_FIRE  = "Textures/ui_hd/pc/vfx/vfx_fire.png"

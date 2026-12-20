@@ -48,12 +48,12 @@ local SCENE_TEX = {
     companion = "Textures/ui_hd/pc/scene_companion.png",
     private   = "Textures/ui_hd/pc/scene_private.png",
     account   = "Textures/ui_hd/pc/scene_account.png",
-    tetris    = "Textures/ui_hd/pc/scene_tetris.png",
-    siege     = "Textures/ui_hd/pc/scene_siege.png",
-    miner     = "Textures/ui_hd/pc/scene_miner.png",
-    merge     = "Textures/ui_hd/pc/scene_merge.png",
-    match3    = "Textures/ui_hd/pc/scene_match3.png",
-    brick     = "Textures/ui_hd/pc/scene_brick.png",
+    tetris    = "Textures/ui_hd/pc/scene_tetris.jpg",
+    siege     = "Textures/ui_hd/pc/scene_siege.jpg",
+    miner     = "Textures/ui_hd/pc/scene_miner.jpg",
+    merge     = "Textures/ui_hd/pc/scene_merge.jpg",
+    match3    = "Textures/ui_hd/pc/scene_match3.jpg",
+    brick     = "Textures/ui_hd/pc/scene_brick.jpg",
 }
 
 local SPR_TEX = {

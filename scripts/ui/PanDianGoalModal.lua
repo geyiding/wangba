@@ -17,7 +17,7 @@ local isOpen_ = false
 local stateRef_ = nil
 local callbacks_ = nil
 
-local ASSET_HERO   = "Textures/ui_hd/pc/pandian_blueprint_hero.png"
+local ASSET_HERO   = "Textures/ui_hd/pc/pandian_blueprint_hero.jpg"
 local ASSET_SHOP   = "Textures/ui_hd/icons/nav_shop.png"
 local ASSET_CASH   = "Textures/ui_hd/icons/cash.png"
 local ASSET_STAFF  = "Textures/ui_hd/icons/nav_staff.png"

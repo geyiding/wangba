@@ -145,7 +145,7 @@ function CornerAds.BuildOffer(s, offerKey)
             placementKey = "double_yield",
             dedupeKey = "corner_ad_double_yield",
             tag = "网吧福利 · 双倍爆金",
-            icon = "Textures/ui_hd/alerts/alert_flash_deal.png",
+            icon = "Textures/ui_hd/alerts/alert_flash_deal.jpg",
             title = "全游戏双倍爆金通道",
             sub = "6游戏小时全产出×2，大红爆率翻倍",
             detailDesc = "全游戏产出与爆率×2 · 持续6h（休眠暂停）",
