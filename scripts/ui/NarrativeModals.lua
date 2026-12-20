@@ -1783,7 +1783,7 @@ function NarrativeModals.OpenDailyReport(rep)
     end
 
     local divLine = ((rep.dividendPaid or 0) > 0)
-        and string.format("5日分红到账：+¥%d（已入账）", rep.dividendPaid)
+        and string.format("5日分红到账：+¥%d（公账→个人）", rep.dividendPaid)
         or string.format("5日分红倒计时：还剩 %d 天", rep.dividendDaysLeft or 5)
     local txt = string.format(
         "【第 %d 天营业结算】\n" ..

@@ -1158,8 +1158,8 @@ function State.Migrate(raw)
         end
     end
     if base.phase == 2 and base.p2 then
-        if not hasFinanceMarker and (type(raw.p2) ~= "table" or raw.p2.companyCash == nil) then
-            local legacyCash = tonumber(raw.cash) or tonumber(base.cash) or 0
+        if not hasFinanceMarker and (type(raw.p2) ~= "table" or raw.p2.companyCash == nil) and raw.cash ~= nil then
+            local legacyCash = tonumber(raw.cash) or 0
             if legacyCash > 0 then
                 -- 旧档混合余额按75%公司周转、25%个人储蓄拆分，两者相加严格等于原余额，不凭空发钱。
                 local company = math.floor(legacyCash * 0.75 + 0.5)

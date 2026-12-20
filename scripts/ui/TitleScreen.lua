@@ -169,7 +169,7 @@ function TitleScreen.Build(callbacks)
     }
 
     refs.continueBtn = UITheme.Button {
-        text = "继续游戏", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 42, fontSize = 15,
+        text = "继续游戏", variant = "cyan", flexGrow = 1.1, flexBasis = 0, height = 42, fontSize = 13, paddingHorizontal = 6,
         onClick = function()
             Audio.Play("wb_click")
             if callbacksRef.onContinue then callbacksRef.onContinue() end
@@ -408,10 +408,7 @@ function TitleScreen.Refresh()
         local sum = SaveService.PeekLocalSummary()
         local contLbl = "▶ 继续上次进度"
         if sum then
-            local cashTxt = (sum.phase == 2)
-                and string.format("公¥%.0f 私¥%.0f", sum.companyCash or 0, sum.cash or 0)
-                or string.format("¥%.0f", sum.cash or 0)
-            contLbl = string.format("▶ 继续(D%d %s)", sum.day or 1, cashTxt)
+            contLbl = string.format("▶ 继续 第%d天", sum.day or 1)
         end
         refs.continueBtn:SetLabel(contLbl)
         refs.continueBtn:SetVariant("gold")
