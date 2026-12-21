@@ -1522,7 +1522,10 @@ function CafeGuidance.Resolve(s, guide, rng, prefs, rt)
         return ok, { submitLb = ok and d.id == "acquire_rival" or false }
     elseif act == "reserve_regular" then
         local ok = Regulars.Reserve(s, d.id, 1)
-        if ok then State.Toast((d.id == "ajie" and "阿杰" or "大鹏") .. "留座成功：19点后到店才算击退") end
+        if ok then
+            local offer = Regulars.Offer(s, d.id)
+            State.Toast(string.format("%s留座成功：%d点到店才计击退", offer.name, offer.hour))
+        end
         return ok, nil
     elseif act == "buy_expansion" then
         local ok = Expansion.Buy(s, d.id, prefs)
