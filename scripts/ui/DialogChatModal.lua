@@ -134,7 +134,7 @@ function DialogChatModal.Build()
                             refs.roleLbl,
                         },
                     },
-                    ModalNav.CreateBackButton(function() DialogChatModal.Close() end, { id = "dialogNavBack", width = 52, height = 24, fontSize = 10.5 }),
+                    ModalNav.CreateBackButton(function() DialogChatModal.Close() end, { id = "dialogNavBack", width = 52, height = 24, fontSize = 10.5, always = true }),
                     UITheme.Button {
                         text = "×", variant = "slate", width = 28, height = 26, fontSize = 14, paddingHorizontal = 0, flexShrink = 0,
                         onClick = function() Audio.Play("wb_click"); DialogChatModal.Close() end,

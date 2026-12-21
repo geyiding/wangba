@@ -46,7 +46,7 @@ function RivalWarModal.Build(onDirty)
         end,
     }
     refs.closeBtn = closeBtn
-    local backBtn = ModalNav.CreateBackButton(function() RivalWarModal.Close() end, { id = "rivalNavBack" })
+    local backBtn = ModalNav.CreateBackButton(function() RivalWarModal.Close() end, { id = "rivalNavBack", always = true })
 
     refs.booking = RegularsPanel.Build(function() return GameEngine.state end, function()
         refs.booking.root:SetVisible(false)

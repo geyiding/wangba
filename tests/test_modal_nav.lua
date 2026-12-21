@@ -25,7 +25,7 @@ V.atFrame(3, function()
     V.assert(ModalNav.Depth() == 1, "1.2 同 tag 入栈去重")
     V.assert(ModalNav.Back() == true and restored == 1, "1.3 Back 弹栈并恢复一次")
     V.assert(not ModalNav.HasBack(), "1.4 弹空后无返回")
-    V.assert(ModalNav.Back() == false, "1.5 空栈 Back 返回 false")
+    V.assert(ModalNav.Back() == true, "1.5 空栈 Back 退化为直接关闭(无closeFn)")
 
     -- 2) Navigate 过程中的关闭动作不清栈
     ModalNav.Reset()

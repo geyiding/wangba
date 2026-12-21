@@ -2368,7 +2368,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         onClick = function() Audio.Play("wb_click"); PhoneModal.OpenHome() end,
     }
     refs.navBackBtn = ModalNav.CreateBackButton(function() PhoneModal.Close() end,
-        { id = "phoneNavBack", text = "‹ 返回", variant = "light_slate", accent = "cyan", width = 56, height = 26, fontSize = 10.5 })
+        { id = "phoneNavBack", text = "‹ 返回", variant = "light_slate", accent = "cyan", width = 56, height = 26, fontSize = 10.5, always = false })
     refs.appTitleLbl = UI.Label {
         text = "企聊 · 联系人", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",

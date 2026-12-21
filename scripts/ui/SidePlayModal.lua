@@ -123,7 +123,7 @@ function SidePlayModal.Build(getStateFn, onAction)
     local backBtn = ModalNav.CreateBackButton(function()
         if mode_ == "live_event" and not eventResult_ then return false end
         SidePlayModal.Close()
-    end, { id = "sideNavBack", width = 52, height = 26, fontSize = 10.5 })
+    end, { id = "sideNavBack", width = 52, height = 26, fontSize = 10.5, always = true })
 
     -- -----------------------------------------------------------------------
     -- 1. Live Event Box (Choose -> Outcome Step)

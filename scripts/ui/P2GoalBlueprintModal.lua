@@ -275,7 +275,7 @@ function P2GoalBlueprintModal.Build(stateRef, callbacks)
         text = "×", variant = "slate", width = 28, height = 26, fontSize = 14, paddingHorizontal = 0, flexShrink = 0,
         onClick = function() Audio.Play("wb_click"); P2GoalBlueprintModal.Close() end,
     }
-    local backBtn = ModalNav.CreateBackButton(function() P2GoalBlueprintModal.Close() end, { id = "bpNavBack", width = 52, height = 24, fontSize = 10.5 })
+    local backBtn = ModalNav.CreateBackButton(function() P2GoalBlueprintModal.Close() end, { id = "bpNavBack", width = 52, height = 24, fontSize = 10.5, always = true })
     refs.tierLbl = UI.Label { text = "南城老板", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
     refs.tierPill = UI.Panel {
         height = 22, paddingHorizontal = 8, borderWidth = 0, flexShrink = 0,

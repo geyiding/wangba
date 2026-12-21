@@ -129,7 +129,7 @@ function SkillModal.Build(getStateFn, onAction)
         text = "×", variant = "slate", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); SkillModal.Close() end,
     }
-    local backBtn = ModalNav.CreateBackButton(function() SkillModal.Close() end, { id = "skillNavBack", width = 52, height = 26, fontSize = 10.5 })
+    local backBtn = ModalNav.CreateBackButton(function() SkillModal.Close() end, { id = "skillNavBack", width = 52, height = 26, fontSize = 10.5, always = true })
 
     refs.sumLbl = UI.Label {
         text = "总等级 Lv.0/60 · 做任务领点数", fontSize = 11.5, color = UITheme.C.cyan,

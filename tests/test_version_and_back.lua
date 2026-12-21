@@ -77,5 +77,14 @@ V.atFrame(11, function()
     V.assert(ModalGrid.IsOpen() and not EsportsMatchModal.IsOpen(), "5.4 点右上角返回经营管理")
     V.assert(not ModalNav.HasBack(), "5.5 返回后栈清空")
     ModalGrid.Close()
+
+    -- 6) 无栈场景（从主界面直接进俱乐部）：返回按钮常显，点击=关闭回主界面
+    EsportsMatchModal.Open()
+    V.assert(backBtn:IsVisible(), "6.1 无栈时返回按钮常显")
+end)
+
+V.atFrame(15, function()
+    tap("clubNavBack")
+    V.assert(not EsportsMatchModal.IsOpen() and not ModalGrid.IsOpen(), "6.2 无栈点返回直接关闭")
     print("VERSION_AND_BACK_OK")
 end)

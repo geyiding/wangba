@@ -15,10 +15,12 @@ local suppressClear_ = false
 local restoring_ = false
 
 local function syncBackButtons()
-    local show = #stack_ > 0
+    local hasStack = #stack_ > 0
     for i = 1, #backButtons_ do
-        local btn = backButtons_[i]
-        if btn and btn.SetVisible then btn:SetVisible(show) end
+        local entry = backButtons_[i]
+        if entry and entry.btn and entry.btn.SetVisible then
+            entry.btn:SetVisible(entry.always or hasStack)
+        end
     end
 end
 
@@ -65,7 +67,7 @@ function ModalNav.Push(restore, tag)
     syncBackButtons()
 end
 
--- 当前弹窗内创建「‹ 返回」按钮；随返回栈自动显示/隐藏。
+-- 当前弹窗内创建「‹ 返回」按钮。opts.always=true 常显（无栈时点击=直接关闭当前界面）。
 -- closeCurrentFn 返回 false 可阻止返回（如比赛直播中禁止退出）。
 function ModalNav.CreateBackButton(closeCurrentFn, opts)
     opts = opts or {}
@@ -84,15 +86,29 @@ function ModalNav.CreateBackButton(closeCurrentFn, opts)
             ModalNav.Back(closeCurrentFn)
         end,
     }
-    btn:SetVisible(false)
-    backButtons_[#backButtons_ + 1] = btn
+    btn:SetVisible(opts.always == true)
+    backButtons_[#backButtons_ + 1] = { btn = btn, always = opts.always == true }
     return btn
 end
 
 -- 关闭当前界面，再恢复上一层。closeCurrentFn 返回 false 时中止且不弹栈。
+-- 栈为空时退化为直接关闭当前界面（从主界面进入的弹窗也永远有「‹ 返回」可用）。
 function ModalNav.Back(closeCurrentFn)
+    if #stack_ == 0 then
+        local ok, closed = pcall(function()
+            if closeCurrentFn then return closeCurrentFn() end
+            return true
+        end)
+        if not ok then
+            error(closed)
+        end
+        if closeCurrentFn and closed == false then
+            return false
+        end
+        syncBackButtons()
+        return true
+    end
     local entry = stack_[#stack_]
-    if not entry then return false end
     restoring_ = true
     local ok, closed = pcall(function()
         if closeCurrentFn then return closeCurrentFn() end

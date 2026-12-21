@@ -227,7 +227,7 @@ function EsportsMatchModal.Build(onDirty, onChampion)
     local backBtn = ModalNav.CreateBackButton(function()
         if stage_ == "live" then return false end
         EsportsMatchModal.Close()
-    end, { id = "clubNavBack", width = 52, height = 26, fontSize = 10.5 })
+    end, { id = "clubNavBack", width = 52, height = 26, fontSize = 10.5, always = true })
 
     -- ===== Hub 公共顶栏（极简 3 行） =====
     refs.powerLbl = UI.Label { text = "战力 0", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }

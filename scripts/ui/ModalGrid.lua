@@ -259,7 +259,7 @@ function ModalGrid.Build()
             ModalGrid.Close()
         end,
     }
-    refs.backBtn = ModalNav.CreateBackButton(function() ModalGrid.Close() end, { id = "gridNavBack" })
+    refs.backBtn = ModalNav.CreateBackButton(function() ModalGrid.Close() end, { id = "gridNavBack", always = true })
 
     local tabChildren = {}
     for i = 1, MAX_TABS do

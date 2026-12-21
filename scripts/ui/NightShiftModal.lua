@@ -84,7 +84,7 @@ function NightShiftModal.Build(getStateFn, callbacks)
             NightShiftModal.Close()
         end,
     }
-    refs.backBtn = ModalNav.CreateBackButton(function() NightShiftModal.Close() end, { id = "shiftNavBack", width = 52, height = 24, fontSize = 10.5 })
+    refs.backBtn = ModalNav.CreateBackButton(function() NightShiftModal.Close() end, { id = "shiftNavBack", width = 52, height = 24, fontSize = 10.5, always = true })
 
     local topStatusRow = UI.Row {
         width = "100%", height = 26, alignItems = "center", gap = 6, flexShrink = 0,

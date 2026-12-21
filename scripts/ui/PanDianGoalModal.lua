@@ -440,7 +440,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
             PanDianGoalModal.Close()
         end,
     }
-    local backBtn = ModalNav.CreateBackButton(function() PanDianGoalModal.Close() end, { id = "pdGoalNavBack", width = 52, height = 24, fontSize = 10.5 })
+    local backBtn = ModalNav.CreateBackButton(function() PanDianGoalModal.Close() end, { id = "pdGoalNavBack", width = 52, height = 24, fontSize = 10.5, always = true })
     refs.roleLbl = UI.Label {
         text = "普通上网客", fontSize = 10, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap",
     }

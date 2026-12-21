@@ -84,7 +84,7 @@ function BossOpsModal.Build(onDirty)
         end,
     }
     refs.closeBtn = closeBtn
-    local backBtn = ModalNav.CreateBackButton(function() BossOpsModal.Close() end, { id = "bossNavBack" })
+    local backBtn = ModalNav.CreateBackButton(function() BossOpsModal.Close() end, { id = "bossNavBack", always = true })
 
     local heroStage = UI.Panel {
         width = "100%", height = 140, padding = 8, gap = 8,

@@ -601,7 +601,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
             DailyMorningModal.Close()
         end,
     }
-    local backBtn = ModalNav.CreateBackButton(function() DailyMorningModal.Close() end, { id = "dailyNavBack", width = 52, height = 26, fontSize = 10.5 })
+    local backBtn = ModalNav.CreateBackButton(function() DailyMorningModal.Close() end, { id = "dailyNavBack", width = 52, height = 26, fontSize = 10.5, always = true })
 
     local dot1 = UITheme.RedDot { right = 6, top = 4 }
     local dot2 = UITheme.RedDot { right = 6, top = 4 }

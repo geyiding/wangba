@@ -81,7 +81,7 @@ function LeaderboardModal.Build(getStateFn)
             LeaderboardModal.Close()
         end,
     }
-    local backBtn = ModalNav.CreateBackButton(function() LeaderboardModal.Close() end, { id = "lbNavBack", width = 52, height = 26, fontSize = 10.5 })
+    local backBtn = ModalNav.CreateBackButton(function() LeaderboardModal.Close() end, { id = "lbNavBack", width = 52, height = 26, fontSize = 10.5, always = true })
 
     local header = UI.Row {
         width = "100%", height = 30, alignItems = "center", gap = 6,

@@ -262,7 +262,7 @@ end
 
 local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, footerChildren, noBackdropClose, zIndexVal)
     local titleLbl = UI.Label { text = titleText, fontSize = 18, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
-    local backBtn = ModalNav.CreateBackButton(function() closeAll() end, { id = "navBack_" .. kind })
+    local backBtn = ModalNav.CreateBackButton(function() closeAll() end, { id = "navBack_" .. kind, always = true })
     local closeBtn = UITheme.Button {
         text = "×", variant = "slate", accent = "cyan", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); closeAll() end,
