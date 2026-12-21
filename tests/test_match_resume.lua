@@ -62,6 +62,7 @@ function Start()
         fonts = { { family = "sans", weights = { normal = "Fonts/MiSans-Regular.ttf", bold = "Fonts/MiSans-Bold.ttf" } } } })
     UI.Theme.SetFontScale(0.75)
     Engine.Init()
+    require("core/AdService").SetMockAutoComplete(true)
     checkSponsorAmounts()
     root = UI.Panel { width = "100%", height = "100%", children = { Modal.Build() } }
     UI.SetRoot(root)
@@ -105,8 +106,17 @@ function RunMatchTest()
         local md = Modal.GetMatchDataForTest()
         assert(Club.GetSponsorPreview(md) == 27500)
         tap("clubSponsorPacket")
-        assert(State.runtime.toast.text == "赞助红包暂未开放")
-        assert(not md.committed and Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 0)
+        assert(md.sponsorClaimed == true and md.sponsorAmount == 27500)
+        assert(State.runtime.toast.text:find("赞助商夺冠红包", 1, true) ~= nil,
+            "sponsor toast: " .. tostring(State.runtime.toast.text))
+        assert(State.GetCompanyCash(Engine.state) == 27500)
+        tap("clubSponsorPacket")
+        assert(not Club.ClaimSponsor(Engine.state, md), "same match cannot claim sponsor twice")
+        assert(State.GetCompanyCash(Engine.state) == 27500)
+        local saved = assert(Save.PeekLocal())
+        local smd = Club.Ensure(saved).pendingMatch
+        assert(smd and smd.sponsorClaimed == true and smd.sponsorAmount == 27500,
+            "claimed sponsor state should survive save")
     elseif frame == 260 then
         local md = Modal.GetMatchDataForTest()
         Save.MarkDirty(Engine.state)
@@ -114,7 +124,7 @@ function RunMatchTest()
         local saved = assert(Save.PeekLocal())
         local club = Club.Ensure(saved)
         assert(not club.pendingMatch and club.totalSeries == 1 and club.cupsWon.provincial)
-        assert(not Club.CommitMatch(saved, md, {}) and State.GetCompanyCash(saved) == md.prize)
+        assert(not Club.CommitMatch(saved, md, {}) and State.GetCompanyCash(saved) == md.prize + 27500)
         assert(not Club.CanPlayToday(saved))
         saved.day = saved.day + 1
         assert(Club.CanPlayToday(saved))
@@ -159,9 +169,9 @@ function RunMatchTest()
         Modal.SetMatchForPreview(md, "result")
     elseif frame == 430 then
         tap("clubSponsorPacket")
-        assert(Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 108000)
+        assert(Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 268000)
         Modal.Close()
-        assert(not Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 1708000)
+        assert(not Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 1868000)
         print("SPONSOR_RESULT_OK")
     elseif frame == 435 then
         local s = Engine.state
@@ -173,9 +183,9 @@ function RunMatchTest()
         Modal.SetMatchForPreview(md, "result")
     elseif frame == 510 then
         tap("clubSponsorPacket")
-        assert(Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 0)
+        assert(Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 800)
         tap("clubClaim")
-        assert(State.GetCompanyCash(Engine.state) == 1050)
+        assert(State.GetCompanyCash(Engine.state) == 1850)
         print("SPONSOR_FIRST_CUP_OK")
     end
 end

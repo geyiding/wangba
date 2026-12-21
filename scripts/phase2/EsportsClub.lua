@@ -775,6 +775,25 @@ function EsportsClub.GetSponsorPreview(md)
     return math.floor(daily * (2 + md.stageIdx * 0.5)), "晋级红包"
 end
 
+-- 看广告领取赛后赞助红包：每场仅一次，收入只进网吧公司公账。
+function EsportsClub.ClaimSponsor(s, matchData)
+    if not s or not s.p2 or not matchData then return false, 0 end
+    if matchData.sponsorClaimed then return false, 0 end
+    local club = EsportsClub.Ensure(s)
+    if not club or club.pendingMatch ~= matchData or matchData.committed then return false, 0 end
+    local amount, title = EsportsClub.GetSponsorPreview(matchData)
+    if not amount or amount <= 0 then return false, 0 end
+    matchData.sponsorClaimed = true
+    matchData.sponsorAmount = amount
+    matchData.sponsorTitle = title
+    State.AddCompanyCash(s, amount)
+    State.TriggerCashFx(amount, string.format("%s +¥%d", title, amount), "company")
+    State.Toast(string.format("赞助商%s到账：公司公账 +¥%d", title, amount))
+    State.AddLog(s, string.format("职业联赛赛后赞助商%s：公司公账 +¥%d", title, amount))
+    State.Bump(s)
+    return true, amount, title
+end
+
 local function buildOneGame(matchData, gameNum, prob, rng, isDecider, choice)
     local roll = rng and rng:Next() or 0.5
     local win = (roll < prob)

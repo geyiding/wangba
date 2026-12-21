@@ -17,6 +17,7 @@ local State = require("core/State")
 local SaveService = require("core/SaveService")
 local P2Data = require("config/Phase2Data")
 local EsportsClub = require("phase2/EsportsClub")
+local AdService = require("core/AdService")
 local Audio = require("core/AudioService")
 
 local EsportsMatchModal = {}
@@ -102,6 +103,7 @@ local refs = {
     sponsorRow = nil,
     sponsorTitle = nil,
     sponsorAmount = nil,
+    sponsorBtn = nil,
     resBtn = nil,
 
     -- Tab 2: 阵容（单人聚焦大立绘 + 5 头像切人）
@@ -813,19 +815,44 @@ function EsportsMatchModal.Build(onDirty, onChampion)
     refs.hotLbl2 = UI.Label { text = "热评：", fontSize = 10.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.sponsorTitle = UI.Label { text = "", fontSize = 13, color = UITheme.C.text, width = "100%" }
     refs.sponsorAmount = UI.Label { text = "", fontSize = 15, color = UITheme.C.gold, width = "100%" }
-    -- Maker 接入点：未开放时只提示，不触发比赛结算或公账变更。
-    local sponsorBtn = UITheme.Button {
-        id = "clubSponsorPacket", text = "广告未开放", variant = "danger",
+    -- 赛后赞助红包：看激励视频领取，收入只进网吧公司公账，每场比赛限领一次。
+    refs.sponsorBtn = UITheme.Button {
+        id = "clubSponsorPacket", text = "看广告领", variant = "gold",
         width = 124, height = 42, fontSize = 14, paddingHorizontal = 4,
-        disabledHint = "赞助红包暂未开放",
+        onClick = function()
+            local s = GameEngine.state
+            local md = matchData_
+            if not s or not md or stage_ ~= "result" or md.committed or md.sponsorClaimed then return end
+            local amount, title = EsportsClub.GetSponsorPreview(md)
+            if not amount or amount <= 0 then return end
+            Audio.Play("wb_click")
+            AdService.ShowRewardAd(
+                "p2_club_sponsor",
+                string.format("%s：公司公账 +%s", title or "赞助红包", UITheme.FormatCash(amount)),
+                function()
+                    local cur = GameEngine.state
+                    if not cur or matchData_ ~= md then return end
+                    local okClaim = EsportsClub.ClaimSponsor(cur, md)
+                    if okClaim then
+                        SaveService.CheckpointLocal(cur)
+                        if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
+                        EsportsMatchModal.Refresh()
+                        notifyDirty()
+                    end
+                end,
+                function()
+                    if matchData_ == md then EsportsMatchModal.Refresh() end
+                end
+            )
+        end,
     }
-    sponsorBtn:SetBtnDisabled(true)
+    refs.sponsorBtn:SetBtnDisabled(true)
     refs.sponsorRow = UI.Row {
         width = "100%", height = 54, flexShrink = 0, paddingHorizontal = 10, gap = 8, alignItems = "center",
         children = {
             UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3,
                 children = { refs.sponsorTitle, refs.sponsorAmount } },
-            sponsorBtn,
+            refs.sponsorBtn,
         },
     }
     refs.resBtn = UITheme.Button {
@@ -1141,8 +1168,19 @@ function EsportsMatchModal.Refresh()
         local amount, title = EsportsClub.GetSponsorPreview(matchData_)
         setVis(refs.sponsorRow, amount ~= nil)
         if amount then
-            refs.sponsorTitle:SetText("赞助商 · " .. title)
-            refs.sponsorAmount:SetText("公账 +" .. UITheme.FormatCash(amount))
+            local claimed = matchData_.sponsorClaimed == true
+            local shownTitle = claimed and (matchData_.sponsorTitle or title) or title
+            refs.sponsorTitle:SetText("赞助商 · " .. shownTitle .. (claimed and "（已领取）" or ""))
+            refs.sponsorAmount:SetText((claimed and "公账已到账 +" or "公账 +") .. UITheme.FormatCash(claimed and (matchData_.sponsorAmount or amount) or amount))
+            if claimed then
+                refs.sponsorBtn:SetLabel("已领取")
+                refs.sponsorBtn:SetBtnDisabled(true)
+                refs.sponsorBtn:SetDisabledHint("本场赞助红包已领取")
+            else
+                refs.sponsorBtn:SetLabel("看广告领")
+                refs.sponsorBtn:SetBtnDisabled(false)
+                refs.sponsorBtn:SetDisabledHint("")
+            end
         end
         if matchData_.won and matchData_.isFinal then
             refs.resBtn:SetLabel("开启夺冠庆典 ›")

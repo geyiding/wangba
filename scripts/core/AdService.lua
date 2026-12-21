@@ -23,6 +23,7 @@ AdService.PLACEMENTS = {
     p2_influencer    = { id = "ad_p2_influencer",    art = "Textures/ui_hd/icons/notice.png",         title = "网红探店爆场", reward = "今日客流×1.75 · 水吧×1.5 · 口碑+0.15★" },
     p2_rival_counter = { id = "ad_p2_rival_counter", art = "Textures/ui_hd/icons/game_moba.png",      title = "商战神援反制", reward = "清零价格战/水军差评 · 威胁-15 · 击退+1" },
     p2_hw_box        = { id = "ad_p2_hw_box",        art = "Textures/ui_hd/gear/gear_box_gpu.png",    title = "免费显卡整批", reward = "免¥4500开高阶硬件批（直装升级或折现）" },
+    p2_club_sponsor  = { id = "ad_p2_club_sponsor",  art = "Textures/ui_hd/icons/esports_trophy.png", title = "赛事赞助红包", reward = "按赛果发公司公账赞助红包" },
 }
 
 ---@type any
@@ -245,6 +246,7 @@ function AdService.BuildOverlay()
         width = "100%", textAlign = "center", whiteSpace = "normal",
     }
     refs.cancelBtn = UITheme.Button {
+        id = "adCancel",
         text = "取消", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 12.5,
         onClick = function()
             if session_ and session_.phase == "requesting" then return end
@@ -252,6 +254,7 @@ function AdService.BuildOverlay()
         end,
     }
     refs.confirmBtn = UITheme.Button {
+        id = "adConfirm",
         text = "看广告领", variant = "gold", flexGrow = 1.4, flexBasis = 0, height = 38, fontSize = 13,
         onClick = function()
             local cur = session_

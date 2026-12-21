@@ -21,12 +21,13 @@ GameAlgoService.AD_PLACEMENTS = {
     p2_influencer    = "gap_898c32987a8e4f01bd6af77fc0c68999",
     p2_rival_counter = "gap_315e14511cb148159383289145e0e7ec",
     p2_hw_box        = "gap_729b149deded454cb7d9f57eced6d1b7",
+    p2_club_sponsor  = "gap_f74f05db29454857aa4638e9539249e1",
 }
 
 local GAME_KEY_ = "ga_live_1cd8b651d2b5d8f4529ceb91d5339eee7efce3f034195f3d"
 local BASE_URL_ = "https://game-algo-sdk.dictapis.cn"
 local APP_VERSION_DEFAULT_ = "1.0.3"
-local EXPERIMENT_INTEGRATION_VERSION_ = 1
+local EXPERIMENT_INTEGRATION_VERSION_ = 2
 
 local initialized_ = false
 

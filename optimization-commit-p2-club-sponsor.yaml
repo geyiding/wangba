@@ -1,0 +1,20 @@
+schemaVersion: 1
+type: monetization
+title: 新增职业联赛赛后赞助红包激励广告位
+summary: 在二阶段职业电竞俱乐部赛后结算屏新增「赛事赞助红包」激励视频广告位 p2_club_sponsor（gap_f74f05db29454857aa4638e9539249e1），玩家看完广告后按赛果向公司公账发放拼搏/晋级/夺冠红包，每场限领一次。
+hypothesis: 赛后结算刚好是玩家关注赛果与公账收益的高意愿时刻，适度的额外公账赞助红包可提升二阶段广告渗透与复看，且不挤压经营主循环的免费路径。
+targetMetrics: [arpdau, ad_penetration, ad_views_per_dau]
+release:
+  integrationVersion: 2
+  appVersion: 1.0.6
+  platform: maker
+aiContext:
+  source: manual
+  retrievalIds: []
+monetization:
+  addedPlacements:
+    - adPlacementId: gap_f74f05db29454857aa4638e9539249e1
+      recommended: false
+      adaptation: custom
+      patternIds: []
+idempotencyKey: game-2f5acb483e9b16cb-p2-club-sponsor-v2
