@@ -48,7 +48,7 @@
     "long": "网吧搬砖模拟器"
   },
   "metadata": {
-    "updated_at": "2026-12-20T09:25:41.144Z",
+    "updated_at": "2026-12-21T13:46:26.676Z",
     "promo_dependent_hash": "191215ae626ae140caab23313b324c58"
   },
   "dc_publish_sync": {
@@ -75,14 +75,14 @@
     "baseGameplayDemoVideoId": 6252674
   },
   "test_qrcode": {
-    "url": "https://img-tc.tapimg.com/market/images/Fh6FJaL5LaqKtx_SzTHgzBzaP4eh.png",
-    "generated_at": "2026-12-20T09:15:15.854Z",
+    "url": "https://img-tc.tapimg.com/market/images/FvVEvoYjECOhGkT0eWvKkDjRIoCR.png",
+    "generated_at": "2026-12-21T13:46:26.676Z",
     "pending_upload": null,
-    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcdfgppxrpgtrem&type=develop&version_id=901485",
+    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcdfgppxrpgtrem&type=develop&version_id=918256",
     "mode": "develop",
-    "game_version": "1.0.5",
-    "map_version": "4",
-    "version_id": "901485",
+    "game_version": "1.0.6",
+    "map_version": "5",
+    "version_id": "918256",
     "miniapp_id": "tapmcdfgppxrpgtrem"
   }
 }
