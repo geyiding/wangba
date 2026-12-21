@@ -9,6 +9,7 @@ local State = require("core/State")
 local P2Data = require("config/Phase2Data")
 local CafeSim = require("phase2/CafeSim")
 local CafeMystery = require("phase2/CafeMystery")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local BossOpsModal = {}
@@ -74,6 +75,7 @@ function BossOpsModal.Build(onDirty)
         text = "×", variant = "slate", width = 36, height = 30, fontSize = 15, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); BossOpsModal.Close() end,
     }
+    local backBtn = ModalNav.CreateBackButton(function() BossOpsModal.Close() end, { id = "bossNavBack" })
 
     local heroStage = UI.Panel {
         width = "100%", height = 140, padding = 8, gap = 8,
@@ -89,7 +91,7 @@ function BossOpsModal.Build(onDirty)
                         width = "100%", alignItems = "center", justifyContent = "space-between",
                         children = {
                             UI.Label { text = "老板台", fontSize = 16, fontWeight = "bold", color = UITheme.C.white },
-                            closeBtn,
+                            UI.Row { gap = 6, alignItems = "center", children = { backBtn, closeBtn } },
                         },
                     },
                     UI.Column {
@@ -496,6 +498,7 @@ end
 function BossOpsModal.Close()
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function BossOpsModal.IsOpen()

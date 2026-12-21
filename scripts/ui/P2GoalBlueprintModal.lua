@@ -10,6 +10,7 @@ local Audio = require("core/AudioService")
 local P2Data = require("config/Phase2Data")
 local Expansion = require("phase2/Expansion")
 local EsportsClub = require("phase2/EsportsClub")
+local ModalNav = require("ui/ModalNav")
 
 local P2GoalBlueprintModal = {}
 
@@ -274,6 +275,7 @@ function P2GoalBlueprintModal.Build(stateRef, callbacks)
         text = "×", variant = "slate", width = 28, height = 26, fontSize = 14, paddingHorizontal = 0, flexShrink = 0,
         onClick = function() Audio.Play("wb_click"); P2GoalBlueprintModal.Close() end,
     }
+    local backBtn = ModalNav.CreateBackButton(function() P2GoalBlueprintModal.Close() end, { id = "bpNavBack", width = 52, height = 24, fontSize = 10.5 })
     refs.tierLbl = UI.Label { text = "南城老板", fontSize = 10, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
     refs.tierPill = UI.Panel {
         height = 22, paddingHorizontal = 8, borderWidth = 0, flexShrink = 0,
@@ -289,6 +291,7 @@ function P2GoalBlueprintModal.Build(stateRef, callbacks)
                 flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap",
             },
             refs.tierPill,
+            backBtn,
             closeBtn,
         },
     }
@@ -407,8 +410,11 @@ function P2GoalBlueprintModal.Build(stateRef, callbacks)
         text = "市值排行", variant = "slate", flexGrow = 0.85, flexBasis = 0, height = 36, fontSize = 12,
         onClick = function()
             Audio.Play("wb_click")
-            P2GoalBlueprintModal.Close()
-            if callbacks_.onOpenLeaderboard then callbacks_.onOpenLeaderboard() end
+            ModalNav.Navigate(function() P2GoalBlueprintModal.Close() end,
+                function() P2GoalBlueprintModal.Open(activeTab_) end,
+                function()
+                    if callbacks_.onOpenLeaderboard then callbacks_.onOpenLeaderboard() end
+                end, "blueprint")
         end,
     }
     refs.ctaBtn = UITheme.Button {
@@ -416,13 +422,16 @@ function P2GoalBlueprintModal.Build(stateRef, callbacks)
         onClick = function()
             Audio.Play("wb_click")
             local act = refs.ctaBtn._action
-            P2GoalBlueprintModal.Close()
-            if act == "shares" and callbacks_.onOpenShares then callbacks_.onOpenShares()
-            elseif act == "upgrade" and callbacks_.onOpenUpgrade then callbacks_.onOpenUpgrade()
-            elseif act == "rival" and callbacks_.onOpenRival then callbacks_.onOpenRival()
-            elseif act == "expand" and callbacks_.onOpenExpand then callbacks_.onOpenExpand()
-            elseif act == "club" and callbacks_.onOpenClub then callbacks_.onOpenClub()
-            end
+            ModalNav.Navigate(function() P2GoalBlueprintModal.Close() end,
+                function() P2GoalBlueprintModal.Open(activeTab_) end,
+                function()
+                    if act == "shares" and callbacks_.onOpenShares then callbacks_.onOpenShares()
+                    elseif act == "upgrade" and callbacks_.onOpenUpgrade then callbacks_.onOpenUpgrade()
+                    elseif act == "rival" and callbacks_.onOpenRival then callbacks_.onOpenRival()
+                    elseif act == "expand" and callbacks_.onOpenExpand then callbacks_.onOpenExpand()
+                    elseif act == "club" and callbacks_.onOpenClub then callbacks_.onOpenClub()
+                    end
+                end, "blueprint")
         end,
     }
     local footerRow = UI.Row { width = "100%", gap = 6, flexShrink = 0, children = { lbBtn, refs.ctaBtn } }
@@ -461,6 +470,7 @@ end
 function P2GoalBlueprintModal.Close()
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function P2GoalBlueprintModal.IsOpen()

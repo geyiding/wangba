@@ -23,6 +23,7 @@ local CafeSim = require("phase2/CafeSim")
 local Expansion = require("phase2/Expansion")
 local CycleLedgerWidget = require("ui/CycleLedgerWidget")
 local SleepCutsceneOverlay = require("ui/SleepCutsceneOverlay")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local NarrativeModals = {}
@@ -256,10 +257,12 @@ end
 local function closeAll()
     activeKind = nil
     for _, ov in pairs(overlays) do ov:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, footerChildren, noBackdropClose, zIndexVal)
     local titleLbl = UI.Label { text = titleText, fontSize = 18, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
+    local backBtn = ModalNav.CreateBackButton(function() closeAll() end, { id = "navBack_" .. kind })
     local closeBtn = UITheme.Button {
         text = "×", variant = "slate", accent = "cyan", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); closeAll() end,
@@ -268,7 +271,7 @@ local function makeShell(kind, titleText, widthVal, heightVal, bodyChildren, foo
 
     local allChildren = {
         UITheme.NineSlice { preset = "panel" },
-        UI.Row { width = "100%", height = 32, paddingHorizontal = 2, alignItems = "center", gap = 8, children = { titleLbl, closeBtn } },
+        UI.Row { width = "100%", height = 32, paddingHorizontal = 2, alignItems = "center", gap = 8, children = { titleLbl, backBtn, closeBtn } },
     }
     for _, ch in ipairs(bodyChildren) do allChildren[#allChildren + 1] = ch end
     if footerChildren and #footerChildren > 0 then

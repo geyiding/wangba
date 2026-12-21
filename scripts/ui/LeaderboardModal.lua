@@ -6,6 +6,7 @@ local UITheme = require("ui/UITheme")
 local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 local LeaderboardService = require("core/LeaderboardService")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local LeaderboardModal = {}
@@ -80,6 +81,7 @@ function LeaderboardModal.Build(getStateFn)
             LeaderboardModal.Close()
         end,
     }
+    local backBtn = ModalNav.CreateBackButton(function() LeaderboardModal.Close() end, { id = "lbNavBack", width = 52, height = 26, fontSize = 10.5 })
 
     local header = UI.Row {
         width = "100%", height = 30, alignItems = "center", gap = 6,
@@ -89,6 +91,7 @@ function LeaderboardModal.Build(getStateFn)
                 text = "南城商业排行", fontSize = 15.5, fontWeight = "bold", color = UITheme.C.gold,
                 flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
             },
+            backBtn,
             refs.refreshBtn,
             closeBtn,
         },
@@ -412,6 +415,7 @@ end
 function LeaderboardModal.Close()
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function LeaderboardModal.IsOpen()

@@ -11,6 +11,7 @@ local State = require("core/State")
 local GameEngine = require("core/GameEngine")
 local Crew = require("phase1/Crew")
 local Studio = require("phase1/Studio")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local CrewModal = {}
@@ -421,8 +422,11 @@ function CrewModal.Build(getStateFn, callbacks)
                     Crew.CareMember(s, m.id)
                     notifyDirty(); CrewModal.Refresh()
                 else
-                    CrewModal.Close()
-                    if callbacksRef.onOpenOrders then callbacksRef.onOpenOrders("my") end
+                    ModalNav.Navigate(function() CrewModal.Close() end,
+                        function() CrewModal.Open(activeTab_) end,
+                        function()
+                            if callbacksRef.onOpenOrders then callbacksRef.onOpenOrders("my") end
+                        end, "crew")
                 end
             else
                 Audio.Play("wb_click")
@@ -705,8 +709,11 @@ function CrewModal.Build(getStateFn, callbacks)
                 Crew.PayOwedWage(s, m.id)
                 notifyDirty(); CrewModal.Refresh()
             else
-                CrewModal.Close()
-                if callbacksRef.onOpenOrders then callbacksRef.onOpenOrders("my") end
+                ModalNav.Navigate(function() CrewModal.Close() end,
+                    function() CrewModal.Open(activeTab_) end,
+                    function()
+                        if callbacksRef.onOpenOrders then callbacksRef.onOpenOrders("my") end
+                    end, "crew")
             end
         end,
     }
@@ -1078,6 +1085,7 @@ function CrewModal.Close()
     isOpen_ = false
     subStage_ = nil
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function CrewModal.IsOpen()

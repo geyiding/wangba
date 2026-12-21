@@ -13,6 +13,7 @@ local Npcs = require("config/Npcs")
 local Needs = require("phase1/Needs")
 local Girlfriend = require("phase1/Girlfriend")
 local NightShift = require("phase1/NightShift")
+local ModalNav = require("ui/ModalNav")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 
@@ -517,16 +518,22 @@ function ReceptionModal.Build(getStateFn, actions)
             elseif sel.kind == "sq_supper" and actionsRef.onInteractSq then
                 actionsRef.onInteractSq("supper")
             elseif sel.kind == "night_shift" then
-                ReceptionModal.Close()
-                if actionsRef.onOpenNightShift then
-                    actionsRef.onOpenNightShift()
-                end
+                ModalNav.Navigate(function() ReceptionModal.Close() end,
+                    function() ReceptionModal.Open(curTab_, curSel_) end,
+                    function()
+                        if actionsRef.onOpenNightShift then
+                            actionsRef.onOpenNightShift()
+                        end
+                    end, "reception")
                 return
             elseif sel.kind == "daily_lucky" then
-                ReceptionModal.Close()
-                if actionsRef.onOpenDailyLucky then
-                    actionsRef.onOpenDailyLucky()
-                end
+                ModalNav.Navigate(function() ReceptionModal.Close() end,
+                    function() ReceptionModal.Open(curTab_, curSel_) end,
+                    function()
+                        if actionsRef.onOpenDailyLucky then
+                            actionsRef.onOpenDailyLucky()
+                        end
+                    end, "reception")
                 return
             end
             ReceptionModal.Refresh()
@@ -580,6 +587,7 @@ end
 function ReceptionModal.Close()
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function ReceptionModal.IsOpen()

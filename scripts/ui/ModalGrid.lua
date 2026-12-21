@@ -6,6 +6,7 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
+local ModalNav = require("ui/ModalNav")
 
 local ModalGrid = {}
 
@@ -216,6 +217,7 @@ local function refreshModal()
     local secTxt = curSpec.secText or (curSpec.noClose and "算了" or "关闭")
     if sel and sel.secAction then secTxt = sel.secAction end
     refs.secBtn:SetLabel(secTxt)
+    if refs.backBtn then refs.backBtn:SetVisible(ModalNav.HasBack()) end
 end
 
 function ModalGrid.Build()
@@ -257,6 +259,7 @@ function ModalGrid.Build()
             ModalGrid.Close()
         end,
     }
+    refs.backBtn = ModalNav.CreateBackButton(function() ModalGrid.Close() end, { id = "gridNavBack" })
 
     local tabChildren = {}
     for i = 1, MAX_TABS do
@@ -354,7 +357,7 @@ function ModalGrid.Build()
                 onClick = function() end,
                 children = {
                     UITheme.NineSlice { preset = "panel" },
-                    UI.Row { width = "100%", height = 32, alignItems = "center", gap = 6, children = { refs.title, refs.pagePrevBtn, refs.pageLbl, refs.pageNextBtn, refs.closeBtn } },
+                    UI.Row { width = "100%", height = 32, alignItems = "center", gap = 6, children = { refs.title, refs.backBtn, refs.pagePrevBtn, refs.pageLbl, refs.pageNextBtn, refs.closeBtn } },
                     (function()
                         refs.tabRow = UI.Row { width = "100%", height = 32, alignItems = "center", gap = 6, children = tabChildren }
                         return refs.tabRow
@@ -417,6 +420,7 @@ function ModalGrid.Close()
     if curSpec and curSpec.panel then curSpec.panel:SetVisible(false) end
     curSpec = nil
     if overlay then overlay:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function ModalGrid.IsOpen()

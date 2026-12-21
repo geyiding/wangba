@@ -40,6 +40,7 @@ local EsportsAppView = require("ui/EsportsAppView")
 local AdService = require("core/AdService")
 local AuctionFlip = require("phase1/AuctionFlip")
 local CornerPopupOverlay = require("ui/CornerPopupOverlay")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local PhoneModal = {}
@@ -1355,8 +1356,11 @@ function PhoneModal.Build(getStateFn, callbacks)
                 return
             elseif selectedNpcId_ == "laowang" then
                 if (s.chapter or 0) >= 4 or (s.pandian and s.pandian.unlocked) then
-                    PhoneModal.Close()
-                    if callbacksRef.onOpenPanDian then callbacksRef.onOpenPanDian() end
+                    ModalNav.Navigate(function() PhoneModal.Close() end,
+                        function() PhoneModal.Open("laowang") end,
+                        function()
+                            if callbacksRef.onOpenPanDian then callbacksRef.onOpenPanDian() end
+                        end, "phone")
                     return
                 elseif rec.actDay == s.day then
                     State.Toast("今天已经向王哥打听过店情啦")
@@ -2309,10 +2313,13 @@ function PhoneModal.Build(getStateFn, callbacks)
             PhoneModal.Refresh()
         end,
         onOpenPcLive = function()
-            PhoneModal.Close()
-            if callbacksRef.onOpenPcLive then
-                callbacksRef.onOpenPcLive()
-            end
+            ModalNav.Navigate(function() PhoneModal.Close() end,
+                function() PhoneModal.OpenApp("orders") end,
+                function()
+                    if callbacksRef.onOpenPcLive then
+                        callbacksRef.onOpenPcLive()
+                    end
+                end, "phone")
         end,
         onClosePhone = function()
             PhoneModal.Close()
@@ -2360,6 +2367,8 @@ function PhoneModal.Build(getStateFn, callbacks)
         text = "◀ 桌面", variant = "light_slate", width = 58, height = 26, fontSize = 10.5, paddingHorizontal = 4,
         onClick = function() Audio.Play("wb_click"); PhoneModal.OpenHome() end,
     }
+    refs.navBackBtn = ModalNav.CreateBackButton(function() PhoneModal.Close() end,
+        { id = "phoneNavBack", text = "‹ 返回", variant = "light_slate", accent = "cyan", width = 56, height = 26, fontSize = 10.5 })
     refs.appTitleLbl = UI.Label {
         text = "企聊 · 联系人", fontSize = 12.5, fontWeight = "bold", color = UITheme.PL.text,
         flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden",
@@ -2372,6 +2381,7 @@ function PhoneModal.Build(getStateFn, callbacks)
         width = "100%", height = 28, alignItems = "center", gap = 5, paddingHorizontal = 2, flexShrink = 0,
         children = {
             refs.appBackBtn,
+            refs.navBackBtn,
             refs.appTitleLbl,
             refs.appCloseBtn,
         },
@@ -2696,8 +2706,11 @@ function PhoneModal.OpenApp(appId, arg1, arg2)
         activeApp_ = "shortvideo"
         if shortVideoApi_ and shortVideoApi_.onOpen then shortVideoApi_.onOpen() end
     elseif appId == "rank" then
-        PhoneModal.Close()
-        if callbacksRef.onOpenLeaderboard then callbacksRef.onOpenLeaderboard("valuation") end
+        ModalNav.Navigate(function() PhoneModal.Close() end,
+            function() PhoneModal.OpenHome() end,
+            function()
+                if callbacksRef.onOpenLeaderboard then callbacksRef.onOpenLeaderboard("valuation") end
+            end, "phone")
         return
     else
         PhoneModal.OpenHome()
@@ -2874,6 +2887,7 @@ function PhoneModal.Close()
     if browserAppApi_ and browserAppApi_.close then browserAppApi_.close() end
     if ordersAppApi_ and ordersAppApi_.close then ordersAppApi_.close() end
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function PhoneModal.IsOpen()
@@ -3254,6 +3268,7 @@ function PhoneModal.Refresh()
     if showTopBar then
         local lightBar = (not isBrowser) and (not isOrders) and (not isMarket) and (not isEsports)
         if refs.appBackBtn and refs.appBackBtn.SetVariant then refs.appBackBtn:SetVariant(lightBar and "light_slate" or "slate") end
+        if refs.navBackBtn and refs.navBackBtn.SetVariant then refs.navBackBtn:SetVariant(lightBar and "light_slate" or "slate") end
         if refs.appCloseBtn and refs.appCloseBtn.SetVariant then refs.appCloseBtn:SetVariant(lightBar and "light_slate" or "slate") end
         refs.appTitleLbl:SetFontColor(lightBar and UITheme.PL.text or UITheme.C.gold)
         if isQQ then

@@ -8,6 +8,7 @@ local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local State = require("core/State")
 local PanDian = require("phase1/PanDian")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 local RegularsPanel = require("ui/RegularsPanel")
 
@@ -439,6 +440,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
             PanDianGoalModal.Close()
         end,
     }
+    local backBtn = ModalNav.CreateBackButton(function() PanDianGoalModal.Close() end, { id = "pdGoalNavBack", width = 52, height = 24, fontSize = 10.5 })
     refs.roleLbl = UI.Label {
         text = "普通上网客", fontSize = 10, fontWeight = "bold", color = UITheme.C.white, whiteSpace = "nowrap",
     }
@@ -457,6 +459,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
                 flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap",
             },
             refs.rolePill,
+            backBtn,
             closeBtn,
         },
     }
@@ -614,14 +617,17 @@ function PanDianGoalModal.Build(stateRef, callbacks)
         text = "尽调老王压低估值", variant = "slate", flexGrow = 1.4, flexBasis = 0, height = 32, fontSize = 11.5,
         onClick = function()
             Audio.Play("wb_click")
-            PanDianGoalModal.Close()
-            if refs.btnInvestigate and refs.btnInvestigate._openEmpire then
-                if callbacks_.onOpenEmpireGoal then
-                    callbacks_.onOpenEmpireGoal()
-                end
-            elseif callbacks_.onOpenPanDian then
-                callbacks_.onOpenPanDian()
-            end
+            ModalNav.Navigate(function() PanDianGoalModal.Close() end,
+                function() PanDianGoalModal.Open() end,
+                function()
+                    if refs.btnInvestigate and refs.btnInvestigate._openEmpire then
+                        if callbacks_.onOpenEmpireGoal then
+                            callbacks_.onOpenEmpireGoal()
+                        end
+                    elseif callbacks_.onOpenPanDian then
+                        callbacks_.onOpenPanDian()
+                    end
+                end, "pdgoal")
         end,
     }
     local closeFooterBtn = UITheme.Button {
@@ -691,6 +697,7 @@ end
 function PanDianGoalModal.Close()
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function PanDianGoalModal.IsOpen()

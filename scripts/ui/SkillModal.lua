@@ -5,6 +5,7 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local Skills = require("phase1/Skills")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local SkillModal = {}
@@ -128,6 +129,7 @@ function SkillModal.Build(getStateFn, onAction)
         text = "×", variant = "slate", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); SkillModal.Close() end,
     }
+    local backBtn = ModalNav.CreateBackButton(function() SkillModal.Close() end, { id = "skillNavBack", width = 52, height = 26, fontSize = 10.5 })
 
     refs.sumLbl = UI.Label {
         text = "总等级 Lv.0/60 · 做任务领点数", fontSize = 11.5, color = UITheme.C.cyan,
@@ -218,7 +220,7 @@ function SkillModal.Build(getStateFn, onAction)
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
-            UI.Row { width = "100%", height = 32, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { titleLbl, refs.ptsLbl, closeBtn } },
+            UI.Row { width = "100%", height = 32, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { titleLbl, refs.ptsLbl, backBtn, closeBtn } },
             sumPill,
             tabBar,
             refs.skillsView,
@@ -254,6 +256,7 @@ end
 function SkillModal.Close()
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function SkillModal.IsOpen()

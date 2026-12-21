@@ -7,6 +7,7 @@ local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local NightShift = require("phase1/NightShift")
 local CornerPopupOverlay = require("ui/CornerPopupOverlay")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local NightShiftModal = {}
@@ -83,6 +84,7 @@ function NightShiftModal.Build(getStateFn, callbacks)
             NightShiftModal.Close()
         end,
     }
+    refs.backBtn = ModalNav.CreateBackButton(function() NightShiftModal.Close() end, { id = "shiftNavBack", width = 52, height = 24, fontSize = 10.5 })
 
     local topStatusRow = UI.Row {
         width = "100%", height = 26, alignItems = "center", gap = 6, flexShrink = 0,
@@ -93,6 +95,7 @@ function NightShiftModal.Build(getStateFn, callbacks)
                 children = { UITheme.NineSlice { preset = "pill", accent = "gold" }, refs.roundPillLbl },
             },
             refs.tipsLbl,
+            refs.backBtn,
             refs.closeBtn,
         },
     }
@@ -309,6 +312,7 @@ function NightShiftModal.Close()
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
     notifyDirty()
+    ModalNav.Clear()
 end
 
 function NightShiftModal.IsOpen()

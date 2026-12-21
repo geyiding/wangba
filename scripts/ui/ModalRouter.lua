@@ -35,6 +35,7 @@ local BossOpsModal = require("ui/BossOpsModal")
 local RivalWarModal = require("ui/RivalWarModal")
 local EsportsMatchModal = require("ui/EsportsMatchModal")
 local PanDianGoalModal = require("ui/PanDianGoalModal")
+local ModalNav = require("ui/ModalNav")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 
@@ -144,6 +145,7 @@ function ModalRouter.OpenBar(defaultTab)
     local s = GameEngine.state
     if not s or s.phase ~= 1 then return end
     if defaultTab == 3 then
+        ModalNav.Push(function() ModalRouter.OpenBar(1) end, "bar")
         ModalRouter.OpenGear()
         return
     end
@@ -199,8 +201,15 @@ function ModalRouter.OpenOut()
             return out
         end,
         onConfirm = function(_, sel)
-            if sel.key == "tourn" then ModalGrid.Close(); SidePlayModal.OpenTournament(); return false
-            elseif sel.key == "gear" then ModalRouter.OpenGear(); return true
+            if sel.key == "tourn" then
+                ModalNav.Navigate(function() ModalGrid.Close() end,
+                    function() ModalRouter.OpenOut() end,
+                    function() SidePlayModal.OpenTournament() end, "out")
+                return false
+            elseif sel.key == "gear" then
+                ModalNav.Push(function() ModalRouter.OpenOut() end, "out")
+                ModalRouter.OpenGear()
+                return true
             elseif sel.key == "room" then
                 Needs.RentRoom(s); markDirty(); return true
             elseif sel.key == "clinic" then
@@ -457,20 +466,36 @@ function ModalRouter.OpenManage(defaultTab)
                 end,
             },
         },
-        onConfirm = function(_, sel)
-            if sel.key == "price" then ModalGrid.Close(); NarrativeModals.OpenPricing(); return false
-            elseif sel.key == "report" then ModalGrid.Close(); NarrativeModals.OpenDailyReport(); return false
-            elseif sel.key == "finance" then ModalGrid.Close(); ModalRouter.OpenFinance(); return false
-            elseif sel.key == "boss_ops" then ModalGrid.Close(); BossOpsModal.Open(1); return false
-            elseif sel.key == "rival_war" then ModalGrid.Close(); RivalWarModal.Open(true); return false
+        onConfirm = function(_, sel, tabIdx)
+            local restoreManage = function() ModalRouter.OpenManage(tabIdx or 1) end
+            if sel.key == "price" then
+                ModalNav.Navigate(function() ModalGrid.Close() end, restoreManage,
+                    function() NarrativeModals.OpenPricing() end, "manage")
+                return false
+            elseif sel.key == "report" then
+                ModalNav.Navigate(function() ModalGrid.Close() end, restoreManage,
+                    function() NarrativeModals.OpenDailyReport() end, "manage")
+                return false
+            elseif sel.key == "finance" then
+                ModalNav.Navigate(function() ModalGrid.Close() end, restoreManage,
+                    function() ModalRouter.OpenFinance() end, "manage")
+                return false
+            elseif sel.key == "boss_ops" then
+                ModalNav.Navigate(function() ModalGrid.Close() end, restoreManage,
+                    function() BossOpsModal.Open(1) end, "manage")
+                return false
+            elseif sel.key == "rival_war" then
+                ModalNav.Navigate(function() ModalGrid.Close() end, restoreManage,
+                    function() RivalWarModal.Open(true) end, "manage")
+                return false
             elseif sel.key == "toggle_biz" then
                 if s.p2.stage == "prep" then CafeSim.StartDay(s)
                 elseif s.p2.stage == "running" then GameEngine.TogglePause()
                 elseif s.p2.stage == "report" then s.p2.stage = "prep"; s.p2.minute = 9 * 60 end
                 markDirty(); return false
             elseif sel.expId == "team" and s.p2 and s.p2.expansion and s.p2.expansion.esportsTeam then
-                ModalGrid.Close()
-                EsportsMatchModal.Open()
+                ModalNav.Navigate(function() ModalGrid.Close() end, restoreManage,
+                    function() EsportsMatchModal.Open() end, "manage")
                 return false
             elseif sel.expId then
                 Expansion.Buy(s, sel.expId, SaveService and SaveService.prefs)
@@ -485,12 +510,14 @@ function ModalRouter.OpenManage(defaultTab)
                 if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
                 markDirty(); return true
             elseif sel.key == "play_tourney" then
-                ModalGrid.Close()
-                EsportsMatchModal.Open()
+                ModalNav.Navigate(function() ModalGrid.Close() end, restoreManage,
+                    function() EsportsMatchModal.Open() end, "manage")
                 return false
             elseif sel.key == "open_lb" then
-                ModalGrid.Close()
-                if onLeaderboardCb then onLeaderboardCb("valuation") end
+                ModalNav.Navigate(function() ModalGrid.Close() end, restoreManage,
+                    function()
+                        if onLeaderboardCb then onLeaderboardCb("valuation") end
+                    end, "manage")
                 return false
             end
             return false

@@ -18,6 +18,7 @@ local SaveService = require("core/SaveService")
 local P2Data = require("config/Phase2Data")
 local EsportsClub = require("phase2/EsportsClub")
 local AdService = require("core/AdService")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local EsportsMatchModal = {}
@@ -217,6 +218,10 @@ function EsportsMatchModal.Build(onDirty, onChampion)
             EsportsMatchModal.Close()
         end,
     }
+    local backBtn = ModalNav.CreateBackButton(function()
+        if stage_ == "live" then return false end
+        EsportsMatchModal.Close()
+    end, { id = "clubNavBack", width = 52, height = 26, fontSize = 10.5 })
 
     -- ===== Hub 公共顶栏（极简 3 行） =====
     refs.powerLbl = UI.Label { text = "战力 0", fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan, whiteSpace = "nowrap" }
@@ -231,6 +236,7 @@ function EsportsMatchModal.Build(onDirty, onChampion)
                     refs.powerLbl,
                 },
             },
+            backBtn,
             closeBtn,
         },
     }
@@ -1216,6 +1222,7 @@ function EsportsMatchModal.Close()
     pendingCeremony_ = nil
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function EsportsMatchModal.IsOpen()

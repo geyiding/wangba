@@ -30,6 +30,7 @@ local MultiOpenModal = require("ui/MultiOpenModal")
 local WorkModeGuideModal = require("ui/WorkModeGuideModal")
 local ManualPlay = require("phase1/ManualPlay")
 local SystemModals = require("ui/SystemModals")
+local ModalNav = require("ui/ModalNav")
 
 local PcDesktopModal = {}
 
@@ -1571,8 +1572,11 @@ function PcDesktopModal.Build(getStateFn, actions)
                     viewMode_ = "desktop"
                     PcDesktopModal.Refresh()
                 elseif reason == "no_card" then
-                    PcDesktopModal.Close()
-                    if actionsRef.onOpenReception then actionsRef.onOpenReception(2) end
+                    ModalNav.Navigate(function() PcDesktopModal.Close() end,
+                        function() PcDesktopModal.Open("boot") end,
+                        function()
+                            if actionsRef.onOpenReception then actionsRef.onOpenReception(2) end
+                        end, "pcdesk")
                 end
             end
         end,
@@ -1583,8 +1587,11 @@ function PcDesktopModal.Build(getStateFn, actions)
         children = { NeutralGlassBar { radius = 8 }, UI.Label { text = "去前台充值 ›", fontSize = 12, fontWeight = "normal", color = UITheme.C.white, whiteSpace = "nowrap" } },
         onClick = function()
             Audio.Play("wb_click")
-            PcDesktopModal.Close()
-            if actionsRef.onOpenReception then actionsRef.onOpenReception(2) end
+            ModalNav.Navigate(function() PcDesktopModal.Close() end,
+                function() PcDesktopModal.Open("boot") end,
+                function()
+                    if actionsRef.onOpenReception then actionsRef.onOpenReception(2) end
+                end, "pcdesk")
         end,
     }
     local leaveBootBtn = UI.Panel {
@@ -1950,9 +1957,12 @@ function PcDesktopModal.Build(getStateFn, actions)
         },
         onClick = function()
             Audio.Play("wb_click")
-            PcDesktopModal.Close()
-            if actionsRef.onOpenReception then actionsRef.onOpenReception(1)
-            elseif actionsRef.onOpenBar then actionsRef.onOpenBar() end
+            ModalNav.Navigate(function() PcDesktopModal.Close() end,
+                function() PcDesktopModal.Open() end,
+                function()
+                    if actionsRef.onOpenReception then actionsRef.onOpenReception(1)
+                    elseif actionsRef.onOpenBar then actionsRef.onOpenBar() end
+                end, "pcdesk")
         end,
     }
 
@@ -2109,6 +2119,7 @@ function PcDesktopModal.Close()
     PcMiniPlayStage.Close()
     if PcLiveEventPopup.IsOpen() then PcLiveEventPopup.Close() end
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function PcDesktopModal.OpenMiniPlay(gameKey)

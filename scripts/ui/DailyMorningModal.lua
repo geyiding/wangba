@@ -16,6 +16,7 @@ local floor, min, max, sin, cos, pi = math.floor, math.min, math.max, math.sin, 
 
 local Mask = require("phase1/ScratchMask")
 local SaveService = require("core/SaveService")
+local ModalNav = require("ui/ModalNav")
 
 local TEX_FOIL   = "Textures/ui_hd/daily/scratch_foil_coat.jpg"
 local TEX_PRIZE  = "Textures/ui_hd/daily/scratch_prize_bg.jpg"
@@ -600,6 +601,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
             DailyMorningModal.Close()
         end,
     }
+    local backBtn = ModalNav.CreateBackButton(function() DailyMorningModal.Close() end, { id = "dailyNavBack", width = 52, height = 26, fontSize = 10.5 })
 
     local dot1 = UITheme.RedDot { right = 6, top = 4 }
     local dot2 = UITheme.RedDot { right = 6, top = 4 }
@@ -773,6 +775,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
                     UITheme.HDImage { src = TEX_NEWS, width = 22, height = 22, flexShrink = 0 },
                     refs.titleLbl,
                     refs.valLbl,
+                    backBtn,
                     closeBtn,
                 },
             },
@@ -860,6 +863,7 @@ function DailyMorningModal.Close()
     drawSpinning_ = false
     if overlay_ then overlay_:SetVisible(false) end
     if wasOpen and onActionCb_ then onActionCb_() end
+    ModalNav.Clear()
 end
 
 function DailyMorningModal.IsOpen()

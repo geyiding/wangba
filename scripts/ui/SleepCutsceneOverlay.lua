@@ -7,6 +7,7 @@ local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local Audio = require("core/AudioService")
 local SleepCfg = require("config/Sleep")
+local ModalNav = require("ui/ModalNav")
 
 local SleepCutsceneOverlay = {}
 
@@ -355,6 +356,7 @@ function SleepCutsceneOverlay.Play(optId, extraInfo, onFinish)
     totalT_ = T_TOTAL
     isOpen_ = true
     stage_ = "fade_in"
+    ModalNav.Reset() -- 跨天过场后所有弹窗返回栈失效，直接清空
     syncCaptions()
     if overlay_ then overlay_:SetVisible(true) end
     Audio.Play("wb_click")

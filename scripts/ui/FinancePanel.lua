@@ -1,6 +1,7 @@
 local UI = require("urhox-libs/UI")
 local T = require("ui/UITheme")
 local Grid = require("ui/ModalGrid")
+local ModalNav = require("ui/ModalNav")
 local Engine = require("core/GameEngine")
 local State = require("core/State")
 local Audio = require("core/AudioService")
@@ -79,6 +80,9 @@ local function refresh()
             or (tab == 2 and "垫付从个人转入公账，后续可在「收回」原额取回"
                 or "只收回老板垫款；公司利润靠每5日分红发放"))
     end
+    if refs.closeBtn then
+        refs.closeBtn:SetLabel(ModalNav.HasBack() and "‹ 返回" or "关闭")
+    end
     refs.ok:SetLabel(action)
     refs.ok:SetBtnDisabled(disabled)
 end
@@ -123,6 +127,14 @@ local function build()
         end)
     end
     refs.ok = button("ok", "", confirm, "gold")
+    refs.closeBtn = button("close", "关闭", function()
+        Audio.Play("wb_click")
+        if ModalNav.HasBack() then
+            ModalNav.Back(function() Grid.Close() end)
+        else
+            Grid.Close()
+        end
+    end)
     return UI.Panel {
         id = "fin_panel", width = 348, height = 414, padding = 16, gap = 7,
         flexDirection = "column", backgroundColor = T.C.transparent, onClick = function() end,
@@ -140,7 +152,7 @@ local function build()
             row(34, { label("value", 21, T.C.green) }),
             row(23, { label("effect", 16, T.C.cyan) }),
             row(23, { label("note", 15, T.C.textSub) }),
-            row(40, { button("close", "关闭", Grid.Close), refs.ok }),
+            row(40, { refs.closeBtn, refs.ok }),
         },
     }
 end

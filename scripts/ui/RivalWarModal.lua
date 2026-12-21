@@ -7,6 +7,7 @@ local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 local P2Data = require("config/Phase2Data")
 local Competitor = require("phase2/Competitor")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 local RegularsPanel = require("ui/RegularsPanel")
 
@@ -36,6 +37,7 @@ function RivalWarModal.Build(onDirty)
         text = "×", variant = "slate", width = 36, height = 30, fontSize = 15, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); RivalWarModal.Close() end,
     }
+    local backBtn = ModalNav.CreateBackButton(function() RivalWarModal.Close() end, { id = "rivalNavBack" })
 
     refs.booking = RegularsPanel.Build(function() return GameEngine.state end, function()
         refs.booking.root:SetVisible(false)
@@ -64,7 +66,7 @@ function RivalWarModal.Build(onDirty)
                         width = "100%", alignItems = "center", justifyContent = "space-between",
                         children = {
                             UI.Label { text = "星耀商战", fontSize = 16, fontWeight = "bold", color = UITheme.C.white },
-                            closeBtn,
+                            UI.Row { gap = 6, alignItems = "center", children = { backBtn, closeBtn } },
                         },
                     },
                     UI.Column {
@@ -209,6 +211,7 @@ end
 function RivalWarModal.Close()
     isOpen_ = false
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function RivalWarModal.IsOpen()

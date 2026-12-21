@@ -80,6 +80,7 @@ local LeaderboardModal = require("ui/LeaderboardModal")
 local DailyLucky = require("phase1/DailyLucky")
 local DailyMorningModal = require("ui/DailyMorningModal")
 local ModalRouter = require("ui/ModalRouter")
+local ModalNav = require("ui/ModalNav")
 local PanDian = require("phase1/PanDian")
 local Phase2TransitionOverlay = require("ui/Phase2TransitionOverlay")
 local P2GoalBlueprintModal = require("ui/P2GoalBlueprintModal")
@@ -117,6 +118,7 @@ local syncingScreens_ = false
 local function SyncScreens()
     if syncingScreens_ then return end
     syncingScreens_ = true
+    ModalNav.Reset() -- 场景/阶段切换时返回栈整体失效
     local ok, err = pcall(function()
     if GameEngine.mode == "title" then
         PcDesktopModal.Close()
@@ -840,8 +842,9 @@ local function BuildRootUI()
         onDirty = function() RefreshAllHud() end,
         onDone = function() RefreshAllHud() end,
         onGoSkills = function()
-            PhoneModal.Close()
-            ModalRouter.OpenSkills()
+            ModalNav.Navigate(function() PhoneModal.Close() end,
+                function() PhoneModal.OpenApp("esports") end,
+                function() ModalRouter.OpenSkills() end, "phone")
             RefreshAllHud()
         end,
     })

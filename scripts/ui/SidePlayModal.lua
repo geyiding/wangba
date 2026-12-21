@@ -5,6 +5,7 @@
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local LiveEvents = require("phase1/LiveEvents")
+local ModalNav = require("ui/ModalNav")
 local Audio = require("core/AudioService")
 
 local SidePlayModal = {}
@@ -119,6 +120,10 @@ function SidePlayModal.Build(getStateFn, onAction)
         text = "×", variant = "slate", width = 30, height = 30, fontSize = 15, paddingHorizontal = 0,
         onClick = function() Audio.Play("wb_click"); SidePlayModal.Close() end,
     }
+    local backBtn = ModalNav.CreateBackButton(function()
+        if mode_ == "live_event" and not eventResult_ then return false end
+        SidePlayModal.Close()
+    end, { id = "sideNavBack", width = 52, height = 26, fontSize = 10.5 })
 
     -- -----------------------------------------------------------------------
     -- 1. Live Event Box (Choose -> Outcome Step)
@@ -489,7 +494,7 @@ function SidePlayModal.Build(getStateFn, onAction)
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
-            UI.Row { width = "100%", height = 30, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { refs.titleIcon, refs.titleLbl, closeBtn } },
+            UI.Row { width = "100%", height = 30, paddingHorizontal = 2, alignItems = "center", gap = 6, children = { refs.titleIcon, refs.titleLbl, backBtn, closeBtn } },
             refs.liveBox,
             refs.flipsBox,
             refs.tournBox,
@@ -549,6 +554,7 @@ function SidePlayModal.Close()
     eventResult_ = nil
     flipInspectUid_ = nil
     if overlay_ then overlay_:SetVisible(false) end
+    ModalNav.Clear()
 end
 
 function SidePlayModal.IsOpen()
