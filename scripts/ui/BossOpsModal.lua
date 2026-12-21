@@ -72,9 +72,18 @@ function BossOpsModal.Build(onDirty)
     refs.subNote = UI.Label { text = "批发降本 · 破案涨誉", fontSize = 11, color = UITheme.C.cyan, width = "100%" }
 
     local closeBtn = UITheme.Button {
+        id = "bossCloseBtn",
         text = "×", variant = "slate", width = 36, height = 30, fontSize = 15, paddingHorizontal = 0,
-        onClick = function() Audio.Play("wb_click"); BossOpsModal.Close() end,
+        onClick = function()
+            Audio.Play("wb_click")
+            if ModalNav.HasBack() then
+                ModalNav.Back(function() BossOpsModal.Close() end)
+            else
+                BossOpsModal.Close()
+            end
+        end,
     }
+    refs.closeBtn = closeBtn
     local backBtn = ModalNav.CreateBackButton(function() BossOpsModal.Close() end, { id = "bossNavBack" })
 
     local heroStage = UI.Panel {
@@ -367,6 +376,15 @@ function BossOpsModal.Refresh()
     if not s or s.phase ~= 2 or not s.p2 or not overlay_ then return end
     local p2 = s.p2
 
+    if refs.closeBtn then
+        if ModalNav.HasBack() then
+            refs.closeBtn:SetLabel("‹ 返回")
+            refs.closeBtn:SetStyle({ width = 56, fontSize = 11 })
+        else
+            refs.closeBtn:SetLabel("×")
+            refs.closeBtn:SetStyle({ width = 36, fontSize = 15 })
+        end
+    end
     refs.bossTitleLbl:SetText(string.format("%s · 威望 %d", CafeSim.GetBossTitle(s), math.floor(p2.authority or 15)))
     if curTab_ == 1 then
         refs.heroArt:SetSource("gear/gear_box_gpu.png")

@@ -211,13 +211,19 @@ function EsportsMatchModal.Build(onDirty, onChampion)
     onChampionCb_ = onChampion
 
     local closeBtn = UITheme.Button {
+        id = "clubCloseBtn",
         text = "×", variant = "slate", width = 28, height = 26, fontSize = 14, paddingHorizontal = 0, flexShrink = 0,
         onClick = function()
             if stage_ == "live" then return end
             Audio.Play("wb_click")
-            EsportsMatchModal.Close()
+            if ModalNav.HasBack() then
+                ModalNav.Back(function() EsportsMatchModal.Close() end)
+            else
+                EsportsMatchModal.Close()
+            end
         end,
     }
+    refs.closeBtn = closeBtn
     local backBtn = ModalNav.CreateBackButton(function()
         if stage_ == "live" then return false end
         EsportsMatchModal.Close()
@@ -953,6 +959,15 @@ function EsportsMatchModal.Refresh()
     local isHub = (stage_ == "prep")
     setVis(refs.hubChrome, isHub)
     setVis(refs.tabViews[1], isHub and activeTab_ == 1)
+    if refs.closeBtn then
+        if ModalNav.HasBack() then
+            refs.closeBtn:SetLabel("‹ 返回")
+            refs.closeBtn:SetStyle({ width = 56, fontSize = 11 })
+        else
+            refs.closeBtn:SetLabel("×")
+            refs.closeBtn:SetStyle({ width = 28, fontSize = 14 })
+        end
+    end
     setVis(refs.tabViews[2], isHub and activeTab_ == 2)
     setVis(refs.tabViews[3], isHub and activeTab_ == 3)
     setVis(refs.bpView, stage_ == "bp")

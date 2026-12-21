@@ -34,9 +34,18 @@ function RivalWarModal.Build(onDirty)
     refs.statusLbl = UI.Label { text = "价格战: 无 · 水军: 无", fontSize = 11, color = UITheme.C.cyan, width = "100%" }
 
     local closeBtn = UITheme.Button {
+        id = "rivalCloseBtn",
         text = "×", variant = "slate", width = 36, height = 30, fontSize = 15, paddingHorizontal = 0,
-        onClick = function() Audio.Play("wb_click"); RivalWarModal.Close() end,
+        onClick = function()
+            Audio.Play("wb_click")
+            if ModalNav.HasBack() then
+                ModalNav.Back(function() RivalWarModal.Close() end)
+            else
+                RivalWarModal.Close()
+            end
+        end,
     }
+    refs.closeBtn = closeBtn
     local backBtn = ModalNav.CreateBackButton(function() RivalWarModal.Close() end, { id = "rivalNavBack" })
 
     refs.booking = RegularsPanel.Build(function() return GameEngine.state end, function()
@@ -144,6 +153,15 @@ end
 function RivalWarModal.Refresh()
     local s = GameEngine.state
     if not s or s.phase ~= 2 or not overlay_ then return end
+    if refs.closeBtn then
+        if ModalNav.HasBack() then
+            refs.closeBtn:SetLabel("‹ 返回")
+            refs.closeBtn:SetStyle({ width = 56, fontSize = 11 })
+        else
+            refs.closeBtn:SetLabel("×")
+            refs.closeBtn:SetStyle({ width = 36, fontSize = 15 })
+        end
+    end
     if refs.booking.root:IsVisible() then refs.booking.refresh(s); return end
     local snap = Competitor.GetSnapshot(s)
     local comp = (s.p2 and s.p2.competitor) or {}
