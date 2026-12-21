@@ -11,6 +11,7 @@ local PanDian = require("phase1/PanDian")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
 local EsportsClub = require("phase2/EsportsClub")
+local Regulars = require("phase2/Regulars")
 local P2Data = require("config/Phase2Data")
 local Audio = require("core/AudioService")
 
@@ -451,6 +452,32 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
     if rivalSnap.active and not rivalSnap.acquired then
         local name, icon = pickReporter(s, "rival")
         local compData = p2.competitor or {}
+        local regStatus = Regulars.Status(s)
+        local regBook = s.pandian and s.pandian.regulars
+        local attackedId = nil
+        local ajieTarget = Competitor.Target(s, "ajie")
+        local dapengTarget = Competitor.Target(s, "dapeng")
+        if ajieTarget then attackedId = "ajie" elseif dapengTarget then attackedId = "dapeng" end
+        local reservedAttacked = attackedId and regBook and regBook.id == attackedId and regBook.doneDay ~= s.day
+        if attackedId and not reservedAttacked and regStatus.canBook then
+            local whose = attackedId == "ajie" and "阿杰" or "大鹏"
+            local dealt = compData.protectedGroup == attackedId
+            push(makeCard({
+                key = "regular_hold_" .. attackedId,
+                dismissKey = "regular_hold:" .. attackedId .. ":" .. tostring(s.day),
+                tier = 1, priority = 2,
+                tag = name .. "急报 · 熟客守座",
+                title = "留座守住" .. whose .. "？",
+                sub = dealt and "反制已稳住客源，今晚留座到店才计击退"
+                    or "星耀正抢客！今晚留座到店才计击退",
+                icon = icon,
+                openLabel = "留座今晚",
+                action = "reserve_regular",
+                data = { id = attackedId, expectedDay = s.day, expectedCountered = rivalSnap.countered or 0 },
+                accent = "danger", openVar = "gold",
+                cooldownAfter = 5.5, dismissCooldown = 50.0,
+            }))
+        end
         if rivalSnap.threat <= 25 and rivalSnap.countered >= 3 and cash >= 69000 then
             push(makeCard({
                 key = "rival_acquire",
@@ -472,7 +499,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
                     tier = 1, priority = 2,
                     tag = name .. "急报 · 商战反制",
                     title = "发夜宵礼破1元价格战？",
-                    sub = "对门正在抢客！花¥800发宵夜券，威胁-12且口碑↑",
+                    sub = "花¥800压威胁，留座到店才计击退",
                     icon = icon,
                     openLabel = "反制 -¥800",
                     action = "rival_action",
@@ -487,7 +514,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
                     tier = 1, priority = 2,
                     tag = name .. "急报 · 口碑保卫",
                     title = "办主播赛压制恶意差评？",
-                    sub = "有人在刷黑评！花¥1800引流澄清，口碑+0.08★",
+                    sub = "花¥1800压威胁，留座到店才计击退",
                     icon = icon,
                     openLabel = "反击 -¥1.8k",
                     action = "rival_action",
@@ -1360,6 +1387,11 @@ function CafeGuidance.IsStillValid(s, guide)
         end
         if ((p2.competitor and p2.competitor.actionDay) or 0) == (s.day or 1) then return false end
         return cash >= math.floor(d.cost or 0)
+    elseif act == "reserve_regular" then
+        if d.expectedDay ~= s.day or not d.id then return false end
+        local st = Regulars.Status(s)
+        if not st.canBook then return false end
+        return Competitor.Target(s, d.id)
     elseif act == "buy_expansion" then
         local ex = p2.expansion or {}
         local item = findExpansionCfg(d.id)
@@ -1488,6 +1520,10 @@ function CafeGuidance.Resolve(s, guide, rng, prefs, rt)
     elseif act == "rival_action" then
         local ok = Competitor.ExecuteAction(s, d.id)
         return ok, { submitLb = ok and d.id == "acquire_rival" or false }
+    elseif act == "reserve_regular" then
+        local ok = Regulars.Reserve(s, d.id, 1)
+        if ok then State.Toast((d.id == "ajie" and "阿杰" or "大鹏") .. "留座成功：19点后到店才算击退") end
+        return ok, nil
     elseif act == "buy_expansion" then
         local ok = Expansion.Buy(s, d.id, prefs)
         return ok, { submitLb = ok }

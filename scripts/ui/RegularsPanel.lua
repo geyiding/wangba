@@ -110,13 +110,15 @@ function Panel.Build(stateRef, onBack, backText, close)
             refs.btn:SetLabel("订" .. nights .. "晚")
             refs.btn:SetBtnDisabled(not st.canBook)
         end
-        local tip = "19点起留座，大鹏不到则放回散座"
+        local current = st.id and Regulars.Offer(s, st.id)
+        local tip = "19点起留座，到店消费才算留存"
         if trial then
             tip = st.deputy and "22点接待 · 多开或睡觉时小刘代班" or "22点接待 · 保持清醒且单开，或顶夜班"
+        elseif current and current.attacked and not done then
+            tip = "星耀抢客中：留座并到店才算击退"
         elseif st.id == "ajie" then tip = "19点到店，五台连坐四小时"
         elseif s.p2.xiaoliuManager then tip = "19点起留座，大鹏不到由小刘补位" end
         hint:SetText(tip)
-        local current = st.id and Regulars.Offer(s, st.id)
         local nextStep = st.last or (st.long and "连订三晚，后两晚到店率加15点" or "持股20%可连订三晚，小刘好感40可代班")
         if current and current.attacked and not done then
             nextStep = current.defended and "反制生效，包场结束后计入击退"

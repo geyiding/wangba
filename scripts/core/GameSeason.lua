@@ -57,7 +57,7 @@ function Season.Brief(s)
     end
     if (s.p2.zoneOpen or {})[game.zone] == false then return title .. game.area .. "已暂停" end
     local count = Season.Seats(phase, s.p2.upgrades[game.gear] or 1, staff)
-    return title .. game.area .. "晚间最多加" .. count .. "座"
+    return title .. "18-22点" .. game.area .. "+" .. count .. "座"
 end
 
 function Season.Fill(s, available, occupied, acceptance)

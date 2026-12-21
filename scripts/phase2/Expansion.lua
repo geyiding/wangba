@@ -432,7 +432,7 @@ function Expansion.CommitTournamentResult(s, matchData, prefs)
                 s.records.bestSuperStreak = ex.bestSuperStreak
             end
         end
-        State.AddCompanyCash(s, (matchData.prize or 8500))
+        State.AddCompanyExternalIncome(s, (matchData.prize or 8500), "战队奖金")
         p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.12)
         p2.authority = math.min(100, (p2.authority or 15) + 8)
         Audio.Play("wb_bigdrop")
@@ -448,7 +448,7 @@ function Expansion.CommitTournamentResult(s, matchData, prefs)
         if matchData.isSuper then
             ex.superStreak = 0
         end
-        State.AddCompanyCash(s, (matchData.prize or 600))
+        State.AddCompanyExternalIncome(s, (matchData.prize or 600), "战队入围补贴")
         p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.03)
         Audio.Play("wb_alert")
         State.Toast("四强惜败，收获入围分红 +¥" .. (matchData.prize or 600))
@@ -497,7 +497,7 @@ function Expansion.PlayTournament(s, rng, prefs)
         else
             prize = 8500 + ex.teamWins * 3000
         end
-        State.AddCompanyCash(s, prize)
+        State.AddCompanyExternalIncome(s, prize, "战队奖金")
         p2.reputation = math.min(5.0, p2.reputation + 0.12)
         p2.authority = math.min(100, (p2.authority or 15) + 8)
         Audio.Play("wb_bigdrop")
@@ -506,7 +506,7 @@ function Expansion.PlayTournament(s, rng, prefs)
     else
         if tier.isSuper then ex.superStreak = 0 end
         local consolation = math.max(600, math.floor(tier.fee * 0.4))
-        State.AddCompanyCash(s, consolation)
+        State.AddCompanyExternalIncome(s, consolation, "战队入围补贴")
         p2.reputation = math.min(5.0, p2.reputation + 0.02)
         Audio.Play("wb_alert")
         State.Toast(tier.name .. "惜败四强，收获分红 +¥" .. consolation)

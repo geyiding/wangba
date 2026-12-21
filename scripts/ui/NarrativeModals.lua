@@ -1786,10 +1786,15 @@ function NarrativeModals.OpenDailyReport(rep)
         and string.format("分红 +¥%d", rep.dividendPaid)
         or string.format("距分红 %d 天", rep.dividendDaysLeft or 5)
     if rep.managerPay then divLine = "绩效 +¥" .. rep.managerPay .. "  |  " .. divLine end
+    local extLine = ""
+    if (rep.extIncome or 0) > 0 then
+        extLine = string.format("营业外入账：+¥%d（赛事/赞助等，不计入营业额）\n", rep.extIncome)
+    end
     local txt = string.format(
         "%s\n" ..
         "机位收入：+¥%d  |  水吧收入：+¥%d\n" ..
         "其他/扩张收入：+¥%d  |  会员充值预收：¥%d\n" ..
+        "%s" ..
         "运营成本：-¥%d（含老王股权分成 ¥%d）\n" ..
         "今日净留存：%s¥%d\n" ..
         "%s\n" ..
@@ -1798,6 +1803,7 @@ function NarrativeModals.OpenDailyReport(rep)
         "会员余额（负债）：¥%d  |  公账：¥%d\n" ..
         "个人现金：¥%d  |  店铺星级：%.2f★（%+.2f★）",
         rep.rushNote or string.format("【第 %d 天营业结算】", rep.cafeDay or 1), rep.revSeat, rep.revBar, rep.revOther, rep.revRecharge,
+        extLine,
         rep.totalCost, rep.ownerCut or 0, rep.netProfit >= 0 and "+" or "", rep.netProfit,
         rep.regularNote or "--------------------------",
         rep.sharePct or (s.pandian and s.pandian.sharePct) or 100, divLine,

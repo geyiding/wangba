@@ -55,7 +55,7 @@ local function refresh()
         if pay < math.floor(math.max(0, pd.dividendPeriodProfit) * plan.percent * pd.sharePct / 10000) then
             refs.note:SetText("派息受限：需留 " .. fmt(reserve) .. " 周转")
         else
-            refs.note:SetText(string.format("日绩效 30%%  ·  余利的 %d%% 按股派息", plan.percent))
+            refs.note:SetText(string.format("绩效30%%先提 · 余利%d%%派息", plan.percent))
         end
         disabled = pd.planLocked or plan == Finance.Plan(s)
         action = pd.planLocked and "本期已定" or (disabled and "当前方案" or "锁定本期")
@@ -68,11 +68,16 @@ local function refresh()
         refs.effect:SetText("转后个人 " .. fmt(s.cash - delta) .. "  ·  公账 " .. fmt(company + delta))
         disabled = amount == 0
         action = repay and "确认收回" or "确认垫付"
-        local note = repay and "只归还个人垫款，不动周转金" or "垫款可收回，不计入公司利润"
+        local note = repay and "只归还个人垫款，不动周转金" or "个人转入公账周转，可原额收回"
         if disabled then
             note = repay and (loan == 0 and "目前没有未还垫款" or "公账需先留足周转金") or "个人余额不足"
         end
         refs.note:SetText(note)
+    end
+    if refs.guide then
+        refs.guide:SetText(tab == 1 and "公账管经营 · 利润按方案分红 · 垫款可收回"
+            or (tab == 2 and "垫付从个人转入公账，后续可在「收回」原额取回"
+                or "只收回老板垫款；公司利润靠每5日分红发放"))
     end
     refs.ok:SetLabel(action)
     refs.ok:SetBtnDisabled(disabled)
@@ -119,7 +124,7 @@ local function build()
     end
     refs.ok = button("ok", "", confirm, "gold")
     return UI.Panel {
-        id = "fin_panel", width = 348, height = 386, padding = 16, gap = 8,
+        id = "fin_panel", width = 348, height = 414, padding = 16, gap = 7,
         flexDirection = "column", backgroundColor = T.C.transparent, onClick = function() end,
         children = {
             T.NineSlice { preset = "panel" },
@@ -128,6 +133,7 @@ local function build()
                 UI.Label { text = "股东资金", fontSize = 20, color = T.C.gold, fontWeight = "bold" },
             }),
             row(28, { label("personal", 17, T.C.gold), label("company", 17, T.C.cyan) }),
+            row(20, { label("guide", 12, T.C.textSub) }),
             row(40, refs.tabs),
             row(24, { label("status", 15, T.C.textSub) }),
             row(40, refs.choices),

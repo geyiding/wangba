@@ -506,6 +506,7 @@ function State.New(originCfg, ngPlusMeta)
             companyCash = 0,        -- 二阶段网吧公司经营现金；个人现金仍使用顶层 cash
             ownerLoan = 0,
             pendingOperatingCost = 0,
+            pendingExtIncome = 0,  -- 筹备期收到的营业外入账，延续到下一份日报
             financeMigrated = false,
             memberLiability = 0,
             memberTier = 1,        -- 1: 普通, 2: 银卡, 3: 金卡
@@ -615,6 +616,7 @@ function State.New(originCfg, ngPlusMeta)
                 revBar = 0,
                 revRecharge = 0,
                 revOther = 0,
+                extIncome = 0,
                 costRent = 0,
                 costWage = 0,
                 costRepair = 0,
@@ -1227,6 +1229,7 @@ function State.Migrate(raw)
         pd.planLocked = pd.planLocked == true
         base.p2.ownerLoan = math.max(0, math.floor(tonumber(base.p2.ownerLoan) or 0))
         base.p2.pendingOperatingCost = math.max(0, math.floor(tonumber(base.p2.pendingOperatingCost) or 0))
+        base.p2.pendingExtIncome = math.max(0, math.floor(tonumber(base.p2.pendingExtIncome) or 0))
         pd.totalDividends = tonumber(pd.totalDividends) or 0
         pd.lastTickDay = math.floor(tonumber(pd.lastTickDay) or 0)
         pd.lastDividendDay = math.floor(tonumber(pd.lastDividendDay) or 0)
@@ -1418,6 +1421,24 @@ end
 function State.AddCompanyCash(s, amount)
     if not s or not s.p2 then return false end
     s.p2.companyCash = State.GetCompanyCash(s) + (tonumber(amount) or 0)
+    return true
+end
+
+-- 营业外收入（赛事奖金、赞助红包、事件奖励等）：只进公司公账并单列在日报，
+-- 不计入“营业额”和股权分红核算，避免混淆营业收入。
+function State.AddCompanyExternalIncome(s, amount, label)
+    if not s or not s.p2 then return false end
+    local amt = math.floor(tonumber(amount) or 0)
+    if amt <= 0 then return true end
+    State.AddCompanyCash(s, amt)
+    local p2 = s.p2
+    if p2.stage == "running" and p2.daily then
+        p2.daily.extIncome = (p2.daily.extIncome or 0) + amt
+    elseif p2.stage == "report" and p2.daily and p2.daily.lastReport then
+        p2.daily.lastReport.extIncome = (p2.daily.lastReport.extIncome or 0) + amt
+    else
+        p2.pendingExtIncome = (p2.pendingExtIncome or 0) + amt
+    end
     return true
 end
 

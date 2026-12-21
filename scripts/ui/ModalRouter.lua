@@ -349,9 +349,9 @@ function ModalRouter.OpenManage(defaultTab)
                 label = "日常经营",
                 items = {
                     { key = "price", icon = "icons/cafe/price_v2.jpg", name = "分时定价", fx = "大厅/电竞/包厢", desc = Season.Brief(s), action = "调整价格" },
-                    { key = "report", icon = "icons/cafe/report_v2.jpg", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日座费、水吧毛利与负债", action = "查看日报" },
+                    { key = "report", icon = "icons/cafe/report_v2.jpg", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日营收、营业外入账与负债", action = "查看日报" },
                     { key = "toggle_biz", icon = "icons/cafe/open.jpg", name = s.p2.stage == "prep" and "开门营业" or "营业状态", num = s.p2.stage == "prep" and "待开" or "营业中", fx = "推进一天", desc = "确认价格、货架和人员后开门迎客", action = s.p2.stage == "prep" and "立即营业" or "暂停/继续" },
-                    { key = "finance", icon = "icons/cafe/cashdesk.jpg", name = "股东资金", fx = "个人与公账", desc = "调整分红方案，垫付或收回周转款", action = "查看资金" },
+                    { key = "finance", icon = "icons/cafe/cashdesk.jpg", name = "股东资金", fx = "个人与公账", desc = "公账管经营 · 利润每5日按方案分红", action = "查看资金" },
                     { key = "boss_ops", icon = "icons/cafe/hud_boss.jpg", name = "老板控制台", num = "批发/奇案", fx = "硬件与探案", desc = "二手硬件批发、破网吧奇案、一键补货", action = "打开老板台" },
                     { key = "rival_war", icon = "icons/cafe/rival_v2.jpg", name = "熟客留座", num = "留座/商战", fx = "大厅五连座", desc = "安排晚间包场，守住星耀争抢的熟客", action = "安排留座" },
                 },

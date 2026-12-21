@@ -786,9 +786,9 @@ function EsportsClub.ClaimSponsor(s, matchData)
     matchData.sponsorClaimed = true
     matchData.sponsorAmount = amount
     matchData.sponsorTitle = title
-    State.AddCompanyCash(s, amount)
+    State.AddCompanyExternalIncome(s, amount, title)
     State.TriggerCashFx(amount, string.format("%s +¥%d", title, amount), "company")
-    State.Toast(string.format("赞助商%s到账：公司公账 +¥%d", title, amount))
+    State.Toast(string.format("赞助商%s到账：公司公账 +¥%d（营业外）", title, amount))
     State.AddLog(s, string.format("职业联赛赛后赞助商%s：公司公账 +¥%d", title, amount))
     State.Bump(s)
     return true, amount, title
@@ -1027,7 +1027,7 @@ function EsportsClub.CommitMatch(s, matchData, prefs)
     if matchData.won then
         club.totalWins = (club.totalWins or 0) + 1
         club.synergy = clamp((club.synergy or 55) + 3, 0, 100)
-        State.AddCompanyCash(s, (matchData.prize or 0))
+        State.AddCompanyExternalIncome(s, (matchData.prize or 0), "赛事奖金")
 
         if matchData.isFinal then
             local firstCup = not (club.cupsWon[matchData.leagueId] == true)
@@ -1109,7 +1109,7 @@ function EsportsClub.CommitMatch(s, matchData, prefs)
         if matchData.isWorlds then ex.superStreak = 0 end
         club.leagueProgress[matchData.leagueId] = 1
         club.synergy = clamp((club.synergy or 55) - 2, 0, 100)
-        State.AddCompanyCash(s, (matchData.prize or 0))
+        State.AddCompanyExternalIncome(s, (matchData.prize or 0), "赛事补贴")
         p2.reputation = math.min(5.0, (p2.reputation or 3.0) + 0.01)
         Audio.Play("wb_alert")
         State.Toast(string.format("%s止步(%s)，已重置轮次待明日重战", matchData.stageName, matchData.finalScore))

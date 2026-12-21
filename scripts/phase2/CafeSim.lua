@@ -805,12 +805,15 @@ function CafeSim.StartDay(s)
     p2.minute = 9 * 60
     p2.daily = {
         openDay = s.day,
-        revSeat = 0, revBar = 0, revRecharge = 0, revOther = 0, prepaid = p2.pendingOperatingCost or 0,
+        revSeat = 0, revBar = 0, revRecharge = 0, revOther = 0,
+        extIncome = p2.pendingExtIncome or 0,
+        prepaid = p2.pendingOperatingCost or 0,
         costRent = 0, costWage = 0, costRepair = 0, costUtil = 0, costStock = 0, costDebt = 0,
         guests = 0, walkedAway = 0, occNow = 0, occCap = CafeSim.Capacity(s),
         bubbles = {}, complaints = {}, lastReport = p2.daily.lastReport, revDeltaPct = p2.daily.revDeltaPct or 0,
     }
     p2.pendingOperatingCost = 0
+    p2.pendingExtIncome = 0
     if needsAutoStock(s) then
         local ok, cost = CafeSim.RestockAll(s, true, operatingReserve(s))
         if ok and cost then
@@ -1222,6 +1225,7 @@ function CafeSim.FinishDay(s, rng)
         revBar = math.floor(d.revBar or 0),
         revRecharge = math.floor(d.revRecharge or 0),
         revOther = math.floor(d.revOther or 0),
+        extIncome = math.floor(d.extIncome or 0),
         totalCost = math.floor(totalCost + ownerCut + managerPay),
         managerPay = managerPay,
         ownerCut = math.floor(ownerCut),

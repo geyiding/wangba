@@ -148,7 +148,7 @@ function RivalWarModal.Refresh()
     local actedToday = ((comp.actionDay or 0) == (s.day or 1))
     local ajie = Competitor.Target(s, "ajie")
     local dapeng = Competitor.Target(s, "dapeng")
-    refs.bookingBtn:SetLabel((ajie or dapeng) and "留座到店算击退" or "熟客留座")
+    refs.bookingBtn:SetLabel((ajie or dapeng) and "去留座 · 到店计击退" or "熟客留座")
     local lockedBeforeCh7 = ((s.chapter or 5) < 7) and (not snap.active) and (not snap.acquired)
     if snap.acquired then
         if refs.threatLbl then
@@ -186,7 +186,7 @@ function RivalWarModal.Refresh()
             local okThreat = snap.threat <= (c.reqThreatMax or 25)
             local okCounter = snap.countered >= (c.reqCounterMin or 3)
             local okCond = okThreat and okCounter
-            card.btn:SetLabel(okCond and "收购 ¥6.8万" or (not okCounter and "击退不足" or "威胁>25"))
+            card.btn:SetLabel(okCond and "收购 ¥6.8万" or (not okCounter and "需守客3次" or "威胁>25"))
             card.btn:SetBtnDisabled((not okCond) or State.GetCompanyCash(s) < c.cost)
         else
             card.btn:SetLabel(actedToday and "今日已出招" or ("出招 " .. UITheme.FormatCash(c.cost)))
