@@ -7,6 +7,24 @@ local Audio = require("core/AudioService")
 
 local Competitor = {}
 
+-- 清除全店减益后仍保留当晚被争抢的队伍，等到实际履约才记战果。
+function Competitor.Target(s, id)
+    local c = s.p2.competitor
+    if s.phase ~= 2 or c.acquired or (not c.active and s.chapter < 7) then return false, false end
+    local defended = c.actionDay == s.day and c.protectedGroup == id
+    local days = id == "ajie" and c.priceWarDays or c.reviewAttackDays
+    return defended or (days or 0) > 0, defended
+end
+
+function Competitor.HoldCustomer(s)
+    local c = s.p2.competitor
+    local visit = s.p2.daily.regularVisit
+    if not visit or not visit.contested or visit.backup or c.acquired or c.heldDay == s.day then return false end
+    c.heldDay = s.day
+    Competitor.ApplyEffect(s, { rivalCounter = 1 })
+    return true
+end
+
 function Competitor.TickDaily(s, rng)
     local p2 = s.p2
     local c = p2.competitor
@@ -82,7 +100,7 @@ function Competitor.GetSnapshot(s)
     return {
         active = c.active or (s and s.chapter and s.chapter >= 7) or false,
         acquired = (c.acquired == true),
-        threat = math.floor(c.threat or 45),
+        threat = math.floor(c.active and c.threat or 45),
         priceWarDays = c.priceWarDays or 0,
         reviewAttackDays = c.reviewAttackDays or 0,
         countered = c.countered or 0,
@@ -97,9 +115,10 @@ function Competitor.ExecuteAction(s, actionId)
         State.Toast("已吞并星耀馆，每日坐收¥2,200分红！")
         return false, "已吞并"
     end
-    if not c.active and s.chapter >= 7 then
+    if not c.active and s.chapter < 7 then return false, "星耀尚未开业" end
+    if not c.active then
         c.active = true
-        c.threat = c.threat or 45
+        c.threat = 45
     end
     local cfg = nil
     for _, a in ipairs(P2Data.RIVAL_ACTIONS or {}) do
@@ -144,13 +163,14 @@ function Competitor.ExecuteAction(s, actionId)
     State.ChargeCompanyCash(s, cfg.cost)
     c.actionDay = s.day or 1
     c.active = true
-    c.countered = (c.countered or 0) + (cfg.counterAdd or 1)
+    c.protectedGroup = nil
+    if cfg.clearsPriceWar and (c.priceWarDays or 0) > 0 then c.protectedGroup = "ajie" end
+    if cfg.clearsReview and (c.reviewAttackDays or 0) > 0 then c.protectedGroup = "dapeng" end
     c.threat = math.max(5, (c.threat or 45) - (cfg.threatCut or 12))
     if cfg.clearsPriceWar then c.priceWarDays = 0 end
     if cfg.clearsReview then c.reviewAttackDays = 0 end
     if cfg.repGain then p2.reputation = math.min(5.0, (p2.reputation or 3.0) + cfg.repGain) end
     p2.authority = math.min(100, (p2.authority or 15) + 4)
-    if c.countered >= 2 then s.achievements.rival_win = true end
     Audio.Play("wb_cash")
     State.Toast(string.format("使出「%s」，对门威胁降至 %d", cfg.name, math.floor(c.threat)))
     State.AddLog(s, "商战反制：" .. cfg.name)

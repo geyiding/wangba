@@ -276,36 +276,60 @@ function Studio.ToggleSpread(s)
     return true
 end
 
+local function memberRate(s, st, m)
+    if m.strike or m.activeOrder then return 0 end
+    local gp = (s.market and s.market.goldPrice) or 1.25
+    local avgTech = ((m.specScore or 80) + (m.tech or 80)) * 0.5
+    local base = 26 + math.max(0, avgTech - 75) * 0.85
+    return base * (0.85 + 0.0015 * math.min(100, m.morale or 80))
+        * math.max(0.85, math.min(1.25, gp / 1.25)) * ((st.moraleBuffHours or 0) > 0 and 1.40 or 1)
+end
+
+function Studio.EstimateAway(s, m, minutes)
+    local st = s.studio
+    if not st or not st.unlocked or not isAssigned(st, m.id) then return 0 end
+    local left = (Studio.VAULT_CAP_HOURS - (st.vaultHours or 0)) * 60 - (st.workMinutes or 0)
+    return math.floor(memberRate(s, st, m) * math.max(0, math.min(minutes, left)) / 60 + 0.5)
+end
+
 function Studio.CalcHourlyRate(s)
     local st = Studio.Ensure(s)
     if not st or not st.unlocked or (st.seats or 0) <= 0 then return 0, 0 end
-    local gp = (s.market and s.market.goldPrice) or 1.25
-    local mktMul = math.max(0.85, math.min(1.25, gp / 1.25))
-    local buffMul = ((st.moraleBuffHours or 0) > 0) and 1.40 or 1.00
     local sum, activeCount = 0, 0
 
     for _, id in ipairs(st.assignedIds or {}) do
         if activeCount >= st.seats then break end
         local m = Crew.GetMember(s, id)
-        if m and not m.strike then
+        if m and not m.strike and not m.activeOrder then
             activeCount = activeCount + 1
-            local avgTech = ((m.specScore or 80) + (m.tech or 80)) * 0.5
-            local baseH = 26.0 + math.max(0, (avgTech - 75)) * 0.85
-            local mMul = 0.85 + 0.15 * math.min(100, (m.morale or 80)) / 100
-            sum = sum + baseH * mMul
+            sum = sum + memberRate(s, st, m)
         end
     end
-    return sum * mktMul * buffMul, activeCount
+    return sum, activeCount
 end
 
-function Studio.TickHour(s, rng)
+-- Accumulate before crew progress: the minute that finishes a job is still away.
+function Studio.TickMinute(s, rng)
+    local st = s.studio
+    if not st or not st.unlocked or (st.vaultHours or 0) >= Studio.VAULT_CAP_HOURS then return end
+    local rate = Studio.CalcHourlyRate(s)
+    if rate <= 0 then return end
+    st.workMinutes = (st.workMinutes or 0) + 1
+    st.workCredit = (st.workCredit or 0) + rate / 60
+    if st.workMinutes >= 60 then
+        Studio.TickHour(s, rng, st.workCredit)
+        st.workMinutes, st.workCredit = 0, 0
+    end
+end
+
+function Studio.TickHour(s, rng, earned)
     local st = Studio.Ensure(s)
     if not st or not st.unlocked or #(st.assignedIds or {}) == 0 then return 0 end
     if (st.vaultHours or 0) >= Studio.VAULT_CAP_HOURS then
         return 0
     end
-    local rate, activeCount = Studio.CalcHourlyRate(s)
-    if activeCount <= 0 or rate <= 0 then return 0 end
+    local rate = earned or Studio.CalcHourlyRate(s)
+    if rate <= 0 then return 0 end
 
     local banWave = s.p1 and (s.p1.banWaveDays or 0) > 0
     local banProb = st.spreadAccounts and 0.015 or 0.055

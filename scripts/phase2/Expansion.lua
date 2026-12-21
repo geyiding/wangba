@@ -312,7 +312,7 @@ function Expansion.CanPlayTournamentToday(s)
     local ex = s and s.p2 and s.p2.expansion
     if not ex then return false end
     local curDay = math.max(1, math.floor(tonumber(s.day) or 1))
-    return (ex.lastTourneyDay or 0) ~= curDay
+    return not (ex.club and ex.club.pendingMatch) and (ex.lastTourneyDay or 0) ~= curDay
 end
 
 function Expansion.GetTournamentTier(s)

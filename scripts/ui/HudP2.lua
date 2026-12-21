@@ -558,7 +558,7 @@ function HudP2.Refresh()
         refs.taskSummaryLbl:SetText(taskSummaryBase_ .. (tasksExpanded_ and " ×" or " ›"))
     end
 
-    local hasComp = #(d.complaints or {}) > 0 or #(CafeSim.GetOpenNeeds(s) or {}) > 0
+    local hasComp = p2.stage == "running" and #(d.complaints or {}) > 0
     local canCheckin = CafeSim.CanClaimCheckinToday(s)
     local hasNotice = UpdateNotes.HasUnread(s, SaveService.prefs)
     if refs.compDot then refs.compDot:SetVisible(hasComp) end
@@ -575,7 +575,7 @@ function HudP2.Refresh()
         end
     else
         if refs.rivalTile then
-            refs.rivalTile:SetContent("icons/cafe/rival_v2.jpg", "商战")
+            refs.rivalTile:SetContent("icons/cafe/rival_v2.jpg", (s.chapter < 7 and not rc.active) and "留座" or "商战")
         end
         if refs.rivalDot then
             refs.rivalDot:SetVisible(rc.active and ((rc.priceWarDays or 0) > 0 or (rc.reviewAttackDays or 0) > 0))

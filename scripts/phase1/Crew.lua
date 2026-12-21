@@ -810,6 +810,12 @@ function Crew.AcceptOrder(s, orderUid)
     return Crew.ClaimQQOrder(s, orderUid)
 end
 
+local function canStart(s, ord)
+    if s.phase ~= 1 or ord.status == "reserved" then return false end
+    if ord.seriesDay and s.day * 1440 + s.minute > ord.deadlineMin then return false end
+    return true
+end
+
 function Crew.StartSelfOrder(s, orderUid)
     local cr = Crew.Ensure(s)
     if not s or not s.p1 or not cr then return false, "状态异常" end
@@ -825,6 +831,7 @@ function Crew.StartSelfOrder(s, orderUid)
         State.Toast("订单不存在或已超时取消，请先去企聊抢单")
         return false, "订单无效"
     end
+    if not canStart(s, ord) then return false, "不在开工时段" end
     if ord.status == "running" then
         State.Toast("这张订单已在执行中")
         return false, "执行中"
@@ -866,6 +873,22 @@ function Crew.StartSelfOrder(s, orderUid)
     return true, ord
 end
 
+function Crew.DispatchStats(s, m, ao)
+    local match = m.specialty == "all" or m.specialty == ao.gameKey
+    local spec = m.specScore or 80
+    local tired = (m.stamina or 100) < 35
+    local training = math.min(5, (m.practice or {})[ao.gameKey] or 0)
+    local speed = (m.speedMul or 1) * (match and (1 + (spec - 70) * 0.004) or 0.96)
+        * (tired and 0.78 or 1) * Skills.CrewSpeedMul(s) * (1 + training * 0.02)
+    local tech = 0.56 + (m.tech or 80) * 0.0036
+    local specBonus = match and ((spec - 70) * 0.0025 + (spec >= 85 and 0.03 or 0)) or -0.04
+    local chance = (tech + (ao.baseWinRate or m.baseWinRate or 0.80)) * 0.5 + specBonus
+        + ((m.morale or 70) - 65) * 0.002 - (tired and 0.10 or 0) + (ao.careBonus or 0)
+        + (ao.bonusWin or m.bonusWin or 0) + Skills.CrewWinBonus(s) - (ao.diff or 0)
+        + training * 0.012 + (ao.preferred == m.id and 0.06 or 0)
+    return speed, math.max(0.40, math.min(0.97, chance)), training
+end
+
 function Crew.AssignAcceptedOrder(s, memberId, orderUid)
     local cr = Crew.Ensure(s)
     local m = Crew.GetMember(s, memberId)
@@ -886,6 +909,7 @@ function Crew.AssignAcceptedOrder(s, memberId, orderUid)
         State.Toast("订单不存在或已结束")
         return false, "订单无效"
     end
+    if not canStart(s, ord) then return false, "不在开工时段" end
     if ord.status == "running" then
         State.Toast("该单已在推进中")
         return false, "执行中"
@@ -901,6 +925,7 @@ function Crew.AssignAcceptedOrder(s, memberId, orderUid)
         tier = ord.tier or "normal",
         isPrivateBoss = ord.isPrivateBoss == true,
         privateBossId = ord.privateBossId,
+        preferred = ord.preferred,
         deposit = ord.deposit or 0,
         bossPay = ord.bossPay,
         contractWage = wage,
@@ -951,8 +976,7 @@ end
 local function removeAcceptedByUid(cr, uid)
     for i, o in ipairs(cr.acceptedOrders or {}) do
         if o.uid == uid then
-            table.remove(cr.acceptedOrders, i)
-            return
+            return table.remove(cr.acceptedOrders, i)
         end
     end
 end
@@ -985,6 +1009,23 @@ function Crew.TickMinute(s, rng)
     local absMin = (s.day or 1) * 1440 + (s.minute or 0)
     local Work = require("phase1/Work")
 
+    -- Reservations keep their slot while asleep. The deadline is for starting, not finishing.
+    for i = #cr.acceptedOrders, 1, -1 do
+        local o = cr.acceptedOrders[i]
+        if o.seriesDay and o.status ~= "running" then
+            if absMin > o.deadlineMin then
+                table.remove(cr.acceptedOrders, i)
+                PrivateBoss.OnOrderResolved(s, o, false, rng)
+                PrivateBoss.ResolveSeries(s, o, false)
+                State.Toast("错过开工，长约终止")
+                State.Bump(s)
+            elseif o.status == "reserved" and absMin >= o.opensAt then
+                o.status, cr.unreadOrder = "waiting", true
+                State.Toast("三日约可以开工了")
+                State.Bump(s)
+            end
+        end
+    end
     -- 1) 推进「亲自接打」的订单（必须玩家电脑开着对应游戏窗口且非睡眠状态）
     if s.p1 and not s.p1.sleeping then
         local wins = s.p1.windows or {}
@@ -1020,7 +1061,7 @@ function Crew.TickMinute(s, rng)
                         local buddyMatched = ((s.p1.buddySlicesLeft or 0) > 0) and (bSpec ~= nil) and (bSpec[ao.gameKey] == true)
                         local winRate = Work.CalcOrderWinRate(s, ao, buddyMatched)
                         local winPct = math.floor(winRate * 100 + 0.5)
-                        local won = (not rng) or (rng:Next() < winRate)
+                        local won = winRate >= 1 or (not rng) or (rng:Next() < winRate)
                         local dep = math.max(0, ao.deposit or 0)
                         if won then
                             local pay = math.floor((ao.bossPay or 50) * Skills.BoostPayMul(s) + 0.5)
@@ -1082,6 +1123,14 @@ function Crew.TickMinute(s, rng)
                                 QQBus.PushNpc(s, sender, string.format("「【%s】验单没过，扣押 ¥%d，下把稳住别上头！」", ao.title, dep))
                             end
                         end
+                        if ao.seriesDay then
+                            local result = State.runtime.pendingOrderResult
+                            result.seriesDay = ao.seriesDay
+                            result.seriesBonus = PrivateBoss.ResolveSeries(s, ao, won, "self") or 0
+                            result.totalReturned = result.totalReturned + result.seriesBonus
+                            result.note = not won and "长约中止，已结佣金保留"
+                                or (result.seriesDay == 3 and "三单完成，尾款已到账" or "已留好下一单")
+                        end
                         State.Bump(s)
                     end
                 end
@@ -1111,11 +1160,8 @@ function Crew.TickMinute(s, rng)
         syncMemberStats(m)
         local ao = m.activeOrder
         if ao then
-            local specMatch = (m.specialty == "all" or m.specialty == ao.gameKey)
-            local specSpeedMul = specMatch and (1.0 + ((m.specScore or 80) - 70) * 0.004) or 0.96
             local curStamina = m.stamina or 100
-            local fatigueMul = (curStamina < 35) and 0.78 or 1.0
-            local step = (m.speedMul or 1.0) * specSpeedMul * fatigueMul * Skills.CrewSpeedMul(s)
+            local step, winChance, training = Crew.DispatchStats(s, m, ao)
             ao.elapsed = (ao.elapsed or 0) + step
             for _, acc in ipairs(cr.acceptedOrders or {}) do
                 if acc.uid == ao.uid then acc.elapsed = ao.elapsed; break end
@@ -1123,15 +1169,8 @@ function Crew.TickMinute(s, rng)
             if ao.elapsed >= (ao.duration or 60) then
                 local dur = ao.duration or 60
                 local stCost = (dur >= 110 and 28) or (dur >= 80 and 22) or 16
-                local techBase = 0.56 + ((m.tech or 80) / 100) * 0.36
-                local specBonus = specMatch and (((m.specScore or 80) - 70) * 0.0025 + ((m.specScore or 80) >= 85 and 0.03 or 0)) or -0.04
-                local fatiguePenalty = (curStamina < 35) and -0.10 or 0
-                local morBonus = (((m.morale or 70) - 65) * 0.002)
-                local baseRate = ao.baseWinRate or m.baseWinRate or 0.80
-                local winChance = math.max(0.40, math.min(0.97,
-                    (techBase * 0.5 + baseRate * 0.5) + specBonus + morBonus + fatiguePenalty + (ao.careBonus or 0) + (ao.bonusWin or 0) + Skills.CrewWinBonus(s) - (ao.diff or 0)))
                 local won = (not rng) or (rng:Next() < winChance)
-                removeAcceptedByUid(cr, ao.uid)
+                local accepted = removeAcceptedByUid(cr, ao.uid)
                 m.activeOrder = nil
                 m.stamina = math.max(0, curStamina - stCost)
                 m.morale = math.max(25, (m.morale or 70) - 8)
@@ -1146,6 +1185,11 @@ function Crew.TickMinute(s, rng)
                     State.RecordIncome(s, payAmt, "boost", string.format("+¥%d 佣金入账!", payAmt))
                     State.AddFame(s, fameGain)
                     m.doneCount = (m.doneCount or 0) + 1
+                    if training < 5 and ao.gameKey then
+                        m.practice = m.practice or {}
+                        m.practice[ao.gameKey] = training + 1
+                        State.AddLog(s, string.format("%s · %s熟练 %d/5", m.name, (accepted and accepted.gameShort) or "接单", training + 1))
+                    end
                     Skills.AddStat(s, "ordersCrewDone", 1)
                     if ao.isPrivateBoss and PrivateBoss.OnOrderResolved then
                         PrivateBoss.OnOrderResolved(s, ao, true, rng)
@@ -1198,6 +1242,7 @@ function Crew.TickMinute(s, rng)
                     Audio.Play("wb_alert")
                     State.AddLog(s, string.format("小弟%s【%s】冲单翻车，押金¥%d没收待处理", m.name, ao.title, dep))
                 end
+                PrivateBoss.ResolveSeries(s, accepted, won, m.id)
                 State.Bump(s)
             end
         elseif not m.strike then

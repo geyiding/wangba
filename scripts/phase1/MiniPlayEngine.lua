@@ -657,7 +657,7 @@ function MiniPlayEngine.CalcAutoRoundBaseline(s, gameKey)
     local moodMul = (nd and nd.GetMoodBonusMul and s) and nd.GetMoodBonusMul(s) or 1.0
     local ca = getCornerAds()
     local adYieldMul = (ca and s) and ca.GetYieldMul(s) or 1.0
-    local ym = paceMul * moodMul * adYieldMul
+    local ym = paceMul * moodMul * adYieldMul * State.FarmingMultiplier(gameKey, sk)
     if cfg.currency == "gold" then
         return math.max(5.0, 9.5 * skMul * colMul * ym)
     elseif cfg.currency == "raid" then
@@ -753,6 +753,9 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
     local sk = (s and s.p1 and s.p1.skill and s.p1.skill[gameKey]) or 5
     local skillMul = 1.0 + math.max(0, sk - 5) * 0.005
     local rawAmt = (cfg.baseUnit or 1.0) * mul * skillMul
+    if pickedTier ~= "gold" and pickedTier ~= "red" then
+        rawAmt = rawAmt * State.FarmingMultiplier(gameKey, sk)
+    end
     if manual then
         rawAmt = rawAmt * MiniPlayEngine.MANUAL_YIELD_MUL
     end

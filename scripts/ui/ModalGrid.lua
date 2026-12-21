@@ -106,6 +106,10 @@ end
 
 local function refreshModal()
     if not curSpec or not overlay then return end
+    if curSpec.panel then
+        curSpec.refresh()
+        return
+    end
     refs.title:SetText(curSpec.title or "")
     refs.closeBtn:SetVisible(not curSpec.noClose)
 
@@ -341,15 +345,9 @@ function ModalGrid.Build()
         end,
     }
 
-    overlay = UI.Panel {
-        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
-        zIndex = 60,
-        onClick = function()
-            if curSpec and not curSpec.noClose then ModalGrid.Close() end
-        end,
-        children = {
-            UI.Panel {
+    refs.gridBody = UI.Column { width = "100%", height = 300, gap = 6, flexShrink = 0, children = gridRows }
+    refs.thirdRow = gridRows[3]
+    refs.grid = UI.Panel {
                 width = 348, height = 544, padding = 12, gap = 6,
                 flexDirection = "column", flexShrink = 0,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
@@ -361,7 +359,7 @@ function ModalGrid.Build()
                         refs.tabRow = UI.Row { width = "100%", height = 32, alignItems = "center", gap = 6, children = tabChildren }
                         return refs.tabRow
                     end)(),
-                    UI.Column { width = "100%", height = 300, gap = 6, flexShrink = 0, children = gridRows },
+                    refs.gridBody,
                     UI.Panel {
                         width = "100%", height = 96, paddingHorizontal = 4, paddingVertical = 4, gap = 4,
                         flexDirection = "column", flexShrink = 0,
@@ -374,19 +372,36 @@ function ModalGrid.Build()
                     },
                     UI.Row { width = "100%", height = 38, gap = 10, children = { refs.secBtn, refs.okBtn } },
                 },
-            },
-        },
+    }
+    overlay = UI.Panel {
+        position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
+        backgroundColor = UITheme.C.backdropDeep, justifyContent = "center", alignItems = "center",
+        zIndex = 60,
+        onClick = function()
+            if curSpec and not curSpec.noClose then ModalGrid.Close() end
+        end,
+        children = { refs.grid },
     }
     overlay:SetVisible(false)
     return overlay
 end
 
 function ModalGrid.Open(spec)
+    if curSpec and curSpec.panel then curSpec.panel:SetVisible(false) end
     curSpec = spec
     curTabIdx = spec.tabIdx or 1
     curPage = spec.page or 1
     curSel = spec.sel or 1
     if overlay then
+        refs.grid:SetVisible(not spec.panel)
+        local compact = spec.compactRows == 2
+        refs.thirdRow:SetVisible(not compact)
+        refs.gridBody:SetStyle({ height = compact and 198 or 300 })
+        refs.grid:SetStyle({ height = compact and 442 or 544 })
+        if spec.panel then
+            if not spec.panel.parent then overlay:AddChild(spec.panel) end
+            spec.panel:SetVisible(true)
+        end
         refreshModal()
         overlay:SetVisible(true)
     end
@@ -399,6 +414,7 @@ function ModalGrid.Refresh()
 end
 
 function ModalGrid.Close()
+    if curSpec and curSpec.panel then curSpec.panel:SetVisible(false) end
     curSpec = nil
     if overlay then overlay:SetVisible(false) end
 end

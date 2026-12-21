@@ -475,6 +475,10 @@ function BossOpsModal.Refresh()
     for _, sc in ipairs(refs.stockCards) do
         sc.qty:SetText("存 " .. tostring(math.floor(p2.barStock[sc.key] or 0)))
     end
+    local affordable, cost, _, full = CafeSim.RestockQuote(s)
+    refs.restockAllBtn:SetLabel(full and "库存充足" or ("9折补齐 ¥" .. cost))
+    refs.restockAllBtn:SetBtnDisabled(not affordable)
+    refs.restockAllBtn:SetDisabledHint(full and "各类库存均不少于30份" or "公账余额不足")
     refs.autoToggleBtn:SetLabel(p2.autoRestock and "自动补货:开" or "自动补货:关")
     refs.autoToggleBtn:SetVariant(p2.autoRestock and "cyan" or "slate")
     refs.autoToggleBtn:SetBtnDisabled(not canAuto)

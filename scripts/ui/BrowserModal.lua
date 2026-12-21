@@ -755,6 +755,7 @@ local function buildCoreWidgets(getStateFn, callbacks, isEmbedded)
         end,
     }
     refs.btnSellMode = UITheme.Button {
+        id = "browserAskBids",
         text = "上架卖", variant = "gold", flexGrow = 1, flexBasis = 0, height = 28, fontSize = 10.5, paddingHorizontal = 2,
         onClick = function()
             local s = stateRef and stateRef()
@@ -1392,20 +1393,22 @@ function BrowserModal.Refresh()
         local inv = sel and sel.raw
         if not inv then bidModeUid_ = nil end
 
-        if inv and bidModeUid_ == inv.uid and inv.bids then
+        if inv and bidModeUid_ == inv.uid and Browser.BidsValid(s, inv) then
             showOnlyActionRow("bids")
             local b1 = inv.bids[1]
             local b2 = inv.bids[2]
             refs.detImg:SetSource(inv.icon, 1.0)
             refs.detBadge:SetText(inv.qualityLabel or "已验机")
-            refs.detTitle:SetText(inv.name .. " · 买家出价")
+            refs.detTitle:SetText((inv.shortName or inv.name) .. " · 买家出价")
             refs.detPrice:SetText("成本 ¥" .. (inv.cost or 0))
-            refs.detDesc:SetText(string.format("1) %s：%s\n2) %s：%s",
-                b1.buyer, b1.msg, b2.buyer, b2.msg))
-            refs.detStat:SetText("选一位买家直接成交收款！")
+            local gpu = inv.id == "gpu"
+            local cost = inv.cost or 0
+            refs.detDesc:SetText(string.format("同城面交  净%+d 元\n%s  净%+d 元",
+                b1.price - cost, b2.buyer, b2.price - cost))
+            refs.detStat:SetText(gpu and (inv.bidSession % 2 == 0 and "18点换价 · 旧报价失效" or "早8点换价 · 旧报价失效") or "选一位买家直接成交收款！")
             refs.detStat:SetFontColor(UITheme.C.gold)
             refs.btnBid1:SetLabel(string.format("痛快哥 ¥%d", b1.price))
-            refs.btnBid2:SetLabel(string.format("%s ¥%d", b2.kind == "high" and "高价客" or "刀客", b2.price))
+            refs.btnBid2:SetLabel(string.format("%s ¥%d", gpu and "装机店" or (b2.kind == "high" and "高价客" or "刀客"), b2.price))
             refs.btnBid2:SetVariant(b2.kind == "high" and "gold" or "slate")
         elseif inv then
             showOnlyActionRow("inv")

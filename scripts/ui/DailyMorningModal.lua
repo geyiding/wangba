@@ -12,10 +12,10 @@ local DailyLucky = require("phase1/DailyLucky")
 
 local DailyMorningModal = {}
 
-local floor, min, max, sqrt, sin, cos, pi = math.floor, math.min, math.max, math.sqrt, math.sin, math.cos, math.pi
+local floor, min, max, sin, cos, pi = math.floor, math.min, math.max, math.sin, math.cos, math.pi
 
-local MASK_COLS, MASK_ROWS = 36, 14
-local SCRATCH_GOAL = 0.58
+local Mask = require("phase1/ScratchMask")
+local SaveService = require("core/SaveService")
 
 local TEX_FOIL   = "Textures/ui_hd/daily/scratch_foil_coat.jpg"
 local TEX_PRIZE  = "Textures/ui_hd/daily/scratch_prize_bg.jpg"
@@ -32,8 +32,7 @@ local curTab_ = 1
 local animT_ = 0
 
 -- 刮刮卡实时物理态
-local coat_ = {}
-local coatJitter_ = {}
+local coat_, scratchPrize_, activePointer_
 local scratchRatio_ = 0
 local pointerDown_ = false
 local pointerX_, pointerY_ = 0, 0
@@ -42,7 +41,6 @@ local lastAudioT_ = -1
 local crumbs_ = {}
 local confetti_ = {}
 local revealBurstT_ = 0
-local lastScratchSeedDay_ = -1
 
 -- 摇号机滚筒实时态
 local pickDigits_ = { 6, 8, 8 }
@@ -68,9 +66,7 @@ local refs = {
     trendTitle = nil,
     trendDesc = nil,
     valSubLbl = nil,
-    buffPills = {},
     scratchProgLbl = nil,
-    scratchActionBtn = nil,
     jackpotTitle = nil,
     jackpotSub = nil,
     drawStatusLbl = nil,
@@ -78,19 +74,16 @@ local refs = {
     lotteryBtnR = nil,
 }
 
-local function rebuildCoatingMask()
-    coat_ = {}
-    coatJitter_ = {}
-    local n = MASK_COLS * MASK_ROWS
-    for i = 1, n do
-        coat_[i] = 1.0
-        local h1 = ((i * 73 + 19) % 97) / 97.0 - 0.5
-        local h2 = ((i * 137 + 41) % 89) / 89.0 - 0.5
-        local h3 = ((i * 53 + 7) % 61) / 61.0
-        coatJitter_[i] = { jx = h1 * 0.42, jy = h2 * 0.42, rMul = 1.28 + h3 * 0.34 }
-    end
-    scratchRatio_ = 0
-    crumbs_ = {}
+local function resetPointer()
+    pointerDown_, activePointer_, lastScratchX_, lastScratchY_ = false, nil, nil, nil
+end
+
+local function rebuildCoatingMask(dl)
+    resetPointer()
+    scratchPrize_ = dl.scratchPrize
+    coat_ = Mask.New(dl)
+    scratchRatio_ = dl.scratchClaimed and 1 or dl.scratchProgress
+    crumbs_, confetti_ = {}, {}
     revealBurstT_ = 0
 end
 
@@ -140,17 +133,23 @@ local function spawnConfetti(cx, cy, cnt, isGrand)
     end
 end
 
+local function progressText(ratio)
+    return string.format("已刮 %d%% · %d%% 揭晓", floor(ratio * 100), floor(DailyLucky.SCRATCH_GOAL * 100 + 0.5))
+end
+
 local function completeScratchReveal(cx, cy)
     local s = stateRef_ and stateRef_()
     if not s then return end
     local dl = DailyLucky.Ensure(s)
     if dl and dl.scratchClaimed then return end
-    for i = 1, #coat_ do coat_[i] = 0 end
+    local ok, prize = DailyLucky.ClaimScratch(s)
+    if not ok then return end
+    resetPointer()
+    SaveService.MarkDirty(s, true)
     scratchRatio_ = 1.0
     revealBurstT_ = 0.85
     spawnSilverCrumbs(cx or 160, cy or 90, 26, true)
-    local ok, prize = DailyLucky.ClaimScratch(s, nil)
-    if ok and prize then
+    if prize then
         spawnConfetti(cx or 160, cy or 90, prize.tier == "grand" and 36 or 22, prize.tier == "grand")
     end
     DailyMorningModal.Refresh()
@@ -158,55 +157,31 @@ local function completeScratchReveal(cx, cy)
 end
 
 --- 按归一化卡片坐标 (0..1, 0..1) 刮开银漆，同步支撑实时手指拖动与自动化测试
-function DailyMorningModal.ScratchAt(nx, ny, normRadius)
+function DailyMorningModal.ScratchAt(nx, ny, normRadius, fromX, fromY)
     local s = stateRef_ and stateRef_()
-    if not s then return 0 end
+    if not s or not isOpen_ or curTab_ ~= 1 then return 0 end
     local dl = DailyLucky.Ensure(s)
     if dl and dl.scratchClaimed then return 1.0 end
-    if #coat_ ~= MASK_COLS * MASK_ROWS then
-        rebuildCoatingMask()
-    end
-
-    local r = normRadius or 0.115
-    local radSq = r * r
-    local clearedSum = 0
-    local total = MASK_COLS * MASK_ROWS
-    for row = 0, MASK_ROWS - 1 do
-        local cy = (row + 0.5) / MASK_ROWS
-        local dy = cy - ny
-        for col = 0, MASK_COLS - 1 do
-            local cx = (col + 0.5) / MASK_COLS
-            local dx = cx - nx
-            -- 长宽比约 2:1，保持圆形手感半径一致
-            local dSq = (dx * dx) + (dy * dy * 0.28)
-            local idx = row * MASK_COLS + col + 1
-            if dSq < radSq then
-                local strength = max(0, 1.0 - sqrt(dSq / radSq))
-                coat_[idx] = max(0, (coat_[idx] or 1.0) - strength * 1.15)
-            end
-            clearedSum = clearedSum + (1.0 - (coat_[idx] or 1.0))
-        end
-    end
-    scratchRatio_ = clearedSum / total
+    if nx < 0 or ny < 0 or nx > 1 or ny > 1 or dl.scratchPrize ~= scratchPrize_ then return scratchRatio_ end
+    local ratio, changed = Mask.Stroke(coat_, fromX or nx, fromY or ny, nx, ny, normRadius)
+    if not changed then return scratchRatio_ end
+    scratchRatio_ = ratio
     DailyLucky.UpdateScratchProgress(s, scratchRatio_)
-
-    if scratchRatio_ >= SCRATCH_GOAL then
+    if scratchRatio_ >= DailyLucky.SCRATCH_GOAL then
         completeScratchReveal(160, 96)
+    elseif refs.scratchProgLbl then
+        refs.scratchProgLbl:SetText(progressText(ratio))
     end
-    return scratchRatio_
+    return scratchRatio_, true
 end
 
 function DailyMorningModal.SimulateScratchStroke(x0, y0, x1, y1, steps)
     local n = max(2, floor(steps or 8))
-    pointerDown_ = true
     for i = 0, n do
         local u = i / n
         local nx = x0 + (x1 - x0) * u
         local ny = y0 + (y1 - y0) * u
-        DailyMorningModal.ScratchAt(nx, ny, 0.115)
-        pointerX_ = nx * 320
-        pointerY_ = ny * 202
-        spawnSilverCrumbs(pointerX_, pointerY_, 4, false)
+        DailyMorningModal.ScratchAt(nx, ny)
     end
 end
 
@@ -226,36 +201,29 @@ local function handleScratchDrag(self, wx, wy, spawnFx)
     if not dl or dl.scratchClaimed then return end
     local l = self:GetAbsoluteLayout()
     if not l or l.w <= 12 or l.h <= 12 then return end
-    local nx = max(0.02, min(0.98, (wx - l.x) / l.w))
-    local ny = max(0.04, min(0.96, (wy - l.y) / l.h))
+    local nx = (wx - l.x - 6) / (l.w - 12)
+    local ny = (wy - l.y - 6) / (l.h - 12)
+    if nx < 0 or nx > 1 or ny < 0 or ny > 1 then
+        lastScratchX_, lastScratchY_ = nil, nil
+        return
+    end
     pointerX_, pointerY_ = wx - l.x, wy - l.y
 
-    if lastScratchX_ and lastScratchY_ then
-        local ddx, ddy = nx - lastScratchX_, ny - lastScratchY_
-        local dist = sqrt(ddx * ddx + ddy * ddy)
-        local steps = max(1, min(6, floor(dist / 0.04) + 1))
-        for st = 1, steps do
-            local u = st / steps
-            DailyMorningModal.ScratchAt(lastScratchX_ + ddx * u, lastScratchY_ + ddy * u, 0.115)
-        end
-    else
-        DailyMorningModal.ScratchAt(nx, ny, 0.115)
-    end
+    local _, changed = DailyMorningModal.ScratchAt(nx, ny, nil, lastScratchX_, lastScratchY_)
+    if dl.scratchClaimed then return end
     lastScratchX_, lastScratchY_ = nx, ny
-
-    if spawnFx then
+    if changed and spawnFx then
         spawnSilverCrumbs(pointerX_, pointerY_, 4, false)
         if animT_ - lastAudioT_ >= 0.09 then
             lastAudioT_ = animT_
             Audio.Play("wb_scratch")
         end
     end
-    if refs.scratchProgLbl then
-        refs.scratchProgLbl:SetText(string.format("已刮 %d%%", floor(scratchRatio_ * 100 + 0.5)))
-    end
 end
 
 function ScratchCanvas:OnPointerDown(event)
+    if not event or pointerDown_ or (event.pointerType == "mouse" and (event.button or 0) ~= 0) then return end
+    activePointer_ = event.pointerId or 0
     pointerDown_ = true
     lastScratchX_, lastScratchY_ = nil, nil
     if event then
@@ -264,18 +232,21 @@ function ScratchCanvas:OnPointerDown(event)
 end
 
 function ScratchCanvas:OnPointerMove(event)
-    if not pointerDown_ or not event then return end
+    if not pointerDown_ or not event or activePointer_ ~= (event.pointerId or 0) then return end
     handleScratchDrag(self, event.x or 0, event.y or 0, true)
 end
 
-function ScratchCanvas:OnPointerUp()
-    pointerDown_ = false
-    lastScratchX_, lastScratchY_ = nil, nil
+function ScratchCanvas:OnPointerUp(event)
+    if not pointerDown_ or (event and activePointer_ ~= (event.pointerId or 0)) then return end
+    resetPointer()
+    if scratchRatio_ > 0 and scratchRatio_ < 1 then SaveService.MarkDirty(stateRef_()) end
 end
 
-function ScratchCanvas:OnPointerLeave()
-    pointerDown_ = false
-    lastScratchX_, lastScratchY_ = nil, nil
+ScratchCanvas.OnPointerCancel = ScratchCanvas.OnPointerUp
+function ScratchCanvas:OnPointerLeave(event)
+    if not event or activePointer_ == (event.pointerId or 0) then
+        lastScratchX_, lastScratchY_ = nil, nil
+    end
 end
 
 function ScratchCanvas:Render(nvg)
@@ -308,86 +279,46 @@ function ScratchCanvas:Render(nvg)
         nvgRGBA(gCol[1], gCol[2], gCol[3], 0)))
     nvgFill(nvg)
 
-    local iconSz = min(56, ih * 0.34)
-    UITheme.DrawImageFit(nvg, prize.icon or TEX_SHARE, ix + (iw - iconSz) * 0.5, iy + 14, iconSz, iconSz, 1.0, "contain")
-
-    nvgFontFace(nvg, UITheme.fontFace or "sans")
-    nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
-    nvgFontSize(nvg, 16)
-    nvgFillColor(nvg, (prize.tier == "grand") and nvgRGBA(178, 22, 34, 255) or nvgRGBA(68, 38, 12, 255))
-    nvgText(nvg, ix + iw * 0.5, iy + ih * 0.57, prize.title or "幸运好礼", nil)
-
-    nvgFontSize(nvg, 12)
-    nvgFillColor(nvg, nvgRGBA(112, 66, 22, 255))
-    nvgText(nvg, ix + iw * 0.5, iy + ih * 0.74, prize.short or "全天即时生效", nil)
-
-    if claimed then
-        nvgFontSize(nvg, 11)
-        nvgFillColor(nvg, nvgRGBA(24, 128, 72, 255))
-        nvgText(nvg, ix + iw * 0.5, iy + ih - 14, "✓ 今日已入账", nil)
+    if prize.kind == "recharge" then
+        UITheme.DrawImageFit(nvg, prize.icon, ix, iy, iw, ih, 1, "cover")
+        nvgSave(nvg)
+        nvgTranslate(nvg, ix + iw * 0.36, iy + ih * 0.48)
+        nvgRotate(nvg, -0.20)
+        nvgFontFace(nvg, UI.Theme.FontFace("sans", "bold"))
+        nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+        nvgFontSize(nvg, 30)
+        nvgFillColor(nvg, nvgRGBA(75, 38, 8, 255))
+        nvgText(nvg, 0, 0, "¥" .. (prize.cash or prize.cardGain))
+        nvgRestore(nvg)
+    else
+        local size = prize.kind == "gear" and ih * 1.15 or ih * 0.94
+        UITheme.DrawImageFit(nvg, prize.icon or TEX_SHARE, ix + (iw - size) / 2, iy + (ih - size) / 2, size, size, 1, "contain")
     end
 
-    -- 2. 仿真金属铂银涂层（世界坐标纹理映射 + 有机裂边投影 + 局部全息扫光）
+    -- 2. 银漆只覆盖未刮区域，奖品本身不随进度改变透明度。
     if not claimed then
         local foilRec = UITheme.LoadHDImage(nvg, TEX_FOIL)
-        local cellW = iw / MASK_COLS
-        local cellH = ih / MASK_ROWS
-        local baseR = max(cellW, cellH) * 0.62
-
-        -- 先绘制裂口边缘的微厚度暗影（半刮边界格合批路径，制造真实锡箔涂层厚度感）
-        local hasShadowEdge = false
+        local cellW, cellH = iw / Mask.cols, ih / Mask.rows
         nvgBeginPath(nvg)
-        for row = 0, MASK_ROWS - 1 do
-            for col = 0, MASK_COLS - 1 do
-                local idx = row * MASK_COLS + col + 1
-                local v = coat_[idx] or 1.0
-                if v >= 0.45 and v < 0.96 then
-                    local jt = coatJitter_[idx] or { jx = 0, jy = 0, rMul = 1.3 }
-                    local cx = ix + (col + 0.5 + jt.jx) * cellW
-                    local cy = iy + (row + 0.5 + jt.jy) * cellH
-                    local rr = baseR * jt.rMul * 1.12
-                    nvgCircle(nvg, cx + 1.5, cy + 1.8, rr)
-                    hasShadowEdge = true
+        if scratchRatio_ == 0 then
+            nvgRect(nvg, ix, iy, iw, ih)
+        else
+            for row, runs in ipairs(coat_.runs) do
+                for i = 1, #runs, 2 do
+                    nvgRect(nvg, ix + runs[i] * cellW, iy + (row - 1) * cellH - 0.5,
+                        runs[i + 1] * cellW, cellH + 1)
                 end
             end
         end
-        if hasShadowEdge then
-            nvgFillColor(nvg, nvgRGBA(24, 28, 38, 138))
-            nvgFill(nvg)
-        end
-
-        -- 绘制真实铂银涂层本体（单批路径共享同一屏幕坐标系 imagePattern，消除残点且保留撕裂锯齿边）
-        local foilPaint
         if foilRec and foilRec.handle and foilRec.handle > 0 then
-            foilPaint = nvgImagePattern(nvg, ix, iy, iw, ih, 0, foilRec.handle, 1.0)
+            nvgFillPaint(nvg, nvgImagePattern(nvg, ix, iy, iw, ih, 0, foilRec.handle, 1))
+        else
+            nvgFillColor(nvg, nvgRGBA(182, 190, 204, 255))
         end
-        local hasFoilCell = false
-        nvgBeginPath(nvg)
-        for row = 0, MASK_ROWS - 1 do
-            for col = 0, MASK_COLS - 1 do
-                local idx = row * MASK_COLS + col + 1
-                local v = coat_[idx] or 1.0
-                if v >= 0.45 then
-                    local jt = coatJitter_[idx] or { jx = 0, jy = 0, rMul = 1.3 }
-                    local cx = ix + (col + 0.5 + jt.jx) * cellW
-                    local cy = iy + (row + 0.5 + jt.jy) * cellH
-                    local rr = baseR * jt.rMul * 1.12
-                    nvgCircle(nvg, cx, cy, rr)
-                    hasFoilCell = true
-                end
-            end
-        end
-        if hasFoilCell then
-            if foilPaint then
-                nvgFillPaint(nvg, foilPaint)
-            else
-                nvgFillColor(nvg, nvgRGBA(182, 190, 204, 245))
-            end
-            nvgFill(nvg)
-        end
+        nvgFill(nvg)
 
         -- 涂层表面斜向银光反光带（随未刮开比例柔和消退）
-        if scratchRatio_ < 0.72 then
+        if scratchRatio_ == 0 then
             local intactAlpha = max(0, 1.0 - scratchRatio_ * 1.4)
             local sweepU = (animT_ * 0.45) % 1.4 - 0.2
             local sx0 = ix + iw * sweepU
@@ -401,9 +332,8 @@ function ScratchCanvas:Render(nvg)
             nvgFill(nvg)
         end
 
-        -- 压印提示字样（刮到 18% 后自动隐去不遮视）
-        if scratchRatio_ < 0.18 then
-            local hAlpha = floor(225 * (1.0 - scratchRatio_ / 0.18))
+        if scratchRatio_ == 0 then
+            local hAlpha = 245
             nvgFontFace(nvg, UITheme.fontFace or "sans")
             nvgTextAlign(nvg, (NVG_ALIGN_CENTER or 2) + (NVG_ALIGN_MIDDLE or 16))
             nvgFontSize(nvg, 13.5)
@@ -630,11 +560,19 @@ end
 function DailyMorningModal.Build(getStateFn, onActionFn)
     stateRef_ = getStateFn
     onActionCb_ = onActionFn
-    rebuildCoatingMask()
+    resetPointer()
     pcall(function()
         if cache and cache.DownloadResources then
             cache:DownloadResources({
                 TEX_FOIL, TEX_PRIZE, TEX_BANNER, TEX_COIN, TEX_NEWS, TEX_SHARE,
+                "Textures/ui_hd/reception/rcp_recharge_50.png",
+                "Textures/ui_hd/reception/rcp_recharge_100.png",
+                "Textures/ui_hd/reception/rcp_recharge_200.png",
+                "Textures/ui_hd/reception/rcp_bar_cola.png",
+                "Textures/ui_hd/reception/rcp_bar_noodle.png",
+                "Textures/ui_hd/gear/gear_gpu.png",
+                "Textures/ui_hd/gear/gear_keyboard.png",
+                "Textures/ui_hd/gear/gear_mouse.png",
                 "Textures/ui_hd/daily/icon_lucky_ticket.png",
                 "Textures/ui_hd/daily/icon_buff_luck.png",
                 "Textures/ui_hd/daily/icon_buff_gold.png",
@@ -677,6 +615,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
         text = "锦鲤摇号", variant = "slate", flexGrow = 1, flexBasis = 0, height = 34, fontSize = 12,
         onClick = function()
             Audio.Play("wb_click")
+            resetPointer()
             curTab_ = 2
             DailyMorningModal.Refresh()
         end,
@@ -718,50 +657,22 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
         },
     }
 
-    refs.buffPills = {}
-    local pillNodes = {}
-    for i = 1, 3 do
-        local lbl = UI.Label {
-            text = "待刮卡", fontSize = 10.5, color = UITheme.C.textSub,
-            width = "100%", height = 16, textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
-        }
-        local box = UI.Panel {
-            flexGrow = 1, flexBasis = 0, minWidth = 0, height = 26, paddingHorizontal = 4,
-            justifyContent = "center", alignItems = "center",
-            borderWidth = 0, backgroundColor = UITheme.C.transparent,
-            children = { UITheme.NineSlice { preset = "pill" }, lbl },
-        }
-        refs.buffPills[i] = { box = box, lbl = lbl }
-        pillNodes[i] = box
-    end
-    local buffRow = UI.Row { width = "100%", height = 26, gap = 6, flexShrink = 0, children = pillNodes }
-
-    local scratchCanvas = ScratchCanvas { width = "100%", height = 202, flexShrink = 0 }
-    refs.scratchProgLbl = UI.Label {
-        text = "已刮 0%", fontSize = 12, color = UITheme.C.textSub,
-        flexGrow = 1, flexBasis = 0, minWidth = 0, height = 20, whiteSpace = "nowrap",
+    refs.prizeTitle = UI.Label {
+        text = "今日刮刮卡", fontSize = 16, fontWeight = "bold", color = UITheme.C.gold,
+        width = "100%", height = 26, flexShrink = 0, textAlign = "center", whiteSpace = "nowrap",
     }
-    refs.scratchActionBtn = UITheme.Button {
-        text = "一键全刮", variant = "gold", width = 126, height = 36, fontSize = 12.5,
-        onClick = function()
-            local s = stateRef_ and stateRef_()
-            local dl = s and DailyLucky.Ensure(s)
-            if dl and dl.scratchClaimed then
-                Audio.Play("wb_click")
-                curTab_ = 2
-                DailyMorningModal.Refresh()
-            else
-                completeScratchReveal(160, 96)
-            end
-        end,
+    local scratchCanvas = ScratchCanvas { id = "dailyFoil", width = "100%", height = 202, flexShrink = 0 }
+    refs.scratchProgLbl = UI.Label {
+        text = "", fontSize = 13, color = UITheme.C.textSub, textAlign = "center",
+        width = "100%", height = 22, whiteSpace = "nowrap",
     }
     local tab1Bottom = UI.Row {
-        width = "100%", height = 37, gap = 8, alignItems = "center", flexShrink = 0,
-        children = { refs.scratchProgLbl, refs.scratchActionBtn },
+        width = "100%", height = 37, alignItems = "center", flexShrink = 0, overflow = "hidden",
+        children = { refs.scratchProgLbl },
     }
     refs.tab1Body = UI.Column {
         width = "100%", height = 382, gap = 7, flexShrink = 0,
-        children = { trendBanner, buffRow, scratchCanvas, tab1Bottom },
+        children = { trendBanner, scratchCanvas, refs.prizeTitle, tab1Bottom },
     }
 
     -- Tab 2 组件：头奖横幅 + 三联滚筒画布 + 奖级速览 + 底栏
@@ -848,7 +759,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
     }
 
     local card = UI.Panel {
-        width = "92%", maxWidth = 420, height = 494, padding = 12, gap = 7,
+        id = "dailyCard", width = "92%", maxWidth = 420, height = 494, padding = 12, gap = 7,
         flexDirection = "column", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
@@ -883,7 +794,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
 
     overlay_ = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
-        zIndex = 66, backgroundColor = UITheme.C.backdropDeep,
+        zIndex = 66, backgroundColor = { 8, 12, 22, 130 },
         justifyContent = "center", alignItems = "center",
         onClick = function()
             Audio.Play("wb_click")
@@ -913,13 +824,9 @@ end
 function DailyMorningModal.Open(tabIdx)
     local s = stateRef_ and stateRef_()
     if s then
-        DailyLucky.OnMorning(s, nil)
-        local dl = DailyLucky.Ensure(s)
-        local curDay = max(1, floor(tonumber(s.day) or 1))
-        if lastScratchSeedDay_ ~= curDay then
-            lastScratchSeedDay_ = curDay
-            rebuildCoatingMask()
-        end
+        local dl = DailyLucky.OnMorning(s, nil)
+        rebuildCoatingMask(dl)
+        if not dl.scratchClaimed then SaveService.MarkDirty(s) end
         if dl and dl.pendingTicket and dl.pendingTicket.digits then
             pickDigits_ = { dl.pendingTicket.digits[1] or 6, dl.pendingTicket.digits[2] or 8, dl.pendingTicket.digits[3] or 8 }
         end
@@ -946,7 +853,8 @@ end
 function DailyMorningModal.Close()
     local wasOpen = isOpen_
     isOpen_ = false
-    pointerDown_ = false
+    resetPointer()
+    if wasOpen and scratchRatio_ > 0 and scratchRatio_ < 1 then SaveService.MarkDirty(stateRef_()) end
     drawSpinning_ = false
     if overlay_ then overlay_:SetVisible(false) end
     if wasOpen and onActionCb_ then onActionCb_() end
@@ -969,6 +877,11 @@ end
 
 function DailyMorningModal.Tick(dt)
     if not isOpen_ then return end
+    local current = stateRef_ and stateRef_()
+    if current and (not current.dailyLucky or current.dailyLucky.lastMorningDay ~= current.day
+        or current.dailyLucky.scratchPrize ~= scratchPrize_) then
+        DailyMorningModal.Open(curTab_)
+    end
     local step = min(0.05, max(0, dt or 0))
     animT_ = animT_ + step
 
@@ -1093,29 +1006,14 @@ function DailyMorningModal.Refresh()
         refs.valSubLbl:SetFontColor(UITheme.C.cyan)
     end
 
-    local activeLabels = DailyLucky.GetActiveBuffLabels(s)
-    for i = 1, 3 do
-        local info = activeLabels[i]
-        local p = refs.buffPills[i]
-        if info then
-            p.lbl:SetText(info.name .. "✓")
-            p.lbl:SetFontColor(i == 1 and UITheme.C.gold or UITheme.C.green)
-        else
-            p.lbl:SetText(dl.scratchClaimed and "空位" or "待刮解锁")
-            p.lbl:SetFontColor(UITheme.C.textDim)
-        end
-    end
-
     if dl.scratchClaimed then
-        refs.scratchProgLbl:SetText("今日刮刮卡已领奖 ✓")
+        refs.prizeTitle:SetText(dl.scratchPrize.title)
+        refs.scratchProgLbl:SetText(dl.scratchPrize.short or "今日已到账")
         refs.scratchProgLbl:SetFontColor(UITheme.C.green)
-        refs.scratchActionBtn:SetLabel("去锦鲤摇号")
-        refs.scratchActionBtn:SetVariant("cyan")
     else
-        refs.scratchProgLbl:SetText(string.format("已刮 %d%%", floor(scratchRatio_ * 100 + 0.5)))
+        refs.prizeTitle:SetText("今日刮刮卡")
+        refs.scratchProgLbl:SetText(progressText(scratchRatio_))
         refs.scratchProgLbl:SetFontColor(UITheme.C.textSub)
-        refs.scratchActionBtn:SetLabel("一键全刮")
-        refs.scratchActionBtn:SetVariant("gold")
     end
 
     -- Tab 2 更新

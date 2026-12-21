@@ -1554,7 +1554,7 @@ function PcDesktopModal.Build(getStateFn, actions)
             end,
             children = { bg, zNameL, zPriceL, zHintL },
         }
-        refs.bootZoneCards[idx] = { key = zKey, bg = bg, nameL = zNameL }
+        refs.bootZoneCards[idx] = { key = zKey, bg = bg, nameL = zNameL, priceL = zPriceL }
         zoneBtns[#zoneBtns + 1] = cardP
     end
     refs.bootZoneDescLbl = UI.Label { text = "", fontSize = 11, fontWeight = "normal", color = UITheme.C.textSub, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
@@ -2227,8 +2227,10 @@ function PcDesktopModal.Refresh()
     else
         refs.topSeatLbl:SetText(string.format("%s·%d号 待机", seatName, seatNo))
     end
-    refs.topCardLbl:SetText(string.format("卡¥%.0f", cardBal))
-    refs.topCardLbl:SetFontColor(cardBal < 4 and UITheme.C.red or UITheme.C.gold)
+    local seatFactor = Needs.GetSeatCostFactor(s)
+    local free = seatFactor == 0
+    refs.topCardLbl:SetText(free and "免网费" or string.format("卡¥%.0f", cardBal))
+    refs.topCardLbl:SetFontColor(not free and cardBal < 4 and UITheme.C.red or UITheme.C.gold)
     refs.topCashLbl:SetText(string.format("¥%.0f", s.cash or 0))
     local enVal = floor((p1.st and p1.st.en) or 0)
     refs.topEnLbl:SetText(string.format("精%d", enVal))
@@ -2266,9 +2268,10 @@ function PcDesktopModal.Refresh()
             local isSelZ = (zc.key == (p1.seat or "hall"))
             zc.bg:SetVisualState(isSelZ, false)
             zc.nameL:SetFontColor(isSelZ and UITheme.C.gold or UITheme.C.white)
+            zc.priceL:SetText(Needs.SeatRateText(Seats.Get(zc.key), seatFactor))
         end
         refs.bootZoneTitleLbl:SetText(string.format("极速网吧 · %s %d号机", seatName, seatNo))
-        refs.bootPriceBigLbl:SetText(string.format("¥%d / 小时", seatCfg and seatCfg.price or 4))
+        refs.bootPriceBigLbl:SetText(Needs.SeatRateText(seatCfg or Seats.Get("hall"), seatFactor))
         local estCur = State.EstimateIncomePerHour(s)
         local estHall = State.EstimateIncomePerHour(s, { seat = "hall" })
         local estBooth = State.EstimateIncomePerHour(s, { seat = (p1.seat == "hall") and "esports" or "booth" })
@@ -2280,9 +2283,9 @@ function PcDesktopModal.Refresh()
         else
             refs.bootZoneDescLbl:SetText(string.format("预估时产 ¥%d/h · %s", estCur, (seatCfg and seatCfg.desc) or ""))
         end
-        refs.bootCardBalLbl:SetText(string.format("上网卡余额：¥%.1f（扣卡 · 现金¥%.0f留吃喝）", cardBal, s.cash or 0))
-        refs.bootCardBalLbl:SetFontColor(cardBal >= 1 and UITheme.C.green or UITheme.C.red)
-        local canBoot = (cardBal >= 1 or (p1.nightPass and Clock.IsOvernightWindow(s.minute)))
+        refs.bootCardBalLbl:SetText(free and string.format("免网费 · 卡内余额 ¥%.1f",cardBal) or string.format("上网卡余额：¥%.1f（扣卡 · 现金¥%.0f留吃喝）", cardBal, s.cash or 0))
+        local canBoot = free or cardBal >= 1 or (p1.nightPass and Clock.IsOvernightWindow(s.minute))
+        refs.bootCardBalLbl:SetFontColor(canBoot and UITheme.C.green or UITheme.C.red)
         refs.bootActionBg:SetDisabled(not canBoot)
         refs.bootActionLbl:SetText(canBoot and string.format("刷卡上机 · %s开机", seatName) or "上网卡余额不足，点下方充卡 ›")
         refs.bootActionLbl:SetFontColor(canBoot and UITheme.C.darkText or UITheme.C.textSub)

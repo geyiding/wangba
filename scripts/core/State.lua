@@ -427,6 +427,8 @@ function State.New(originCfg, ngPlusMeta)
             totalInvested = 0,
             dividendDays = 0,
             dividendPeriodProfit = 0,
+            payoutPlan = "normal",
+            planLocked = false,
             totalDividends = 0,
             lastTickDay = 0,
             lastDividendDay = 0,
@@ -502,6 +504,8 @@ function State.New(originCfg, ngPlusMeta)
             xpNeed = 300,
             reputation = 3.2,
             companyCash = 0,        -- 二阶段网吧公司经营现金；个人现金仍使用顶层 cash
+            ownerLoan = 0,
+            pendingOperatingCost = 0,
             financeMigrated = false,
             memberLiability = 0,
             memberTier = 1,        -- 1: 普通, 2: 银卡, 3: 金卡
@@ -1219,6 +1223,10 @@ function State.Migrate(raw)
         pd.totalInvested = tonumber(pd.totalInvested) or (pd.sharePct * pd.pricePerShare)
         pd.dividendDays = math.max(0, math.floor(tonumber(pd.dividendDays) or 0))
         pd.dividendPeriodProfit = tonumber(pd.dividendPeriodProfit) or 0
+        if pd.payoutPlan ~= "retain" and pd.payoutPlan ~= "growth" then pd.payoutPlan = "normal" end
+        pd.planLocked = pd.planLocked == true
+        base.p2.ownerLoan = math.max(0, math.floor(tonumber(base.p2.ownerLoan) or 0))
+        base.p2.pendingOperatingCost = math.max(0, math.floor(tonumber(base.p2.pendingOperatingCost) or 0))
         pd.totalDividends = tonumber(pd.totalDividends) or 0
         pd.lastTickDay = math.floor(tonumber(pd.lastTickDay) or 0)
         pd.lastDividendDay = math.floor(tonumber(pd.lastDividendDay) or 0)
@@ -1669,6 +1677,12 @@ function State.GetRecentNetPerHour(s)
     return math.floor((net / hours) + 0.5)
 end
 
+-- 只提高熟练后的常规搬砖收入，不放大摸金大红或梦幻珍品。
+function State.FarmingMultiplier(key, skill)
+    if key ~= "gold" and key ~= "account" then return 1 end
+    return 1 + math.min(1, math.max(0, ((skill or 0) - 20) / 70)) * 0.50
+end
+
 --- A1: 一阶段纯估算预期毛收益/净收益 (¥/h)，严格只读无副作用
 function State.EstimateIncomePerHour(s, override)
     if not s or not s.p1 then return 0, 0 end
@@ -1731,6 +1745,7 @@ function State.EstimateIncomePerHour(s, override)
     end
 
     local gross = basePerH * skillFactor * (seat.eff or 1.0) * eff * dualMul * rigMul * gearMul * boom
+        * State.FarmingMultiplier(act, sk)
     if override.includePassive then
         local studio = s.studio or {}
         local stRate = 0
@@ -1742,13 +1757,7 @@ function State.EstimateIncomePerHour(s, override)
         local crewCnt = (p1.crew and #(p1.crew.members or {}) or 0) + (override.addCrew or 0)
         gross = gross + stRate + crewCnt * 12.0
     end
-    local seatPrice = seat.price or 4
-    local sp = (s.pandian and s.pandian.sharePct) or 0
-    if sp >= 10 then
-        seatPrice = 0
-    elseif sp >= 1 then
-        seatPrice = math.max(1, math.floor(seatPrice * 0.80 + 0.5))
-    end
+    local seatPrice = (seat.price or 4) * require("phase1/Needs").GetSeatCostFactor(s)
     local gInt = math.floor(gross + 0.5)
     local netInt = math.floor((gross - seatPrice) + 0.5)
     return gInt, netInt
@@ -1814,7 +1823,13 @@ function State.EstimateP2DailyNet(s, override)
         end
     end
 
-    local rep = (p2.reputation or 3.2) + (upg.decor or 0) * 0.12 + (upg.ac or 0) * 0.08
+    local ex = p2.expansion or {}
+    if ex.esportsTeam or (ex.club and ex.club.formed) then
+        -- GetDailyWage 会补全旧档阵容；预估时只允许写入临时副本。
+        local snapshot = { esportsTeam = ex.esportsTeam, club = deepCopy(ex.club) }
+        wages = wages + require("phase2/EsportsClub").GetDailyWage({ p2 = { expansion = snapshot } })
+    end
+    local rep = p2.reputation or 3.2
     local repMul = 0.55 + rep * 0.22
     local occ = math.max(0.25, math.min(0.88, 0.34 * repMul * (0.7 + hwScore * 0.35)))
     if hasStaff.xiaoliu_mgr then occ = math.min(0.88, occ * 1.05) end
@@ -1823,14 +1838,18 @@ function State.EstimateP2DailyNet(s, override)
 
     local seatRev = seatedAvg * wAvgP * activeHours * (zones.lounge and 1.12 or 1.0)
     local barRate = (zones.bar and 0.45 or 0.25) + (hasStaff.barista_c and 0.12 or 0)
-    local barBoost = 1.0 + (upg.kitchen or 0) * 0.08
-    local barRev = seatedAvg * barRate * 7.2 * barBoost * activeHours
+    -- 按日常进货后的毛利估算，不把水吧流水当利润。
+    local barRev = 0
+    local mix = {drinks = 0.5, noodles = 0.26, meals = 0.12 * (1 + (upg.kitchen or 0) * 0.14)}
+    for _, good in ipairs(Phase2Data.BAR_GOODS) do
+        local units = seatedAvg * barRate * mix[good.key] * activeHours
+        barRev = barRev + units * (good.sell - good.cost * 0.90 / good.batch)
+    end
 
     local autoCashBonus = 0
     if (hasStaff.suwanqing_mgr or hasStaff.xiaoliu_mgr or hasStaff.clerk_a) then
         if hadAutoCash or hiredNew then autoCashBonus = 180 end
     end
-    local guardBonus = hasStaff.guard_d and 90 or 0
 
     local rent = 320 + (expLv >= 2 and 260 or 0)
     local failRate = ((upg.pc or 1) == 1) and 0.04 or 0.015
@@ -1838,11 +1857,10 @@ function State.EstimateP2DailyNet(s, override)
     if hasStaff.tech_b then failRate = failRate * 0.5 end
     local repair = math.floor(cap * failRate * 140)
     local util = math.floor(140 + seatedAvg * 6 + ((upg.ac or 1) >= 2 and 60 or 30))
-    local estNet = seatRev + barRev + autoCashBonus + guardBonus - wages - rent - repair - util
-    local sharePct = (s.pandian and s.pandian.sharePct) or 100
-    if estNet > 0 and sharePct < 100 then
-        local cutRate = (sharePct > 50) and 0.12 or math.max(0.15, (100 - sharePct) / 100 * 0.38)
-        estNet = estNet * (1 - cutRate)
+    local estNet = seatRev + barRev + autoCashBonus - wages - rent - repair - util
+    if estNet > 0 then
+        estNet = estNet * (1 - require("phase1/PanDian").GetLaoWangCutRate(s))
+        estNet = estNet - require("phase2/Finance").ManagerShare(s, estNet)
     end
     return math.floor(estNet + 0.5)
 end

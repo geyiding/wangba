@@ -1,7 +1,7 @@
 -- ============================================================================
 -- tests/sim_optimal_play.lua:
 --   真引擎全流程最优解蒙特卡洛仿真（严格不修改 scripts/ 下任何游戏代码）
---   1. 一阶段（搬砖篇 -> 持股≥11%进阶段2）：
+--   1. 一阶段（搬砖篇 -> 持股≥30%进阶段2）：
 --      - 策略 A（标准最优全能流 · 主推）：0广告、合理控制红牛（日限≤1罐应急）、
 --        短视频+10精、苏晚晴好感/热茶/修收银、4项尽调+履历6档（白嫖3%干股+¥3400底价）、
 --        咸鱼倒卖+抢注靓号+拍卖倒爷+贴吧情报+3天电竞杯赛+夜班顶班+主力机+梦幻双组五开
@@ -298,7 +298,11 @@ local function doDailyPanDianAndShareSteps(s)
     if s.phase == 1 then
         pct = (s.pandian and s.pandian.sharePct) or 0
         pps = (s.pandian and s.pandian.pricePerShare) or 3400
-        local needPct = math.max(0, PanDian.MANAGER_SHARE_MIN - pct)
+        local target = PanDian.MANAGER_SHARE_MIN
+        if _G.WANGBA_INCREMENTAL then
+            target = math.min(target, pct + math.max(0, math.floor((s.cash - 1500) / pps)))
+        end
+        local needPct = math.max(0, target - pct)
         if needPct > 0 and s.cash >= needPct * pps then
             GameEngine.BuyCafeShares(needPct)
         end
@@ -741,8 +745,9 @@ end
 
 local function simulatePhase1(strategyMode, seed, recordDailyLog)
     local rng = Rng.New(seed)
-    local s = GameEngine.StartNewGame("street")
     GameEngine.rng = rng
+    local s = GameEngine.StartNewGame("street")
+    local firstShare, dayTenCash
     s.p1.bgmPlaying = true -- 开局打开电脑轻摇滚，熬夜心情流失-35%（免费）
 
     -- 完整走完新手引导：核验身份证 -> 首充50送10 -> 对话完成 -> 开机上机
@@ -760,6 +765,7 @@ local function simulatePhase1(strategyMode, seed, recordDailyLog)
     while s.phase == 1 and (s.day or 1) <= maxDays and outerGuard < 150 do
         outerGuard = outerGuard + 1
         local curDay = s.day or 1
+        if curDay >= 10 and not dayTenCash then dayTenCash = math.floor(s.cash) end
         local rbToday = 0
         local actionsNote = {}
 
@@ -844,6 +850,7 @@ local function simulatePhase1(strategyMode, seed, recordDailyLog)
             sellCurrencyAndBigReds(s, rng, false)
             doInvestments(s)
             doDailyPanDianAndShareSteps(s)
+            if s.pandian.sharePct > 0 and not firstShare then firstShare = s.day end
             claimAndUpgradeTasksSkills(s, strategyMode == "B" and SKILL_PRIORITY_B or SKILL_PRIORITY_A)
             if s.phase ~= 1 then break end
 
@@ -934,6 +941,8 @@ local function simulatePhase1(strategyMode, seed, recordDailyLog)
     end
 
     local enteredP2 = (s.phase == 2)
+    print(string.format("[Pace] %s %d first=%d cash10=%d handover=%d share=%d cash=%d", strategyMode,
+        seed, firstShare or 0, dayTenCash or 0, enteredP2 and s.day or 0, s.pandian.sharePct, math.floor(s.cash)))
     return {
         seed = seed,
         strategy = strategyMode,
@@ -1380,6 +1389,18 @@ local function emitArtifact(name, text)
     else
         print("[SimSave] wrote " .. OUT_DIR .. "/" .. name .. " (" .. #text .. " bytes)")
     end
+end
+
+if _G.WANGBA_BALANCE_ONLY then
+    for i, seed in ipairs(SEEDS) do
+        for j, mode in ipairs(_G.WANGBA_INCREMENTAL and {"B"} or {"A", "B", "C"}) do
+            V.atFrame(1 + i + (j - 1) * #SEEDS, function()
+                local result = simulatePhase1(mode, seed)
+                V.assert(result.enteredP2 and result.sharePct >= PanDian.MANAGER_SHARE_MIN, mode .. seed)
+            end)
+        end
+    end
+    return
 end
 
 -- 分帧调度：每帧严格仅跑 1 个种子（防止单帧超阈值），共 40 个独立帧任务

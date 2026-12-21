@@ -3279,7 +3279,7 @@ do
     end
     V.assert(flavor2Choices == 45, "二阶段45条风味事件数量应完整无缺")
 
-    -- 8. 星耀商战3招反制 + 威胁达标吞并收购 + 日分红
+    -- 8. 常规出招不直接计击退；守住三次受攻击的留座再收购。
     s62.chapter = 7
     s62.p2.competitor.active = true
     s62.p2.competitor.threat = 45
@@ -3291,9 +3291,21 @@ do
     s62.day = s62.day + 1
     V.assert(Competitor.ExecuteAction(s62, "esports_show") == true and s62.p2.competitor.reviewAttackDays == 0, "主播表演赛应消除水军差评")
     s62.day = s62.day + 1
-    V.assert(Competitor.ExecuteAction(s62, "license_banner") == true, "正版合规宣应成功击退并降威胁")
+    V.assert(Competitor.ExecuteAction(s62, "license_banner") == true, "正版合规宣应降威胁")
+    V.assert(s62.p2.competitor.countered == 0, "只出招不应累计击退")
+    local Regulars = require("phase2/Regulars")
+    for i = 1, 3 do
+        s62.day = s62.day + 1
+        CafeSim.StartDay(s62)
+        s62.p2.competitor.priceWarDays = 1
+        V.assert(Regulars.Reserve(s62, "ajie", 1) and Competitor.ExecuteAction(s62, "member_coupon"), "稳住阿杰")
+        for hr = 19, 22 do
+            s62.p2.minute = hr * 60
+            CafeSim.StepHour(s62, nil)
+        end
+    end
     local snap = Competitor.GetSnapshot(s62)
-    V.assert(snap.countered >= 3 and snap.threat <= 25, "3招反制后应达收购条件（threat=" .. tostring(snap.threat) .. "）")
+    V.assert(snap.countered == 3 and snap.threat <= 25, "三次守客后应达收购条件（threat=" .. tostring(snap.threat) .. "）")
     s62.p2.companyCash = 90000
     local preBr = s62.p2.expansion.branches or 1
     V.assert(Competitor.ExecuteAction(s62, "acquire_rival") == true and s62.p2.competitor.acquired == true, "达标后收购星耀馆应成功")
@@ -3933,6 +3945,7 @@ do
     V.assert(math.abs(cutMgr - (0.70 * 0.35)) < 0.001, "30%管理期老王抽成率应为 (1-30%)*35%")
     local gotDivP2 = false
     for i = 1, 5 do
+        CafeSim.StartDay(s)
         s.p2.daily.revSeat = 4000
         local rep = CafeSim.FinishDay(s, GameEngine.rng)
         if rep.dividendPaid and rep.dividendPaid > 0 then
@@ -4214,14 +4227,13 @@ do
     V.assert(snap4 and snap4.bestSingle >= 288 and snap4.isNewRecord == true and (s.p1.bestDayIncome or 0) >= snap4.income,
         "A4: 每日结算快照必须记录最高单笔与历史单日最佳")
 
-    -- 5. A5 & A6: P2 签到缩水+真实自然日锁 / 分红保底4500 / 分区开关与客群弹性 / 商战周度节奏
+    -- 5. A5 & A6: P2 签到缩水+真实自然日锁 / 按利润分红 / 分区开关与客群弹性 / 商战周度节奏
     local expectedChk = { 80, 110, 140, 170, 200, 240, 320 }
     for idx, expVal in ipairs(expectedChk) do
         V.assert(P2Data.CHECKIN_REWARDS[idx] and P2Data.CHECKIN_REWARDS[idx].cash == expVal,
             "A5: CHECKIN_REWARDS 第" .. idx .. "日应为 ¥" .. expVal)
     end
-    V.assert(PanDian.P2_DIVIDEND_FLOOR == 4500 and math.abs(PanDian.DIVIDEND_PAYOUT_RATE - 0.25) < 0.001,
-        "A5: P2_DIVIDEND_FLOOR 应为4500，分红比率应为0.25")
+    V.assert(require("phase2/Finance").Dividend(s, 0) == 0, "A5: 无利润不得分红")
 
     local s2 = State.New()
     s2.phase = 2; s2.chapter = 6; s2.cash = 20000; s2.p2.companyCash = 20000

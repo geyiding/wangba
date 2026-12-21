@@ -9,6 +9,7 @@ local UITheme = require("ui/UITheme")
 local State = require("core/State")
 local PanDian = require("phase1/PanDian")
 local Audio = require("core/AudioService")
+local RegularsPanel = require("ui/RegularsPanel")
 
 local PanDianGoalModal = {}
 
@@ -241,6 +242,8 @@ function PanDianGoalModal.Refresh()
 
     local pd = s.pandian
     local sharePct = pd.sharePct or 0
+    if refs.booking.root:IsVisible() then refs.booking.refresh(s); return end
+    refs.trial:SetLabel((s.phase == 1 and sharePct >= 10) and "试经营" or "返回")
     local valTotal = math.floor(pd.negotiatedPrice or PanDian.BASE_VALUATION)
     local pricePer = math.floor(pd.pricePerShare or math.floor(valTotal / 100))
     local role = PanDian.GetRoleInfo(s)
@@ -625,6 +628,12 @@ function PanDianGoalModal.Build(stateRef, callbacks)
         text = "返回", variant = "slate", flexGrow = 0.7, flexBasis = 0, height = 32, fontSize = 11.5,
         onClick = function()
             Audio.Play("wb_click")
+            local s = stateRef_()
+            if s.phase == 1 and s.pandian.sharePct >= 10 then
+                refs.blueprint:SetVisible(false)
+                refs.booking.open()
+                return
+            end
             PanDianGoalModal.Close()
         end,
     }
@@ -633,6 +642,15 @@ function PanDianGoalModal.Build(stateRef, callbacks)
         children = { refs.btnInvestigate, closeFooterBtn },
     }
 
+    refs.trial = closeFooterBtn
+    refs.blueprint = UI.Column {
+        width = "100%", gap = 6, children = { headerRow, heroStage, progressCard, trendCard, mileRow, buyRow, subRow },
+    }
+    refs.booking = RegularsPanel.Build(stateRef, function()
+        refs.booking.root:SetVisible(false)
+        refs.blueprint:SetVisible(true)
+        PanDianGoalModal.Refresh()
+    end, "返回股份", PanDianGoalModal.Close)
     local card = UI.Panel {
         width = "92%", maxWidth = 364, height = nil, maxHeight = "92%",
         paddingHorizontal = 11, paddingVertical = 10, gap = 6, flexDirection = "column",
@@ -640,13 +658,7 @@ function PanDianGoalModal.Build(stateRef, callbacks)
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel", accent = "gold" },
-            headerRow,
-            heroStage,
-            progressCard,
-            trendCard,
-            mileRow,
-            buyRow,
-            subRow,
+            refs.blueprint, refs.booking.root,
         },
     }
 
@@ -668,6 +680,8 @@ function PanDianGoalModal.Open()
     local s = stateRef_ and stateRef_()
     if not s then return false end
     isOpen_ = true
+    refs.booking.root:SetVisible(false)
+    refs.blueprint:SetVisible(true)
     PanDianGoalModal.Refresh()
     if overlay_ then overlay_:SetVisible(true) end
     Audio.Play("wb_click")

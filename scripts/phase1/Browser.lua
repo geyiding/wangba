@@ -745,6 +745,22 @@ local function nextUid(br)
     return br.seq
 end
 
+function Browser.GrantScratchGear(s, id)
+    local cfg = CATALOG_BY_ID[id]
+    local br = Browser.Ensure(s)
+    if not cfg or not br or s.phase == 2 or #br.inventory >= Browser.MAX_INV then return false end
+    local qm = QUALITY_META.mint
+    br.inventory[#br.inventory + 1] = {
+        uid = nextUid(br), id = id, name = cfg.name, shortName = cfg.shortName,
+        icon = cfg.icon, cat = cfg.cat, steady = cfg.steady, isPeripheral = cfg.isPeripheral,
+        slot = cfg.slot, statKind = cfg.statKind, statVal = cfg.statVal,
+        cost = 0, marketVal = math.floor(cfg.baseVal * qm.mul + 0.5),
+        quality = "mint", qualityLabel = qm.label, qualityShort = qm.short,
+        effScale = qm.eff, inspected = true, refurbished = false,
+    }
+    return true
+end
+
 -- ---------------------------------------------------------------------------
 -- 桌边外设加成（仅限外设，绝不接机箱显卡/固态/显示器/掌机）
 -- ---------------------------------------------------------------------------
@@ -1578,6 +1594,16 @@ function Browser.RefurbishItem(s, uid, mode, rng)
     return false, "未找到货品"
 end
 
+-- 同城装机单每天只有一批，论坛传闻和收货价读取同一份日程。
+local function gpuSession(s)
+    local minute = s.minute or 480
+    return (s.day or 1) * 2 + (minute < 480 and -1 or (minute >= 1080 and 1 or 0))
+end
+
+function Browser.BidsValid(s, inv)
+    return inv.bids and #inv.bids >= 2 and (inv.id ~= "gpu" or inv.bidSession == gpuSession(s))
+end
+
 function Browser.GenerateBids(s, uid, rng)
     local br = Browser.Ensure(s)
     if not br then return nil, "数据异常" end
@@ -1591,7 +1617,7 @@ function Browser.GenerateBids(s, uid, rng)
                 State.Toast("请先验机摸清成色再上架出价！")
                 return nil, "未验机"
             end
-            if inv.bids and #inv.bids >= 2 then
+            if Browser.BidsValid(s, inv) then
                 return inv.bids, nil
             end
             local okDl, dl = pcall(require, "phase1/DailyLucky")
@@ -1619,6 +1645,16 @@ function Browser.GenerateBids(s, uid, rng)
                     msg = string.format("预算紧，¥%d 包邮行不行嘛？", lp),
                 }
             end
+            if inv.id == "gpu" then
+                inv.bidSession = gpuSession(s)
+                local evening = inv.bidSession % 2 == 1
+                local rush = evening == (br.gpuEvening == true)
+                local price = math.floor(mv * (rush and 1.18 or 0.83) + 0.5)
+                bid2 = {
+                    kind = rush and "high" or "low", buyer = "装机店", price = price,
+                    msg = rush and "急单缺卡，整批加价收。" or "备货充足，只收低价卡。",
+                }
+            end
             inv.bids = {
                 {
                     kind = "fast",
@@ -1642,7 +1678,10 @@ function Browser.AcceptBid(s, uid, bidIdx)
     for i, inv in ipairs(br.inventory) do
         if inv.uid == uid then
             local bid = inv.bids and inv.bids[bidIdx or 1]
-            if not bid then return false, "出价已失效" end
+            if not bid or not Browser.BidsValid(s, inv) then
+                State.Toast("报价已换档，请重新询价")
+                return false, "出价已失效"
+            end
             local sellEn = (Browser.EN_COST and Browser.EN_COST.sell) or 4
             if ((s.p1 and s.p1.st and s.p1.st.en) or 0) < sellEn then
                 State.Toast(string.format("咸鱼成交出货需 %d 精力，先补状态", sellEn))
@@ -1709,6 +1748,9 @@ function Browser.RefreshIntel(s, rng, force)
     if (not force) and br.lastIntelDay == day and #br.intel > 0 then
         return br.intel
     end
+    if br.lastIntelDay ~= day or br.gpuEvening == nil then
+        br.gpuEvening = (rng and rng:Next() or math.random()) < 0.5
+    end
     br.lastIntelDay = day
 
     local order = Games.ORDER or { "gold", "raid", "boost", "companion", "private", "account" }
@@ -1717,6 +1759,7 @@ function Browser.RefreshIntel(s, rng, force)
     local dir = (rng and rng:Next() or 0.4) < 0.68 and "up" or "down"
     local marketIsTrue = (rng and rng:Next() or 0.3) < 0.72
     local flipIsTrue = (rng and rng:Next() or 0.3) < 0.76
+    local rushTime = br.gpuEvening == flipIsTrue and "18点后" or "18点前"
     local orderIsTrue = (rng and rng:Next() or 0.3) < 0.78
 
     local marketBody = (dir == "up") and (MARKET_RUMOR_UP[targetGame] or MARKET_RUMOR_UP.gold)
@@ -1743,14 +1786,14 @@ function Browser.RefreshIntel(s, rng, force)
             id = "intel_flip_" .. day,
             board = "图拉丁吧",
             kind = "flip",
-            title = "同城数码捡漏口令与避雷贴",
-            teaser = "汇总今日二贩翻车名单，附同城85折券！",
+            title = "装机店急单 · 同城85折券",
+            teaser = rushTime .. "加价收双风扇显卡，附券码",
             isTrue = flipIsTrue,
             verified = false,
             adopted = false,
             verdictText = flipIsTrue
-                and "热帖！十几个水友实测券码可用，避雷保真。"
-                or  "点进全是刷单引流广告，评论区一片骂声！",
+                and ("店主确认：" .. rushTime .. "加价收卡，券可用")
+                or  ("假券！店主说" .. (br.gpuEvening and "18点后" or "18点前") .. "才加价"),
         },
         {
             id = "intel_ord_" .. day,

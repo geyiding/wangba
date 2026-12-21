@@ -465,7 +465,7 @@ local function pickBossTemplate(pb, gameKey, rng)
     -- 8 位老板皆已有存档记录时，挑一位当前闲置的旧老板回归联系
     local idle = {}
     for _, b in ipairs(pb.bosses) do
-        if (not b.requestPending) and ((not b.inquiry) or b.inquiry.stage == "agreed" or b.inquiry.stage == "declined" or b.inquiry.stage == "expired") then
+        if not b.seriesUid and (not b.requestPending) and ((not b.inquiry) or b.inquiry.stage == "agreed" or b.inquiry.stage == "declined" or b.inquiry.stage == "expired") then
             idle[#idle + 1] = b
         end
     end
@@ -601,7 +601,7 @@ function PrivateBoss.TickMinute(s, rng)
 
     -- 3) 已成交建立信赖的私人老板周期性老客回头（不用水吧论坛再刷也偶发复购）
     for _, b in ipairs(pb.bosses) do
-        if b.added and (b.trust or 0) >= 24 and absNow >= (b.nextRevisitAt or 0) then
+        if not b.seriesUid and b.added and (b.trust or 0) >= 24 and absNow >= (b.nextRevisitAt or 0) then
             b.nextRevisitAt = absNow + PrivateBoss.REVISIT_INTERVAL_MIN
             local idle = (not b.inquiry) or (b.inquiry.stage == "agreed") or (b.inquiry.stage == "declined") or (b.inquiry.stage == "expired")
             if idle then
@@ -700,7 +700,17 @@ function PrivateBoss.AnswerTake(s, bossId, accept)
     return true
 end
 
-local function confirmDeal(s, b, price)
+function PrivateBoss.CanOfferSeries(s, b)
+    if not b or not b.added or b.seriesUid or (b.trust or 0) < 24 or (b.completedCount or 0) < 1
+        or not b.inquiry or not b.inquiry.qLow or absMinute(s) > (b.inquiry.expiresAt or 0)
+        or b.inquiry.stage ~= "ask_take" or s.phase ~= 1 then return false end
+    for _, o in ipairs((s.p1.crew or {}).acceptedOrders or {}) do
+        if o.seriesDay or o.privateBossId == b.id then return false end
+    end
+    return true
+end
+
+local function confirmDeal(s, b, price, series)
     local Crew = require("phase1/Crew")
     local cr = Crew.Ensure(s)
     if not cr then return false, "订单系统异常" end
@@ -709,7 +719,7 @@ local function confirmDeal(s, b, price)
         return false, "订单已满"
     end
     local inq = b.inquiry
-    local dep = inq.depositFree and 0 or math.max(8, math.floor(price * 0.15 + 0.5))
+    local dep = (series or inq.depositFree) and 0 or math.max(8, math.floor(price * 0.15 + 0.5))
     if (s.cash or 0) < dep then
         State.Toast(string.format("与老板拍板此单需押 ¥%d（成退败赔），手头现金不足！", dep))
         return false, "押金不足"
@@ -743,6 +753,13 @@ local function confirmDeal(s, b, price)
         acceptedAt = absNow,
         deadlineMin = absNow + math.max(210, (inq.duration or 60) * 3),
     }
+    if series then
+        acceptedOrd.seriesDay = 1
+        acceptedOrd.seriesRate = acceptedOrd.baseWinRate
+        acceptedOrd.opensAt = absNow
+        acceptedOrd.deadlineMin = absNow + 720
+        b.seriesUid = acceptedOrd.uid
+    end
     cr.acceptedOrders[#cr.acceptedOrders + 1] = acceptedOrd
     cr.unreadOrder = true
 
@@ -751,14 +768,88 @@ local function confirmDeal(s, b, price)
     b.unread = false
     b.lastActiveAt = absNow
 
-    appendBossChat(b, "npc", string.format("「妥了！就按 ¥%d 定下，%s，打完记得来领钱！」",
-        price, dep > 0 and ("押¥" .. dep .. "保底") or "老熟人免押金"))
+    if series then
+        appendBossChat(b, "npc", "「三天每天一单，按时开工，做满再多给一单钱。」")
+    else
+        appendBossChat(b, "npc", string.format("「妥了！就按 ¥%d 定下，%s，打完记得来领钱！」",
+            price, dep > 0 and ("押¥" .. dep .. "保底") or "老熟人免押金"))
+    end
     Audio.Play("wb_bigdrop")
     State.Float(string.format("私单成交 ¥%d!", price), "gold")
     State.Toast(string.format("与【%s】谈妥私单【%s】¥%d！已入「订单」", b.name, inq.title, price))
     State.AddLog(s, string.format("水吧私客【%s】谈成《%s》¥%d", b.name, inq.title, price))
     State.Bump(s)
     return true, acceptedOrd
+end
+
+function PrivateBoss.SignSeries(s, bossId)
+    local b = PrivateBoss.GetBoss(s, bossId)
+    if not PrivateBoss.CanOfferSeries(s, b) then return false end
+    return confirmDeal(s, b, b.inquiry.qLow, true)
+end
+
+-- A reserved slot survives overnight. Only the original accepted order carries
+-- the schedule; never enqueue a second copy from the runner's work snapshot.
+function PrivateBoss.ResolveSeries(s, ord, won, runner)
+    if not ord or not ord.seriesDay then return end
+    local b = PrivateBoss.GetBoss(s, ord.privateBossId)
+    if not b or b.seriesUid ~= ord.uid then return end
+    b.seriesUid = nil
+    if not won then
+        appendBossChat(b, "npc", "「剩下的单先停了，前面的照付。」")
+        State.AddLog(s, b.name .. "的三日约中止")
+    elseif ord.seriesDay == 3 then
+        local extra = ord.bossPay
+        s.cash = s.cash + extra
+        s.p1.totalEarnedP1 = (s.p1.totalEarnedP1 or 0) + extra
+        State.RecordIncome(s, extra, "boost")
+        b.seriesDone = (b.seriesDone or 0) + 1
+        appendBossChat(b, "npc", "「三单齐了，尾款 ¥" .. extra .. " 到账！」")
+        State.AddLog(s, b.name .. "三日约尾款 +¥" .. extra)
+        State.Toast("三日约完成，另收尾款 ¥" .. extra)
+    else
+        local cr = s.p1.crew
+        cr.orderSeq = cr.orderSeq + 1
+        ord.uid = cr.orderSeq
+        ord.seriesDay = ord.seriesDay + 1
+        ord.opensAt = ord.acceptedAt + (ord.seriesDay - 1) * 1440
+        ord.deadlineMin = ord.opensAt + 720
+        ord.status, ord.elapsed, ord.runner = "reserved", 0, nil
+        ord.baseWinRate = ord.seriesRate
+        ord.preferred = runner
+        ord.manualClear = nil
+        cr.acceptedOrders[#cr.acceptedOrders + 1] = ord
+        b.seriesUid = ord.uid
+        local m = runner ~= "self" and require("phase1/Crew").GetMember(s, runner)
+        appendBossChat(b, "npc", string.format("「第%d天 %02d:%02d 还有一单，最好还是%s来。」",
+            ord.opensAt // 1440, (ord.opensAt // 60) % 24, ord.opensAt % 60, m and m.name or "你"))
+        return
+    end
+    b.inquiry = nil
+    return won and ord.seriesDay == 3 and ord.bossPay or 0
+end
+
+function PrivateBoss.EndSeriesOnHandover(s)
+    local cr = s.p1 and s.p1.crew
+    if not cr then return end
+    for i = #(cr.acceptedOrders or {}), 1, -1 do
+        local o = cr.acceptedOrders[i]
+        if o.seriesDay then
+            local b = PrivateBoss.GetBoss(s, o.privateBossId)
+            if b then b.seriesUid, b.inquiry = nil, nil end
+            for _, m in ipairs(cr.members or {}) do
+                if m.activeOrder and m.activeOrder.uid == o.uid then m.activeOrder = nil end
+            end
+            for j = #(s.p1.windows or {}), 1, -1 do
+                if s.p1.windows[j].managedByCrewOrder == o.uid then
+                    table.remove(s.p1.windows, j)
+                    require("phase1/Work").SyncLegacyActivity(s)
+                end
+            end
+            table.remove(cr.acceptedOrders, i)
+            State.AddLog(s, "接管网吧，剩余三日约协商取消，已结佣金保留")
+        end
+    end
 end
 
 function PrivateBoss.SubmitQuote(s, bossId, tier, rng)

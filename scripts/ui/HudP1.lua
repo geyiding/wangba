@@ -444,8 +444,10 @@ function HudP1.Refresh()
     else
         refs.cashLbl:SetText(string.format("%s¥%d", cashInt < 0 and "-" or "", math.abs(cashInt)))
     end
-    refs.cardLbl:SetText(string.format("¥%.0f", p1.cardBalance or 0))
-    refs.cardLbl:SetFontColor((p1.cardBalance or 0) < 4 and UITheme.C.red or UITheme.C.cyan)
+    local seatFactor = Needs.GetSeatCostFactor(s)
+    local free = seatFactor == 0
+    refs.cardLbl:SetText(free and "免网费" or string.format("¥%.0f", p1.cardBalance or 0))
+    refs.cardLbl:SetFontColor(not free and (p1.cardBalance or 0) < 4 and UITheme.C.red or UITheme.C.cyan)
     refs.goldLbl:SetText(string.format("%.1f万", p1.gold or 0))
 
     local ab = State.EnsureAdBuffs(s)
@@ -555,7 +557,7 @@ function HudP1.Refresh()
     local seat = Seats.Get(p1.seat)
     local eff = math.floor(Needs.Efficiency(s) * 100 + 0.5)
     local recentRate = State.GetRecentNetPerHour(s)
-    refs.seatLbl:SetText(seat.name .. (p1.dualOpen and "·双开" or (" ¥" .. seat.price .. "/h")))
+    refs.seatLbl:SetText(seat.name .. (p1.dualOpen and "·双开" or (" " .. Needs.SeatRateText(seat, seatFactor))))
     if refs.rateLbl then
         refs.rateLbl:SetText(string.format("实收 ¥%d/h", recentRate))
         refs.rateLbl:SetFontColor(recentRate > 0 and UITheme.C.green or (recentRate < 0 and UITheme.C.red or UITheme.C.textSub))

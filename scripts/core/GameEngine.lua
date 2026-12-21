@@ -43,6 +43,7 @@ local Girlfriend = require("phase1/Girlfriend")
 local Tasks = require("phase1/Tasks")
 local CafeSim = require("phase2/CafeSim")
 local Competitor = require("phase2/Competitor")
+local Regulars = require("phase2/Regulars")
 local Expansion = require("phase2/Expansion")
 local LeaderboardService = require("core/LeaderboardService")
 local GameAlgoService = require("core/GameAlgoService")
@@ -489,7 +490,8 @@ function GameEngine.BootPc(seatKey)
         if not Seats.Get(seatKey).dualAllowed and not p1.customRig then p1.dualOpen = false end
     end
     local seat = Seats.Get(p1.seat)
-    if (p1.cardBalance or 0) < 1 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
+    local free = Needs.GetSeatCostFactor(s) == 0
+    if not free and (p1.cardBalance or 0) < 1 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
         State.Toast("网卡余额不足，点顶部卡余额或回前台充值")
         return false, "no_card"
     end
@@ -498,12 +500,13 @@ function GameEngine.BootPc(seatKey)
         p1.pcSessionMinutes = 0
         p1.pcSessionCost = 0
         p1.hasEverBooted = true
-        if not seat.lagProne then
+        if p1.customRig or not seat.lagProne then
             p1.hallLagActive = false
+            p1.memLoad = 0
         end
         Audio.Play("wb_upgrade")
         State.Float("开机成功!", "cyan")
-        State.Toast(string.format("刷卡开机：%s · %d号机（¥%d/h，卡内余额 ¥%.1f）",
+        State.Toast(free and (seat.name .. " · 免网费") or string.format("刷卡开机：%s · %d号机（¥%d/h，卡内余额 ¥%.1f）",
             seat.name, p1.seatNo or 38, seat.price, p1.cardBalance or 0))
         GameAlgoService.NewUserPoint(GameAlgoService.POINTS.BOOT_PC)
     end
@@ -1121,8 +1124,9 @@ function GameEngine.AdvanceMinutes(mins, allowRandomEvents)
                 State.AddDailyStat(s, "pcMinutes", 1)
             end
         end
+        Studio.TickMinute(s, GameEngine.rng)
+        if s.minute == 22 * 60 then Regulars.Trial(s, GameEngine.rng) end
         if s.minute % 60 == 0 then
-            Studio.TickHour(s, GameEngine.rng)
             Collection.CheckStoryMilestones(s)
         end
         if s.minute >= 1440 then
@@ -2149,7 +2153,7 @@ function GameEngine.CalcPassiveHourlyRate(s, includeStudio)
         assignedMap[id] = true
     end
     for _, m in ipairs(crewMembers) do
-        if m and not m.strike and not assignedMap[m.id] then
+        if m and not m.strike and not m.activeOrder and not assignedMap[m.id] then
             crewRate = crewRate + 10.0 + math.max(0, ((m.tech or 75) - 70) * 0.4)
         end
     end
@@ -2288,7 +2292,7 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
         end
         if rt.pendingNightAsk then
             local inShift0 = s.p1.nightShift and s.p1.nightShift.active ~= nil
-            if s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass and not inShift0 then
+            if s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass and not inShift0 and Needs.GetSeatCostFactor(s) > 0 then
                 return "ask_night"
             end
             rt.pendingNightAsk = false
@@ -2330,7 +2334,7 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
             -- 23点问包夜（放宽至23:00~01:00首次触发窗口并队列兜底，防止2倍速跳分或看屏弹窗吞掉）
             local inShift = s.p1.nightShift and s.p1.nightShift.active ~= nil
             local inAskWindow = ((s.minute or 0) >= 23 * 60) or ((s.minute or 0) < 60)
-            if inAskWindow and not s.p1.askedNight and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass and not inShift then
+            if inAskWindow and not s.p1.askedNight and s.p1.pcOnline and not s.p1.sleeping and not s.p1.nightPass and not inShift and Needs.GetSeatCostFactor(s) > 0 then
                 s.p1.askedNight = true
                 rt.pendingNightAsk = true
                 return "ask_night"
@@ -2354,7 +2358,7 @@ function GameEngine.Update(dt, isModalOpen, allowRandomEvents)
             local bs = p2.daily.bubbles or {}
             for i = #bs, 1, -1 do
                 bs[i].ttl = (bs[i].ttl or 18) - cdt
-                if bs[i].ttl <= 0 then table.remove(bs, i) end
+                if bs[i].ttl <= 0 then CafeSim.SettleBubble(s, i) end
             end
 
             local hourSeconds = (p2.speedMul == 2 or s.speedMul == 2) and 3.4 or 6.8

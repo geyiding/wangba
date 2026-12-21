@@ -87,8 +87,8 @@ local refs = {
     danmakuLbl = nil,
     coachBox = nil,
     coachTitleLbl = nil,
-    coachBtnA = nil,
-    coachBtnB = nil,
+    coachBtns = {},
+    coachDetails = {},
 
     -- 独立结算屏
     resultView = nil,
@@ -99,6 +99,9 @@ local refs = {
     mvpStatLbl = nil,
     hotLbl1 = nil,
     hotLbl2 = nil,
+    sponsorRow = nil,
+    sponsorTitle = nil,
+    sponsorAmount = nil,
     resBtn = nil,
 
     -- Tab 2: 阵容（单人聚焦大立绘 + 5 头像切人）
@@ -145,7 +148,9 @@ end
 local function finishMatchCommit()
     local s = GameEngine.state
     if s and matchData_ and not matchData_.committed then
-        local _, ceremony = EsportsClub.CommitMatch(s, matchData_, SaveService and SaveService.prefs)
+        local ok, ceremony = EsportsClub.CommitMatch(s, matchData_, SaveService and SaveService.prefs)
+        if not ok then return end
+        SaveService.CheckpointLocal(s)
         if SaveService and SaveService.SavePrefs then SaveService.SavePrefs() end
         pendingCeremony_ = ceremony
     end
@@ -359,7 +364,7 @@ function EsportsMatchModal.Build(onDirty, onChampion)
     }
 
     refs.startMatchBtn = UITheme.Button {
-        text = "开始对决", variant = "gold", width = 216, height = 40, fontSize = 14, alignSelf = "center",
+        id = "clubStart", text = "开始对决", variant = "gold", width = 216, height = 40, fontSize = 14, alignSelf = "center",
         onClick = function()
             Audio.Play("wb_click")
             stage_ = "bp"
@@ -591,11 +596,12 @@ function EsportsMatchModal.Build(onDirty, onChampion)
     refs.bpEnemyCrest = UITheme.HDImage { src = DEFAULT_RIVAL_CREST, width = 24, height = 24, flexShrink = 0 }
     refs.bpEnemyLbl = UI.Label { text = "帝都皇朝 · 稳健控龙 · 王牌中单", fontSize = 11, fontWeight = "bold", color = UITheme.C.white, flexGrow = 1, flexBasis = 0, minWidth = 0, whiteSpace = "nowrap", overflow = "hidden" }
 
+    refs.banNote = UI.Label { text = "", width = "100%", fontSize = 12, color = UITheme.C.textSub }
     local banKids = {}
     for i, bCfg in ipairs(P2Data.PRO_BANS or {}) do
         local idx = i
         local b = UITheme.Button {
-            text = bCfg.short or bCfg.name, variant = (i == 1) and "cyan" or "slate",
+            id = bCfg.id, text = bCfg.short or bCfg.name, variant = (i == 1) and "cyan" or "slate",
             flexGrow = 1, flexBasis = 0, height = 34, fontSize = 11, paddingHorizontal = 4,
             onClick = function()
                 Audio.Play("wb_click")
@@ -648,16 +654,17 @@ function EsportsMatchModal.Build(onDirty, onChampion)
         end,
     }
     refs.bpLockBtn = UITheme.Button {
-        text = "锁定出征", variant = "gold", flexGrow = 1, flexBasis = 0, height = 40, fontSize = 13.5,
+        id = "clubLock", text = "锁定出征", variant = "gold", flexGrow = 1, flexBasis = 0, height = 40, fontSize = 13.5,
         onClick = function()
             local s = GameEngine.state
-            if not s then return end
+            if not s or stage_ ~= "bp" then return end
             local lg = (P2Data.PRO_LEAGUES or {})[selLeagueIdx_]
             local ban = (P2Data.PRO_BANS or {})[selBanIdx_]
             local tac = (P2Data.TEAM_TACTICS or {})[selTacticIdx_]
             local md = EsportsClub.PrepareMatch(s, lg and lg.id or "netcafe", tac and tac.id or "steady", ban and ban.id or "ban_core", GameEngine.rng)
             if not md then return end
             matchData_ = md
+            SaveService.CheckpointLocal(s)
             stage_ = "live"
             shownGames_ = 1
             tickAccum_ = 0
@@ -690,7 +697,7 @@ function EsportsMatchModal.Build(onDirty, onChampion)
             UI.Column {
                 width = "100%", gap = 6, flexShrink = 0,
                 children = {
-                    UI.Label { text = "禁用 Ban", fontSize = 11, fontWeight = "bold", color = UITheme.C.textSub, whiteSpace = "nowrap" },
+                    refs.banNote,
                     UI.Row { width = "100%", gap = 8, children = banKids },
                 },
             },
@@ -716,7 +723,7 @@ function EsportsMatchModal.Build(onDirty, onChampion)
 
     local tlKids = {}
     for i = 1, 3 do
-        local lb = UI.Label { text = "赛场激战中...", fontSize = 10.5, color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+        local lb = UI.Label { text = "赛场激战中...", fontSize = 13, color = UITheme.C.text, width = "100%", whiteSpace = "nowrap" }
         refs.timelineLbls[i] = lb
         tlKids[i] = UI.Panel {
             width = "100%", height = 34, paddingHorizontal = 10, justifyContent = "center",
@@ -726,44 +733,58 @@ function EsportsMatchModal.Build(onDirty, onChampion)
     end
     refs.danmakuLbl = UI.Label { text = "【弹幕】准备开打，兄弟们冲！", fontSize = 10.5, color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden" }
 
-    refs.coachTitleLbl = UI.Label { text = "⏸ 关键局战术暂停 · 主教练拍板", fontSize = 12, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center", whiteSpace = "nowrap" }
-    refs.coachBtnA = UITheme.Button {
-        text = "抢大龙强开(+10%)", variant = "gold", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 11, paddingHorizontal = 3,
+    refs.coachTitleLbl = UI.Label { text = "", fontSize = 14, fontWeight = "bold", color = UITheme.C.gold, width = "100%", textAlign = "center" }
+    local columns = {}
+    for i = 1, 2 do
+        refs.coachBtns[i] = UITheme.Button {
+            id = "clubCall" .. i, text = "", variant = i == 1 and "cyan" or "slate",
+            width = "100%", height = 42, fontSize = 13, paddingHorizontal = 3,
+            onClick = function()
+                if not isOpen_ or stage_ ~= "live" or not matchData_ or not matchData_.awaitingCoachCall
+                    or tickAccum_ < 0.4 then return end
+                local choice = matchData_.coachOptions[i]
+                EsportsClub.ApplyCoachCall(GameEngine.state, matchData_, choice.id, GameEngine.rng)
+                shownGames_ = #matchData_.games
+                tickAccum_ = 0
+                Audio.Play("wb_click")
+                SaveService.CheckpointLocal(GameEngine.state)
+                EsportsMatchModal.Refresh()
+            end,
+        }
+        refs.coachDetails[i] = UI.Label { text = "", fontSize = 12, color = UITheme.C.text, width = "100%", textAlign = "center" }
+        columns[i] = UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 5, children = { refs.coachBtns[i], refs.coachDetails[i] } }
+    end
+    refs.callRow = UI.Row { width = "100%", gap = 8, children = columns }
+    refs.reviewBtn = UITheme.Button {
+        id = "clubReview", text = "查看复盘", variant = "gold", width = 166, height = 42, alignSelf = "center",
         onClick = function()
-            if not matchData_ or not matchData_.awaitingCoachCall then return end
-            Audio.Play("wb_crit")
-            EsportsClub.ApplyCoachCall(GameEngine.state, matchData_, "aggro_baron", GameEngine.rng)
-            shownGames_ = math.min(#matchData_.games, shownGames_ + 1)
-            tickAccum_ = 0
-            EsportsMatchModal.Refresh()
-        end,
-    }
-    refs.coachBtnB = UITheme.Button {
-        text = "稳运营保C(+6%)", variant = "cyan", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 11, paddingHorizontal = 3,
-        onClick = function()
-            if not matchData_ or not matchData_.awaitingCoachCall then return end
+            if not matchData_ or matchData_.awaitingCoachCall or tickAccum_ < 0.4 then return end
             Audio.Play("wb_click")
-            EsportsClub.ApplyCoachCall(GameEngine.state, matchData_, "steady_macro", GameEngine.rng)
-            shownGames_ = math.min(#matchData_.games, shownGames_ + 1)
-            tickAccum_ = 0
+            stage_ = "result"
             EsportsMatchModal.Refresh()
         end,
     }
     refs.coachBox = UI.Panel {
-        width = "100%", padding = 10, gap = 8, flexDirection = "column", flexShrink = 0,
+        width = "100%", height = 114, padding = 10, gap = 8, flexDirection = "column", flexShrink = 0, justifyContent = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = {
             UITheme.NineSlice { preset = "cell_sel" },
             refs.coachTitleLbl,
-            UI.Row { width = "100%", gap = 8, children = { refs.coachBtnA, refs.coachBtnB } },
+            refs.callRow, refs.reviewBtn,
         },
     }
-    setVis(refs.coachBox, false)
 
     refs.liveView = UI.Column {
         width = "100%", flexGrow = 1, flexBasis = 0, gap = 12, justifyContent = "space-between",
         children = {
-            UI.Column { width = "100%", gap = 6, alignItems = "center", children = { refs.liveTagLbl, refs.liveScoreLbl } },
+            UI.Column { width = "100%", gap = 6, alignItems = "center", children = {
+                UI.Row { width = "100%", alignItems = "center", children = {
+                    UI.Panel { width = 32 }, UI.Panel { flexGrow = 1, flexBasis = 0, children = { refs.liveTagLbl } },
+                    UITheme.Button { id = "clubLeave", text = "×", variant = "slate", width = 32, height = 30, paddingHorizontal = 0,
+                        onClick = function() EsportsMatchModal.Close() end },
+                } },
+                refs.liveScoreLbl,
+            } },
             UI.Column {
                 width = "100%", gap = 6,
                 children = {
@@ -790,8 +811,25 @@ function EsportsMatchModal.Build(onDirty, onChampion)
     refs.mvpStatLbl = UI.Label { text = "KDA 10/1/8 · 参团率 80%", fontSize = 10.5, color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.hotLbl1 = UI.Label { text = "热搜#1：", fontSize = 10.5, color = UITheme.C.text, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
     refs.hotLbl2 = UI.Label { text = "热评：", fontSize = 10.5, color = UITheme.C.textSub, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
+    refs.sponsorTitle = UI.Label { text = "", fontSize = 13, color = UITheme.C.text, width = "100%" }
+    refs.sponsorAmount = UI.Label { text = "", fontSize = 15, color = UITheme.C.gold, width = "100%" }
+    -- Maker 接入点：未开放时只提示，不触发比赛结算或公账变更。
+    local sponsorBtn = UITheme.Button {
+        id = "clubSponsorPacket", text = "广告未开放", variant = "danger",
+        width = 124, height = 42, fontSize = 14, paddingHorizontal = 4,
+        disabledHint = "赞助红包暂未开放",
+    }
+    sponsorBtn:SetBtnDisabled(true)
+    refs.sponsorRow = UI.Row {
+        width = "100%", height = 54, flexShrink = 0, paddingHorizontal = 10, gap = 8, alignItems = "center",
+        children = {
+            UI.Column { flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3,
+                children = { refs.sponsorTitle, refs.sponsorAmount } },
+            sponsorBtn,
+        },
+    }
     refs.resBtn = UITheme.Button {
-        text = "收下战果", variant = "gold", width = 236, height = 42, fontSize = 13.5, alignSelf = "center",
+        id = "clubClaim", text = "收下战果", variant = "gold", width = 236, height = 42, fontSize = 13.5, alignSelf = "center",
         onClick = function()
             Audio.Play("wb_click")
             finishMatchCommit()
@@ -815,13 +853,13 @@ function EsportsMatchModal.Build(onDirty, onChampion)
                 borderWidth = 0, backgroundColor = UITheme.C.transparent,
                 children = { UITheme.NineSlice { preset = "pill" }, refs.hotLbl1, refs.hotLbl2 },
             },
-            refs.resBtn,
+            refs.sponsorRow, refs.resBtn,
         },
     }
     setVis(refs.resultView, false)
 
     local card = UI.Panel {
-        width = "92%", maxWidth = 372, height = 516, padding = 12, gap = 10, flexDirection = "column",
+        id = "clubCard", width = "92%", maxWidth = 372, height = 516, padding = 12, gap = 10, flexDirection = "column",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
@@ -855,18 +893,11 @@ end
 
 function EsportsMatchModal.Tick(dt)
     if not isOpen_ or stage_ ~= "live" or not matchData_ then return end
-    if matchData_.awaitingCoachCall then return end
+    if tickAccum_ >= 0.4 then return end
     tickAccum_ = tickAccum_ + (dt or 0)
-    if tickAccum_ >= 1.15 then
-        tickAccum_ = 0
-        if shownGames_ < #matchData_.games then
-            shownGames_ = shownGames_ + 1
-            Audio.Play("wb_click")
-            EsportsMatchModal.Refresh()
-        else
-            stage_ = "result"
-            EsportsMatchModal.Refresh()
-        end
+    if tickAccum_ >= 0.4 then
+        for _, btn in ipairs(refs.coachBtns) do btn:SetBtnDisabled(false) end
+        refs.reviewBtn:SetBtnDisabled(false)
     end
 end
 
@@ -949,7 +980,7 @@ function EsportsMatchModal.Refresh()
             refs.rivalPowerLbl:SetText(shortPower(stCfg.recPower))
             refs.boLbl:SetText("BO" .. tostring(stCfg.bo or 3))
             local stPrize = EsportsClub.GetStagePrize(s, lg, stCfg)
-            refs.stageMetaLbl:SetText(string.format("胜率 %d%%  ·  奖金 %s", math.floor(prob * 100 + 0.5), UITheme.FormatCash(stPrize)))
+            refs.stageMetaLbl:SetText(string.format("首局胜率 %d%%  ·  奖金 %s", math.floor(prob * 100 + 0.5), UITheme.FormatCash(stPrize)))
 
             local canStart = formed and unlocked and canToday
             refs.startMatchBtn:SetBtnDisabled(not canStart)
@@ -1026,7 +1057,9 @@ function EsportsMatchModal.Refresh()
 
     elseif stage_ == "bp" and lg and stCfg then
         local relTxt = (bpInfo.tacRel == "counter" and " ▲克制") or ((bpInfo.tacRel == "countered" and " ▼被克") or (bpInfo.patchMatch and " ★版本" or ""))
-        refs.bpRateLbl:SetText(string.format("胜率 %d%%%s", math.floor(prob * 100 + 0.5), relTxt))
+        refs.bpRateLbl:SetText(string.format("首局 %d%%%s", math.floor(prob * 100 + 0.5), relTxt))
+        refs.banNote:SetText(bpInfo.banNote)
+        refs.banBtns[1]:SetLabel("封" .. ROLE_NAME[bpInfo.aceRole])
         refs.bpRateLbl:SetFontColor(bpInfo.tacRel == "counter" and UITheme.C.green or (bpInfo.tacRel == "countered" and UITheme.C.red or UITheme.C.gold))
         refs.bpEnemyCrest:SetSource(rivalCrestPath)
         refs.bpEnemyLbl:SetText(string.format("%s · %s · 王牌%s", stCfg.rival, STYLE_NAME[stCfg.style] or "稳健", ROLE_NAME[stCfg.aceRole] or "中单"))
@@ -1074,12 +1107,22 @@ function EsportsMatchModal.Refresh()
             for i = 1, 3 do
                 refs.timelineLbls[i]:SetText((g.timeline and g.timeline[i]) or "激战中...")
             end
-            refs.danmakuLbl:SetText("【弹幕】" .. ((g.danmaku and g.danmaku[(curIdx % 2) + 1]) or "稳住加油！"))
+            refs.danmakuLbl:SetText(matchData_.awaitingCoachCall and ("【弹幕】" .. g.danmaku[(curIdx % 2) + 1])
+                or (matchData_.won and "拿下系列赛！" or "比赛结束，回看战术得失"))
         end
-        local showPause = (matchData_.awaitingCoachCall == true and shownGames_ >= #matchData_.games)
-        setVis(refs.coachBox, showPause)
+        local showPause = matchData_.awaitingCoachCall
+        setVis(refs.callRow, showPause)
+        setVis(refs.reviewBtn, not showPause)
         if showPause then
-            refs.coachTitleLbl:SetText(string.format("⏸ 暂停(%s) · 主教练决策下一局", g and g.scoreAfter or "1:1"))
+            refs.coachTitleLbl:SetText(g.conceded and (g.pressure .. " · 再让风险高") or ("下局防范 · " .. g.pressure))
+            for i, opt in ipairs(matchData_.coachOptions) do
+                refs.coachBtns[i]:SetLabel(opt.label)
+                refs.coachBtns[i]:SetBtnDisabled(tickAccum_ < 0.4)
+                refs.coachDetails[i]:SetText(opt.detail)
+            end
+        else
+            refs.coachTitleLbl:SetText(matchData_.hotComments[1])
+            refs.reviewBtn:SetBtnDisabled(tickAccum_ < 0.4)
         end
 
     elseif stage_ == "result" and matchData_ then
@@ -1095,6 +1138,12 @@ function EsportsMatchModal.Refresh()
         local hc = matchData_.hotComments or {}
         refs.hotLbl1:SetText(hc[1] or "热搜：赛事圆满落幕")
         refs.hotLbl2:SetText(hc[2] or "热评：明天继续冲击更高荣誉！")
+        local amount, title = EsportsClub.GetSponsorPreview(matchData_)
+        setVis(refs.sponsorRow, amount ~= nil)
+        if amount then
+            refs.sponsorTitle:SetText("赞助商 · " .. title)
+            refs.sponsorAmount:SetText("公账 +" .. UITheme.FormatCash(amount))
+        end
         if matchData_.won and matchData_.isFinal then
             refs.resBtn:SetLabel("开启夺冠庆典 ›")
         else
@@ -1106,14 +1155,14 @@ end
 function EsportsMatchModal.Open(tabIdx)
     local s = GameEngine.state
     if not s or s.phase ~= 2 then return end
-    EsportsClub.Ensure(s)
+    local club = EsportsClub.Ensure(s)
     local nextLg = EsportsClub.GetNextLeague(s)
     selLeagueIdx_ = (nextLg and nextLg.idx) or 1
     if tabIdx then activeTab_ = tabIdx end
-    stage_ = "prep"
-    matchData_ = nil
+    matchData_ = club.pendingMatch
+    stage_ = matchData_ and "live" or "prep"
     pendingCeremony_ = nil
-    shownGames_ = 0
+    shownGames_ = matchData_ and #matchData_.games or 0
     tickAccum_ = 0
     isOpen_ = true
     if overlay_ then overlay_:SetVisible(true) end
@@ -1121,12 +1170,9 @@ function EsportsMatchModal.Open(tabIdx)
 end
 
 function EsportsMatchModal.Close()
-    if matchData_ and not matchData_.committed then
-        local s = GameEngine.state
-        if s then
-            EsportsClub.CommitMatch(s, matchData_, SaveService and SaveService.prefs)
-            notifyDirty()
-        end
+    if stage_ == "result" and matchData_ and not matchData_.committed then
+        finishMatchCommit()
+        if not isOpen_ then return end
     end
     matchData_ = nil
     pendingCeremony_ = nil

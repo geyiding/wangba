@@ -6,6 +6,7 @@
 -- ============================================================================
 local State = require("core/State")
 local CafeSim = require("phase2/CafeSim")
+local Season = require("core/GameSeason")
 local PanDian = require("phase1/PanDian")
 local Competitor = require("phase2/Competitor")
 local Expansion = require("phase2/Expansion")
@@ -348,7 +349,7 @@ local function staffResolvesAnyOpenNeed(s, candId)
     local covers = {
         tech_b        = { pc = true, periph = true, ac = true },
         barista_c     = { bar = true },
-        suwanqing_mgr = { bar = true },
+        suwanqing_mgr = { bar = true, service = true },
         xiaoliu_mgr   = { bar = true, service = true },
         clerk_a       = { service = true },
         guard_d       = { clean = true },
@@ -683,7 +684,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
     end
 
     -- 7. 前台收银气泡（running）
-    if stage == "running" then
+    if stage == "running" and not CafeSim.HasAutoCashStaff(s) then
         local coinIds, total = {}, 0
         for _, bubble in ipairs((p2.daily and p2.daily.bubbles) or {}) do
             if bubble.kind == "coin" then
@@ -717,7 +718,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
             tier = 2, priority = 3,
             tag = rName .. "建议 · 省心运营",
             title = "开启水吧低库存自动补货？",
-            sub = "专人已到岗，开门缺货自动9折补齐不断供",
+            sub = "营业中缺货也能9折补，留足周转金",
             icon = rIcon,
             openLabel = "开启自动",
             action = "toggle_auto_restock",
@@ -859,7 +860,8 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
                 local nextNet = State.EstimateP2DailyNet(s, { hireId = c.id })
                 local gain = nextNet - baseNet
                 local solvesNeed = staffResolvesAnyOpenNeed(s, c.id)
-                local worthIt = isFree or (#(p2.staff or {}) == 0) or gain > 0 or (solvesNeed and cash >= 12000)
+                local worthIt = isFree or (cash >= fee + CafeSim.CashReserve(s) + 2 * c.wage
+                    and (gain > 0 or (solvesNeed and cash >= 12000)))
                 if worthIt then
                     local score = (isFree and 100000 or 0) + (solvesNeed and 400 or 0) + gain
                     if score > bestScore then
@@ -1194,7 +1196,7 @@ function CafeGuidance.Make(s, sequence, dismissedUntil, nowSec, rt)
             tier = 3, priority = 4,
             tag = "小刘提醒 · 开门营业",
             title = "今天准备开门迎客吗？",
-            sub = "点确定即刻营业，员工日薪打烊后结算",
+            sub = Season.Brief(s),
             icon = "Textures/ui_hd/icons/cafe/open.jpg",
             openLabel = "开门营业",
             action = "open_day",

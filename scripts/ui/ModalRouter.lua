@@ -16,6 +16,7 @@ local Work = require("phase1/Work")
 local Collection = require("phase1/Collection")
 local ItemMarket = require("phase1/ItemMarket")
 local CafeSim = require("phase2/CafeSim")
+local Season = require("core/GameSeason")
 local Expansion = require("phase2/Expansion")
 local ModalGrid = require("ui/ModalGrid")
 local NarrativeModals = require("ui/NarrativeModals")
@@ -51,78 +52,12 @@ local function markDirty()
     if onUiDirtyCb then onUiDirtyCb() end
 end
 
--- 二阶段老板与公司是两个独立钱包：只允许明确标注的调拨，不能自动混用。
-local function financeTransfer(s, toPersonal, amount)
-    if not s or s.phase ~= 2 or not s.p2 then return false, 0 end
-    local amt = math.max(0, math.floor(tonumber(amount) or 0))
-    if amt <= 0 then return false, 0 end
-    if toPersonal then
-        local companyCash = State.GetCompanyCash(s)
-        amt = math.min(amt, math.max(0, math.floor(companyCash)))
-        if amt <= 0 then
-            State.Toast("公司公账余额不足，无法向个人分配")
-            return false, 0
-        end
-        -- 避免把公司必要周转金全部抽空：保留至少 3,000 元经营周转(不足时不强制，可转剩余)。
-        local kept = math.min(amt, math.max(0, math.floor(companyCash - 3000)))
-        if kept <= 0 then
-            State.Toast("公司需保留至少 ¥3,000 周转金")
-            return false, 0
-        end
-        amt = kept
-        State.SetCompanyCash(s, companyCash - amt)
-        s.cash = (s.cash or 0) + amt
-        State.AddLog(s, string.format("公司向老板个人分配利润 ¥%d", amt))
-        State.Toast(string.format("公司 → 个人 ¥%d 已分配", amt))
-    else
-        amt = math.min(amt, math.max(0, math.floor(s.cash or 0)))
-        if amt <= 0 then
-            State.Toast("个人现金不足，无法向公司注资")
-            return false, 0
-        end
-        s.cash = (s.cash or 0) - amt
-        State.AddCompanyCash(s, amt)
-        State.AddLog(s, string.format("老板个人向公司注资 ¥%d", amt))
-        State.Toast(string.format("个人 → 公司 ¥%d 注资完成", amt))
-    end
-    return true, amt
-end
-ModalRouter.TransferFinance = financeTransfer
+ModalRouter.TransferFinance = require("phase2/Finance").Transfer
 
 function ModalRouter.OpenFinance()
     local s = GameEngine.state
     if not s or s.phase ~= 2 then return end
-    local function fmtAmt(v) return UITheme.FormatCash(v or 0) end
-    ModalGrid.Open({
-        title = "个人与公司资金",
-        subtitle = function()
-            local st = GameEngine.state
-            if not st then return "" end
-            return string.format("个人 %s · 公司 %s（两账独立）", fmtAmt(st.cash), fmtAmt(State.GetCompanyCash(st)))
-        end,
-        items = function()
-            local st = GameEngine.state
-            if not st then return {} end
-            local personal = math.floor(st.cash or 0)
-            local company = math.floor(State.GetCompanyCash(st))
-            return {
-                { key = "distribute", icon = "icons/cafe/cashdesk.jpg", name = "公司 → 个人（分配利润）", num = fmtAmt(math.max(0, company - 3000)), fx = "公账余额 " .. fmtAmt(company) .. " · 至少留¥3k周转", desc = "将公司已实现结余明确分配给老板个人；公司升级、进货、工资仍走公账。", action = "分配", disabled = company <= 3000 },
-                { key = "inject", icon = "icons/cafe/cashdesk.jpg", name = "个人 → 公司（经营注资）", num = fmtAmt(personal), fx = "个人现金 " .. fmtAmt(personal), desc = "老板将个人储蓄转入网吧公账，用于补货、升级或扩张。", action = "注资", disabled = personal <= 0 },
-            }
-        end,
-        onConfirm = function(_, sel)
-            local st = GameEngine.state
-            if not st then return false end
-            if sel.key == "distribute" then
-                local ok, moved = financeTransfer(st, true, math.max(0, math.floor(State.GetCompanyCash(st)) - 3000))
-                if ok then markDirty(st, true); State.Bump(st); return true end
-            elseif sel.key == "inject" then
-                local ok, moved = financeTransfer(st, false, math.floor(st.cash or 0))
-                if ok then markDirty(st, true); State.Bump(st); return true end
-            end
-            return false
-        end,
-    })
+    require("ui/FinancePanel").Open(markDirty)
 end
 
 
@@ -413,12 +348,12 @@ function ModalRouter.OpenManage(defaultTab)
             {
                 label = "日常经营",
                 items = {
-                    { key = "price", icon = "icons/cafe/price_v2.jpg", name = "分时定价", num = "调价", fx = "大厅/电竞/包厢", desc = "调节白天/晚间/包夜各区收费", action = "调整价格" },
+                    { key = "price", icon = "icons/cafe/price_v2.jpg", name = "分时定价", fx = "大厅/电竞/包厢", desc = Season.Brief(s), action = "调整价格" },
                     { key = "report", icon = "icons/cafe/report_v2.jpg", name = "营业日报", num = "账本", fx = "流水与负债", desc = "查看昨日座费、水吧毛利与负债", action = "查看日报" },
                     { key = "toggle_biz", icon = "icons/cafe/open.jpg", name = s.p2.stage == "prep" and "开门营业" or "营业状态", num = s.p2.stage == "prep" and "待开" or "营业中", fx = "推进一天", desc = "确认价格、货架和人员后开门迎客", action = s.p2.stage == "prep" and "立即营业" or "暂停/继续" },
-                    { key = "finance", icon = "icons/cafe/cashdesk.jpg", name = "个人与公司资金", num = "公账/个人", fx = "分账管理", desc = "查看个人现金与网吧公账，手动注资或分配利润", action = "查看资金" },
+                    { key = "finance", icon = "icons/cafe/cashdesk.jpg", name = "股东资金", fx = "个人与公账", desc = "调整分红方案，垫付或收回周转款", action = "查看资金" },
                     { key = "boss_ops", icon = "icons/cafe/hud_boss.jpg", name = "老板控制台", num = "批发/奇案", fx = "硬件与探案", desc = "二手硬件批发、破网吧奇案、一键补货", action = "打开老板台" },
-                    { key = "rival_war", icon = "icons/cafe/rival_v2.jpg", name = "星耀商战", num = "反制/收购", fx = "击退对门抢客", desc = "反制1元价格战、压水军、收购星耀馆", action = "进入商战" },
+                    { key = "rival_war", icon = "icons/cafe/rival_v2.jpg", name = "熟客留座", num = "留座/商战", fx = "大厅五连座", desc = "安排晚间包场，守住星耀争抢的熟客", action = "安排留座" },
                 },
             },
             {
@@ -481,17 +416,19 @@ function ModalRouter.OpenManage(defaultTab)
                         }
                     end
                     if ex.esportsTeam then
-                        local tier = Expansion.GetTournamentTier(s)
+                        local Club = require("phase2/EsportsClub")
+                        local pending = ex.club and ex.club.pendingMatch
+                        local league = pending and Club.GetLeagueById(pending.leagueId) or Club.GetNextLeague(s)
+                        local stage, idx = Club.GetCurrentStage(s, league.id)
+                        local fee = Club.GetStageFee(league, idx)
                         local canToday = Expansion.CanPlayTournamentToday(s)
-                        local tStatus = tier.isSuper and ("连胜" .. (ex.superStreak or 0)) or ((ex.teamWins or 0) .. "/3冠")
-                        local tFx = tier.isSuper and string.format("夺冠奖%s · 每日1场", UITheme.FormatCash(tier.basePrize)) or "夺3冠成战队老板 · 每日1场"
                         out[#out + 1] = {
-                            key = "play_tourney", icon = "ui_hd/icons/achieve.png", name = "出征" .. tier.name,
-                            num = canToday and UITheme.FormatCash(tier.fee) or "今日已赛",
-                            fx = tStatus .. " · " .. tFx,
-                            desc = tier.isSuper and "无尽超级联赛，连胜叠加丰厚奖金与传奇估值！" or "选战术看三局自动直播打城市赛！",
-                            action = canToday and "进赛场" or "明日再战",
-                            disabled = (not canToday) or State.GetCompanyCash(s) < tier.fee,
+                            key = "play_tourney", icon = "ui_hd/icons/achieve.png", name = league.short,
+                            num = pending and (pending.pWins .. " : " .. pending.rWins) or (canToday and UITheme.FormatCash(fee) or "今日已赛"),
+                            fx = stage.name .. " · BO" .. stage.bo .. " · " .. stage.rival,
+                            desc = pending and "已付报名费，保留当前比分" or "赛前针对王牌，局间调整战术",
+                            action = pending and (pending.awaitingCoachCall and "继续比赛" or "查看战果") or (canToday and "进赛场" or "明日再战"),
+                            disabled = not pending and not canToday,
                         }
                         if (ex.teamWins or 0) >= 3 then
                             local trLv = math.max(0, math.floor(ex.teamTrainLv or 0))
@@ -525,7 +462,7 @@ function ModalRouter.OpenManage(defaultTab)
             elseif sel.key == "report" then ModalGrid.Close(); NarrativeModals.OpenDailyReport(); return false
             elseif sel.key == "finance" then ModalGrid.Close(); ModalRouter.OpenFinance(); return false
             elseif sel.key == "boss_ops" then ModalGrid.Close(); BossOpsModal.Open(1); return false
-            elseif sel.key == "rival_war" then ModalGrid.Close(); RivalWarModal.Open(); return false
+            elseif sel.key == "rival_war" then ModalGrid.Close(); RivalWarModal.Open(true); return false
             elseif sel.key == "toggle_biz" then
                 if s.p2.stage == "prep" then CafeSim.StartDay(s)
                 elseif s.p2.stage == "running" then GameEngine.TogglePause()
@@ -564,8 +501,14 @@ end
 function ModalRouter.OpenUpgrade()
     local s = GameEngine.state
     if not s or s.phase ~= 2 then return end
+    local game, phase = Season.Today(s)
+    local selection = 1
+    for i, u in ipairs(P2Data.UPGRADES) do
+        if u.key == game.gear and phase.seats > 0 then selection = i end
+    end
     ModalGrid.Open({
         title = "硬件与分区改造",
+        sel = selection,
         tabs = {
             {
                 label = "硬件升级",
@@ -577,14 +520,24 @@ function ModalRouter.OpenUpgrade()
                         local maxed = cur >= u.maxLv
                         local cost = maxed and 0 or (u.costs[cur + 1] or 99999)
                         local nextNet = maxed and baseNet or State.EstimateP2DailyNet(s, { upgId = u.key })
-                        local diffFx = (not maxed and nextNet ~= baseNet)
-                            and string.format("%s · 日均¥%d→¥%d", u.labels[cur] or "基础", baseNet, nextNet)
-                            or ("当前：" .. (u.labels[cur] or u.labels[1] or "基础"))
+                        local diffFx = u.labels[cur] or u.labels[1] or "基础"
+                        local estimate = not maxed and string.format("预计日净 ¥%d → ¥%d", baseNet, nextNet) or nil
+                        local desc = u.desc
+                        if u.key == game.gear and phase.seats > 0 then
+                            local _, _, staff = Season.Shift(s)
+                            local before = Season.Seats(phase, cur, staff)
+                            local after = Season.Seats(phase, math.min(cur + 1, u.maxLv), staff)
+                            local effect = before < after and string.format("晚间加座上限 %d→%d", before, after) or "加座上限已满"
+                            if (s.p2.zoneOpen or {})[game.zone] == false then effect = game.area .. "已暂停" end
+                            desc = game.name .. phase.name .. " · " .. effect .. "\n" .. u.desc
+                        elseif estimate then
+                            desc = estimate .. "\n" .. u.desc
+                        end
                         out[#out + 1] = {
                             kind = "upg", key = u.key, icon = u.icon, name = u.name,
                             num = maxed and "满级" or UITheme.FormatCash(cost),
                             fx = diffFx,
-                            desc = u.desc, action = maxed and "已满级" or ("升级 " .. UITheme.FormatCash(cost)),
+                            desc = desc, action = maxed and "已满级" or ("升级 " .. UITheme.FormatCash(cost)),
                             disabled = maxed or State.GetCompanyCash(s) < cost,
                         }
                     end
@@ -649,9 +602,15 @@ end
 function ModalRouter.OpenStaff()
     local s = GameEngine.state
     if not s or s.phase ~= 2 then return end
+    local game, phase = Season.Today(s)
+    local selection = 1
+    for i, c in ipairs(P2Data.STAFF_CANDIDATES) do
+        if c.id == game.staff and phase.seats > 0 then selection = i end
+    end
     ModalGrid.Open({
-        title = "网管与员工管理",
-        subtitle = function() return string.format("当前在岗 %d 人（日薪自动在打烊时扣除）", #s.p2.staff) end,
+        title = "员工管理",
+        sel = selection, compactRows = 2,
+        subtitle = function() return string.format("在岗%d人 · %s", #s.p2.staff, Season.Brief(s)) end,
         items = function()
             local hiredMap = {}
             for _, st in ipairs(s.p2.staff) do hiredMap[st.id] = st end
@@ -664,14 +623,18 @@ function ModalRouter.OpenStaff()
                 local nextNet = hired and baseNet or State.EstimateP2DailyNet(s, { hireId = c.id })
                 local benefits = CafeSim.GetStaffBenefits(s, c.id)
                 local needText = benefits.label or c.desc
-                local descText = hired
-                    and string.format("当前在岗 · %s\n%s", isFree and "留任免日薪" or ("日薪 ¥" .. c.wage), needText)
-                    or string.format("预计日净 ¥%d → ¥%d\n%s", baseNet, nextNet, needText)
+                local specialty = Season.StaffGame(c.id)
+                local detail = hired and "在岗" or string.format("预计日净 ¥%d → ¥%d", baseNet, nextNet)
+                if specialty then
+                    local hours = hired and (hiredMap[c.id].rushHours or 0) or 0
+                    local rank = hours >= 5 and "熟手" or ("跟班 " .. hours .. "/5小时")
+                    detail = specialty.name .. "晚班 · " .. (hired and rank or "可补" .. specialty.gearName .. "缺口")
+                end
                 out[#out + 1] = {
-                    id = c.id, hired = hired, icon = c.icon, name = c.name,
-                    num = hired and (isFree and "留任·0薪" or "在岗") or (isFree and "0日薪(留任)" or ("¥" .. c.wage .. "/日")),
-                    fx = c.role .. " · 能力" .. c.skill,
-                    desc = descText,
+                    id = c.id, hired = hired, collected = hired, icon = c.icon, name = c.name,
+                    num = hired and "在岗" or c.role,
+                    fx = isFree and "免日薪" or ("¥" .. c.wage .. "/日"),
+                    desc = detail .. "\n" .. needText,
                     action = hired and "解除雇用" or (isFree and "免费上岗" or ("聘用(¥" .. fee .. ")")),
                     disabled = (not hired) and State.GetCompanyCash(s) < fee,
                 }
@@ -682,7 +645,7 @@ function ModalRouter.OpenStaff()
             if sel.hired then
                 SystemModals.OpenConfirm({
                     title = "确认解除雇用",
-                    msg = string.format("确定解除「%s」的雇用吗？\n其自动店务效果将同步停止。", sel.name or "员工"),
+                    msg = string.format("确定解聘「%s」吗？\n店务效果停止，跟班进度清空。", sel.name or "员工"),
                     yesText = "确认解除",
                     noText = "继续留用",
                     danger = true,
@@ -736,21 +699,26 @@ function ModalRouter.OpenShop()
     if not s or s.phase ~= 2 then return end
     ModalGrid.Open({
         title = "水吧批发进货",
-        subtitle = "一键9折补齐更省心，水吧毛利高",
+        compactRows = 2,
+        subtitle = function()
+            local stock = s.p2.barStock
+            return string.format("冷饮 %d  ·  泡面 %d  ·  简餐 %d", stock.drinks or 0, stock.noodles or 0, stock.meals or 0)
+        end,
         items = function()
             local canAuto = CafeSim.CanAutoRestock(s)
+            local affordable, cost, count, full = CafeSim.RestockQuote(s)
             local out = {
                 {
                     kind = "restock_all", icon = "icons/cafe/shop_restock.jpg", name = "一键9折补齐",
-                    num = "9折省10%", fx = "自动补足缺货品类",
-                    desc = "一键按批发价9折补齐库存不满30的货架",
-                    action = "一键补齐", disabled = false,
+                    num = full and "库存充足" or (count .. "类待补"), fx = "批发价9折",
+                    desc = full and "各类库存均不少于30份" or "库存不足30份的品类各补一箱",
+                    action = full and "库存充足" or ("补货 ¥" .. cost), disabled = full or not affordable,
                 },
                 {
                     kind = "toggle_auto", icon = "icons/cafe/shop_auto.jpg", name = "自动补货开关",
                     num = s.p2.autoRestock and "已开启" or "未开启",
-                    fx = canAuto and "开门前低库存自动补" or "需主管或水吧妹解锁",
-                    desc = "营业前若水吧快见底自动9折补齐",
+                    fx = canAuto and "开门及营业中自动补" or "需主管、店长或水吧妹",
+                    desc = "缺货自动9折补，留足周转金",
                     action = s.p2.autoRestock and "关闭自动" or "开启自动",
                     disabled = not canAuto,
                 },

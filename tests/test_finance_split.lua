@@ -63,8 +63,8 @@ V.atFrame(4, function()
     local okIn, movedIn = ModalRouter.TransferFinance(g, false, 400)
     V.assert(okIn and movedIn == 400 and g.cash == 100 and State.GetCompanyCash(g) == 10400, "个人向公司注资应精确划转")
     local okOut, movedOut = ModalRouter.TransferFinance(g, true, 999999)
-    V.assert(okOut and State.GetCompanyCash(g) == 3000 and g.cash == 100 + (10400 - 3000), "公司向个人分配利润应保留至少3000周转")
-    V.assert(not ModalRouter.TransferFinance(g, true, 100), "公账仅剩3000时不应继续抽走周转金")
+    V.assert(okOut and movedOut == 400 and State.GetCompanyCash(g) == 10000 and g.cash == 500, "只能收回实际垫款")
+    V.assert(not ModalRouter.TransferFinance(g, true, 100), "无垫款时不得提取公账本金")
 
     -- 二阶段5日分红从公账出，个人收款
     g.cash = 1000; g.p2.companyCash = 100000

@@ -2,7 +2,10 @@
 -- CafeSim: 二阶段老板篇核心营业模拟（定价/客群/水吧/升级/员工/气泡/日报）
 -- ============================================================================
 local State = require("core/State")
+local Season = require("core/GameSeason")
+local Finance = require("phase2/Finance")
 local Clock = require("core/Clock")
+local Regulars = require("phase2/Regulars")
 local P2Data = require("config/Phase2Data")
 local CafeMystery = require("phase2/CafeMystery")
 local EsportsClub = require("phase2/EsportsClub")
@@ -89,6 +92,11 @@ function CafeSim.SetZoneOpen(s, zoneKey, isOpen)
     if p2.zoneOpen[zoneKey] == nil then return false end
     local wantOn = (isOpen == true)
     if p2.zoneOpen[zoneKey] == wantOn then return true end
+    local r = s.pandian.regulars
+    if zoneKey == "hall" and not wantOn and r and r.id and r.doneDay ~= s.day then
+        State.Toast("大厅已有留座，暂不能关闭")
+        return false
+    end
     local prev = p2.zoneOpen[zoneKey]
     p2.zoneOpen[zoneKey] = wantOn
     local _, _, _, nextCap = CafeSim.ZoneCapacities(s)
@@ -132,6 +140,7 @@ function CafeSim.UpdateTasks(s)
         if not t.done and t.cur >= t.target then
             t.done = true
             State.AddCompanyCash(s, t.reward)
+            d.taskBonus = (d.taskBonus or 0) + t.reward
             s.p2.xp = (s.p2.xp or 0) + 45
             s.p2.reputation = math.min(5.0, (s.p2.reputation or 3.0) + 0.04)
             State.Toast(string.format("完成今日任务「%s」+¥%d · 口碑↑！", t.text, t.reward))
@@ -248,7 +257,7 @@ function CafeSim.CanStaffResolveNeed(s, needKey)
     for _, st in ipairs(p2.staff or {}) do has[st.id] = true end
     if needKey == "bar" then return CafeSim.CanAutoRestock(s) end
     if needKey == "pc" or needKey == "periph" or needKey == "ac" then return has.tech_b == true end
-    if needKey == "service" then return has.xiaoliu_mgr or has.clerk_a end
+    if needKey == "service" then return CafeSim.HasAutoCashStaff(s) end
     if needKey == "clean" then return has.guard_d end
     return false
 end
@@ -283,7 +292,7 @@ end
 function CafeSim.GetStaffBenefits(s, candidateId)
     local p2 = s and s.p2
     local benefits = {
-        suwanqing_mgr = { autoRestock = true, autoCash = 0.85, label = "开门自动补货；打烊自动代收85%收银气泡" },
+        suwanqing_mgr = { autoRestock = true, autoCash = 0.85, label = "可自动补货，代收85%，处理前台投诉" },
         xiaoliu_mgr = { trafficNight = 0.10, skimRisk = 0.008, autoRestock = true, autoCash = 0.85, label = "夜间客流+10%；漏单风险降至0.8%；自动补货并代收85%" },
         clerk_a = { autoCash = 0.85, label = "打烊自动代收85%收银气泡，减少手点气泡" },
         tech_b = { repair = 0.50, label = "旧机故障率降低50%，每日维修费更低" },
@@ -297,16 +306,9 @@ function CafeSim.GetOpenNeeds(s)
     local p2 = s and s.p2
     if not p2 then return {} end
     local needs = {}
-    local staffKeys = {}
-    for _, st in ipairs(p2.staff or {}) do staffKeys[st.id] = true end
-    for _, c in ipairs(COMPLAINT_TOPICS) do
-        local resolved = (c.need == "bar" and CafeSim.CanAutoRestock(s))
-            or (c.need == "pc" and staffKeys.tech_b)
-            or (c.need == "periph" and staffKeys.tech_b)
-            or (c.need == "ac" and staffKeys.tech_b)
-            or (c.need == "service" and (staffKeys.xiaoliu_mgr or staffKeys.clerk_a))
-            or (c.need == "clean" and staffKeys.guard_d)
-        if not resolved then needs[#needs + 1] = c end
+    if p2.stage ~= "running" then return needs end
+    for _, c in ipairs(p2.daily.complaints or {}) do
+        if not CafeSim.CanStaffResolveNeed(s, c.need) then needs[#needs + 1] = c end
     end
     return needs
 end
@@ -332,6 +334,7 @@ function CafeSim.HireStaff(s, candId)
             p2.staff[#p2.staff + 1] = {
                 id = c.id, name = c.name, role = c.role, wage = realWage, skill = c.skill, morale = 85, retained = isFreeRetain,
             }
+            if p2.stage == "running" then CafeSim.AutoResolveStaffNeeds(s) end
             Audio.Play("wb_upgrade")
             State.Toast(isFreeRetain and ("留任 " .. c.name .. "（0日薪）") or ("聘用 " .. c.name .. "（日薪 ¥" .. realWage .. "）"))
             State.AddLog(s, "聘用员工：" .. c.name)
@@ -349,17 +352,24 @@ function CafeSim.FireStaff(s, candId)
             table.remove(p2.staff, i)
             if candId == "suwanqing_mgr" then
                 p2.suwanqingRetained = false
-                if not CafeSim.CanAutoRestock(s) then p2.autoRestock = false end
             elseif candId == "xiaoliu_mgr" then
                 p2.xiaoliuManager = false
-                if not CafeSim.CanAutoRestock(s) then p2.autoRestock = false end
             end
+            if not CafeSim.CanAutoRestock(s) then p2.autoRestock = false end
             State.Toast("已解聘 " .. st.name)
             State.Bump(s)
             return true
         end
     end
     return false
+end
+
+local function recordOperatingCost(p2, cost)
+    if p2.stage == "running" then
+        p2.daily.prepaid = (p2.daily.prepaid or 0) + cost
+    else
+        p2.pendingOperatingCost = (p2.pendingOperatingCost or 0) + cost
+    end
 end
 
 function CafeSim.RestockBar(s, goodKey)
@@ -371,6 +381,7 @@ function CafeSim.RestockBar(s, goodKey)
                 return false
             end
             State.ChargeCompanyCash(s, g.cost)
+            recordOperatingCost(p2, g.cost)
             p2.barStock[goodKey] = (p2.barStock[goodKey] or 0) + g.batch
             p2.daily.costStock = (p2.daily.costStock or 0) + g.cost
             Audio.Play("wb_click")
@@ -428,32 +439,33 @@ local function collectRestockNeedList(p2)
             needList[#needList + 1] = g
         end
     end
-    local refillAll = #needList == 0
-    if refillAll then
-        for _, g in ipairs(P2Data.BAR_GOODS) do needList[#needList + 1] = g end
-    end
     local rawCost = 0
     for _, g in ipairs(needList) do rawCost = rawCost + g.cost end
     local discCost = math.floor(rawCost * 0.90 + 0.5)
-    return needList, discCost, refillAll
+    return needList, discCost
 end
 
 function CafeSim.RestockQuote(s)
     local p2 = s and s.p2
     if not p2 then return false, 0, 0, false, {} end
-    local needList, discCost, refillAll = collectRestockNeedList(p2)
-    return State.GetCompanyCash(s) >= discCost, discCost, #needList, refillAll, needList
+    local needList, discCost = collectRestockNeedList(p2)
+    return #needList > 0 and State.GetCompanyCash(s) >= discCost, discCost, #needList, #needList == 0, needList
 end
 
-function CafeSim.RestockAll(s, silent)
+function CafeSim.RestockAll(s, silent, reserve)
     local p2 = s and s.p2
     if not p2 then return false end
-    local canAfford, discCost, needCount, _, needList = CafeSim.RestockQuote(s)
-    if not canAfford then
+    local canAfford, discCost, needCount, full, needList = CafeSim.RestockQuote(s)
+    if full then
+        if not silent then State.Toast("水吧库存充足") end
+        return false
+    end
+    if not canAfford or State.GetCompanyCash(s) - discCost < (reserve or 0) then
         if not silent then State.Toast("一键补齐批发款不足 ¥" .. discCost) end
         return false
     end
     State.ChargeCompanyCash(s, discCost)
+    recordOperatingCost(p2, discCost)
     p2.barStock = p2.barStock or {}
     for _, g in ipairs(needList) do
         p2.barStock[g.key] = (p2.barStock[g.key] or 0) + g.batch
@@ -698,6 +710,7 @@ function CafeSim.RunMarketing(s, campId)
                 return false
             end
             State.ChargeCompanyCash(s, m.cost)
+            recordOperatingCost(p2, m.cost)
             if campId == "license" then
                 p2.licensed = true
                 p2.licenseDays = (p2.licenseDays or 0) + m.days
@@ -760,28 +773,53 @@ function CafeSim.ClaimCheckin(s, dateStr)
     return true
 end
 
+local function needsAutoStock(s, drinks, noodles, meals)
+    local st = s.p2.barStock or {}
+    return s.p2.autoRestock and CafeSim.CanAutoRestock(s)
+        and ((st.drinks or 0) < (drinks or 12) or (st.noodles or 0) < (noodles or 12) or (st.meals or 0) < (meals or 8))
+end
+
+local function fixedCosts(s)
+    local p2 = s.p2
+    local rent = 320 + ((p2.upgrades.expand or 1) >= 2 and 260 or 0)
+    local wages = EsportsClub.GetDailyWage(s)
+    for _, st in ipairs(p2.staff) do wages = wages + (st.wage or 120) end
+    return rent, wages
+end
+
+local function operatingReserve(s)
+    local rent, wages = fixedCosts(s)
+    return math.max(3000, 2 * (rent + wages))
+end
+
+function CafeSim.CashReserve(s)
+    local stock = 0
+    if needsAutoStock(s) then stock = select(2, CafeSim.RestockQuote(s)) end
+    return operatingReserve(s) + stock
+end
+
 function CafeSim.StartDay(s)
     local p2 = s.p2
+    if p2.stage == "running" and p2.daily.openDay == s.day then return end
     p2.stage = "running"
     p2.minute = 9 * 60
     p2.daily = {
-        revSeat = 0, revBar = 0, revRecharge = 0, revOther = 0,
+        openDay = s.day,
+        revSeat = 0, revBar = 0, revRecharge = 0, revOther = 0, prepaid = p2.pendingOperatingCost or 0,
         costRent = 0, costWage = 0, costRepair = 0, costUtil = 0, costStock = 0, costDebt = 0,
         guests = 0, walkedAway = 0, occNow = 0, occCap = CafeSim.Capacity(s),
         bubbles = {}, complaints = {}, lastReport = p2.daily.lastReport, revDeltaPct = p2.daily.revDeltaPct or 0,
     }
-    if p2.autoRestock and CafeSim.CanAutoRestock(s) then
-        local st = p2.barStock or {}
-        if (st.drinks or 0) < 12 or (st.noodles or 0) < 12 or (st.meals or 0) < 8 then
-            local ok, cost = CafeSim.RestockAll(s, true)
-            if ok and cost then
-                State.AddLog(s, "自动补货水吧花¥" .. cost)
-            end
+    p2.pendingOperatingCost = 0
+    if needsAutoStock(s) then
+        local ok, cost = CafeSim.RestockAll(s, true, operatingReserve(s))
+        if ok and cost then
+            State.AddLog(s, "自动补货水吧花¥" .. cost)
         end
     end
     CafeSim.GenerateDailyTasks(s)
     Audio.Play("wb_click")
-    State.Toast("极速网吧开门营业！")
+    State.Toast(Season.Brief(s))
     State.Bump(s)
 end
 
@@ -813,6 +851,7 @@ function CafeSim.CollectBubble(s, bubbleId, rng)
             elseif b.kind == "alert" then
                 local cost = math.min(math.max(0, State.GetCompanyCash(s) or 0), b.fixCost or 20)
                 if cost > 0 then State.ChargeCompanyCash(s, cost) end
+                recordOperatingCost(s.p2, cost)
                 local cs = s.p2.daily and s.p2.daily.complaints
                 if cs then
                     for ci = #cs, 1, -1 do
@@ -851,6 +890,7 @@ function CafeSim.ResolveComplaint(s, idx, expectedTitle)
     end
     local cost = math.min(math.max(0, State.GetCompanyCash(s) or 0), c.fixCost or 30)
     State.ChargeCompanyCash(s, cost)
+    recordOperatingCost(s.p2, cost)
     s.p2.reputation = math.min(5.0, s.p2.reputation + 0.04)
     Audio.Play("wb_click")
     State.Toast("赔礼安抚「" .. c.title .. "」(-¥" .. cost .. "，口碑+0.04★)")
@@ -858,9 +898,24 @@ function CafeSim.ResolveComplaint(s, idx, expectedTitle)
     return true
 end
 
+-- 到期和打烊走同一收银流程。先摘掉气泡，再入账，手点过的不会再结。
+function CafeSim.SettleBubble(s, index)
+    local d = s.p2.daily
+    local b = table.remove(d.bubbles, index)
+    if b and b.kind == "coin" and CafeSim.HasAutoCashStaff(s) then
+        local amount = math.floor((b.amount or 0) * 0.85)
+        State.AddCompanyCash(s, amount)
+        d.revOther = (d.revOther or 0) + amount
+        d.autoCash = (d.autoCash or 0) + amount
+        State.Bump(s)
+    end
+end
+
 function CafeSim.StepHour(s, rng)
     local p2 = s.p2
     if p2.stage ~= "running" then return end
+    if (p2.daily.lastHourMinute or p2.daily.lastBookingMinute or 0) >= p2.minute then return end
+    p2.daily.lastHourMinute = p2.minute
     local cap = CafeSim.Capacity(s)
     local cycle = Clock.GetCycle(s.day)
     local hr = (p2.minute // 60) % 24
@@ -922,23 +977,33 @@ function CafeSim.StepHour(s, rng)
     local dEsp  = baseDemand * 0.30 * calcAccept(esP, maxWEsp)
     local dBo   = baseDemand * 0.14 * calcAccept(boP, maxWBo)
 
-    local sHall = math.min(hallCap, math.floor(dHall))
+    local held, group, arrivals, packageCash = Regulars.Step(s, hr, hallCap, rng)
+    local sHall = math.min(hallCap - held, math.floor(dHall))
     local sEsp  = math.min(espCap, math.floor(dEsp))
     local sBo   = math.min(boothCap, math.floor(dBo))
     local demand = math.floor(dHall + dEsp + dBo + 0.5)
-    local seated = sHall + sEsp + sBo
-    local walked = math.max(0, demand - seated)
+    -- 未接到的版本客不算走客，保留正常定价和包场优先级。
+    local walked = math.max(0, demand - sHall - sEsp - sBo)
+    local game = Season.Today(s)
+    if game.zone == "hall" then
+        sHall = sHall + Season.Fill(s, hallCap - held, sHall, calcAccept(hallP, maxWHall))
+    else
+        sEsp = sEsp + Season.Fill(s, espCap, sEsp, calcAccept(esP, maxWEsp))
+    end
+    local walkIns = sHall + sEsp + sBo
+    local seated = walkIns + group
+    local newGuests = arrivals + math.max(walkIns > 0 and 1 or 0, math.floor(walkIns * 0.35))
     p2.daily.occNow = seated
-    p2.daily.guests = (p2.daily.guests or 0) + math.max(seated > 0 and 1 or 0, math.floor(seated * 0.35))
+    p2.daily.guests = (p2.daily.guests or 0) + newGuests
     p2.daily.walkedAway = (p2.daily.walkedAway or 0) + walked
-    s.p2.totalGuestsP2 = (s.p2.totalGuestsP2 or 0) + math.max(seated > 0 and 1 or 0, math.floor(seated * 0.35))
+    s.p2.totalGuestsP2 = (s.p2.totalGuestsP2 or 0) + newGuests
 
     -- 分区座位营业额 + 员工低能力漏单风控 + 会员负债核销
     local revHall = sHall * hallP
     local revEsp  = sEsp * esP * (p2.zones.fiveStack and 1.10 or 1.0)
     local revBo   = sBo * boP
     p2.daily.zoneRev = p2.daily.zoneRev or { hall = 0, esports = 0, booth = 0 }
-    p2.daily.zoneRev.hall = (p2.daily.zoneRev.hall or 0) + revHall
+    p2.daily.zoneRev.hall = (p2.daily.zoneRev.hall or 0) + revHall + packageCash
     p2.daily.zoneRev.esports = (p2.daily.zoneRev.esports or 0) + revEsp
     p2.daily.zoneRev.booth = (p2.daily.zoneRev.booth or 0) + revBo
 
@@ -963,7 +1028,8 @@ function CafeSim.StepHour(s, rng)
     local cashSeat = math.max(0, seatIncome - liabilityUsed)
     local brandLv = math.max(0, math.floor((p2.expansion and p2.expansion.brandLv) or 0))
     local brandMul = (1.0 + brandLv * 0.04) * dailyRev
-    cashSeat = math.floor(cashSeat * brandMul + 0.5)
+    -- 团体协议价不重复享受品牌倍率，也不抵扣散客的会员余额。
+    cashSeat = math.floor(cashSeat * brandMul + 0.5) + packageCash
     State.AddCompanyCash(s, cashSeat)
     p2.daily.revSeat = (p2.daily.revSeat or 0) + cashSeat
 
@@ -975,17 +1041,21 @@ function CafeSim.StepHour(s, rng)
     barRate = barRate * adBarMul
     local barSales = 0
     local dNeed = math.floor(seated * barRate * 0.5)
+    local nNeed = math.floor(seated * barRate * (isNight and 0.35 or 0.18))
+    local kitchenMul = 1.0 + ((p2.upgrades and p2.upgrades.kitchen) or 0) * 0.14
+    local mNeed = math.floor(seated * barRate * 0.12 * kitchenMul)
+    -- 营业中只在本小时即将缺货时进一批，不到收摊盲目补满。
+    if needsAutoStock(s, dNeed, nNeed, mNeed) then
+        CafeSim.RestockAll(s, true, operatingReserve(s))
+    end
     local dSold = math.min(p2.barStock.drinks or 0, dNeed)
     p2.barStock.drinks = (p2.barStock.drinks or 0) - dSold
     barSales = barSales + dSold * 5.5
 
-    local nNeed = math.floor(seated * barRate * (isNight and 0.35 or 0.18))
     local nSold = math.min(p2.barStock.noodles or 0, nNeed)
     p2.barStock.noodles = (p2.barStock.noodles or 0) - nSold
     barSales = barSales + nSold * 8.5
 
-    local kitchenMul = 1.0 + ((p2.upgrades and p2.upgrades.kitchen) or 0) * 0.14
-    local mNeed = math.floor(seated * barRate * 0.12 * kitchenMul)
     local mSold = math.min(p2.barStock.meals or 0, mNeed)
     p2.barStock.meals = (p2.barStock.meals or 0) - mSold
     barSales = math.floor((barSales + mSold * 16) * brandMul + 0.5)
@@ -1025,21 +1095,12 @@ end
 function CafeSim.FinishDay(s, rng)
     local p2 = s.p2
     local d = p2.daily
+    if p2.stage ~= "running" then return d.lastReport end
 
-    -- 若已留任苏晚晴/小刘/前台，营业结束自动代收未点气泡的 80%（含老板自身少漏单）
-    if CafeSim.HasAutoCashStaff(s) then
-        local autoCollect = 0
-        for _, b in ipairs(d.bubbles or {}) do
-            if b.kind == "coin" then
-                autoCollect = autoCollect + math.floor((b.amount or 0) * 0.85)
-            end
-        end
-        if autoCollect > 0 then
-            State.AddCompanyCash(s, autoCollect)
-            d.revOther = (d.revOther or 0) + autoCollect
-        end
-    end
-    d.bubbles = {}
+    for i = #(d.bubbles or {}), 1, -1 do CafeSim.SettleBubble(s, i) end
+    local game, phase = Season.Today(s)
+    local rushNote = string.format("%s%s · 加座%d小时", game.name, phase.name, d.rushHours or 0)
+    if (d.autoCash or 0) > 0 then rushNote = rushNote .. " · 代收¥" .. d.autoCash end
 
     -- 扩张与政策被动收入
     local passive = 0
@@ -1060,13 +1121,11 @@ function CafeSim.FinishDay(s, rng)
         passive = passive + halo.sponsorDaily
     end
     State.AddCompanyCash(s, passive)
-    d.revOther = (d.revOther or 0) + passive
+    -- 任务奖金已在达标时入账，打烊再并入营收，避免奖金触发营业额任务。
+    d.revOther = (d.revOther or 0) + passive + (d.taskBonus or 0)
 
     -- 每日固定支出：房租摊销 + 工资(含职业战队日薪) + 维修 + 水电 + 老王分成
-    local rent = 320 + ((p2.upgrades.expand or 1) >= 2 and 260 or 0)
-    local wages = 0
-    for _, st in ipairs(p2.staff) do wages = wages + (st.wage or 120) end
-    wages = wages + EsportsClub.GetDailyWage(s)
+    local rent, wages = fixedCosts(s)
     local failRate = (p2.upgrades.pc == 1) and 0.04 or 0.015
     if (p2.upgrades.diskless or 1) >= 2 then failRate = failRate * 0.4 end
     for _, st in ipairs(p2.staff) do
@@ -1078,6 +1137,8 @@ function CafeSim.FinishDay(s, rng)
     local totalCost = rent + wages + repair + util
     d.costRent, d.costWage, d.costRepair, d.costUtil = rent, wages, repair, util
     State.ChargeCompanyCash(s, totalCost)
+    -- 进货、营销、客诉在操作时已扣款，日结只计入损益。
+    totalCost = totalCost + (d.prepaid or d.costStock or 0)
 
     local grossRev = (d.revSeat or 0) + (d.revBar or 0) + (d.revOther or 0)
     local netProfit = grossRev - totalCost
@@ -1140,7 +1201,8 @@ function CafeSim.FinishDay(s, rng)
     if ab2End then ab2End.influencerActive = false end
 
     -- 股份制每 5 天分红核算 + 每日网吧估值缓涨 + 每日早报刷新
-    local retainedProfit = math.max(0, netProfit - ownerCut)
+    local managerPay = Finance.PayManager(s, netProfit - ownerCut)
+    local retainedProfit = netProfit - ownerCut - managerPay
     local divPaid, divAmt = PanDian.OnDayPassed(s, retainedProfit, rng)
     PanDian.TickDailyValuation(s, rng)
     EsportsClub.OnDayPassed(s)
@@ -1152,15 +1214,18 @@ function CafeSim.FinishDay(s, rng)
     State.RecordAssetSnapshot(s)
 
     d.lastReport = {
+        rushNote = rushNote,
+        regularNote = d.regularNote,
         cafeDay = p2.cafeDay - 1,
         grossRev = math.floor(grossRev),
         revSeat = math.floor(d.revSeat or 0),
         revBar = math.floor(d.revBar or 0),
         revRecharge = math.floor(d.revRecharge or 0),
         revOther = math.floor(d.revOther or 0),
-        totalCost = math.floor(totalCost + ownerCut),
+        totalCost = math.floor(totalCost + ownerCut + managerPay),
+        managerPay = managerPay,
         ownerCut = math.floor(ownerCut),
-        netProfit = math.floor(netProfit - ownerCut),
+        netProfit = math.floor(retainedProfit),
         memberLiability = math.floor(p2.memberLiability or 0),
         debtLeft = math.floor(s.pandian.debtLeft or 0),
         sharePct = math.floor(sharePct),

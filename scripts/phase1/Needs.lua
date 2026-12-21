@@ -114,6 +114,12 @@ function Needs.GetSeatCostFactor(s)
     return reg * share * dailyMul
 end
 
+function Needs.SeatRateText(seat, factor)
+    if factor == 0 then return "免网费" end
+    local price = string.format("%.2f", seat.price * factor):gsub("0+$", ""):gsub("%.$", "")
+    return "¥" .. price .. "/h"
+end
+
 function Needs.GetNightCost(s, seat)
     if not seat then return 0 end
     local raw = (seat.night or 18) * Needs.GetSeatCostFactor(s)
@@ -649,7 +655,7 @@ function Needs.StepSlice(s, rng)
             State.Toast("专属营养师送来热乎营养餐，状态已回满")
         end
 
-        if (p1.cardBalance or 0) < 6 and p1.pcOnline and (p1.lowBalWarnedDay or 0) < s.day then
+        if (p1.cardBalance or 0) < 6 and p1.pcOnline and (p1.lowBalWarnedDay or 0) < s.day and Needs.GetSeatCostFactor(s) > 0 then
             p1.lowBalWarnedDay = s.day
             State.Toast(string.format("%d号机余额不足 ¥6，请去前台充值", p1.seatNo or 38))
         elseif (s.minute or 0) >= 7 * 60 and (s.minute or 0) <= 7 * 60 + 35 and (p1.dawnNotifiedDay or 0) < s.day then

@@ -52,7 +52,7 @@ P2.ZONES = {
 
 P2.STAFF_CANDIDATES = {
     { id = "suwanqing_mgr", name = "苏晚晴(主管)", role = "前台主管", wage = 120, skill = 96, icon = "portraits/npc_suwanqing.png",
-      desc = "前台大管家，可开水吧自动补货并代收90%收银。" },
+      desc = "可开自动补货，代收85%并处理前台投诉。" },
     { id = "xiaoliu_mgr", name = "小刘(店长)", role = "店长/夜班", wage = 160, skill = 92, icon = "portraits/npc_xiaoliu.png",
       desc = "高忠诚挡下全额代收并处理噪音投诉，绝不私吞账。" },
     { id = "clerk_a", name = "前台收银小陈", role = "白班网管", wage = 120, skill = 78, icon = "icons/nav_staff.png",
@@ -148,11 +148,11 @@ P2.HARDWARE_BOXES = {
 
 P2.RIVAL_ACTIONS = {
     { id = "member_coupon", name = "夜宵会员礼", cost = 800, icon = "icons/cafe/noodles.jpg",
-      threatCut = 12, counterAdd = 1, clearsPriceWar = true, repGain = 0.03, desc = "送宵夜券稳客破价格战" },
+      threatCut = 12, clearsPriceWar = true, repGain = 0.03, desc = "破价格战，稳住阿杰" },
     { id = "esports_show",  name = "主播表演赛", cost = 1800, icon = "icons/cafe/rival_show.jpg",
-      threatCut = 18, counterAdd = 1, clearsReview = true, repGain = 0.08, desc = "用实况人气压制水军差评" },
+      threatCut = 18, clearsReview = true, repGain = 0.08, desc = "清差评，稳住大鹏" },
     { id = "license_banner", name = "正版合规宣", cost = 1200, icon = "icons/cafe/rival_banner.jpg",
-      threatCut = 15, counterAdd = 1, repGain = 0.05, desc = "商圈联合公示稳住口碑" },
+      threatCut = 15, repGain = 0.05, desc = "威胁降15，口碑升0.05" },
     { id = "acquire_rival", name = "收购星耀馆", cost = 68000, icon = "icons/cafe/rival_acquire.jpg",
       reqThreatMax = 25, reqCounterMin = 3, desc = "威胁≤25且击退≥3次后吞并" },
 }

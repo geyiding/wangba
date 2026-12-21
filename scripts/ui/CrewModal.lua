@@ -1541,8 +1541,8 @@ function CrewModal.Refresh()
                     sr.nm:SetText(string.format("%s（好感%d）", m.name, mr.trust))
                     if mr.inBooth then
                         sr._action = "assign"
-                        sr.stL:SetText("包厢挂机中")
-                        sr.stL:SetFontColor(UITheme.C.gold)
+                        sr.stL:SetText(m.strike and "罢工停机" or (m.activeOrder and "出单中 · 留座" or "包厢挂机中"))
+                        sr.stL:SetFontColor((m.strike or m.activeOrder) and UITheme.C.textSub or UITheme.C.gold)
                         sr.btn:SetLabel("撤出")
                         sr.btn:SetVariant("slate")
                         sr.btn:SetBtnDisabled(false)

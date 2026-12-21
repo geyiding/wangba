@@ -72,6 +72,7 @@ local ordersAppApi_ = nil
 local esportsAppApi_ = nil
 local shortVideoApi_ = nil
 local groupChatApi_ = nil
+local seriesPreview_ = nil
 local rpGroupApi_ = nil
 local girlfriendApi_ = nil
 
@@ -1532,8 +1533,17 @@ function PhoneModal.Build(getStateFn, callbacks)
                 local rng = (callbacksRef.getRng and callbacksRef.getRng()) or ge().rng
                 local stage = inq and inq.stage
                 if stage == "ask_take" then
-                    QQBus.RecordPlayerContact(s, "pb:" .. tostring(boss.id))
-                    PrivateBoss.AnswerTake(s, boss.id, idx == 1)
+                    if seriesPreview_ == inq then
+                        if idx == 1 and PrivateBoss.SignSeries(s, boss.id) then
+                            QQBus.RecordPlayerContact(s, "pb:" .. tostring(boss.id))
+                        end
+                        seriesPreview_ = nil
+                    elseif idx == 3 then
+                        if PrivateBoss.CanOfferSeries(s, boss) then seriesPreview_ = inq end
+                    else
+                        QQBus.RecordPlayerContact(s, "pb:" .. tostring(boss.id))
+                        PrivateBoss.AnswerTake(s, boss.id, idx == 1)
+                    end
                 elseif stage == "ask_price" then
                     QQBus.RecordPlayerContact(s, "pb:" .. tostring(boss.id))
                     local tKey = (idx == 1 and "low") or ((idx == 2) and "mid") or "high"
@@ -2580,7 +2590,7 @@ local function getWaitingOrders(s)
     local cr = Crew.Ensure(s)
     local out = {}
     for _, ord in ipairs(cr.acceptedOrders or {}) do
-        if ord.status ~= "running" then
+        if ord.status == "waiting" then
             out[#out + 1] = ord
         end
     end
@@ -2711,6 +2721,7 @@ function PhoneModal.IsNonBlockingMode()
 end
 
 function PhoneModal.Open(npcId, listTab)
+    seriesPreview_ = nil
     local s = stateRef and stateRef()
     if not s or s.phase ~= 1 then return end
     if not pbPreloaded_ and cache and cache.GetResource then
@@ -2855,6 +2866,7 @@ function PhoneModal.IsViewingRedPacketGroup()
 end
 
 function PhoneModal.Close()
+    seriesPreview_ = nil
     vcActive_ = false
     pickingTopic_ = false
     loanPanelOpen_ = false
@@ -3020,9 +3032,13 @@ local function refreshCrewChatView(s)
                 dRow._orderTitle = ord.title
                 setVis(dRow.row, true)
                 local wage = Crew.CalcContractWage(m.contractId, ord.bossPay)
-                local specMatch = (m.specialty == "all" or m.specialty == ord.gameKey)
-                dRow.titleL:SetText(string.format("%s · 全款¥%d", ord.title or "代练单", ord.bossPay or 0))
-                dRow.subL:SetText(string.format("%d分 · 你留¥%d / 他拿¥%d · %s", ord.duration or 60, (ord.bossPay or 0) - wage, wage, specMatch and "专精+8%" or "跨界-4%"))
+                local speed, chance = Crew.DispatchStats(s, m, ord)
+                local mins = math.ceil((ord.duration or 60) / speed)
+                local lost = require("phase1/Studio").EstimateAway(s, m, mins)
+                local title = ord.seriesDay and ("三日约 " .. ord.seriesDay .. "/3 · " .. ord.gameShort) or ord.title
+                dRow.titleL:SetText(string.format("%s · 全款¥%d", title or "代练单", ord.bossPay or 0))
+                dRow.subL:SetText(string.format("%d%% · %d分 · 留¥%d", math.floor(chance * 100 + 0.5), mins, ord.bossPay - wage)
+                    .. (lost > 0 and (" · 少挂¥" .. lost) or (" · 工钱¥" .. wage)))
             elseif dRow then
                 dRow._orderUid = nil
                 dRow._orderTitle = nil
@@ -3282,6 +3298,7 @@ function PhoneModal.Refresh()
 
     local isList = (viewMode_ == "list")
     local isChat = (viewMode_ == "chat")
+    if not isChat then seriesPreview_ = nil end
     local isCrewChat = (viewMode_ == "crew_chat")
     local isPatronChat = (viewMode_ == "patron_chat")
     local isLifeChat = (viewMode_ == "life_chat")
@@ -3625,6 +3642,11 @@ function PhoneModal.Refresh()
         setVis(refs.lockedHeaderLbl, #lockedNpcs > 0)
     else
         local pbBoss = PrivateBoss.GetBoss(s, selectedNpcId_)
+        refs.loanBanner:SetStyle(pbBoss and {
+            borderColor = { 157, 204, 191, 255 }, backgroundColor = { 232, 248, 244, 255 },
+        } or {
+            borderColor = { 226, 98, 108, 210 }, backgroundColor = { 255, 236, 238, 250 },
+        })
         if pbBoss then
             pbBoss.unread = false
             refs.chatTitle:SetText(pbBoss.name)
@@ -3633,9 +3655,18 @@ function PhoneModal.Refresh()
             refs.chatRole:SetText((pbBoss.role or "水吧私人老板") .. " · " .. (pbBoss.personalityTag or ""))
 
             local logs = pbBoss.chatLogs or {}
+            local canSign = PrivateBoss.CanOfferSeries(s, pbBoss)
+            if not canSign or seriesPreview_ ~= pbBoss.inquiry then seriesPreview_ = nil end
+            if seriesPreview_ then
+                logs = {
+                    { from = "npc", text = string.format("「%s」每天一单，约%d分钟。", seriesPreview_.title, seriesPreview_.duration) },
+                    { from = "npc", text = "占一格，连发三天。每天此时起12小时内开工。" },
+                    { from = "npc", text = "逾期或失败就停约，已赚照付，尾款取消。" },
+                }
+            end
             for si = 1, MAX_CHAT_SLOTS do
                 local slot = refs.chatSlots[si]
-                local entry = logs[si]
+                local entry = logs[math.max(0, #logs - MAX_CHAT_SLOTS) + si]
                 if entry then
                     setVis(slot.row, true)
                     slot.lbl:SetText(entry.text)
@@ -3672,7 +3703,10 @@ function PhoneModal.Refresh()
                 refs.loanBannerIcon:SetKind(stage == "agreed" and "diamond" or "flame")
                 refs.loanBannerIcon:SetVisible(true)
                 local depTxt = inq.depositFree and "免押" or ("押¥" .. math.floor(inq.fairPrice * 0.15))
-                if stage == "agreed" then
+                if seriesPreview_ then
+                    refs.loanBannerLbl:SetText(string.format("每天 ¥%d · 免押 · 全勤再奖 ¥%d", inq.qLow, inq.qLow))
+                    refs.loanBannerLbl:SetFontColor(UITheme.PL.green)
+                elseif stage == "agreed" then
                     refs.loanBannerLbl:SetText(string.format("已成交·%s %s ¥%d", inq.gameShort, inq.title, inq.agreedPrice or inq.qMid))
                     refs.loanBannerLbl:SetFontColor(UITheme.PL.green)
                 elseif stage == "haggle" then
@@ -3685,10 +3719,15 @@ function PhoneModal.Refresh()
             end
 
             local b1, b2, b3 = refs.pbChoiceBtns[1], refs.pbChoiceBtns[2], refs.pbChoiceBtns[3]
-            if stage == "ask_take" then
+            if seriesPreview_ then
                 setVis(b1, true); setVis(b2, true); setVis(b3, false)
-                b1:SetLabel("接！我来报价"); b1:SetVariant("gold")
-                b2:SetLabel("暂不接此单"); b2:SetVariant("light_slate")
+                b1:SetLabel("签三日约"); b1:SetVariant("gold")
+                b2:SetLabel("返回"); b2:SetVariant("light_slate")
+            elseif stage == "ask_take" then
+                setVis(b1, true); setVis(b2, true); setVis(b3, canSign)
+                b1:SetLabel("单次报价"); b1:SetVariant("gold")
+                b2:SetLabel("暂不接"); b2:SetVariant("light_slate")
+                b3:SetLabel("看三日约"); b3:SetVariant("light_blue")
             elseif stage == "ask_price" and inq then
                 setVis(b1, true); setVis(b2, true); setVis(b3, true)
                 b1:SetLabel("稳价 ¥" .. (inq.qLow or 50));  b1:SetVariant("light_green")

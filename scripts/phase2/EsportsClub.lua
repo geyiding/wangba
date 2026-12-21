@@ -10,6 +10,7 @@
 local State = require("core/State")
 local P2Data = require("config/Phase2Data")
 local Audio = require("core/AudioService")
+local Tactics = require("phase2/MatchTactics")
 
 local EsportsClub = {}
 
@@ -455,7 +456,7 @@ end
 function EsportsClub.CanPlayToday(s)
     local ex = s and s.p2 and s.p2.expansion
     if not ex then return false end
-    return (ex.lastTourneyDay or 0) ~= curDayOf(s)
+    return not (ex.club and ex.club.pendingMatch) and (ex.lastTourneyDay or 0) ~= curDayOf(s)
 end
 
 function EsportsClub.GetTrainCost(s, roleId)
@@ -710,7 +711,9 @@ function EsportsClub.EstimateWinProb(s, leagueId, tacticId, banId)
     local patchMatch = (tac.id == patch.favorTactic)
     local patchDelta = patchMatch and 0.06 or 0
     local enemyPatchBonus = (enemyStyle == patch.favorTactic and ban.id ~= "ban_meta") and -0.04 or 0
-    local banDelta = (ban.id == "ban_meta" and enemyStyle == patch.favorTactic) and (ban.metaBonus or 0.09) or (ban.bonus or 0.05)
+    local ace = (stageCfg and stageCfg.aceRole) or "mid"
+    local banDelta, banNote = Tactics.Scout(ace, EsportsClub.GetRoleInfo(s, ace).effectivePower,
+        recPower, ban, enemyStyle == patch.favorTactic)
 
     local coachLv = (club and club.facilities and club.facilities.coach) or 0
     local anaLv = (club and club.facilities and club.facilities.analyst) or 0
@@ -731,6 +734,8 @@ function EsportsClub.EstimateWinProb(s, leagueId, tacticId, banId)
         patchDelta = patchDelta,
         enemyPatchBonus = enemyPatchBonus,
         banDelta = banDelta,
+        banNote = banNote,
+        aceRole = ace,
         teamPower = teamPower,
         recPower = recPower,
     }
@@ -755,7 +760,22 @@ function EsportsClub.GetStageFee(lg, stageIdx)
     return math.floor(base * 0.4 + 0.5)
 end
 
-local function buildOneGame(s, matchData, gameNum, prob, rng, isDecider)
+-- 仅供赛后预览，不并入赛事奖金。惜败补贴最多覆盖净报名损失的八成。
+function EsportsClub.GetSponsorPreview(md)
+    if not md or md.committed or md.awaitingCoachCall or not md.mvp or (md.pWins or 0) < 1 then return end
+    local lg = LEAGUE_BY_ID[md.leagueId]
+    if not lg or not lg.stages[md.stageIdx] then return end
+    local daily = lg.sponsorDaily
+    if not md.won then
+        local amount = math.min(daily, math.floor((md.feePaid - md.prize) * 0.8))
+        if amount > 0 then return amount, "拼搏红包" end
+        return
+    end
+    if md.isFinal then return daily * 5, "夺冠红包" end
+    return math.floor(daily * (2 + md.stageIdx * 0.5)), "晋级红包"
+end
+
+local function buildOneGame(matchData, gameNum, prob, rng, isDecider, choice)
     local roll = rng and rng:Next() or 0.5
     local win = (roll < prob)
     local rival = matchData.rivalName
@@ -767,13 +787,8 @@ local function buildOneGame(s, matchData, gameNum, prob, rng, isDecider)
     local goldDiffText = (diffK >= 0 and "+" or "") .. string.format("%.1fk", diffK)
     local goldRatio = clamp(0.5 + diffK / 24.0, 0.16, 0.84)
 
-    local timeline, danmaku
+    local danmaku
     if win then
-        timeline = {
-            string.format("08' %s(%s)单杀逼闪，%s顺势控下巢虫", roles.top.displayName, roles.top.trait, roles.jg.displayName),
-            string.format("21' %s先手开团留三人，%s大招接管河道", roles.sup.displayName, roles.mid.displayName),
-            string.format("31' %s极限拉扯收割高地，%s推平主水晶！", roles.adc.displayName, rival),
-        }
         if isDecider then
             danmaku = {
                 "战歌响起来了！！网吧走出的奇迹之师！",
@@ -786,38 +801,27 @@ local function buildOneGame(s, matchData, gameNum, prob, rng, isDecider)
             }
         end
     else
-        timeline = {
-            string.format("07' %s遭%s三人包夹，上路一塔提前告破", roles.top.displayName, rival),
-            string.format("22' %s抢龙拼惩差30血，经济差被拉开", roles.jg.displayName),
-            string.format("30' %s与%s拼死守门，遗憾落败本局", roles.adc.displayName, roles.sup.displayName),
-        }
         danmaku = {
             string.format("别慌！对面%s这手太阴了，下局调整BP！", rival),
             "稳住心态！还有机会让一追二/让二追三！",
         }
     end
 
-    -- 累计本小局对各位置的高光贡献（用于评选 MVP/FMVP）
-    if win then
-        local mvpRoll = (gameNum * 2) % 5 + 1
-        local order = { "mid", "jg", "adc", "top", "sup" }
-        local starRole = order[mvpRoll]
-        matchData.mvpScores[starRole] = (matchData.mvpScores[starRole] or 0) + 3
-        for _, rid in ipairs(order) do
-            matchData.mvpScores[rid] = (matchData.mvpScores[rid] or 0) + 1
-        end
-    end
-
-    return {
+    local game = {
         round = gameNum,
+        prob = prob,
         win = win,
         kills = string.format("%d : %d", pk, rk),
         goldDiffText = goldDiffText,
         goldRatio = goldRatio,
         isDecider = isDecider == true,
-        timeline = timeline,
+        timeline = {},
         danmaku = danmaku,
     }
+    Tactics.Report(matchData, game, choice)
+    local scores = matchData.mvpScores
+    scores[game.starRole] = scores[game.starRole] + (win and 3 or 1)
+    return game
 end
 
 local function finalizeSeries(matchData, rng)
@@ -851,25 +855,32 @@ local function finalizeSeries(matchData, rng)
         label = (matchData.isFinal and won) and "总决赛 FMVP" or (won and "本场 MVP" or "败方 SVP"),
     }
 
-    local lgName = matchData.tierName
     if won and matchData.isFinal then
         matchData.prize = matchData.finalPrize
-        matchData.hotComments = {
-            string.format("热搜#1：从网吧搬砖杀到%s！极速俱乐部太燃了", lgName),
-            string.format("热评：「%s」%s 这把封神，明早极速网吧必爆满！", matchData.mvp.name, matchData.mvp.kda),
-        }
     elseif won then
         matchData.prize = matchData.stagePrize
-        matchData.hotComments = {
-            string.format("热搜：极速 %s 淘汰%s，昂首挺进下一轮！", matchData.finalScore, matchData.rivalName),
-            string.format("热评：%s团战发挥稳如老狗，距离捧杯更近一步！", matchData.mvp.name),
-        }
     else
         matchData.prize = math.max(1000, math.floor(matchData.feePaid * 0.35))
-        matchData.hotComments = {
-            string.format("热搜：遗憾止步%s！极速 %s 惜败%s", matchData.stageName, matchData.finalScore, matchData.rivalName),
-            "热评：别灰心，回去约训练赛调状态、研究版本BP再杀回来！",
+    end
+end
+
+local function playRound(md, choice, rng)
+    local decider = md.pWins == md.needWins - 1 and md.rWins == md.needWins - 1
+    local g = buildOneGame(md, #md.games + 1, choice and choice.prob or md.winProb, rng, decider, choice)
+    if g.win then md.pWins = md.pWins + 1 else md.rWins = md.rWins + 1 end
+    g.scoreAfter = string.format("%d : %d", md.pWins, md.rWins)
+    md.games[#md.games + 1] = g
+    if choice then md.extraDrain = md.extraDrain + choice.drain end
+    if md.pWins == md.needWins or md.rWins == md.needWins then
+        md.coachOptions = nil
+        finalizeSeries(md, rng)
+        md.hotComments = {
+            string.format("末局 · %s，%s", choice.name, g.win and "团战制胜" or "未能守住高地"),
+            string.format("复盘 · %s，额外消耗 %d 状态", md.banName, md.extraDrain),
         }
+    else
+        md.awaitingCoachCall = true
+        md.coachOptions = Tactics.Options(md, g.nextTarget)
     end
 end
 
@@ -898,14 +909,16 @@ function EsportsClub.PrepareMatch(s, leagueId, tacticId, banId, rng)
         State.Toast(string.format("赛事费用不足，需 ¥%d", fee))
         return nil
     end
-    State.ChargeCompanyCash(s, fee)
-    s.p2.expansion.lastTourneyDay = curDayOf(s)
-
     local bo = (stageCfg and stageCfg.bo) or 3
     local needWins = (bo == 5) and 3 or 2
-    local rosterSnap = {}
+    local rosterSnap, sum = {}, 0
     for _, r in ipairs(P2Data.PRO_ROLES or {}) do
-        rosterSnap[r.id] = EsportsClub.GetRoleInfo(s, r.id)
+        local infoRole = EsportsClub.GetRoleInfo(s, r.id)
+        rosterSnap[r.id] = {
+            displayName = infoRole.displayName, icon = infoRole.icon,
+            role = { name = r.name }, effectivePower = infoRole.effectivePower,
+        }
+        sum = sum + infoRole.effectivePower
     end
 
     local md = {
@@ -923,6 +936,9 @@ function EsportsClub.PrepareMatch(s, leagueId, tacticId, banId, rng)
         needWins = needWins,
         rivalName = (stageCfg and stageCfg.rival) or lg.rival,
         enemyStyle = (stageCfg and stageCfg.style) or "steady",
+        aceRole = info.aceRole,
+        avgPower = math.max(1, sum / 5),
+        extraDrain = 0,
         tacticId = info.tac.id,
         tacticName = info.tac.name,
         banId = info.ban.id,
@@ -938,68 +954,43 @@ function EsportsClub.PrepareMatch(s, leagueId, tacticId, banId, rng)
         rWins = 0,
         mvpScores = { top = 0, jg = 0, mid = 0, adc = 0, sup = 0 },
         awaitingCoachCall = false,
-        coachCallUsed = nil,
         won = false,
         finalScore = "0 : 0",
         prize = 0,
         committed = false,
     }
 
-    -- 前半程：BO3 先打第 1 局；BO5 先打前 2 局
-    local firstBatch = (bo == 5) and 2 or 1
-    for _ = 1, firstBatch do
-        if md.pWins >= needWins or md.rWins >= needWins then break end
-        local gNum = #md.games + 1
-        local g = buildOneGame(s, md, gNum, winProb, rng, false)
-        if g.win then md.pWins = md.pWins + 1 else md.rWins = md.rWins + 1 end
-        g.scoreAfter = string.format("%d : %d", md.pWins, md.rWins)
-        md.games[#md.games + 1] = g
-    end
-
-    if md.pWins < needWins and md.rWins < needWins then
-        md.awaitingCoachCall = true
-        md.coachOptions = {
-            { id = "aggro_baron",  name = "抢大龙强开", desc = "后续局胜率+10%，落败多扣5状态" },
-            { id = "steady_macro", name = "稳运营保双C", desc = "后续局胜率+6%，保护全队状态" },
-        }
-    else
-        finalizeSeries(md, rng)
-    end
+    playRound(md, nil, rng)
+    State.ChargeCompanyCash(s, fee)
+    s.p2.expansion.lastTourneyDay = curDayOf(s)
+    club.pendingMatch = md
+    State.Bump(s)
     return md
 end
 
 function EsportsClub.ApplyCoachCall(s, matchData, callId, rng)
-    if not matchData or matchData.committed or not matchData.awaitingCoachCall then
+    local club = EsportsClub.Ensure(s)
+    if not club or not matchData or club.pendingMatch ~= matchData or not matchData.awaitingCoachCall then
         return matchData
     end
-    local chosen = (callId == "aggro_baron") and "aggro_baron" or "steady_macro"
-    matchData.coachCallUsed = chosen
-    matchData.awaitingCoachCall = false
-    local callBonus = (chosen == "aggro_baron") and 0.10 or 0.06
-    local adjProb = clamp((matchData.winProb or 0.5) + callBonus, 0.14, 0.92)
-    local need = matchData.needWins or 2
-
-    while matchData.pWins < need and matchData.rWins < need do
-        local gNum = #matchData.games + 1
-        local isDecider = (matchData.pWins == need - 1 and matchData.rWins == need - 1)
-        local g = buildOneGame(s, matchData, gNum, adjProb, rng, isDecider)
-        if g.win then matchData.pWins = matchData.pWins + 1 else matchData.rWins = matchData.rWins + 1 end
-        g.scoreAfter = string.format("%d : %d", matchData.pWins, matchData.rWins)
-        matchData.games[#matchData.games + 1] = g
+    for _, choice in ipairs(matchData.coachOptions) do
+        if choice.id == callId then
+            playRound(matchData, choice, rng)
+            State.Bump(s)
+            break
+        end
     end
-    finalizeSeries(matchData, rng)
     return matchData
 end
 
 function EsportsClub.CommitMatch(s, matchData, prefs)
     if not s or not s.p2 or not matchData or matchData.committed then return false, nil end
-    if matchData.awaitingCoachCall then
-        EsportsClub.ApplyCoachCall(s, matchData, "steady_macro", nil)
-    end
+    local club = EsportsClub.Ensure(s)
+    if club.pendingMatch ~= matchData or matchData.awaitingCoachCall or not matchData.mvp then return false, nil end
     matchData.committed = true
+    club.pendingMatch = nil
     local p2 = s.p2
     local ex = p2.expansion
-    local club = EsportsClub.Ensure(s)
     local lg = LEAGUE_BY_ID[matchData.leagueId] or EsportsClub.GetNextLeague(s)
     local leagueName = (lg and lg.name) or matchData.tierName or "职业联赛"
 
@@ -1008,9 +999,7 @@ function EsportsClub.CommitMatch(s, matchData, prefs)
     local formDrain = (matchData.bo == 5) and 16 or 10
     formDrain = math.max(4, formDrain - recLv * 2)
     if matchData.formSave then formDrain = math.max(3, math.floor(formDrain * 0.5)) end
-    if matchData.coachCallUsed == "aggro_baron" and not matchData.won then
-        formDrain = formDrain + 5
-    end
+    formDrain = formDrain + matchData.extraDrain
     club.form = clamp((club.form or 82) - formDrain, 0, 100)
     club.totalSeries = (club.totalSeries or 0) + 1
 

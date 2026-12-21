@@ -1211,7 +1211,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
                 if optsTbl.advanceBoostOrder and gameKey == "boost" then
                     local boostWin = MiniPlayEngine.FindActiveBoostWindow(sNow)
                     if boostWin then
-                        local stepRes = Work.AdvanceBoostOrderOneStep(sNow, boostWin, drop.winBonus or 0.02, GameEngine.rng)
+                        local stepRes = Work.AdvanceBoostOrderOneStep(sNow, boostWin, drop.winBonus or 0.02, GameEngine.rng, optsTbl.isRoundEnd)
                         sess_.orderFinished = stepRes.finished == true
                         sess_.orderLeft = stepRes.leftSlices or 0
                         sess_.orderWinPct = stepRes.winPct or 78

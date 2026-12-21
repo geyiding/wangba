@@ -6,6 +6,7 @@ local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
 local State = require("core/State")
 local Crew = require("phase1/Crew")
+local Studio = require("phase1/Studio")
 local Skills = require("phase1/Skills")
 local Work = require("phase1/Work")
 local PrivateBoss = require("phase1/PrivateBoss")
@@ -176,7 +177,7 @@ local function buildOrderCore(forPhone)
                 local cr = Crew.Ensure(s)
                 local ord = cr and cr.acceptedOrders and cr.acceptedOrders[mi]
                 if not ord then return end
-                local ok = Crew.StartSelfOrder(s, ord.uid)
+                local ok = (ord.status == "running" and ord.runner == "self") or Crew.StartSelfOrder(s, ord.uid)
                 notifyDirty()
                 if ok and callbacksRef.onOpenPcLive then
                     closeOrBack()
@@ -192,7 +193,7 @@ local function buildOrderCore(forPhone)
                 local s = stateRef and stateRef()
                 local cr = Crew.Ensure(s)
                 local ord = cr and cr.acceptedOrders and cr.acceptedOrders[mi]
-                if not ord then return end
+                if not ord or ord.status ~= "waiting" then return end
                 if #(cr.members or {}) == 0 then
                     State.Toast("尚未签约小弟，先自己上机打单")
                     return
@@ -456,13 +457,13 @@ function OrderModal.Refresh()
         for _, o in ipairs(accepted) do
             if o.uid == assignOrderUid_ then ord = o; break end
         end
-        if ord then
-            refs.assignTitle:SetText(string.format("%s · %d分", ord.title, ord.duration))
-            refs.assignPayLbl:SetText(string.format("全款 ¥%d · 押 ¥%d", ord.bossPay, ord.deposit or 0))
-        else
-            refs.assignTitle:SetText("订单已结束")
-            refs.assignPayLbl:SetText("")
+        if not ord or ord.status ~= "waiting" then
+            assignOrderUid_ = nil
+            return OrderModal.Refresh()
         end
+        refs.assignTitle:SetText(string.format("%s · ¥%d", ord.title, ord.bossPay))
+        refs.assignPayLbl:SetText(ord.seriesDay and string.format("三日约 %d/3 · 免押 · 完约奖 ¥%d", ord.seriesDay, ord.bossPay)
+            or string.format("押金 ¥%d · 成单退押", ord.deposit or 0))
         for ai = 1, 6 do
             local row = refs.assignRows[ai]
             local m = members[ai]
@@ -470,13 +471,16 @@ function OrderModal.Refresh()
                 setVis(row.card, true)
                 local wage = Crew.CalcContractWage(m.contractId, ord.bossPay)
                 local net = ord.bossPay - wage
-                local specMatch = (m.specialty == "all" or m.specialty == ord.gameKey)
-                local st = Crew.GetPersonStats(m)
-                row.aAvatar:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"))
-                row.aName:SetText(m.name or "小弟")
-                row.aCut:SetText("留¥" .. net)
-                row.aSub:SetText(string.format("%s · 专%d 技%d 体%d", specMatch and "专精+" or "跨界", st.specScore, st.tech, st.stamina))
+                local speed, chance, training = Crew.DispatchStats(s, m, ord)
+                local mins = math.ceil(ord.duration / speed)
+                local lost = Studio.EstimateAway(s, m, mins)
                 local busy = (m.activeOrder ~= nil) or (m.strike == true)
+                row.aAvatar:SetSource("Textures/" .. (m.portrait or "ui_hd/portraits/buddy_ajie.png"))
+                row.aName:SetText((m.name or "小弟") .. (ord.preferred == m.id and " · 点名" or ""))
+                row.aCut:SetText(busy and "" or ("留¥" .. net))
+                local detail = lost > 0 and ("少挂¥" .. lost) or ("熟练" .. training .. "/5")
+                row.aSub:SetText(busy and (m.strike and "待结工资" or "正在打单")
+                    or string.format("%d%% · %d分 · %s", math.floor(chance * 100 + 0.5), mins, detail))
                 row.aBtn:SetLabel(m.strike and "罢工" or (m.activeOrder and "忙" or "派他"))
                 row.aBtn:SetBtnDisabled(busy)
             else
@@ -537,28 +541,51 @@ function OrderModal.Refresh()
                 local coverSrc = GAME_COVERS[ord.gameKey] or GAME_COVERS.gold
                 mc.mCover:SetSource(coverSrc)
                 local gs = ord.gameShort or ord.gameKey or "代练"
-                mc.mTitle:SetText("[" .. gs .. "] " .. (ord.title or "订单"))
+                mc.mTitle:SetText(ord.seriesDay and string.format("三日约 %d/3 · %s", ord.seriesDay, gs)
+                    or ("[" .. gs .. "] " .. (ord.title or "订单")))
                 mc.mPay:SetText("¥" .. tostring(math.floor(ord.bossPay or 0)))
                 local winPct = calcOrderWinPct(s, ord)
-                mc.mMeta:SetText(string.format("%d分 · 胜率%d%% · 押¥%d",
-                    math.floor(ord.duration or 60), winPct, math.floor(ord.deposit or 0)))
-                if ord.status == "running" then
+                local runner = ord.runner and ord.runner ~= "self" and Crew.GetMember(s, ord.runner)
+                if runner and runner.activeOrder then
+                    local _, p = Crew.DispatchStats(s, runner, runner.activeOrder)
+                    winPct = math.floor(p * 100 + 0.5)
+                end
+                local term = "押¥" .. math.floor(ord.deposit or 0)
+                if ord.seriesDay then
+                    term = ord.preferred == "self" and "点名你" or "免押"
+                    if ord.seriesDay == 3 then term = "奖¥" .. ord.bossPay end
+                end
+                mc.mMeta:SetText(string.format("%d分 · %d%% · %s", math.floor(ord.duration or 60), winPct, term))
+                setVis(mc.bSelf, ord.status ~= "reserved" and not runner)
+                setVis(mc.bCrew, ord.status == "waiting")
+                if ord.status == "reserved" then
+                    local prev = ord.preferred ~= "self" and Crew.GetMember(s, ord.preferred)
+                    mc.mState:SetText(string.format("%02d:%02d 开放", (ord.opensAt // 60) % 24, ord.opensAt % 60))
+                    mc.mState:SetFontColor(UITheme.C.cyan)
+                    mc.mMeta:SetText(string.format("第%d天 · %s", ord.opensAt // 1440, prev and ("点名" .. prev.name) or
+                        (ord.preferred == "self" and "点名你" or "可换人")))
+                    mc.bSelf:SetBtnDisabled(true)
+                    mc.bCrew:SetBtnDisabled(true)
+                elseif ord.status == "running" then
                     local el = math.floor(ord.elapsed or 0)
                     local tot = math.floor(ord.duration or 60)
-                    local who = (ord.runner == "self") and "亲打" or "小弟"
-                    mc.mState:SetText(string.format("%s %d/%d分", who, el, tot))
+                    local who = runner and runner.name or "亲打"
+                    mc.mState:SetText(string.format("%s %d%%", who, math.min(100, math.floor(el * 100 / tot))))
+                    if ord.seriesDay and ord.gameKey == "boost" and ord.runner == "self" then
+                        mc.mMeta:SetText(ord.manualClear and "已通关 · 保单" or (winPct .. "% · 手操通关保单"))
+                    end
                     mc.mState:SetFontColor(UITheme.C.green)
                     mc.bSelf:SetLabel(ord.runner == "self" and "继续" or "运行中")
                     mc.bSelf:SetBtnDisabled(ord.runner ~= "self")
                     mc.bCrew:SetLabel("忙")
                     mc.bCrew:SetBtnDisabled(true)
                 else
-                    local remH = math.max(1, math.floor(((ord.deadlineMin or absMin) - absMin) / 60 + 0.5))
-                    mc.mState:SetText("剩" .. remH .. "h")
+                    local rem = math.max(0, (ord.deadlineMin or absMin) - absMin)
+                    mc.mState:SetText(rem >= 60 and string.format("剩%d时%02d分", rem // 60, rem % 60) or ("剩" .. rem .. "分"))
                     mc.mState:SetFontColor(UITheme.C.amber)
                     mc.bSelf:SetLabel("亲打")
                     mc.bSelf:SetBtnDisabled(false)
-                    mc.bCrew:SetLabel(#members > 0 and "派人" or "无弟")
+                    mc.bCrew:SetLabel("派人")
                     mc.bCrew:SetBtnDisabled(#members == 0)
                 end
             else

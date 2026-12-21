@@ -188,6 +188,11 @@ end
 function Work.CalcOrderWinRate(s, ordOrWin, buddyMatched)
     local p1 = s and s.p1
     if not p1 then return 0.78 end
+    if ordOrWin and ordOrWin.managedByCrewOrder then
+        for _, o in ipairs((p1.crew or {}).acceptedOrders or {}) do
+            if o.uid == ordOrWin.managedByCrewOrder then ordOrWin = o; break end
+        end
+    end
     local gk = (ordOrWin and ordOrWin.gameKey) or "boost"
     local base = (ordOrWin and (ordOrWin.baseWinRate or ordOrWin.boostBaseWinRate)) or 0.78
     local tier = (ordOrWin and (ordOrWin.tier or ordOrWin.boostTier)) or "normal"
@@ -199,6 +204,8 @@ function Work.CalcOrderWinRate(s, ordOrWin, buddyMatched)
         elseif gk == "companion" and p1.gear.headset then gearBonus = 0.05 end
     end
     local buddyWin = buddyMatched and 0.08 or 0
+    if ordOrWin and ordOrWin.preferred == "self" then buddyWin = buddyWin + 0.06 end
+    if ordOrWin and ordOrWin.manualClear then return 1 end
     local eff = Needs.Efficiency(s)
     local seat = Seats.Get(p1.seat)
     local pb = Browser.GetPeripheralBonuses(s)
@@ -224,7 +231,7 @@ function Work.CanOpenWindow(s, key, extraOpts)
     if p1.mustRest then return false, "精力耗尽，请先休息回满" end
     if (p1.strongDaysLeft or 0) > 0 then return false, "正在强哥工作室打工，期满恢复自由" end
     if not p1.pcOnline then return false, "请先刷卡上机开机，再打开游戏" end
-    if (p1.cardBalance or 0) <= 0 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
+    if (p1.cardBalance or 0) <= 0 and Needs.GetSeatCostFactor(s) > 0 and not (p1.nightPass and Clock.IsOvernightWindow(s.minute)) then
         return false, "上网卡余额不足，请先到前台充值"
     end
 
@@ -348,7 +355,7 @@ function Work.GetCompanionTier(fans)
     return { level = 1, label = "新人冷启动", nextFans = 100 }
 end
 
-function Work.GoldPerHour(s)
+function Work.GoldPerHour(s, raidBenchmark)
     local p1 = s.p1
     local seat = Seats.Get(p1.seat)
     local eff = Needs.Efficiency(s)
@@ -360,6 +367,7 @@ function Work.GoldPerHour(s)
     local boomMul = Market.GetGameBoom(s, "gold")
     local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
     local wan = 11.4 * skillFactor * seat.eff * eff * dualMul * rigMul * gearMul * cycleMul * boomMul * Skills.WorkYieldMul(s) * colMul * Needs.PACE_YIELD_MUL
+    if not raidBenchmark then wan = wan * State.FarmingMultiplier("gold", p1.skill.gold) end
     return wan * Market.GetPrice(s, "gold"), wan
 end
 
@@ -996,7 +1004,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         gainSkill(p1, "raid", 1.25, s)
         checkSkillFameMilestone(s, "raid")
 
-        local goldCashH = select(1, Work.GoldPerHour(s)) or 18
+        local goldCashH = select(1, Work.GoldPerHour(s, true)) or 18
         local raidPrice = math.max(0.5, Market.GetPrice(s, "raid"))
         local skillRaidMul = 0.85 + (sk / 100.0) * 0.30
 
@@ -1364,6 +1372,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
         local sk = p1.skill.account or 5
         local colMul = 1.0 + (Collection.GetYieldBonus(s) or 0)
         local basePay = (12.5 + sk * 0.11) * roundMul * seat.eff * eff * rigMul * buddyMul * boomMul * (winEffMul or 1.0) * (0.90 + rng:Next() * 0.20) * colMul * Needs.PACE_YIELD_MUL
+            * State.FarmingMultiplier("account", sk)
         local cashPay = math.floor(basePay + 0.5)
         gainSkill(p1, "account", 0.90, s)
         checkSkillFameMilestone(s, "account")
@@ -1451,7 +1460,7 @@ local function stepOneContext(s, rng, act, win, winEffMul, sameActCount, activeB
     end
 end
 
-function Work.AdvanceBoostOrderOneStep(s, win, winBonus, rng)
+function Work.AdvanceBoostOrderOneStep(s, win, winBonus, rng, clearedLane)
     local p1 = s and s.p1
     if not p1 or not win or win.key ~= "boost" or win._done then
         return { finished = false, leftSlices = 0, winPct = 78 }
@@ -1466,7 +1475,8 @@ function Work.AdvanceBoostOrderOneStep(s, win, winBonus, rng)
                 if cand.uid == win.managedByCrewOrder then ao = cand; break end
             end
         end
-        if ao then
+        if ao and ao.status == "running" and ao.runner == "self" then
+            if ao.seriesDay and clearedLane and (ao.elapsed or 0) < ao.duration then ao.manualClear = true end
             ao.baseWinRate = math.min(0.98, (ao.baseWinRate or 0.78) + bonus)
             win.boostBaseWinRate = ao.baseWinRate
             local dur = ao.duration or 60
@@ -1477,6 +1487,7 @@ function Work.AdvanceBoostOrderOneStep(s, win, winBonus, rng)
             local wp = math.floor(Work.CalcOrderWinRate(s, ao, hasSquad) * 100 + 0.5)
             return { finished = (ao.elapsed >= dur), leftSlices = leftS, winPct = wp }
         end
+        return { finished = true, leftSlices = 0, winPct = 0 }
     end
     win.boostBaseWinRate = math.min(0.98, (win.boostBaseWinRate or 0.78) + bonus)
     p1.boostBaseWinRate = win.boostBaseWinRate
@@ -1528,7 +1539,7 @@ function Work.StepSlice(s, rng, allowRandomEvents)
         local seat = Seats.Get(p1.seat)
         local dlS = getDailyLucky()
         local antiLag = dlS and (dlS.GetModifiers(s).antiLag == true) or false
-        if not seat.lagProne or antiLag then
+        if p1.customRig or not seat.lagProne or antiLag then
             p1.memLoad = 0
             p1.hallLagActive = false
         elseif #wins >= 1 and not p1.hallLagActive then

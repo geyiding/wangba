@@ -10,6 +10,7 @@
 --   * 100% ：独资老板（老王彻底退股，0抽成，独享全额派息分红）
 -- ============================================================================
 local State = require("core/State")
+local Finance = require("phase2/Finance")
 local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
 local GameAlgoService = require("core/GameAlgoService")
@@ -26,9 +27,7 @@ PanDian.PARTNER_SHARE_MIN   = 20      -- ≥20% 准合伙人（一阶段分红+1
 PanDian.MANAGER_SHARE_MIN   = 30      -- ≥30% 晋升网吧管理员（切入第二阶段）
 PanDian.BOSS_SHARE_MIN      = 51      -- > 50% 即 51% 起晋升网吧老板
 PanDian.DIVIDEND_CYCLE_DAYS = 5       -- 每 5 天分红一次
-PanDian.DIVIDEND_PAYOUT_RATE = 0.25   -- 二阶段 5 天累计净留存的 25% 作为分红池
 PanDian.P1_DIVIDEND_POOL    = 24000   -- 一阶段老王代管时每 5 天基准分红池（1%≈¥240，10%≈¥2,400）
-PanDian.P2_DIVIDEND_FLOOR   = 4500    -- 二阶段刚接手期少量保底 5 天分红池
 
 PanDian.INVESTIGATIONS = {
     { key = "ledger",  name = "核查三年账本", cost = 0,  discount = 50000, downCut = 5500,
@@ -243,20 +242,17 @@ function PanDian.EstimateNextDividend(s)
         return est, daysLeft
     end
     local periodNet = math.max(0, pd.dividendPeriodProfit or 0)
-    -- 按当前已完成天数线性外推 5 天累计净留存，再取保底池比较
+    -- 只外推已结算的净利，公账本金不保底派息。
     local elapsed = math.max(1, pd.dividendDays or 0)
     local projPeriod = (pd.dividendDays or 0) > 0 and math.floor(periodNet * (PanDian.DIVIDEND_CYCLE_DAYS / elapsed) + 0.5) or 0
-    local pool = math.max(PanDian.P2_DIVIDEND_FLOOR, math.floor(math.max(periodNet, projPeriod) * PanDian.DIVIDEND_PAYOUT_RATE + 0.5))
-    local est = math.max(100, math.floor(pool * pct / 100 + 0.5))
-    local companyCash = State.GetCompanyCash(s)
-    if companyCash > 0 then est = math.min(est, math.floor(companyCash)) end
-    return est, daysLeft
+    return Finance.Dividend(s, projPeriod), daysLeft
 end
 
 local function enterPhase2AsManager(s)
     local pd = ensurePd(s)
     local p2 = s.p2
     local firstEntry = s.phase ~= 2
+    if firstEntry then require("phase1/PrivateBoss").EndSeriesOnHandover(s) end
     s.phase = 2
     s.chapter = 5
     -- 新接手网吧自带¥30,000收银备用金进入公司公账；旧存档迁移不再重复发放。
@@ -478,9 +474,9 @@ function PanDian.BuyShares(s, pct)
         if pd.sharePct >= 100 then
             State.Toast("恭喜！已 100% 全资买断极速网吧！")
         elseif crossedPartner then
-            State.Toast("持股破20%！晋升准合伙人：分红+15%，30%即可接管！")
+            State.Toast("持股20%：分红+15%，试经营可连订三晚")
         elseif crossedCore then
-            State.Toast("持股破10%！晋升核心股东：网费/包夜全免+效率10%！")
+            State.Toast("持股10%：免网费、效率+10%，股份页可试经营")
         else
             State.Toast(string.format("认购 +%d%% 股份成功（现持股 %d%% · 每5天分红）", buyPct, pd.sharePct))
         end
@@ -606,7 +602,7 @@ function PanDian.OnDayPassed(s, dailyNetProfit, rng)
     pd.lastTickDay = curDay
     pd.dividendDays = (pd.dividendDays or 0) + 1
     if s.phase == 2 then
-        pd.dividendPeriodProfit = (pd.dividendPeriodProfit or 0) + math.max(0, tonumber(dailyNetProfit) or 0)
+        pd.dividendPeriodProfit = (pd.dividendPeriodProfit or 0) + (tonumber(dailyNetProfit) or 0)
     end
 
     if pd.dividendDays < PanDian.DIVIDEND_CYCLE_DAYS then
@@ -614,39 +610,25 @@ function PanDian.OnDayPassed(s, dailyNetProfit, rng)
     end
 
     local pool
-    local minPay = (s.phase == 2) and 100 or 50
     local partnerMul = (s.phase == 1 and pct >= PanDian.PARTNER_SHARE_MIN) and 1.15 or 1.0
     local payout
     if s.phase == 1 then
         local mul = rng and (0.92 + rng:Next() * 0.16) or 1.0
         pool = math.floor(PanDian.P1_DIVIDEND_POOL * mul + 0.5)
-        payout = math.max(minPay, math.floor(pool * pct / 100 * partnerMul + 0.5))
+        payout = math.max(50, math.floor(pool * pct / 100 * partnerMul + 0.5))
     else
-        local periodNet = math.max(0, pd.dividendPeriodProfit or 0)
-        pool = math.max(PanDian.P2_DIVIDEND_FLOOR, math.floor(periodNet * PanDian.DIVIDEND_PAYOUT_RATE + 0.5))
-        payout = math.max(minPay, math.floor(pool * pct / 100 + 0.5))
-        local companyCash = State.GetCompanyCash(s)
-        if companyCash <= 0 then
-            -- 二阶段分红只能由网吧公司公账派发；账上无钱时不能悬空增发个人余额。
-            pd.lastDividendDay = curDay
-            pd.lastDividendAmt = 0
-            pd.dividendDays = 0
-            pd.dividendPeriodProfit = 0
-            State.Toast("本期无可分配公司利润，暂不派发股东分红")
-            State.AddLog(s, string.format("第 %d 日分红暂缓：公司账面无可分配现金", curDay))
-            State.Bump(s)
-            return false, 0
-        end
-        payout = math.min(payout, math.floor(companyCash))
+        payout = Finance.Dividend(s, pd.dividendPeriodProfit)
+        pd.planLocked = false
         if payout <= 0 then
             pd.lastDividendDay = curDay
             pd.lastDividendAmt = 0
             pd.dividendDays = 0
             pd.dividendPeriodProfit = 0
+            State.AddLog(s, Finance.Plan(s).name .. "：本期未派息")
             State.Bump(s)
             return false, 0
         end
-        State.SetCompanyCash(s, companyCash - payout)
+        State.ChargeCompanyCash(s, payout)
     end
 
     s.cash = (s.cash or 0) + payout

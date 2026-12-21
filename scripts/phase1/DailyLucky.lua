@@ -10,6 +10,7 @@ local PanDian = require("phase1/PanDian")
 local Audio = require("core/AudioService")
 
 local DailyLucky = {}
+DailyLucky.SCRATCH_GOAL = 0.68
 
 local floor, min, max = math.floor, math.min, math.max
 
@@ -251,7 +252,32 @@ local function buildScratchPrize(s, dl, rng, forceGrand)
     end
 
     local kindRoll = randFloat(rng)
-    if kindRoll < 0.56 then
+    if kindRoll < 0.72 then
+        if s.phase == 2 then
+            local drinks = kindRoll < 0.36
+            return {
+                tier = "purple", kind = "stock", stockKey = drinks and "drinks" or "noodles",
+                qty = drinks and 100 or 80, title = drinks and "冷饮批发箱" or "夜宵泡面箱",
+                short = drinks and "水吧库存 +100 瓶" or "水吧库存 +80 份",
+                icon = "Textures/ui_hd/reception/" .. (drinks and "rcp_bar_cola.png" or "rcp_bar_noodle.png"),
+            }
+        end
+        if kindRoll < 0.32 then
+            local amount = kindRoll < 0.09 and 50 or (kindRoll < 0.27 and 100 or 200)
+            return {
+                tier = "purple", kind = "recharge", cardGain = amount,
+                title = "网费充值卡", short = "上网卡余额 +¥" .. amount,
+                icon = "Textures/ui_hd/reception/rcp_recharge_" .. amount .. ".png",
+            }
+        end
+        local id = kindRoll < 0.40 and "gpu" or (kindRoll < 0.56 and "keyboard" or "mouse")
+        local cfg = require("phase1/Browser").GetCatalogItem(id)
+        return {
+            tier = id == "gpu" and "gold" or "purple", kind = "gear", gearId = id,
+            title = cfg.shortName, icon = cfg.icon, resale = floor(cfg.baseVal * 0.8),
+            short = id == "gpu" and "已上咸鱼货架 · 可出售" or "已上咸鱼货架 · 可装配",
+        }
+    elseif kindRoll < 0.82 then
         local bPool = (s and s.phase == 2) and P2_BUFF_POOL_KEYS or BUFF_POOL_KEYS
         local bKey = bPool[randInt(rng, 1, #bPool)]
         local bDef = DailyLucky.BUFF_DEFS[bKey]
@@ -266,48 +292,6 @@ local function buildScratchPrize(s, dl, rng, forceGrand)
             short = string.format("%s·奖¥%d+精20", bDef.short, bonusCash),
             icon = bDef.icon,
         }
-    elseif kindRoll < 0.80 then
-        local sub = randInt(rng, 1, 3)
-        if sub == 1 then
-            return {
-                tier = "purple",
-                kind = "vitality",
-                buffId = "iron_liver",
-                enGain = 50,
-                fuGain = 25,
-                moGain = 15,
-                freezeToday = true,
-                title = "元气护体大礼包",
-                short = "精力+50 饱腹+25 三项护体",
-                icon = "Textures/ui_hd/daily/icon_buff_energy.png",
-            }
-        elseif sub == 2 then
-            local cardBonus = scalePhaseCash(s, 60, 0)
-            local cashBonus = (cardBonus == 0) and 680 or 0
-            return {
-                tier = "purple",
-                kind = "supply",
-                cardGain = cardBonus,
-                cash = cashBonus,
-                enGain = 25,
-                grantDiscount = true,
-                title = "补给特惠礼袋",
-                short = (cardBonus > 0) and "卡+¥60·买号券·精力+25" or "现金+¥680·精力+25",
-                icon = "Textures/ui_hd/daily/icon_lucky_ticket.png",
-            }
-        else
-            local cashAmt = scalePhaseCash(s, 128, 780)
-            return {
-                tier = "gold",
-                kind = "antifreeze",
-                buffId = "anti_lag",
-                cash = cashAmt,
-                enGain = 30,
-                title = "清凉极速加速箱",
-                short = string.format("全天免卡顿·¥%d+精30", cashAmt),
-                icon = "Textures/ui_hd/daily/icon_buff_luck.png",
-            }
-        end
     else
         local cashAmt = scalePhaseCash(s, randInt(rng, 98, 228), randInt(rng, 520, 1480))
         return {
@@ -425,6 +409,22 @@ local function applyPrizeReward(s, dl, prize, sourceTag)
     if not s or not prize then return false end
     local msgs = {}
     local enteredPhase2 = false
+    if prize.kind == "gear" then
+        if require("phase1/Browser").GrantScratchGear(s, prize.gearId) then
+            msgs[#msgs + 1] = "已上咸鱼货架"
+        else
+            prize.cash = prize.resale
+            prize.short = (s.phase == 2 and "接手后折现 ¥" or "货架已满 · 折现 ¥") .. prize.cash
+        end
+    elseif prize.kind == "stock" then
+        local stock = s.p2.barStock or {}
+        s.p2.barStock = stock
+        stock[prize.stockKey] = (stock[prize.stockKey] or 0) + prize.qty
+        msgs[#msgs + 1] = prize.short
+    elseif prize.kind == "recharge" and s.phase == 2 then
+        prize.cash, prize.cardGain = prize.cardGain, 0
+        prize.short = "接手后折现 ¥" .. prize.cash
+    end
     if (prize.sharePct or 0) > 0 then
         local ok, info = PanDian.GrantFreeShares(s, prize.sharePct, sourceTag or "早报头奖")
         if ok and info and (info.granted or 0) > 0 then
@@ -485,11 +485,12 @@ local function applyPrizeReward(s, dl, prize, sourceTag)
     end
     Audio.Play((prize.tier == "grand" or prize.tier == "gold") and "wb_grand_bell" or "wb_bigdrop")
     local summary = table.concat(msgs, " ")
-    State.Toast(string.format("%s：%s", prize.title, summary))
+    if prize ~= dl.scratchPrize then State.Toast(string.format("%s：%s", prize.title, summary)) end
     State.AddLog(s, string.format("【%s】%s（%s）", sourceTag or "早报", prize.title, summary))
     dl.history = dl.history or {}
     table.insert(dl.history, 1, { day = s.day or 1, title = prize.title, tier = prize.tier })
     while #dl.history > 10 do table.remove(dl.history) end
+    return enteredPhase2
 end
 
 --- 每天早间 08:00 刷新当日风口、新刮刮卡并结算昨日锦鲤签开奖结果
@@ -505,6 +506,7 @@ function DailyLucky.OnMorning(s, rng)
     dl.lastMorningDay = curDay
     dl.activeBuffs = {}
     dl.scratchProgress = 0
+    dl.scratchMask = nil
     dl.scratchClaimed = false
     dl.scratchedDay = 0
 
@@ -554,13 +556,13 @@ function DailyLucky.ClaimScratch(s, rng)
     local dl = DailyLucky.Ensure(s)
     if not dl then return false end
     if dl.scratchClaimed then return false, "今日刮刮卡已领奖" end
-    if not dl.scratchPrize then
-        DailyLucky.OnMorning(s, rng)
-    end
+    if not dl.scratchPrize or dl.lastMorningDay ~= (s.day or 1)
+        or dl.scratchProgress < DailyLucky.SCRATCH_GOAL then return false, "尚未刮开" end
     local prize = dl.scratchPrize
     dl.scratchClaimed = true
     dl.scratchedDay = s.day or 1
     dl.scratchProgress = 1.0
+    dl.scratchMask = nil
     if prize.tier == "grand" then
         dl.scratchPity = 0
     else

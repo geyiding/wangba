@@ -1,7 +1,7 @@
 -- ============================================================================
 -- tests/test_daily_morning.lua:
 --   1. 网吧每日估值缓涨（第1天参考估值¥100万/谈后¥100万；跨日 +0.08%~+0.15%封顶¥30万；一阶段老股约60%）
---   2. 12 种早报风口 & 刮刮卡真实刮开 API（<58% 不提前开奖，>=58% 触发爆彩+发奖）
+--   2. 12 种早报风口 & 刮刮卡真实刮开 API（达到实际覆盖阈值后发奖）
 --   3. 1% 干股特等奖（直赠 1% 股份，独资后转高额红利）& 全天 Buff 实时影响搬砖/精力/网费/出金/二阶段
 --   4. 锦鲤摇号三联滚筒流程（选号 -> 次日开奖 -> 未中奖池滚雪球 / 3中获1%干股并重置奖池）
 --   5. 存档迁移保留 dailyLucky 与 valuationDrift
@@ -103,7 +103,7 @@ V.atFrame(3, function()
     DailyMorningModal.Open(1)
     V.assert(DailyMorningModal.IsOpen() == true and DailyMorningModal.GetVisualState().tab == 1, "3.1 modal open tab 1")
     local rSmall = DailyMorningModal.ScratchAt(0.25, 0.5, 0.08)
-    V.assert(rSmall > 0 and rSmall < 0.58 and s.dailyLucky.scratchClaimed == false, "3.2 partial scratch < threshold stays unclaimed")
+    V.assert(rSmall > 0 and rSmall < DailyLucky.SCRATCH_GOAL and s.dailyLucky.scratchClaimed == false, "3.2 partial scratch < threshold stays unclaimed")
     for rowY = 0.25, 0.75, 0.25 do
         for colX = 0.15, 0.85, 0.14 do
             DailyMorningModal.ScratchAt(colX, rowY, 0.14)

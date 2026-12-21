@@ -4,6 +4,7 @@
 local State = require("core/State")
 local Clock = require("core/Clock")
 local Games = require("config/Games")
+local Season = require("core/GameSeason")
 local Audio = require("core/AudioService")
 local Skills = require("phase1/Skills")
 local QQBus = require("phase1/QQBus")
@@ -185,9 +186,12 @@ function Market.RollGameBooms(s, rng)
 
     for _, gKey in ipairs(order) do
         local fEntry = fc[gKey]
+        local phase = Season.Match(s, gKey)
         local tier
         if fEntry then
             tier = (fEntry.dir == "down") and "cold" or "hot"
+        elseif phase then
+            tier = phase.tier
         else
             local roll = rng and rng:Next() or 0.5
             if roll < 0.20 then
@@ -209,22 +213,29 @@ function Market.RollGameBooms(s, rng)
     if not hasHotOrUp and #order > 0 then
         local pickIdx = rng and rng:Int(1, #order) or 1
         local pk = order[pickIdx]
-        if not (fc[pk] and fc[pk].dir == "down") then
-            m.gameBooms[pk] = makeBoomEntry("hot", rng)
+        for i = 0, #order - 1 do
+            pk = order[(pickIdx + i - 1) % #order + 1]
+            if not fc[pk] and not Season.Match(s, pk) then
+                m.gameBooms[pk] = makeBoomEntry("hot", rng)
+                break
+            end
         end
     end
     if not hasCold and #order > 1 then
         for _, gKey in ipairs(order) do
-            if m.gameBooms[gKey] and m.gameBooms[gKey].tier == "flat" then
+            if not fc[gKey] and not Season.Match(s, gKey) and m.gameBooms[gKey].tier == "flat" then
                 m.gameBooms[gKey] = makeBoomEntry("cold", rng)
                 hasCold = true
                 break
             end
         end
         if not hasCold then
-            local lastK = order[#order]
-            if not (fc[lastK] and fc[lastK].dir == "up") then
-                m.gameBooms[lastK] = makeBoomEntry("cold", rng)
+            for i = #order, 1, -1 do
+                local key = order[i]
+                if not fc[key] and not Season.Match(s, key) then
+                    m.gameBooms[key] = makeBoomEntry("cold", rng)
+                    break
+                end
             end
         end
     end
@@ -249,6 +260,15 @@ function Market.GetGameHeatSummary(s, gameKey)
         local rateRatio = curPrice / math.max(0.1, baseRate)
         local combined = math.floor(boomMul * rateRatio * 100 + 0.5) / 100
         local pct = math.floor((combined - 1.0) * 100 + 0.5)
+        local phase = Season.Match(s, gameKey)
+        if phase then
+            return {
+                combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
+                tag = string.format("%s%+d%%", phase.name, pct),
+                tone = pct >= 25 and "gold" or pct >= 5 and "green" or pct <= -5 and "red" or "cyan",
+                detailText = string.format("%s · 单价%.2fx · 汇价¥%.2f · 综合%+d%%", phase.name, boomMul, curPrice, pct),
+            }
+        end
         if boomMul >= 1.12 and rateRatio >= 1.15 then
             return {
                 combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
@@ -261,29 +281,29 @@ function Market.GetGameHeatSummary(s, gameKey)
                 tag = "双重冰点", tone = "red",
                 detailText = string.format("单价%.2fx × 汇价¥%.2f = 综合%d%%（暂避）", boomMul, curPrice, pct),
             }
-        elseif combined >= 1.25 or boomMul >= 1.25 then
+        elseif combined >= 1.25 then
             return {
                 combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
-                tag = string.format("红利+%d%%", math.max(10, pct)), tone = "gold",
+                tag = string.format("红利+%d%%", pct), tone = "gold",
                 detailText = string.format("单价%.2fx · 汇价¥%.2f · 综合+%d%%", boomMul, curPrice, pct),
             }
-        elseif combined >= 1.10 or boomMul >= 1.10 then
+        elseif combined >= 1.10 then
             return {
                 combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
-                tag = string.format("走强+%d%%", math.max(6, pct)), tone = "green",
-                detailText = string.format("单价%.2fx · 汇价¥%.2f（%s）", boomMul, curPrice, boomLabel),
+                tag = string.format("走强+%d%%", pct), tone = "green",
+                detailText = string.format("单价%.2fx · 汇价¥%.2f · 综合%+d%%", boomMul, curPrice, pct),
             }
-        elseif combined <= 0.86 or boomMul <= 0.86 then
+        elseif combined <= 0.90 then
             return {
                 combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
-                tag = string.format("回落%d%%", math.min(-8, pct)), tone = "red",
-                detailText = string.format("单价%.2fx · 汇价¥%.2f（%s）", boomMul, curPrice, boomLabel),
+                tag = string.format("回落%d%%", pct), tone = "red",
+                detailText = string.format("单价%.2fx · 汇价¥%.2f · 综合%+d%%", boomMul, curPrice, pct),
             }
         else
             return {
                 combinedMul = combined, boomMul = boomMul, rateRatio = rateRatio,
                 tag = "平稳", tone = "cyan",
-                detailText = string.format("单价%.2fx · 汇价¥%.2f（平稳）", boomMul, curPrice),
+                detailText = string.format("单价%.2fx · 汇价¥%.2f · 综合%+d%%", boomMul, curPrice, pct),
             }
         end
     else
@@ -349,6 +369,9 @@ function Market.RollDailyPrice(s, rng)
             end
         end
 
+        -- 版本只改变买卖压力，保留意外波动和已采纳的论坛情报。
+        local phase = Season.Match(s, meta.gameKey)
+        if phase and not fEntry then noise = noise + baseRate * phase.drift end
         local lo = meta.rateMin or 0.50
         local hi = meta.rateMax or 2.80
         local nextP = math.max(lo, math.min(hi, cur + pull + noise))

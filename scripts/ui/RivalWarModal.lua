@@ -8,6 +8,7 @@ local State = require("core/State")
 local P2Data = require("config/Phase2Data")
 local Competitor = require("phase2/Competitor")
 local Audio = require("core/AudioService")
+local RegularsPanel = require("ui/RegularsPanel")
 
 local RivalWarModal = {}
 
@@ -36,6 +37,19 @@ function RivalWarModal.Build(onDirty)
         onClick = function() Audio.Play("wb_click"); RivalWarModal.Close() end,
     }
 
+    refs.booking = RegularsPanel.Build(function() return GameEngine.state end, function()
+        refs.booking.root:SetVisible(false)
+        refs.war:SetVisible(true)
+        RivalWarModal.Refresh()
+    end, "星耀商战", RivalWarModal.Close)
+    refs.bookingBtn = UITheme.Button {
+        text = "熟客留座", variant = "cyan", width = "100%", height = 34, fontSize = 12,
+        onClick = function()
+            Audio.Play("wb_click")
+            refs.war:SetVisible(false)
+            refs.booking.open()
+        end,
+    }
     local heroStage = UI.Panel {
         width = "100%", height = 140, padding = 8, gap = 8,
         flexDirection = "row", alignItems = "center",
@@ -56,11 +70,11 @@ function RivalWarModal.Build(onDirty)
                     UI.Column {
                         width = "100%", gap = 4,
                         children = {
-                            UI.Label { text = "对门连锁电竞馆", fontSize = 12, color = UITheme.C.textSub },
                             refs.threatLbl,
                             refs.statusLbl,
                         },
                     },
+                    refs.bookingBtn,
                 },
             },
         },
@@ -96,15 +110,20 @@ function RivalWarModal.Build(onDirty)
         }
     end
 
+    refs.war = UI.Column {
+        width = "100%", gap = 8, children = {
+            heroStage,
+            UI.Row { width = "100%", gap = 6, children = rows[1] },
+            UI.Row { width = "100%", gap = 6, children = rows[2] },
+        },
+    }
     local card = UI.Panel {
         width = 344, padding = 8, gap = 8, flexDirection = "column",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         onClick = function() end,
         children = {
             UITheme.NineSlice { preset = "panel" },
-            heroStage,
-            UI.Row { width = "100%", gap = 6, children = rows[1] },
-            UI.Row { width = "100%", gap = 6, children = rows[2] },
+            refs.war, refs.booking.root,
         },
     }
 
@@ -123,9 +142,13 @@ end
 function RivalWarModal.Refresh()
     local s = GameEngine.state
     if not s or s.phase ~= 2 or not overlay_ then return end
+    if refs.booking.root:IsVisible() then refs.booking.refresh(s); return end
     local snap = Competitor.GetSnapshot(s)
     local comp = (s.p2 and s.p2.competitor) or {}
     local actedToday = ((comp.actionDay or 0) == (s.day or 1))
+    local ajie = Competitor.Target(s, "ajie")
+    local dapeng = Competitor.Target(s, "dapeng")
+    refs.bookingBtn:SetLabel((ajie or dapeng) and "留座到店算击退" or "熟客留座")
     local lockedBeforeCh7 = ((s.chapter or 5) < 7) and (not snap.active) and (not snap.acquired)
     if snap.acquired then
         if refs.threatLbl then
@@ -146,8 +169,8 @@ function RivalWarModal.Refresh()
             refs.threatLbl:SetText(string.format("威胁 %d/100 · 击退 %d/3 次", snap.threat, snap.countered))
             refs.threatLbl:SetFontColor(snap.threat <= 25 and UITheme.C.green or UITheme.C.gold)
         end
-        local pw = snap.priceWarDays > 0 and ("价格战" .. snap.priceWarDays .. "天") or "无价格战"
-        local rv = snap.reviewAttackDays > 0 and ("水军" .. snap.reviewAttackDays .. "天") or "无水军"
+        local pw = snap.priceWarDays > 0 and ("阿杰·低价" .. snap.priceWarDays .. "天") or "无价格战"
+        local rv = snap.reviewAttackDays > 0 and ("大鹏·差评" .. snap.reviewAttackDays .. "天") or "无水军"
         if refs.statusLbl then refs.statusLbl:SetText(pw .. " · " .. rv) end
     end
 
@@ -172,10 +195,13 @@ function RivalWarModal.Refresh()
     end
 end
 
-function RivalWarModal.Open()
+function RivalWarModal.Open(showBooking)
     local s = GameEngine.state
     if not s or s.phase ~= 2 then return end
     isOpen_ = true
+    local booking = showBooking == true or (s.chapter < 7 and not s.p2.competitor.active) or s.p2.competitor.acquired
+    refs.war:SetVisible(not booking)
+    if booking then refs.booking.open() else refs.booking.root:SetVisible(false) end
     if overlay_ then overlay_:SetVisible(true) end
     RivalWarModal.Refresh()
 end

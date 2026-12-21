@@ -140,7 +140,7 @@ local function atomicWriteJson(path, tbl)
         if verifyTxt and verifyTxt ~= "" then
             local okDec, _ = pcall(cjson.decode, verifyTxt)
             if okDec and writeText(path, jsonStr) then
-                if fileSystem and fileSystem.Delete and fileSystem:FileExists(tmpPath) then
+                if not fsOverride and fileSystem and fileSystem.Delete and fileSystem:FileExists(tmpPath) then
                     pcall(function() fileSystem:Delete(tmpPath) end)
                 end
                 return true
@@ -296,13 +296,19 @@ function SaveService.Update(dt, gameState, canAutoSave)
     end
 end
 
+-- 局间等不可回退的操作立即写本地，云端仍由 MarkDirty 合并上传。
+function SaveService.CheckpointLocal(gameState)
+    if not gameState then return end
+    dirtyLocalCooldown_ = 0
+    SaveService.MarkDirty(gameState)
+end
+
 function SaveService.MarkDirty(gameState, urgentCloud)
     if not gameState then return end
     dirtyLocal_ = true
     if urgentCloud or dirtyLocalCooldown_ <= 0 then
-        dirtyLocal_ = false
         dirtyLocalCooldown_ = 2.0
-        SaveService.SaveLocal(gameState)
+        dirtyLocal_ = not SaveService.SaveLocal(gameState)
     end
     dirtyCloud_ = true
     if urgentCloud then

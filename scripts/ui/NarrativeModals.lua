@@ -1783,21 +1783,23 @@ function NarrativeModals.OpenDailyReport(rep)
     end
 
     local divLine = ((rep.dividendPaid or 0) > 0)
-        and string.format("5日分红到账：+¥%d（公账→个人）", rep.dividendPaid)
-        or string.format("5日分红倒计时：还剩 %d 天", rep.dividendDaysLeft or 5)
+        and string.format("分红 +¥%d", rep.dividendPaid)
+        or string.format("距分红 %d 天", rep.dividendDaysLeft or 5)
+    if rep.managerPay then divLine = "绩效 +¥" .. rep.managerPay .. "  |  " .. divLine end
     local txt = string.format(
-        "【第 %d 天营业结算】\n" ..
+        "%s\n" ..
         "机位收入：+¥%d  |  水吧收入：+¥%d\n" ..
         "其他/扩张收入：+¥%d  |  会员充值预收：¥%d\n" ..
         "运营成本：-¥%d（含老王股权分成 ¥%d）\n" ..
         "今日净留存：%s¥%d\n" ..
-        "--------------------------\n" ..
+        "%s\n" ..
         "当前持股：%d%%  |  %s\n" ..
-        "接待客流：%d 人  |  嫌贵走掉：%d 人\n" ..
+        "接待客流：%d 人  |  未入座：%d 人\n" ..
         "会员余额（负债）：¥%d  |  公账：¥%d\n" ..
         "个人现金：¥%d  |  店铺星级：%.2f★（%+.2f★）",
-        rep.cafeDay or 1, rep.revSeat, rep.revBar, rep.revOther, rep.revRecharge,
+        rep.rushNote or string.format("【第 %d 天营业结算】", rep.cafeDay or 1), rep.revSeat, rep.revBar, rep.revOther, rep.revRecharge,
         rep.totalCost, rep.ownerCut or 0, rep.netProfit >= 0 and "+" or "", rep.netProfit,
+        rep.regularNote or "--------------------------",
         rep.sharePct or (s.pandian and s.pandian.sharePct) or 100, divLine,
         rep.guests, rep.walkedAway, rep.memberLiability, math.floor(State.GetCompanyCash(s)), math.floor(s.cash or 0), rep.rep, rep.repDelta or 0
     )
@@ -2039,12 +2041,13 @@ function NarrativeModals.OpenOrderResult(res)
     ordRefs.title:SetFontColor(isWin and UITheme.C.gold or UITheme.C.red)
     if ordRefs.stamp then ordRefs.stamp:SetKind(isWin and "ok" or "warn") end
     ordRefs.orderTitle:SetText(res.title or "农药峡谷急单")
-    ordRefs.tierTag:SetText(tierTag)
+    ordRefs.tierTag:SetText(res.seriesDay and ("三日约 " .. res.seriesDay .. "/3") or tierTag)
     ordRefs.tierTag:SetFontColor(isWin and UITheme.C.gold or UITheme.C.red)
 
     if isWin then
-        ordRefs.row1Lbl:SetText("退还押金")
-        ordRefs.row1Val:SetText("+¥" .. tostring(dep))
+        local bonus = res.seriesBonus or 0
+        ordRefs.row1Lbl:SetText(bonus > 0 and "完约尾款" or "退还押金")
+        ordRefs.row1Val:SetText("+¥" .. tostring(bonus > 0 and bonus or dep))
         ordRefs.row1Val:SetFontColor(UITheme.C.cyan)
         ordRefs.row2Lbl:SetText("完单佣金")
         ordRefs.row2Val:SetText("+¥" .. tostring(rew))
