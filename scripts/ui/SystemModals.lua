@@ -7,6 +7,7 @@ local UITheme = require("ui/UITheme")
 local SaveService = require("core/SaveService")
 local Audio = require("core/AudioService")
 local UpdateNotes = require("data/UpdateNotes")
+local GameVersion = require("data/GameVersion")
 local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 
@@ -482,6 +483,11 @@ function SystemModals.BuildAll(onChanged)
                         children = {
                             UITheme.HDImage { src = "Textures/ui_hd/icons/settings.png", width = 22, height = 22, flexShrink = 0 },
                             UI.Label { text = "总设置", fontSize = 18, fontWeight = "bold", color = UITheme.C.gold, flexGrow = 1, flexBasis = 0, minWidth = 0 },
+                            UI.Label {
+                                text = string.format("v%s · %s", GameVersion.VERSION, GameVersion.BUILD),
+                                fontSize = 11, fontWeight = "bold", color = UITheme.C.textDim,
+                                whiteSpace = "nowrap", flexShrink = 0,
+                            },
                             UITheme.Button { text = "×", variant = "slate", accent = "cyan", width = 32, height = 32, fontSize = 16, paddingHorizontal = 0, onClick = function() settingsOverlay:SetVisible(false) end },
                         },
                     },
@@ -546,6 +552,11 @@ function SystemModals.BuildAll(onChanged)
                                     -- 4. 更新公告 & 返回标题 & 重置游戏
                                     UI.Row { width = "100%", gap = 10, overflow = "visible", children = { notesBtnWrap, sRefs.returnTitleBtn } },
                                     sRefs.resetGameBtn,
+                                    UI.Label {
+                                        text = string.format("当前版本：v%s（build %s）", GameVersion.VERSION, GameVersion.BUILD),
+                                        fontSize = 11, fontWeight = "bold", color = UITheme.C.cyan,
+                                        width = "100%", whiteSpace = "normal", paddingTop = 2,
+                                    },
                                     UI.Label {
                                         text = "游戏沟通欢迎入群852010189。如果觉得游戏还不错或者有问题需要反馈请帮忙游戏给个评价，我看到会第一时间回复和优化。", -- @ui-gate: allow
                                         fontSize = 11, fontWeight = "normal", color = UITheme.C.textDim,
