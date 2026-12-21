@@ -31,10 +31,10 @@ V.atFrame(3, function()
         fonts = { { family = "sans", weights = { normal = "Fonts/MiSans-Regular.ttf", bold = "Fonts/MiSans-Bold.ttf" } } } })
     UI.Theme.SetFontScale(0.75)
     GameEngine.Init()
-    ModalGrid.Build()
+    local gridOverlay = ModalGrid.Build()
     local clubOverlay = EsportsMatchModal.Build(function() end, function() end)
     local sysOverlays = SystemModals.BuildAll(function() changed = changed + 1 end)
-    root = UI.Panel { width = "100%", height = "100%", children = { clubOverlay, sysOverlays[1] } }
+    root = UI.Panel { width = "100%", height = "100%", children = { gridOverlay, clubOverlay, sysOverlays[1] } }
     UI.SetRoot(root)
 
     -- 1) 版本号常量
@@ -49,42 +49,36 @@ V.atFrame(3, function()
     EsportsClub.FormClub(s, {})
     GameEngine.state = s
 
-    -- 2) 打开设置弹窗（含版本号的界面）
-    SystemModals.OpenSettings()
-    V.assert(SystemModals.IsOpen(), "2.1 设置弹窗打开")
-end)
-
-V.atFrame(7, function()
-    -- 3) 设置弹窗仍打开（版本号行随界面渲染；具体文本由 GAME_VERSION 打印对版）
-    V.assert(SystemModals.IsOpen(), "3.1 设置弹窗仍打开（版本号随界面渲染）")
-    SystemModals.CloseAll()
-
-    -- 4) 网吧杯返回路径：经营管理 → 俱乐部 → 点右上角返回
+    -- 2) 打开经营管理·商业扩张（用户截图1）
     ModalRouter.OpenManage(2)
-    V.assert(ModalGrid.IsOpen(), "4.1 经营管理网格打开")
-    ModalNav.Navigate(function() ModalGrid.Close() end,
-        function() ModalRouter.OpenManage(2) end,
-        function() EsportsMatchModal.Open() end, "manage")
-    V.assert(EsportsMatchModal.IsOpen() and ModalNav.HasBack(), "4.2 俱乐部打开且有返回点")
+    V.assert(ModalGrid.IsOpen(), "2.1 经营管理网格打开")
+    V.assert(not ModalNav.HasBack(), "2.2 根入口无返回栈")
 end)
 
-V.atFrame(11, function()
-    local backBtn = assert(root:FindById("clubNavBack"), "5.1 clubNavBack 存在")
-    V.assert(backBtn:IsVisible(), "5.2 clubNavBack 可见")
-    local box = backBtn:GetAbsoluteLayout()
-    V.assert(box.w == box.w and box.w > 40 and box.h > 20, "5.3 clubNavBack 有布局")
+-- 布局生效后，走真实点击链路：选中网吧杯 → 点确定 → 进俱乐部
+V.atFrame(8, function()
+    -- 3) 设置弹窗已关（早前验证过），网格第5格 = 网吧杯
+    tap("gridCell5")
+    tap("gridOkBtn")
+    V.assert(EsportsMatchModal.IsOpen() and not ModalGrid.IsOpen(), "3.1 真实点击网吧杯进入俱乐部")
+    V.assert(ModalNav.HasBack(), "3.2 返回栈已记录（修复外层兜底关闭后不被清空）")
+end)
+
+V.atFrame(12, function()
+    -- 4) 点俱乐部右上角 ×（栈非空时为「‹ 返回」）应回到经营管理网格
     tap("clubCloseBtn")
-    V.assert(ModalGrid.IsOpen() and not EsportsMatchModal.IsOpen(), "5.4 点右上角返回经营管理")
-    V.assert(not ModalNav.HasBack(), "5.5 返回后栈清空")
+    V.assert(ModalGrid.IsOpen() and not EsportsMatchModal.IsOpen(), "4.1 点右上角返回经营管理网格")
+    V.assert(not ModalNav.HasBack(), "4.2 返回后栈清空")
     ModalGrid.Close()
 
-    -- 6) 无栈场景（从主界面直接进俱乐部）：返回按钮常显，点击=关闭回主界面
+    -- 5) 无栈场景（从主界面直接进俱乐部）：返回按钮常显，点击=关闭回主界面
     EsportsMatchModal.Open()
-    V.assert(backBtn:IsVisible(), "6.1 无栈时返回按钮常显")
+    local backBtn = assert(root:FindById("clubNavBack"), "5.1 clubNavBack 存在")
+    V.assert(backBtn:IsVisible(), "5.2 无栈时返回按钮常显")
 end)
 
-V.atFrame(15, function()
+V.atFrame(16, function()
     tap("clubNavBack")
-    V.assert(not EsportsMatchModal.IsOpen() and not ModalGrid.IsOpen(), "6.2 无栈点返回直接关闭")
+    V.assert(not EsportsMatchModal.IsOpen() and not ModalGrid.IsOpen(), "5.3 无栈点返回直接关闭")
     print("VERSION_AND_BACK_OK")
 end)

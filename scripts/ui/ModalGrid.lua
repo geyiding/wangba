@@ -291,6 +291,7 @@ function ModalGrid.Build()
             local img = GridCellArt {}
             local cObj = { _empty = false }
             local cell = UI.Panel {
+                id = "gridCell" .. idx,
                 flexGrow = 1, flexBasis = 0, flexShrink = 1, minWidth = 0, height = 96, padding = 0,
                 borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "hidden",
                 transition = "scale 0.08s easeOut",
@@ -321,19 +322,27 @@ function ModalGrid.Build()
     refs.detDesc = UI.Label { text = "", fontSize = 13, color = UITheme.C.textSub, lineHeight = 1.30, width = "100%", flexGrow = 1, whiteSpace = "normal", overflow = "hidden" }
 
     refs.secBtn = UITheme.Button {
+        id = "gridSecBtn",
         text = "关闭", variant = "slate", flexGrow = 1, flexBasis = 0, height = 38, fontSize = 14,
         onClick = function()
             Audio.Play("wb_click")
             if curSpec and curSpec.onSecondary then
                 local items = getActiveItems()
                 local keep = curSpec.onSecondary(curSel, items[curSel], curTabIdx)
-                if keep then refreshModal() else ModalGrid.Close() end
+                if keep then
+                    refreshModal()
+                elseif not ModalGrid.IsOpen() then
+                    return -- onSecondary 内部已完成跳转，勿再兜底关闭
+                else
+                    ModalGrid.Close()
+                end
             else
                 ModalGrid.Close()
             end
         end,
     }
     refs.okBtn = UITheme.Button {
+        id = "gridOkBtn",
         text = "确定", variant = "gold", flexGrow = 1.6, flexBasis = 0, height = 38, fontSize = 14,
         onClick = function()
             local items = getActiveItems()
@@ -342,6 +351,8 @@ function ModalGrid.Build()
             local keep = curSpec.onConfirm(curSel, sel, curTabIdx)
             if keep then
                 refreshModal()
+            elseif not ModalGrid.IsOpen() then
+                return -- onConfirm 内部已完成关闭/跳转（返回栈已记录），勿再兜底关闭
             else
                 ModalGrid.Close()
             end
