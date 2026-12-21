@@ -222,7 +222,9 @@ local function handleScratchDrag(self, wx, wy, spawnFx)
 end
 
 function ScratchCanvas:OnPointerDown(event)
-    if not event or pointerDown_ or (event.pointerType == "mouse" and (event.button or 0) ~= 0) then return end
+    if not event or pointerDown_ then return end
+    -- 鼠标只响应主键（MOUSEB_LEFT 运行时为 1，不能用 0 代替）；触摸/触控笔直接通过。
+    if event.pointerType == "mouse" and event.button ~= nil and event.button ~= MOUSEB_LEFT then return end
     activePointer_ = event.pointerId or 0
     pointerDown_ = true
     lastScratchX_, lastScratchY_ = nil, nil
