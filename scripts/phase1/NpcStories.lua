@@ -410,7 +410,10 @@ function NpcStories.BuildEpilogue(s)
 
     -- 6. 莉莉
     local gf = s.p1 and s.p1.girlfriend
-    if gf and not gf.brokenUp and (gf.trust or 0) >= 80 then
+    local sketch = require("phase1/LilyBook").Epilogue(gf)
+    if sketch then
+        lines[#lines + 1] = "• "..sketch
+    elseif gf and not gf.brokenUp and (gf.trust or 0) >= 80 then
         lines[#lines + 1] = "• 莉莉：陪你从网吧走来，成了店里老板娘。"
     elseif gf and not gf.brokenUp then
         lines[#lines + 1] = "• 莉莉：总爱挽着你巡店，吧台常备两杯奶茶。"

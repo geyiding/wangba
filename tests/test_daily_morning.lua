@@ -122,7 +122,7 @@ V.atFrame(3, function()
     local pool0 = s.dailyLucky.jackpotPool or 3000
     DailyLucky.OnMorning(s, GameEngine.rng)
     V.assert(s.dailyLucky.todayDraw ~= nil and s.dailyLucky.todayDraw.claimed == false, "4.2 day 8 generated todayDraw")
-    -- 强制模拟未中头奖分支 -> 奖池涨 +1500
+    -- 强制模拟未中头奖分支 -> 奖池涨 +400
     s.dailyLucky.todayDraw.matches = 1
     s.dailyLucky.todayDraw.drawDigits = { 3, 1, 2 }
     s.dailyLucky.todayDraw.prize = { tier = "purple", kind = "buff", buffId = "vip_free_net", cash = 90, enGain = 20, title = "单码中签", short = "免网费" }
@@ -130,7 +130,7 @@ V.atFrame(3, function()
     DailyMorningModal.SpinDraw()
     V.assert(DailyMorningModal.GetVisualState().drawSpinning == true, "4.3 drum spin started")
     for _ = 1, 60 do DailyMorningModal.Tick(0.05) end
-    V.assert(s.dailyLucky.todayDraw.claimed == true and s.dailyLucky.jackpotPool == pool0 + 1500, "4.4 draw finished & pool grew")
+    V.assert(s.dailyLucky.todayDraw.claimed == true and s.dailyLucky.jackpotPool == pool0 + 400, "4.4 draw finished & pool grew")
     DailyMorningModal.Close()
 
     -- 强制 3 码命中头奖分支 -> 送 1% 干股 + 奖金 + 重置奖池

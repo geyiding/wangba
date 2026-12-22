@@ -1,6 +1,5 @@
 -- ============================================================================
--- Girlfriend: 女友「莉莉」粘人情感线核心引擎（零惩罚 · 纯加成三角平衡）
---   * 恋爱期间：每天 2~3 次小需求（总耗约 20 精）换取高心情+甜蜜加成与幻想 CG
+-- 莉莉的聊天、手绘本和约会。连载消息不倒计时，读档后从上次选择接着聊。
 --   * 分手状态：无惩罚，心情数值定格不再波动/加成，随时可消耗更高精力复合
 -- ============================================================================
 local State = require("core/State")
@@ -9,7 +8,9 @@ local QQBus = require("phase1/QQBus")
 local Audio = require("core/AudioService")
 local Data = require("config/GirlfriendData")
 
-local Girlfriend = {}
+local Save = require("core/SaveService")
+local Book = require("phase1/LilyBook")
+local Girlfriend = { Book=Book }
 
 local MAX_LOGS = 18
 local CG_CYCLE = { "shopping", "dinner", "tease" }
@@ -71,10 +72,7 @@ function Girlfriend.Ensure(s)
             firedSlots = {},
             activeReq = nil,
             unread = false,
-            logs = {
-                { from = "npc", text = "刚买好双倍波波，记得早点下机" },
-                { from = "npc", img = Data.SELFIES.selfie_01.img, cap = Data.SELFIES.selfie_01.cap },
-            },
+            logs = {},
             album = { "selfie_01" },
             totalDone = 0,
             reqCursor = 0,
@@ -99,6 +97,7 @@ function Girlfriend.Ensure(s)
     gf.album = gf.album or { "selfie_01" }
     gf.totalDone = math.max(0, math.floor(tonumber(gf.totalDone) or 0))
     gf.reqCursor = math.max(0, math.floor(tonumber(gf.reqCursor) or 0))
+    Book.Ensure(gf)
     trimLogs(gf)
     return gf
 end
@@ -135,6 +134,7 @@ function Girlfriend.FindRequest(reqId)
 end
 
 local function spawnNextRequest(s, gf, slotKey, rng)
+    local byPlayer=slotKey=="date"
     local curDay = math.max(1, math.floor(s.day or 1))
     local curAbsMin = (curDay - 1) * 1440 + (s.minute or 0)
     local m = (s.minute or 0) % 1440
@@ -145,7 +145,10 @@ local function spawnNextRequest(s, gf, slotKey, rng)
     for _, r in ipairs(Data.REQUESTS) do
         local okTrust = trust >= (r.minTrust or 0)
         local okTime = (not r.nightOnly) or isNight
-        if okTrust and okTime then
+        local suitable=(r.id~="req_home_dinner" or s.p1.hasHome)
+            and (r.id~="req_morning_park" or m<12*60)
+            and (r.id~="req_midnight_soup" or isNight)
+        if okTrust and okTime and suitable and r.id~=gf.lastDate then
             pool[#pool + 1] = r
         end
     end
@@ -158,29 +161,24 @@ local function spawnNextRequest(s, gf, slotKey, rng)
     local offset = (rng and rng.Next) and math.floor(rng:Next() * 2) or 0
     local idx = ((gf.reqCursor - 1 + offset) % n) + 1
     local req = pool[idx] or pool[1]
+    gf.lastDate=req.id
     gf.firedSlots[tostring(slotKey)] = true
     gf.todaySpawned = (gf.todaySpawned or 0) + 1
     gf.activeReq = {
-        id = req.id,
-        short = req.short,
-        enCost = req.enCost,
-        enGain = req.enGain or 0,
-        trustGain = req.trustGain,
-        trustLoss = req.trustLoss,
-        moodGain = req.moodGain,
+        id = req.id, short = req.short, byPlayer=byPlayer,
+        enCost = req.enCost, enGain = req.enGain or 0,
+        trustGain = req.trustGain, trustLoss = req.trustLoss, moodGain = req.moodGain,
         expireAbsMin = curAbsMin + Data.EXPIRE_MINUTES,
     }
-    gf.unread = true
+    gf.unread = not byPlayer
+    if byPlayer then pushLog(gf,{from="me",text="今天想见你。咱俩去哪儿？"}) end
     pushLog(gf, { from = "npc", text = req.ask })
     local sf = req.selfieId and Data.SELFIES[req.selfieId] or nil
-    if sf then
+    if sf and not Girlfriend.HasAlbumItem(s,sf.id) then
         pushLog(gf, { from = "npc", img = sf.img, cap = sf.cap })
         unlockAlbum(gf, sf.id)
     end
-    State.runtime.pendingLilyNotice = {
-        title = "莉莉发来消息",
-        sub = req.short,
-    }
+    if not byPlayer then State.runtime.pendingLilyNotice = {title="莉莉约你见面",sub=req.short} end
     State.Bump(s)
     return req
 end
@@ -191,9 +189,64 @@ function Girlfriend.OnNewDay(s, rng)
     gf.day = math.max(1, math.floor(s.day or 1))
     gf.todayDone = 0
     gf.todaySpawned = 0
+    if gf.activeReq and gf.activeReq.byPlayer then gf.activeReq=nil end
     gf.todayReconcile = 0
     gf.todayChat = 0
     gf.firedSlots = {}
+end
+
+function Girlfriend.BeginStory(s,notify)
+    if not s or s.phase~=1 then return false end
+    local gf=Girlfriend.Ensure(s)
+    if not gf then return false end
+    if gf.day~=s.day then Girlfriend.OnNewDay(s) end
+    local page,lines=Book.Start(s,gf)
+    if not page then return false end
+    for _,line in ipairs(lines) do pushLog(gf,line) end
+    if page.photo then unlockAlbum(gf,page.photo) end
+    gf.unread=notify==true
+    if notify then
+        State.runtime.pendingLilyNotice={title=page.title,sub=gf.sketchbook.current.opening}
+    end
+    State.Bump(s)
+    Save.MarkDirty(s)
+    return true
+end
+
+function Girlfriend.ReplyStory(s,pageNo,turn,choice)
+    local gf=Girlfriend.Ensure(s)
+    if not gf then return false end
+    if gf.day~=s.day then Girlfriend.OnNewDay(s) end
+    local reply=Book.Reply(s,gf,pageNo,turn,choice)
+    if not reply then return false end
+    gf.unread=false
+    State.runtime.pendingLilyNotice=nil
+    pushLog(gf,{from="me",text=reply.mine})
+    pushLog(gf,{from="npc",text=reply.answer})
+    if reply.finished then
+        local oldTrust,oldMood=gf.trust,s.p1.st.mo
+        gf.trust=State.Clamp(oldTrust+3)
+        s.p1.st.mo=State.Clamp(oldMood+8)
+        gf.todayDone=gf.todayDone+1
+        gf.totalDone=gf.totalDone+1
+        QQBus.RecordPlayerContact(s,"gf:lily")
+        State.AddDailyStat(s,"lilyDone",1)
+        State.AddLog(s,"和莉莉画完了《"..reply.title.."》")
+        local notice="这一页已存入手绘本"
+        if pageNo==Book.count then
+            notice="《"..Book.Title(gf).."》画完了"
+        else
+            local trustGain=math.floor(gf.trust-oldTrust)
+            local moodGain=math.floor(s.p1.st.mo-oldMood)
+            if trustGain>0 then notice=notice.." · 好感+"..trustGain end
+            if moodGain>0 then notice=notice.." · 心情+"..moodGain end
+        end
+        State.Toast(notice)
+    end
+    State.Bump(s)
+    Save.MarkDirty(s)
+    Audio.Play(reply.retry and "wb_alert" or "wb_click")
+    return true,reply
 end
 
 function Girlfriend.TickMinute(s, rng)
@@ -215,22 +268,16 @@ function Girlfriend.TickMinute(s, rng)
         return
     end
 
-    if gf.brokenUp or gf.activeReq or s.p1.sleeping or (gf.todaySpawned or 0) >= 3 then
-        return
-    end
-
+    if gf.brokenUp or gf.activeReq or s.p1.sleeping or gf.sketchbook.current then return end
     local m = (s.minute or 0) % 1440
-    -- 首日 19:00 也触发一次初次邀约，避免第1天完全遇不到
-    if (s.day or 1) == 1 and (gf.todaySpawned or 0) == 0 and m >= 19 * 60 and not gf.firedSlots["d1"] then
-        spawnNextRequest(s, gf, "d1", rng)
-        return
-    end
-    for i, schedMin in ipairs(Data.SCHEDULE_MINS) do
-        local sk = "s" .. tostring(i)
-        if not gf.firedSlots[sk] and m >= schedMin and m <= schedMin + 120 then
-            spawnNextRequest(s, gf, sk, rng)
-            return
-        end
+    local startAt=s.day==1 and 19*60 or 10*60+30
+    if m<startAt then return end
+    -- 一页没有读完就一直等，不催、不补发，也不在换日时扣好感。
+    if Book.Available(s,gf) then
+        Girlfriend.BeginStory(s,true)
+    elseif #gf.sketchbook.pages>=Book.count and m>=18*60 and gf.todaySpawned==0
+        and s.day>gf.sketchbook.lastDay and (s.day-gf.sketchbook.lastDay)%4==0 then
+        spawnNextRequest(s,gf,"evening",rng)
     end
 end
 
@@ -238,6 +285,14 @@ function Girlfriend.RespondRequest(s, accept, rng, isTimeout)
     local gf = Girlfriend.Ensure(s)
     if not gf or not gf.activeReq then return false end
     local reqState = gf.activeReq
+    if not accept and reqState.byPlayer then
+        gf.activeReq=nil
+        gf.unread=false
+        if not isTimeout then pushLog(gf,{from="me",text="今天先不出门啦，改天再约。"}) end
+        State.Bump(s)
+        Save.MarkDirty(s)
+        return true,{accepted=false}
+    end
     local req = Girlfriend.FindRequest(reqState.id) or Data.REQUESTS[1]
 
     if accept then
@@ -381,44 +436,16 @@ function Girlfriend.RespondRequest(s, accept, rng, isTimeout)
     return true, { accepted = false, brokeUp = false }
 end
 
-function Girlfriend.DoCasualChat(s, rng)
-    local gf = Girlfriend.Ensure(s)
-    if not gf then return false end
-    if gf.brokenUp then
-        State.Toast("先点下方挽回复合吧")
-        return false
-    end
-    if gf.activeReq then
-        State.Toast("先回应她的小要求吧")
-        return false
-    end
-    if (gf.todayChat or 0) >= Data.CHAT_DAILY_LIMIT then
-        State.Toast("今天聊过啦，等她找你")
-        return false
-    end
-    local idx = ((gf.todayChat or 0) + (s.day or 1) + ((rng and rng.Next) and math.floor(rng:Next() * #Data.CHATS) or 0)) % #Data.CHATS + 1
-    local item = Data.CHATS[idx] or Data.CHATS[1]
-    gf.todayChat = (gf.todayChat or 0) + 1
-    gf.unread = false
-    gf.trust = math.min(100, (gf.trust or 50) + 1)
-    if s.p1 and s.p1.st then
-        s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 3)
-    end
-    pushLog(gf, { from = "me", text = item.me })
-    pushLog(gf, { from = "npc", text = item.reply })
-    if item.selfieId and Data.SELFIES[item.selfieId] then
-        local sf = Data.SELFIES[item.selfieId]
-        pushLog(gf, { from = "npc", img = sf.img, cap = sf.cap })
-        unlockAlbum(gf, sf.id)
-    elseif item.sticker and Data.STICKERS[item.sticker] then
-        pushLog(gf, { from = "npc", sticker = Data.STICKERS[item.sticker] })
-    end
-    if QQBus and QQBus.RecordPlayerContact then
-        QQBus.RecordPlayerContact(s, "gf:lily")
-    end
-    Audio.Play("wb_click")
-    State.Toast("莉莉很开心 · 心情+3 好感+1")
-    State.Bump(s)
+-- 玩家主动约见保留原有消耗、休息与相册奖励，取消不扣好感。
+function Girlfriend.Invite(s,rng)
+    if not s or s.phase~=1 or s.p1.sleeping then return false end
+    local gf=Girlfriend.Ensure(s)
+    if not gf or gf.brokenUp then return false end
+    if gf.day~=s.day then Girlfriend.OnNewDay(s) end
+    if gf.activeReq or gf.sketchbook.current or Book.Available(s,gf) then return false end
+    if gf.todayDone>=Data.DAILY_COMPANIONSHIP or gf.todaySpawned>=Data.DAILY_COMPANIONSHIP then return false end
+    spawnNextRequest(s,gf,"date",rng)
+    Save.MarkDirty(s)
     return true
 end
 
@@ -553,8 +580,10 @@ function Girlfriend.OnSlept(s, optId)
     if optId == "lily" then
         gf.trust = math.min(100, (gf.trust or 55) + 3)
         unlockAlbum(gf, "sleep")
-        pushLog(gf, { from = "npc", text = "昨晚休息得很好，今天搬砖加油呀" })
-        pushLog(gf, { from = "npc", sticker = Data.STICKERS.love })
+        if not gf.sharedEarbuds then
+            gf.sharedEarbuds=true
+            pushLog(gf,{from="npc",text="你睡着还把一只耳机递给我。里面根本没歌。"})
+        end
         if QQBus and QQBus.RecordPlayerContact then
             QQBus.RecordPlayerContact(s, "gf:lily")
         end
@@ -565,12 +594,15 @@ function Girlfriend.OnSlept(s, optId)
             s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 6)
         end
         unlockAlbum(gf, "sleep")
-        pushLog(gf, { from = "npc", text = "早安，有自己的小窝真踏实" })
-        pushLog(gf, { from = "npc", sticker = Data.STICKERS.happy })
+        if not gf.homeNote then
+            gf.homeNote=true
+            pushLog(gf,{from="npc",text="我把两双拖鞋画在门垫上了，认得哪双是你的吗？"})
+        end
         return "home_lily"
-    elseif optId == "seat" and (gf.todayDone or 0) == 0 then
-        pushLog(gf, { from = "npc", text = "又在网吧凑合休息呀，脖子会酸的…" })
-        gf.unread = true
+    elseif optId=="seat" and not gf.seatNote then
+        gf.seatNote=true
+        pushLog(gf,{from="npc",text="你趴桌睡的那张速写，我偷偷把键盘印擦掉了。"})
+        gf.unread=true
     end
     return nil
 end
@@ -583,7 +615,7 @@ function Girlfriend.OnRentedRoom(s)
         s.p1.st.mo = State.Clamp((s.p1.st.mo or 50) + 10)
     end
     gf.unread = true
-    pushLog(gf, { from = "npc", text = "哇租下单间啦！今晚去你那住" })
+    pushLog(gf, { from = "npc", text = "钥匙有两把。你挑一把，我给另一把系根红绳。" })
     pushLog(gf, { from = "npc", sticker = Data.STICKERS.love })
     State.AddLog(s, "租下城中村单间，以后可免费和莉莉一起休息")
     return true
@@ -593,7 +625,11 @@ function Girlfriend.OnPhase2(s)
     local gf = Girlfriend.Ensure(s)
     if not gf or gf.brokenUp then return false end
     gf.unread = true
-    pushLog(gf, { from = "npc", text = "哇你真的当上老板啦！今晚庆祝" })
+    local message="你真接下这家店了。我想画下你接钥匙的样子。"
+    if gf.sketchbook.pages[2] then
+        message="我想给《"..Book.Title(gf).."》再添一页。就画你接钥匙那只手。"
+    end
+    pushLog(gf,{from="npc",text=message})
     pushLog(gf, { from = "npc", sticker = Data.STICKERS.cheer or Data.STICKERS.happy })
     return true
 end

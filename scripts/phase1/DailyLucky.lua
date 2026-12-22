@@ -1,5 +1,5 @@
 -- ============================================================================
--- DailyLucky: 极速早报 · 每日风口异象 · 仿真刮刮乐 · 前台锦鲤摇号（08:30 开奖）
+-- DailyLucky: 极速早报 · 每日风口异象 · 仿真刮刮乐 · 前台锦鲤摇号（次日开奖）
 --   * 每天 08:00 自动发布当日风口与免费早报刮刮卡
 --   * 全周期保值大奖：1% 极速网吧干股 + 滚雪球头奖基金 + 多类全天强力 Buff/道具/精力
 --   * 所有文案严格遵守 <20 字极简短句与零违禁词
@@ -10,6 +10,15 @@ local PanDian = require("phase1/PanDian")
 local Audio = require("core/AudioService")
 
 local DailyLucky = {}
+
+-- 每个未中头奖的已领取签累积一次，旧档中已经滚出的奖池不缩水。
+DailyLucky.POOL_STEP = 400
+DailyLucky.POOL_LIMIT = 15000
+DailyLucky.GUARANTEE = 40
+function DailyLucky.GrandChance(misses)
+    if misses >= DailyLucky.GUARANTEE - 1 then return 1 end
+    return 0.008 + misses * 0.001
+end
 DailyLucky.SCRATCH_GOAL = 0.68
 
 local floor, min, max = math.floor, math.min, math.max
@@ -311,12 +320,11 @@ local function buildDrawResult(s, dl, ticket, rng)
     local pity = dl.lotteryPity or 0
     local r = randFloat(rng)
     local matches = 0
-    -- 动态中奖曲线：约 2.5% (+保底) 中3位1%干股，20% 中2位，45% 中1位
-    if r < (0.025 + pity * 0.004) or pity >= 22 then
+    if r < DailyLucky.GrandChance(pity) then
         matches = 3
-    elseif r < 0.23 then
+    elseif r < 0.11 then
         matches = 2
-    elseif r < 0.68 then
+    elseif r < 0.45 then
         matches = 1
     else
         matches = 0
@@ -351,7 +359,7 @@ local function buildDrawResult(s, dl, ticket, rng)
             buffId = "koi_halo",
             enGain = 40,
             title = sharesFull and ("独资头奖 ¥" .. (poolCash + 5000)) or ("头奖: 1%干股+¥" .. poolCash),
-            short = sharesFull and "独资特奖+锦鲤全天25%加成" or ("获1%干股+基金¥" .. poolCash),
+            short = "精力+40 · 当日产出及营收+25%",
             icon = "Textures/ui_hd/daily/icon_share_cert.png",
         }
     elseif matches == 2 then
@@ -390,7 +398,7 @@ local function buildDrawResult(s, dl, ticket, rng)
             cash = bonusCash,
             enGain = 15,
             title = "锦鲤阳光补给奖",
-            short = (bonusCard > 0) and ("卡+¥28 钱+¥38·头奖基金暴涨") or ("现金+¥220 精+15·头奖基金↑"),
+            short = (bonusCard > 0) and ("卡+¥28 钱+¥38·奖池累计") or ("现金+¥220 精+15·头奖基金↑"),
             icon = "Textures/ui_hd/daily/icon_buff_energy.png",
         }
     end
@@ -425,6 +433,7 @@ local function applyPrizeReward(s, dl, prize, sourceTag)
         prize.cash, prize.cardGain = prize.cardGain, 0
         prize.short = "接手后折现 ¥" .. prize.cash
     end
+    local receivedCash = prize.cash or 0
     if (prize.sharePct or 0) > 0 then
         local ok, info = PanDian.GrantFreeShares(s, prize.sharePct, sourceTag or "早报头奖")
         if ok and info and (info.granted or 0) > 0 then
@@ -433,16 +442,13 @@ local function applyPrizeReward(s, dl, prize, sourceTag)
             if info.enteredPhase2 then enteredPhase2 = true end
         else
             local altCash = 4200
-            s.cash = (s.cash or 0) + altCash
-            msgs[#msgs + 1] = "+¥" .. altCash
+            receivedCash = receivedCash + altCash
         end
     end
-    if (prize.cash or 0) > 0 then
-        s.cash = (s.cash or 0) + prize.cash
-        if s.phase == 1 and State.RecordIncome then
-            State.RecordIncome(s, prize.cash, "other")
-        end
-        msgs[#msgs + 1] = "+¥" .. prize.cash
+    if receivedCash > 0 then
+        s.cash = (s.cash or 0) + receivedCash
+        if s.phase == 1 then State.RecordIncome(s,receivedCash,"other",false) end
+        msgs[#msgs + 1] = "+¥" .. receivedCash
     end
     if (prize.cardGain or 0) > 0 and s.p1 then
         s.p1.cardBalance = (s.p1.cardBalance or 0) + prize.cardGain
@@ -479,13 +485,11 @@ local function applyPrizeReward(s, dl, prize, sourceTag)
         msgs[#msgs + 1] = DailyLucky.BUFF_DEFS[prize.buffId].name
     end
 
-    local fxCash = (prize.cash or 0) + ((prize.sharePct or 0) > 0 and 4000 or 0)
-    if fxCash > 0 and State.TriggerCashFx then
-        State.TriggerCashFx(max(40, prize.cash or 120), prize.title or "开奖到手", "personal")
-    end
+    -- 账本仅记账，现金动画只展示实际进个人钱包的金额。
+    if receivedCash > 0 then State.TriggerCashFx(receivedCash,nil,"personal") end
     Audio.Play((prize.tier == "grand" or prize.tier == "gold") and "wb_grand_bell" or "wb_bigdrop")
     local summary = table.concat(msgs, " ")
-    if prize ~= dl.scratchPrize then State.Toast(string.format("%s：%s", prize.title, summary)) end
+    if prize ~= dl.scratchPrize then State.Toast(summary) end
     State.AddLog(s, string.format("【%s】%s（%s）", sourceTag or "早报", prize.title, summary))
     dl.history = dl.history or {}
     table.insert(dl.history, 1, { day = s.day or 1, title = prize.title, tier = prize.tier })
@@ -493,7 +497,20 @@ local function applyPrizeReward(s, dl, prize, sourceTag)
     return enteredPhase2
 end
 
---- 每天早间 08:00 刷新当日风口、新刮刮卡并结算昨日锦鲤签开奖结果
+-- 换日只刷新日常奖励。已开的签保留原号码和奖品，不能被新一期刷新掉。
+local function resolveTicket(s,dl,day,rng)
+    if dl.todayDraw and not dl.todayDraw.claimed then return end
+    local ticket=dl.pendingTicket
+    if ticket and ticket.forDay and ticket.forDay<=day then
+        dl.todayDraw=buildDrawResult(s,dl,ticket,rng)
+        dl.todayDraw.day=ticket.forDay
+        dl.pendingTicket=nil
+    elseif dl.todayDraw and (dl.todayDraw.day or 0)<day then
+        dl.todayDraw=nil
+    end
+end
+
+--- 刷新当日风口、刮卡并结算到期签
 function DailyLucky.OnMorning(s, rng)
     if not s then return nil end
     local dl = DailyLucky.Ensure(s)
@@ -525,13 +542,7 @@ function DailyLucky.OnMorning(s, rng)
     dl.trendId = picked.id
     dl.scratchPrize = buildScratchPrize(s, dl, rng, false)
 
-    -- 若有昨日签在今天开奖
-    if dl.pendingTicket and (dl.pendingTicket.forDay or 999999) <= curDay then
-        dl.todayDraw = buildDrawResult(s, dl, dl.pendingTicket, rng)
-        dl.pendingTicket = nil
-    else
-        dl.todayDraw = nil
-    end
+    resolveTicket(s,dl,curDay,rng)
 
     if curDay >= 2 then
         State.AddLog(s, string.format("第%d天早报：%s（%s）", curDay, picked.name, picked.short))
@@ -579,9 +590,9 @@ function DailyLucky.PickTicket(s, digits, rng)
     if not dl then return false end
     local curDay = max(1, floor(tonumber(s.day) or 1))
     local nextDay = curDay + 1
-    if dl.pendingTicket and (dl.pendingTicket.forDay or 999999) <= curDay and not dl.todayDraw then
-        dl.todayDraw = buildDrawResult(s, dl, dl.pendingTicket, rng)
-        dl.pendingTicket = nil
+    resolveTicket(s,dl,curDay,rng)
+    if dl.todayDraw and not dl.todayDraw.claimed then
+        return false,"请先领取上一期奖励"
     end
     local d = {}
     for i = 1, 3 do
@@ -594,7 +605,7 @@ function DailyLucky.PickTicket(s, digits, rng)
         digits = d,
     }
     Audio.Play("wb_click")
-    State.Toast(string.format("%s明日幸运签：%d-%d-%d（08:30开奖）",
+    State.Toast(string.format("%s幸运签：%d-%d-%d（明日开奖）",
         isUpdate and "已改选" or "已领", d[1], d[2], d[3]))
     State.Bump(s)
     return true, dl.pendingTicket
@@ -611,7 +622,8 @@ function DailyLucky.ClaimDraw(s)
         dl.jackpotPool = 3000
         dl.lotteryPity = 0
     else
-        dl.jackpotPool = min(50000, (dl.jackpotPool or 3000) + 1500)
+        local pool = dl.jackpotPool or 3000
+        dl.jackpotPool = max(pool, min(DailyLucky.POOL_LIMIT, pool + DailyLucky.POOL_STEP))
         dl.lotteryPity = (dl.lotteryPity or 0) + 1
     end
     local enteredPhase2 = applyPrizeReward(s, dl, draw.prize, "锦鲤摇号")

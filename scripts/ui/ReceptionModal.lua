@@ -343,7 +343,7 @@ local function buildTabItems(s)
                 kind = "daily_lucky",
                 icon = RECEPTION_ART.daily_lucky,
                 name = "锦鲤幸运签",
-                num = "08:30",
+                num = "次日开奖",
                 fx = "赢1%网吧干股+全天强Buff",
                 desc = "领明日3位幸运号 · 顺手刮早报",
                 action = "进入摇号",

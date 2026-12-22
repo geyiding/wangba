@@ -1235,7 +1235,7 @@ function PcDesktopModal.Build(getStateFn, actions)
         width = 36, height = 34, flexShrink = 0, justifyContent = "center", alignItems = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
         children = { UI.Label { text = "×", fontSize = 18, fontWeight = "normal", color = UITheme.C.textSub } },
-        onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close() end,
+        onClick = function() Audio.Play("wb_click"); PcDesktopModal.Close(true) end,
     }
 
     local topStatusBar = UI.Panel {
@@ -2114,7 +2114,8 @@ function PcDesktopModal.OpenQQ()
     PcDesktopModal.Refresh()
 end
 
-function PcDesktopModal.Close()
+function PcDesktopModal.Close(fromInput)
+    if fromInput==true and not PcMiniPlayStage.CanLeaveDesktop() then return end
     isOpen_ = false
     PcMiniPlayStage.Close()
     if PcLiveEventPopup.IsOpen() then PcLiveEventPopup.Close() end
@@ -2504,7 +2505,7 @@ function PcDesktopModal.Refresh()
                 local curTier = math.max(1, math.min(3, math.floor(tonumber(p1.raidTier) or 1)))
                 local tc = (Games.RAID_TIERS and Games.RAID_TIERS[curTier]) or { baseWinRate = 0.70, baseRedProb = 0.01, redMul = 8 }
                 local redPct = math.min(12.0, (tc.baseRedProb or 0.01) * (1.0 + skVal * 0.004) * 100)
-                refs.skillScalingLbl:SetText(string.format("撤%d%% · 红%.1f%% · ×%d", floor((tc.baseWinRate or 0.70) * 100), redPct, tc.redMul or 8))
+                refs.skillScalingLbl:SetText(string.format("挂机 撤%d%% 红%.1f%% ×%d", floor((tc.baseWinRate or 0.70) * 100), redPct, tc.redMul or 8))
             elseif selectedKey_ == "gold" then
                 refs.skillScalingLbl:SetText(string.format("熟练+%d%% · 60分/轮", floor(skVal * 0.65)))
             elseif selectedKey_ == "account" then

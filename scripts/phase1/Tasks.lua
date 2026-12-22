@@ -253,7 +253,7 @@ Tasks.DAILY_POOL = {
     },
     {
         id = "d_lily_2", bucket = "stamina",
-        name = "陪莉莉2次", desc = "回应莉莉 2 次日常小需求",
+        name = "陪莉莉2次", desc = "和莉莉画画或见面，共 2 次",
         icon = "Textures/ui_hd/lily/lily_avatar.png",
         target = 2, get = function(s) return dStat(s, "lilyDone") end,
         cond = function(s)

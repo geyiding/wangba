@@ -521,6 +521,13 @@ local function manualModule()
 end
 
 --- 把按下/点击/滑动/抬起转给当前专属玩法
+-- UI 已做 DPI 和变换的逆映射，坐标仍含画布在父界面中的偏移。
+-- 所有手操模块都以 (0,0) 为原点，按下、拖动和点击共用该转换。
+local function canvasPoint(widget, x, y)
+    local rect=widget:GetAbsoluteLayout()
+    return x-rect.x, y-rect.y, rect.w, rect.h
+end
+
 local function manualDown(wx, wy, cw, ch)
     local mod = manualModule()
     if mod and mod.OnPointerDown then
@@ -886,10 +893,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
             pointerDragged_ = false
             downX_ = event and event.x or 0
             downY_ = event and event.y or 0
-            local l = w and w:GetAbsoluteLayout()
-            local cw = (l and l.w > 8) and l.w or 320
-            local ch = (l and l.h > 8) and l.h or 264
-            manualDown(downX_, downY_, cw, ch)
+            manualDown(canvasPoint(w, downX_, downY_))
         end,
         onPointerMove = function(event, w)
             if not interactiveMode_ or not pointerDown_ then return end
@@ -899,18 +903,12 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
                 local ddy = event.y - downY_
                 if dx * dx + ddy * ddy > 36 then pointerDragged_ = true end
             end
-            local l = w and w:GetAbsoluteLayout()
-            local cw = (l and l.w > 8) and l.w or 320
-            local ch = (l and l.h > 8) and l.h or 264
-            manualMove(event.x, event.y, cw, ch)
+            manualMove(canvasPoint(w,event.x,event.y))
         end,
         onPointerUp = function(event, w)
             pointerDown_ = false
             if interactiveMode_ and event and event.x and event.y then
-                local l = w and w:GetAbsoluteLayout()
-                local cw = (l and l.w > 8) and l.w or 320
-                local ch = (l and l.h > 8) and l.h or 264
-                manualUp(event.x, event.y, cw, ch)
+                manualUp(canvasPoint(w,event.x,event.y))
             end
         end,
         onClick = function(w, ev)
@@ -922,26 +920,21 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
                     pointerDragged_ = false
                     return
                 end
-                local l = w and w:GetAbsoluteLayout()
-                local cw = (l and l.w > 8) and l.w or 320
-                local ch = (l and l.h > 8) and l.h or 264
                 if ev and ev.x and ev.y then
-                    manualTap(ev.x, ev.y, cw, ch)
+                    manualTap(canvasPoint(w,ev.x,ev.y))
                 else
                     manualPrimary()
                 end
                 return
             end
-            local l = w and w:GetAbsoluteLayout()
-            local cw = (l and l.w > 8) and l.w or 320
-            local ch = (l and l.h > 8) and l.h or 264
+            local px,py,cw,ch = canvasPoint(w,ev and ev.x or 0,ev and ev.y or 0)
             local pickedSlot = nil
             if sess_.mode == "grid" and ev and ev.x and ev.y then
                 local cfg = MiniPlayEngine.GetConfig(sess_.gameKey)
                 local cols, rows = cfg.cols or 3, cfg.rows or 2
                 for idx = 1, cols * rows do
                     local gx, gy, gw, gh = calcGridCellRect(cw, ch, idx, cols, rows)
-                    if ev.x >= gx and ev.x <= gx + gw and ev.y >= gy and ev.y <= gy + gh then
+                    if px >= gx and px <= gx + gw and py >= gy and py <= gy + gh then
                         pickedSlot = idx
                         break
                     end
@@ -969,6 +962,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
     refs.autoBtn = ManualUiChrome.CreateButton {
         text = "切自动", variant = "slate", width = 76, paddingHorizontal = 6, height = 44, fontSize = 12, flexShrink = 0,
         onClick = function()
+            if interactiveMode_=="raid" and not RaidScavenge.ConfirmLeave("auto") then return end
             Audio.Play("wb_click")
             PcMiniPlayStage.SwitchToAuto()
         end,
@@ -977,6 +971,7 @@ function PcMiniPlayStage.Build(getStateFn, onActionFn)
     refs.switchBtn = ManualUiChrome.CreateButton {
         text = "换游戏", variant = "slate", width = 76, paddingHorizontal = 6, height = 44, fontSize = 12, flexShrink = 0,
         onClick = function()
+            if interactiveMode_=="raid" and not RaidScavenge.ConfirmLeave("switch") then return end
             Audio.Play("wb_click")
             PcMiniPlayStage.Close()
             if onSwitchGameCb then onSwitchGameCb() end
@@ -1155,7 +1150,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
                 if optsTbl.directCash ~= nil then
                     drop = MiniPlayEngine.BuildDirectDrop(sNow, gameKey, optsTbl)
                 else
-                    drop = MiniPlayEngine.RollLoot(sNow, gameKey, GameEngine.rng, true, optsTbl.forceTier)
+                    drop = MiniPlayEngine.RollLoot(sNow, gameKey, GameEngine.rng, true, optsTbl.forceTier, gameKey == "gold")
                     local tierBonus = optsTbl.tierBonus or (optsTbl.bonus) or 0
                     if tierBonus ~= 0 then
                         MiniPlayEngine.BoostDropTier(drop, tierBonus)
@@ -1166,6 +1161,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
                             MiniPlayEngine.BoostDropTier(drop, delta)
                         end
                     end
+                    if gameKey == "gold" then MiniPlayEngine.PriceDungeonDrop(drop) end
                     local yMul = optsTbl.yieldMul or 1.0
                     if yMul ~= 1.0 and drop.amount then
                         if drop.unitLabel == "元" then
@@ -1180,7 +1176,7 @@ function PcMiniPlayStage.Open(gameKey, opts)
                     end
                 end
 
-                -- 局末结算保底校准：手操打得再差也必严格高于同耗时自动挂机收益
+                -- 按单窗单轮校准低运气局，不承诺超过多开总产出
                 if optsTbl.isRoundEnd then
                     local baseAuto = MiniPlayEngine.CalcAutoRoundBaseline(sNow, gameKey)
                     local floorTotal = baseAuto * 1.28
@@ -1282,7 +1278,18 @@ function PcMiniPlayStage.Open(gameKey, opts)
         end
         local mod = manualModule()
         if mod then
-            if mod.SetCallbacks then mod.SetCallbacks(makeStepSettle(key), onRefresh, GameEngine.rng, canAffordFn) end
+            if key == "raid" then
+                -- 搜刮中的报价和落袋分开。藏品保留实物，不再作为币重复发放。
+                RaidScavenge.SetCallbacks(function(result)
+                    sess_.totalYield = (sess_.totalYield or 0) + result.gold
+                    sess_.roundsDone = (sess_.roundsDone or 0) + 1
+                    if result.reds > 0 then sess_.bestTier = "red" end
+                    if result.gold > 0 then spawnCoinParticles(145,115,"gold",48,245) end
+                    syncInteractiveTally(MiniPlayEngine.GetConfig("raid"))
+                end, onRefresh, GameEngine.rng, canAffordFn, s)
+            elseif mod.SetCallbacks then
+                mod.SetCallbacks(makeStepSettle(key), onRefresh, GameEngine.rng, canAffordFn)
+            end
             if mod.Reset then mod.Reset() end
         end
     end
@@ -1329,6 +1336,10 @@ function PcMiniPlayStage._mount()
 end
 
 --- 切回自动挂机：手操结束，窗口恢复原来的自动战斗画面
+function PcMiniPlayStage.CanLeaveDesktop()
+    return not isOpen_ or interactiveMode_~="raid" or RaidScavenge.ConfirmLeave("desktop")
+end
+
 function PcMiniPlayStage.SwitchToAuto()
     if not isOpen_ then return end
     local sNow = stateRef and stateRef()

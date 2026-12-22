@@ -1185,6 +1185,9 @@ function Start()
         PcMiniPlayStage = PcMiniPlayStage,
         Work = require("phase1/Work"),
         RaidScavenge = require("phase1/RaidScavenge"),
+        Cargo = require("phase1/RaidCargo"),
+        Stories = require("phase1/SideStories"),
+        Market = require("phase1/Market"),
         DungeonLoot = require("phase1/DungeonLoot"),
         PrivateBlade = require("phase1/PrivateBlade"),
         MobaLane = require("phase1/MobaLane"),
@@ -1334,7 +1337,7 @@ function HandleKeyDown(eventType, eventData)
     elseif SkillModal.IsOpen() then SkillModal.Close()
     elseif TaskModal.IsOpen() then TaskModal.Close()
     elseif BrowserModal.IsOpen() then BrowserModal.Close()
-    elseif PcDesktopModal.IsOpen() then PcDesktopModal.Close()
+    elseif PcDesktopModal.IsOpen() then PcDesktopModal.Close(true)
     elseif GameEngine.mode == "playing" then SystemModals.OpenSettings()
     end
     InvalidateHudRefresh()

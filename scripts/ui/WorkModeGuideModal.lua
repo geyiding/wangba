@@ -84,9 +84,9 @@ function WorkModeGuideModal.Build(getStateFn, actions)
         img = MANUAL_ART,
         title = "亲自手打",
         titleCol = UITheme.C.gold,
-        sub = "收益更高 · 必超挂机",
+        sub = "手打冲高分",
         subCol = UITheme.C.green,
-        b1 = "• 打得越好赚越多，保底也超挂机",
+        b1 = "• 连击、翻牌可多赚",
         b2 = "• 专注本窗口手操，更耗精力",
     })
     local rightCard = makeCompareCard({

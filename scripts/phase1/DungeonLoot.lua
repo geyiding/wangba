@@ -68,7 +68,7 @@ local S = {
     heroFrame = 0,
     heroActT = 0,
     heroSkillIdx = 1,
-    cds = { 0, 0, 0, 0 },
+    cds = { 0.0, 0.0, 0.0, 0.0 } --[[@as number[] ]],
     mobs = {},
     vfx = {},
     beams = {},
@@ -83,7 +83,7 @@ local S = {
     lootBanner = nil,
     hintCardIdx = 5,
     elapsedRunT = 0,
-    shakeT = 0,
+    shakeT = 0.0,
     flashT = 0,
     flashCol = { 255, 210, 86 },
     bossWarnT = 0,
@@ -226,7 +226,7 @@ function DungeonLoot.Reset()
     S.mp = 100
     S.combo = 0
     S.comboTimer = 0
-    S.cds = { 0, 0, 0, 0 }
+    S.cds = { 0.0, 0.0, 0.0, 0.0 }
     S.vfx = {}
     S.beams = {}
     S.cards = {}
@@ -437,8 +437,8 @@ function DungeonLoot.CastSkill(skillIdx)
         if S.onSettle then
             local omen = S.omen or {}
             local tOut, dOut = S.onSettle({
-                chargeEn = ROOM_EN_COST,
-                tierBonus = 2 + (omen.bonus or 0) + (S.parryBonus or 0),
+                chargeEn = 0, -- 第三房已扣过精力
+                tierBonus = math.min(2, 1 + (omen.bonus or 0) + (S.parryBonus or 0)),
                 minTier = omen.minTier,
                 yieldMul = 1.55,
                 fxX = 0.68,
@@ -467,7 +467,7 @@ function DungeonLoot.CastSkill(skillIdx)
                 local omen = S.omen or {}
                 local tOut, dOut = S.onSettle({
                     chargeEn = ROOM_EN_COST,
-                    tierBonus = 2 + rBonus + (omen.bonus or 0) + (S.parryBonus or 0),
+                    tierBonus = math.min(2, 1 + rBonus + (omen.bonus or 0) + (S.parryBonus or 0)),
                     minTier = omen.minTier,
                     yieldMul = 1.75 + rBonus * 0.22,
                     fxX = 0.72,
@@ -496,7 +496,7 @@ function DungeonLoot.EnterNextRoom()
     local def = ROOM_DEFS[S.roomIdx] or ROOM_DEFS[1]
     if S.roomIdx ~= 4 and S.onSettle then
         local tOut, dOut = S.onSettle({
-            chargeEn = ROOM_EN_COST,
+            chargeEn = S.roomIdx == 2 and 0 or ROOM_EN_COST,
             tierBonus = def.tierBonus or 0,
             yieldMul = def.yieldMul or 1.0,
             fxX = 0.85,
@@ -547,7 +547,7 @@ function DungeonLoot.FlipCard(cardIdx)
         local colPos = ((cardIdx - 1) % 4)
         local tOut, dOut = S.onSettle({
             chargeEn = charge,
-            tierBonus = (card.row == 2 and 2 or 1) + rBonus,
+            tierBonus = math.min(2, (card.row == 2 and 1 or 0) + rBonus),
             minTier = (card.row == 2) and "gold" or "purple",
             yieldMul = card.row == 2 and 1.35 or 0.90,
             fxX = 0.20 + colPos * 0.20,

@@ -1,7 +1,7 @@
 -- ============================================================================
 -- GirlfriendView: 手机 企聊 女友「莉莉」专属聊天室 & 纯图收藏相册（3×2定高分页）
 --   * 聊天流展示：文字气泡 + 点击放大自拍缩略图 + Q版萌系表情包 + 甜蜜CG留档
---   * 固定高底栏（0px 高度跳变）：随状态切换「回应小需求 / 日常聊两句 / 复合挽回」
+--   * 固定高度底栏，切换手绘本对话、往页回看、见面和复合。
 --   * 严格复用 UITheme 正式贴图控件体系（NineSlice + UITheme.Button），零框中框
 -- ============================================================================
 local UI = require("urhox-libs/UI")
@@ -137,7 +137,11 @@ end
 
 function GirlfriendView.Build(stateRef, callbacks)
     local cb = callbacks or {}
-    local subTab_ = "chat" -- "chat" | "album"
+    local subTab_ = "chat" -- chat / album / book
+    local bookPage_, transcript_ = 0,nil
+    local shownPage_, shownTurn_ = 0,0
+    local replyDelay_ = 0.0
+    local Book = Girlfriend.Book
     local albumPage_ = 1
     local lastLogTail_ = nil
     local pendingScroll_ = 0
@@ -158,6 +162,11 @@ function GirlfriendView.Build(stateRef, callbacks)
         reqBtnRow = nil,
         btnAccept = nil,
         btnDecline = nil,
+        storyRow = nil,
+        storyBtns = {},
+        bookRow = nil,
+        prevLeaf = nil,
+        nextLeaf = nil,
         idleBtnRow = nil,
         btnChat = nil,
         btnAlbum = nil,
@@ -175,9 +184,13 @@ function GirlfriendView.Build(stateRef, callbacks)
         local gf = Girlfriend.Ensure(s)
         if not gf then return end
 
-        local isChat = (subTab_ == "chat")
-        setVis(refs.chatScroll, isChat)
-        setVis(refs.albumView, not isChat)
+        local isChat = subTab_=="chat"
+        local reading = subTab_=="book"
+        local volume = gf.sketchbook
+        local page,number,turn,options = Book.Pending(gf)
+        local speaking = isChat and page~=nil
+        setVis(refs.chatScroll, isChat or reading)
+        setVis(refs.albumView, subTab_=="album")
         if refs.tabBtn then
             refs.tabBtn:SetLabel(isChat and "相册" or "聊天")
         end
@@ -194,8 +207,8 @@ function GirlfriendView.Build(stateRef, callbacks)
             refs.bonusLbl:SetFontColor(UITheme.PL.pink)
         end
 
-        if isChat then
-            local logs = gf.logs or {}
+        if isChat or reading then
+            local logs = (reading and transcript_) or gf.logs or {}
             local startIdx = math.max(1, #logs - MAX_CHAT_SLOTS + 1)
             for si = 1, MAX_CHAT_SLOTS do
                 local slot = refs.slots[si]
@@ -248,7 +261,7 @@ function GirlfriendView.Build(stateRef, callbacks)
                 lastLogTail_ = tail
                 pendingScroll_ = 4
                 if refs.chatScroll and refs.chatScroll.UpdateContentSize then refs.chatScroll:UpdateContentSize() end
-                if refs.chatScroll and refs.chatScroll.ScrollToBottom then refs.chatScroll:ScrollToBottom() end
+                if reading then refs.chatScroll:ScrollToTop() else refs.chatScroll:ScrollToBottom() end
             end
         else
             local entries = Girlfriend.GetAlbumEntries(s)
@@ -291,14 +304,27 @@ function GirlfriendView.Build(stateRef, callbacks)
             end
         end
 
-        -- 固定底栏：严格三态互斥且零高度跳变
-        local hasReq = (not gf.brokenUp) and (gf.activeReq ~= nil)
-        local isBreak = (gf.brokenUp == true)
+        local hasReq = isChat and not gf.brokenUp and gf.activeReq~=nil
+        local isBreak = isChat and gf.brokenUp
+        local idle = not (hasReq or isBreak or speaking or reading)
         setVis(refs.reqBtnRow, hasReq)
-        setVis(refs.idleBtnRow, (not hasReq) and (not isBreak))
+        setVis(refs.idleBtnRow, idle)
         setVis(refs.reconcileBtnRow, isBreak)
+        setVis(refs.storyRow,speaking)
+        setVis(refs.bookRow,reading)
 
-        if hasReq then
+        if reading then
+            refs.dockHintLbl:SetText(string.format("《%s》 · %d/%d",Book.Title(gf),bookPage_,#volume.pages))
+            refs.dockHintLbl:SetFontColor(UITheme.PL.pink)
+            refs.prevLeaf:SetBtnDisabled(bookPage_<=1)
+            refs.nextLeaf:SetLabel(bookPage_>=#volume.pages and "回聊天" or "下一页")
+        elseif speaking then
+            shownPage_,shownTurn_=number,turn
+            refs.dockHintLbl:SetText(string.format("%s · 第 %d 次回复",page.title,turn))
+            refs.dockHintLbl:SetFontColor(UITheme.PL.pink)
+            for i,btn in ipairs(refs.storyBtns) do btn:SetLabel(options[i][1]) end
+        elseif hasReq then
+            refs.btnDecline:SetLabel(gf.activeReq.byPlayer and "改天再约" or "先忙会")
             local req = gf.activeReq
             local reqDef = Girlfriend.FindRequest and Girlfriend.FindRequest(req.id) or nil
             local isSleepInv = (reqDef and reqDef.isSleepInvite == true)
@@ -339,14 +365,33 @@ function GirlfriendView.Build(stateRef, callbacks)
                 end
             end
         else
-            local chatLeft = math.max(0, Data.CHAT_DAILY_LIMIT - (gf.todayChat or 0))
-            refs.dockHintLbl:SetText(string.format("今日已陪%d/3 · 可聊%d次", gf.todayDone or 0, chatLeft))
+            local available=Book.Available(s,gf)
+            local canDate=gf.todaySpawned<Data.DAILY_COMPANIONSHIP and gf.todayDone<Data.DAILY_COMPANIONSHIP
+            local hint
+            if not isChat then hint="照片存这里 · 对话收在手绘本"
+            elseif available then hint="莉莉有新的一页想给你看"
+            elseif #volume.pages>=Book.count then hint="手绘本已完结 · 随时可以翻看"
+            else hint="今天这一页收好了，明天接着画" end
+            refs.dockHintLbl:SetText(hint)
             refs.dockHintLbl:SetFontColor(UITheme.PL.textSub)
-            if refs.btnChat then
-                refs.btnChat:SetBtnDisabled(chatLeft <= 0)
-                refs.btnChat:SetDisabledHint(chatLeft <= 0 and "今天已聊过，等她找你" or nil)
-            end
+            refs.btnChat:SetLabel(not isChat and "回聊天" or available and "接着画" or "约她见面")
+            refs.btnChat:SetBtnDisabled(isChat and not available and not canDate)
+            refs.btnChat:SetDisabledHint("今天先歇歇，明天再约")
+            refs.btnAlbum:SetLabel(string.format("%s %d/%d",#volume.pages>=2 and Book.Title(gf) or "手绘本",#volume.pages,Book.count))
+            refs.btnAlbum:SetBtnDisabled(#volume.pages==0)
+            refs.btnAlbum:SetDisabledHint("聊完第一页就能回看")
         end
+    end
+
+    local function readPage(index)
+        local s=stateRef()
+        local gf=Girlfriend.Ensure(s)
+        if not gf then return end
+        local logs=Book.Transcript(gf,index)
+        if not logs then return end
+        bookPage_,transcript_,subTab_=index,logs,"book"
+        Audio.Play("wb_click")
+        refresh()
     end
 
     -- 顶栏（固定 50px）
@@ -380,7 +425,7 @@ function GirlfriendView.Build(stateRef, callbacks)
         },
     }
     refs.tabBtn = UITheme.Button {
-        variant = "light_pink", text = "相册", width = 50, height = 28, paddingHorizontal = 5, fontSize = 12,
+        id = "lilyAlbumTab", variant = "light_pink", text = "相册", width = 50, height = 28, paddingHorizontal = 5, fontSize = 12,
         onClick = function()
             Audio.Play("wb_click")
             subTab_ = (subTab_ == "chat") and "album" or "chat"
@@ -558,11 +603,11 @@ function GirlfriendView.Build(stateRef, callbacks)
 
     -- 底部固定高操作坞（82px，零高度跳变）
     refs.dockHintLbl = UI.Label {
-        text = "今日已陪 0/3 · 可聊 2次", fontSize = 11.5, color = UITheme.PL.textSub,
+        text = "莉莉的手绘本", fontSize = 11.5, color = UITheme.PL.textSub,
         width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.btnAccept = UITheme.Button {
-        variant = "light_pink", text = "去找她", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
+        id = "lilyAccept", variant = "light_pink", text = "去找她", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
         onClick = function()
             local s = stateRef and stateRef()
             if not s then return end
@@ -581,7 +626,7 @@ function GirlfriendView.Build(stateRef, callbacks)
         end,
     }
     refs.btnDecline = UITheme.Button {
-        variant = "light_slate", text = "先忙会", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
+        id = "lilyDecline", variant = "light_slate", text = "先忙会", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
         onClick = function()
             local s = stateRef and stateRef()
             if not s then return end
@@ -595,23 +640,52 @@ function GirlfriendView.Build(stateRef, callbacks)
         children = { refs.btnAccept, refs.btnDecline },
     }
 
+    for i=1,2 do
+        refs.storyBtns[i]=UITheme.Button {
+            id="lilyReply"..i, text="", variant=i==1 and "light_pink" or "light_blue",
+            flexGrow=1,flexBasis=0,minWidth=0,paddingHorizontal=3,height=38,fontSize=12.5,
+            onClick=function()
+                if subTab_~="chat" or replyDelay_>0 then return end
+                local s=stateRef()
+                local ok=Girlfriend.ReplyStory(s,shownPage_,shownTurn_,i)
+                if ok then
+                    replyDelay_=0.3
+                    refresh()
+                    notifyAction()
+                end
+            end,
+        }
+    end
+    refs.storyRow=UI.Row{width="100%",height=38,gap=6,flexShrink=0,children=refs.storyBtns}
+    refs.prevLeaf=UITheme.Button{id="lilyPrev",text="上一页",variant="light_slate",
+        flexGrow=1,flexBasis=0,height=36,fontSize=13,onClick=function() readPage(bookPage_-1) end}
+    refs.nextLeaf=UITheme.Button{id="lilyNext",text="下一页",variant="light_blue",
+        flexGrow=1,flexBasis=0,height=36,fontSize=13,onClick=function()
+            local gf=Girlfriend.Ensure(stateRef())
+            if bookPage_<#gf.sketchbook.pages then readPage(bookPage_+1)
+            else subTab_="chat"; refresh() end
+        end}
+    refs.bookRow=UI.Row{width="100%",height=36,gap=8,flexShrink=0,children={refs.prevLeaf,refs.nextLeaf}}
     refs.btnChat = UITheme.Button {
-        variant = "light_pink", text = "聊两句", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
-        onClick = function()
-            local s = stateRef and stateRef()
+        id="lilyDate",variant="light_pink",text="约她见面",flexGrow=1,flexBasis=0,height=36,fontSize=13,
+        onClick=function()
+            if replyDelay_>0 then return end
+            local s=stateRef()
             if not s then return end
-            Girlfriend.DoCasualChat(s, cb.getRng and cb.getRng())
-            subTab_ = "chat"
+            if subTab_=="chat" and not Girlfriend.BeginStory(s,false) then
+                Girlfriend.Invite(s, cb.getRng and cb.getRng())
+            end
+            subTab_="chat"
             refresh()
             notifyAction()
         end,
     }
     refs.btnAlbum = UITheme.Button {
-        variant = "light_slate", text = "看相册", flexGrow = 1, flexBasis = 0, minWidth = 0, height = 36, fontSize = 13.5,
-        onClick = function()
-            Audio.Play("wb_click")
-            subTab_ = "album"
-            refresh()
+        id="lilyBook",variant="light_slate",text="手绘本",flexGrow=1,flexBasis=0,height=36,fontSize=13,
+        onClick=function()
+            if replyDelay_>0 then return end
+            local gf=Girlfriend.Ensure(stateRef())
+            if gf then readPage(#gf.sketchbook.pages) end
         end,
     }
     refs.idleBtnRow = UI.Row {
@@ -651,6 +725,8 @@ function GirlfriendView.Build(stateRef, callbacks)
         children = {
             UITheme.NineSlice { preset = "light_card" },
             refs.dockHintLbl,
+            refs.storyRow,
+            refs.bookRow,
             refs.reqBtnRow,
             refs.idleBtnRow,
             refs.reconcileBtnRow,
@@ -671,7 +747,9 @@ function GirlfriendView.Build(stateRef, callbacks)
         view = view,
         refresh = refresh,
         openChat = function()
+            Girlfriend.BeginStory(stateRef(),false)
             subTab_ = "chat"
+            transcript_,replyDelay_=nil,0
             lastLogTail_ = nil
             pendingScroll_ = 4
             refresh()
@@ -680,11 +758,12 @@ function GirlfriendView.Build(stateRef, callbacks)
             subTab_ = "album"
             refresh()
         end,
-        tickLive = function()
-            if subTab_ == "chat" and pendingScroll_ > 0 and refs.chatScroll then
+        tickLive = function(dt)
+            replyDelay_=math.max(0,replyDelay_-(dt or 0))
+            if subTab_ ~= "album" and pendingScroll_ > 0 and refs.chatScroll then
                 pendingScroll_ = pendingScroll_ - 1
                 if refs.chatScroll.UpdateContentSize then refs.chatScroll:UpdateContentSize() end
-                if refs.chatScroll.ScrollToBottom then refs.chatScroll:ScrollToBottom() end
+                if subTab_=="book" then refs.chatScroll:ScrollToTop() else refs.chatScroll:ScrollToBottom() end
             end
         end,
     }

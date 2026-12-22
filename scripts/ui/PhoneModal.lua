@@ -76,6 +76,7 @@ local groupChatApi_ = nil
 local seriesPreview_ = nil
 local rpGroupApi_ = nil
 local girlfriendApi_ = nil
+local storyApi_ = nil
 
 local vcActive_ = false
 local vcElapsed_ = 0
@@ -175,7 +176,7 @@ local refs = {
     chatAvatar = nil,
     chatRole = nil,
     chatScroll = nil,
-    chatSlots = {},
+    chatSlots = {} --[[@as {row: Panel, bubble: Panel, lbl: Label}[] ]],
     loanBanner = nil,
     pbNegBox = nil,
     pbChoiceBtns = {},
@@ -777,9 +778,19 @@ function PhoneModal.Build(getStateFn, callbacks)
         flexGrow = 1, flexBasis = 0, height = 30, borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
         children = { refs.tabReqBtn, refs.tabReqDot },
     }
+    local storiesBtn = UITheme.Button {
+        id = "qqStories", text = "小剧场", variant = "light_pink", flexGrow = 1, flexBasis = 0,
+        height = 30, fontSize = 11.5, paddingHorizontal = 3,
+        onClick = function()
+            Audio.Play("wb_click")
+            viewMode_ = "stories"
+            storyApi_.open()
+            PhoneModal.Refresh()
+        end,
+    }
     local listTabBar = UI.Row {
         width = "100%", height = 30, gap = 6, flexShrink = 0,
-        children = { refs.tabFriendsBtn, reqBtnWrap },
+        children = { refs.tabFriendsBtn, reqBtnWrap, storiesBtn },
     }
 
     local friendNodes = {}
@@ -800,6 +811,7 @@ function PhoneModal.Build(getStateFn, callbacks)
     refs.lilyEntryAvatar = PhoneAvatar { src = GirlfriendData.AVATAR, width = 40, height = 40, urgent = false }
     refs.lilyEntryTag = UI.Label { text = "恋爱中", fontSize = 11, fontWeight = "bold", color = UITheme.PL.pink, whiteSpace = "nowrap", flexShrink = 0 }
     local lilyEntryRow = UI.Panel {
+        id = "qqLily",
         width = "100%", height = 52, paddingHorizontal = 10, paddingVertical = 4, gap = 9,
         flexDirection = "row", alignItems = "center", flexShrink = 0,
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
@@ -2431,6 +2443,11 @@ function PhoneModal.Build(getStateFn, callbacks)
         getRng = callbacksRef.getRng,
     })
 
+    storyApi_ = require("ui/StoryView").Build(stateRef, function()
+        viewMode_ = "list"
+        PhoneModal.Refresh()
+    end, callbacksRef.onAction)
+
     refs.qqRootView = UI.Panel {
         width = "100%", flexGrow = 1, flexBasis = 0, minHeight = 0, flexDirection = "column",
         children = {
@@ -2440,6 +2457,7 @@ function PhoneModal.Build(getStateFn, callbacks)
             refs.patronChatView,
             refs.lifeChatView,
             girlfriendApi_.view,
+            storyApi_.view,
             groupChatApi_.view,
             rpGroupApi_.view,
             refs.videoView,
@@ -2510,6 +2528,10 @@ end
 
 function PhoneModal.Update(dt)
     if not isOpen_ then return end
+    if activeApp_ == "qq" and viewMode_ == "stories" then
+        storyApi_.tick(dt)
+        return
+    end
     if activeApp_ == "shortvideo" then
         if shortVideoApi_ and shortVideoApi_.tickLive then
             shortVideoApi_.tickLive(dt)
@@ -2730,7 +2752,7 @@ function PhoneModal.GetQQViewState()
 end
 
 function PhoneModal.IsNonBlockingMode()
-    return isOpen_ and not (activeApp_ == "qq" and viewMode_ == "videocall")
+    return isOpen_ and not (activeApp_ == "qq" and (viewMode_ == "videocall" or viewMode_ == "stories"))
 end
 
 function PhoneModal.Open(npcId, listTab)
@@ -2879,6 +2901,7 @@ function PhoneModal.IsViewingRedPacketGroup()
 end
 
 function PhoneModal.Close()
+    if storyApi_ then storyApi_.run = nil end
     seriesPreview_ = nil
     vcActive_ = false
     pickingTopic_ = false
@@ -3263,7 +3286,7 @@ function PhoneModal.Refresh()
     setVis(esportsAppApi_ and esportsAppApi_.view, isEsports)
     setVis(shortVideoApi_ and shortVideoApi_.view, isShortVideo)
 
-    local showTopBar = isMarket or isLedger or isBrowser or isOrders or isEsports or (isQQ and viewMode_ == "list")
+    local showTopBar = isMarket or isLedger or isBrowser or isOrders or isEsports or (isQQ and (viewMode_ == "list" or viewMode_ == "stories"))
     setVis(refs.appTopBar, showTopBar)
     if showTopBar then
         local lightBar = (not isBrowser) and (not isOrders) and (not isMarket) and (not isEsports)
@@ -3272,7 +3295,7 @@ function PhoneModal.Refresh()
         if refs.appCloseBtn and refs.appCloseBtn.SetVariant then refs.appCloseBtn:SetVariant(lightBar and "light_slate" or "slate") end
         refs.appTitleLbl:SetFontColor(lightBar and UITheme.PL.text or UITheme.C.gold)
         if isQQ then
-            refs.appTitleLbl:SetText("企聊 · 群聊与好友")
+            refs.appTitleLbl:SetText(viewMode_=="stories" and "企聊 · 小剧场" or "企聊 · 群聊与好友")
         elseif isOrders then
             refs.appTitleLbl:SetText("订单中心 · 接单交付")
         elseif isEsports then
@@ -3311,6 +3334,8 @@ function PhoneModal.Refresh()
         return
     end
 
+    local isStories = viewMode_ == "stories"
+    setVis(storyApi_.view, isStories)
     local isList = (viewMode_ == "list")
     local isChat = (viewMode_ == "chat")
     if not isChat then seriesPreview_ = nil end
@@ -3331,6 +3356,7 @@ function PhoneModal.Refresh()
     if rpGroupApi_ and rpGroupApi_.view then setVis(rpGroupApi_.view, isRpGroup) end
     setVis(refs.videoView, isVideo)
 
+    if isStories then return end
     if isVideo then
         refreshVideoCallView(s)
         return
@@ -3375,6 +3401,10 @@ function PhoneModal.Refresh()
             elseif gf.activeReq then
                 refs.lilyEntryTag:SetText(gf.activeReq.short or "发来消息")
                 refs.lilyEntryTag:SetFontColor(UITheme.PL.red)
+            elseif gf.sketchbook.current or Girlfriend.Book.Available(s,gf) then
+                local index=#gf.sketchbook.pages+1
+                refs.lilyEntryTag:SetText(string.format("手绘本 · 第%d页",index))
+                refs.lilyEntryTag:SetFontColor(UITheme.PL.pink)
             else
                 local pct = Girlfriend.GetBonusPct(s)
                 refs.lilyEntryTag:SetText(pct > 0 and string.format("+%d%%", pct) or "恋爱中")

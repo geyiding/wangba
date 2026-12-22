@@ -645,6 +645,15 @@ function MiniPlayEngine.CreateSession(gameKey, rng)
     return sess
 end
 
+-- 单个房间只占一轮代肝的一部分。保留装备、熟练度和行情收益，升档后只取最终档位的份额。
+local roomShare = { gray = 0.09, blue = 0.13, purple = 0.20, gold = 0.32, red = 0.52 }
+function MiniPlayEngine.PriceDungeonDrop(drop)
+    local meta = MiniPlayEngine.TIER_META[drop.tier]
+    local mid = (meta.mulMin + meta.mulMax) * 0.5
+    drop.amount = math.max(0.1, math.floor(drop.amount * roomShare[drop.tier] / mid * 10 + 0.5) / 10)
+    drop.text = string.format("+%.1f万", drop.amount)
+end
+
 --- 计算同熟练度/座位/图鉴下「自动挂机 1 轮」的预期基准收益，用于手操兜底校验（手操保底必高于挂机）
 function MiniPlayEngine.CalcAutoRoundBaseline(s, gameKey)
     local cfg = MiniPlayEngine.GetConfig(gameKey)
@@ -707,7 +716,7 @@ end
 
 ---@param manual? boolean 亲自上手结算：乘手操收益系数（旧的无脑点屏模式不传）
 ---@param forceTier? string 可选强制指定掉落档位（与实操爆出的极品/大红视觉严格绑定）
-function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
+function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier, dungeonRoom)
     local cfg = MiniPlayEngine.GetConfig(gameKey)
 
     local pickedTier = "gray"
@@ -723,6 +732,7 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
         local adDropMul = (ca and s) and ca.GetDropRateMul(s) or 1.0
         local luck = ((dMods and dMods.dropLuck) or 0) + (adDropMul > 1.0 and 1.0 or 0)
         for i, tk in ipairs(tiers) do
+            ---@type number
             local w = MiniPlayEngine.TIER_META[tk].weight
             if luck > 0 then
                 if tk == "red" or tk == "gold" then
@@ -756,7 +766,12 @@ function MiniPlayEngine.RollLoot(s, gameKey, rng, manual, forceTier)
     if pickedTier ~= "gold" and pickedTier ~= "red" then
         rawAmt = rawAmt * State.FarmingMultiplier(gameKey, sk)
     end
-    if manual then
+    if dungeonRoom and gameKey == "gold" then
+        local _, hourly = Work.GoldPerHour(s)
+        -- 自动按游戏时钟结算，手打按现实时间。倍速时同步部分收益，仍给多开留出优势。
+        local pace = s.speedMul == 2 and 1.72 or 1.0
+        rawAmt = hourly * pace * mul / getNeeds().PACE_YIELD_MUL
+    elseif manual then
         rawAmt = rawAmt * MiniPlayEngine.MANUAL_YIELD_MUL
     end
     local dlY = getDailyLucky()

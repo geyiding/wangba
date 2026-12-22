@@ -49,6 +49,7 @@ local drawSpinning_ = false
 local drawSpinT_ = 0
 local drawSpinDone_ = false
 local reelLocked_ = { false, false, false }
+---@type number[]
 local reelFlashT_ = { 0, 0, 0 }
 local lastReelTickVal_ = { -1, -1, -1 }
 local pickSpinT_ = 0
@@ -415,10 +416,7 @@ function LotteryCanvas:OnPointerDown(event)
         end
         return
     end
-    local nextDay = (s.day or 1) + 1
-    if dl.pendingTicket and dl.pendingTicket.forDay == nextDay then
-        -- 允许在明天开奖前点号微调，自动解锁重选提示
-    end
+    if drawSpinDone_ then return end
     local l = self:GetAbsoluteLayout()
     if not l then return end
     local sx, ry, rw, rh, gap = reelGeometry(l.x, l.y, l.w, l.h)
@@ -447,6 +445,7 @@ function LotteryCanvas:Render(nvg)
     local x, y, w, h = l.x, l.y, l.w, l.h
     local s = stateRef_ and stateRef_()
     local dl = s and DailyLucky.Ensure(s)
+    ---@type {day:integer,claimed:boolean,drawDigits:integer[],myDigits:integer[],matches:integer,prize:table}|nil
     local draw = dl and dl.todayDraw
     local isDrawMode = (draw ~= nil and (not draw.claimed or drawSpinning_ or drawSpinDone_))
 
@@ -460,12 +459,12 @@ function LotteryCanvas:Render(nvg)
     if isDrawMode and draw then
         local myD = draw.myDigits or { 0, 0, 0 }
         nvgFillColor(nvg, nvgRGBA(255, 224, 122, 255))
-        nvgText(nvg, x + w * 0.5, y + 18, string.format("我的幸运签：%d - %d - %d", myD[1], myD[2], myD[3]), nil)
+        nvgText(nvg, x + w * 0.5, y + 18, string.format("第%d天幸运签　%d - %d - %d", draw.day or s.day, myD[1], myD[2], myD[3]), nil)
     else
         local nextDay = (s and s.day or 1) + 1
         local picked = dl and dl.pendingTicket and dl.pendingTicket.forDay == nextDay
         nvgFillColor(nvg, picked and nvgRGBA(116, 226, 158, 255) or nvgRGBA(122, 212, 246, 255))
-        nvgText(nvg, x + w * 0.5, y + 18, picked and "明日08:30开奖·点击▲▼可改号" or "点▲▼自选 3 位明日幸运号", nil)
+        nvgText(nvg, x + w * 0.5, y + 18, picked and "明日开奖 · 点▲▼可改号" or "点▲▼自选 3 位明日幸运号", nil)
     end
 
     local sx, ry, rw, rh, gap = reelGeometry(x, y, w, h)
@@ -537,10 +536,12 @@ function LotteryCanvas:Render(nvg)
             nvgText(nvg, x + w * 0.5, y + h - 22, "锦鲤滚筒飞速摇号中…", nil)
         elseif drawSpinDone_ and draw.prize then
             nvgFillColor(nvg, nvgRGBA(252, 206, 86, 255))
-            nvgText(nvg, x + w * 0.5, y + h - 24, draw.prize.title .. " · " .. draw.prize.short, nil)
+            nvgFontSize(nvg, 11.5)
+            nvgText(nvg, x + w * 0.5, y + h - 32, draw.prize.title, nil)
+            nvgText(nvg, x + w * 0.5, y + h - 15, draw.prize.short, nil)
         else
             nvgFillColor(nvg, nvgRGBA(255, 224, 120, 255))
-            nvgText(nvg, x + w * 0.5, y + h - 22, "点击下方「启动摇号」揭晓今日大奖！", nil)
+            nvgText(nvg, x + w * 0.5, y + h - 22, "点「启动摇号」领取本期奖励", nil)
         end
     else
         nvgFillColor(nvg, nvgRGBA(212, 214, 222, 245))
@@ -685,7 +686,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
         width = "100%", height = 22, whiteSpace = "nowrap", overflow = "hidden",
     }
     refs.jackpotSub = UI.Label {
-        text = "每日08:30摇号 · 未中滚入头奖基金", fontSize = 11.5, color = UITheme.C.white,
+        text = "次日开奖 · 未中滚入头奖基金", fontSize = 11.5, color = UITheme.C.white,
         width = "100%", height = 18, whiteSpace = "nowrap", overflow = "hidden",
     }
     local jackpotBanner = UI.Panel {
@@ -739,7 +740,7 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
         end,
     }
     refs.lotteryBtnR = UITheme.Button {
-        text = "免费领签", variant = "gold", flexGrow = 1.25, flexBasis = 0, height = 36, fontSize = 12.5,
+        id = "luckyTicketAction", text = "免费领签", variant = "gold", flexGrow = 1.25, flexBasis = 0, height = 36, fontSize = 12.5,
         onClick = function()
             local s = stateRef_ and stateRef_()
             if not s then return end
@@ -748,7 +749,14 @@ function DailyMorningModal.Build(getStateFn, onActionFn)
                 DailyMorningModal.SpinDraw()
                 return
             end
-            DailyLucky.PickTicket(s, pickDigits_, nil)
+            if drawSpinDone_ then
+                drawSpinDone_ = false
+                reelLocked_ = {false,false,false}
+                reelFlashT_ = {0,0,0}
+                DailyMorningModal.Refresh()
+                return
+            end
+            if DailyLucky.PickTicket(s, pickDigits_, nil) then SaveService.MarkDirty(s) end
             DailyMorningModal.Refresh()
             if onActionCb_ then onActionCb_() end
         end,
@@ -832,9 +840,8 @@ function DailyMorningModal.Open(tabIdx)
         local dl = DailyLucky.OnMorning(s, nil)
         rebuildCoatingMask(dl)
         if not dl.scratchClaimed then SaveService.MarkDirty(s) end
-        if dl and dl.pendingTicket and dl.pendingTicket.digits then
-            pickDigits_ = { dl.pendingTicket.digits[1] or 6, dl.pendingTicket.digits[2] or 8, dl.pendingTicket.digits[3] or 8 }
-        end
+        local digits=dl.pendingTicket and dl.pendingTicket.digits or dl.todayDraw and dl.todayDraw.myDigits or {}
+        pickDigits_={digits[1] or 6,digits[2] or 8,digits[3] or 8}
         if dl and dl.todayDraw and not dl.todayDraw.claimed and not tabIdx then
             curTab_ = 2
         elseif tabIdx then
@@ -952,7 +959,7 @@ function DailyMorningModal.Tick(dt)
             drawSpinDone_ = true
             local isGrand = (draw.matches or 0) >= 3
             spawnConfetti(180, 108, isGrand and 42 or 22, isGrand)
-            DailyLucky.ClaimDraw(s)
+            if DailyLucky.ClaimDraw(s) then SaveService.MarkDirty(s) end
             DailyMorningModal.Refresh()
             if onActionCb_ then onActionCb_() end
         end
@@ -1024,14 +1031,25 @@ function DailyMorningModal.Refresh()
 
     -- Tab 2 更新
     local poolCash = floor(dl.jackpotPool or 3000)
-    refs.jackpotTitle:SetText(string.format("特奖: 1%%干股 + ¥%d", poolCash))
-    refs.jackpotSub:SetText("每日08:30开奖 · 未中滚入下期基金")
+    local fullShare = s.pandian and (s.pandian.sharePct or 0)>=100
+    local poolTitle = fullShare and string.format("独资头奖 ¥%d",poolCash+5000)
+        or string.format("特奖 1%%干股 + ¥%d", poolCash)
+    refs.jackpotTitle:SetText((drawSpinDone_ and "下期" or "") .. poolTitle)
+    local rate = DailyLucky.GrandChance(dl.lotteryPity or 0) * 100
+    local extra = math.max(0, math.min(DailyLucky.POOL_STEP, DailyLucky.POOL_LIMIT - poolCash))
+    refs.jackpotSub:SetText(string.format("次日开奖 · 头奖 %.1f%% · %s", rate,
+        extra > 0 and ("未中池+" .. extra) or "奖池已满"))
 
     if dl.todayDraw and not dl.todayDraw.claimed then
         refs.lotteryBtnL:SetVisible(false)
         refs.lotteryBtnR:SetLabel(drawSpinning_ and "摇号中…" or "启动摇号")
         refs.lotteryBtnR:SetVariant(drawSpinning_ and "slate" or "gold")
         refs.lotteryBtnR:SetBtnDisabled(drawSpinning_)
+    elseif drawSpinDone_ then
+        refs.lotteryBtnL:SetVisible(false)
+        refs.lotteryBtnR:SetLabel("明日选号")
+        refs.lotteryBtnR:SetVariant("gold")
+        refs.lotteryBtnR:SetBtnDisabled(false)
     else
         refs.lotteryBtnL:SetVisible(true)
         refs.lotteryBtnL:SetBtnDisabled(false)

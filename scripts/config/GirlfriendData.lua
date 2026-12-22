@@ -13,15 +13,8 @@ GirlfriendData.INIT_TRUST = 55
 GirlfriendData.RECONCILE_TARGET = 30
 GirlfriendData.RECONCILE_TRUST = 35
 GirlfriendData.RECONCILE_DAILY_LIMIT = 2
-GirlfriendData.CHAT_DAILY_LIMIT = 2
+GirlfriendData.DAILY_COMPANIONSHIP = 2
 GirlfriendData.EXPIRE_MINUTES = 360
-
--- 每日触发时间点（游戏分钟）
-GirlfriendData.SCHEDULE_MINS = {
-    10 * 60 + 30,
-    15 * 60 + 30,
-    20 * 60 + 30,
-}
 
 GirlfriendData.SELFIES = {
     selfie_01 = { id = "selfie_01", img = "Textures/ui_hd/lily/selfie_01.jpg", cap = "双倍珍珠奶茶到账啦" },
@@ -249,15 +242,6 @@ GirlfriendData.REQUESTS = {
         replySad = "聊会儿天都要预约嘛，小气鬼…",
         sadSticker = "sad",
     },
-}
-
-GirlfriendData.CHATS = {
-    { me = "在想你呢，今天开心吗", reply = "听到你主动找我就开心翻倍啦", selfieId = "selfie_04" },
-    { me = "喝口温水，别太累着自己", reply = "记着呢，你也别一直憋尿盯屏幕", sticker = "love" },
-    { me = "忙完这阵带你去吃大餐", reply = "拉钩哦，我要点两倍烤五花肉！", selfieId = "selfie_03" },
-    { me = "刚刚看啥呢这么可爱", reply = "刚给你拍的加油自拍，必爆红！", selfieId = "selfie_06" },
-    { me = "晚风好舒服，好想见你", reply = "那你快猜我是不是就在楼下？", selfieId = "selfie_02" },
-    { me = "小笨蛋今天乖不乖", reply = "超乖的！比心送你整天好运气", sticker = "happy" },
 }
 
 GirlfriendData.RECONCILE = {

@@ -1,7 +1,7 @@
 -- ============================================================================
 -- RaidScavenge: 《八宝粥行动》三角洲·烽火地带搜打撤（精修长循环版）
 --   * 写实军事掩体底图 + HD 写实容器与 18 种战术战利品图集（零几何占位）
---   * 4 列滚轮破译 -> 放大镜逐件扫描 -> 2x2 钛金安全箱保底 -> 巡逻兵压枪拦截 -> 呼叫撤离落袋
+--   * 4 列滚轮破译 -> 放大镜逐件扫描 -> 背包和安全箱分装 -> 巡逻兵压枪拦截 -> 呼叫撤离落袋
 --   * 彻底修复旧版底排提示条遮挡 97/97 耐久字的重合 Bug
 -- ============================================================================
 local UITheme = require("ui/UITheme")
@@ -10,6 +10,8 @@ local NumberFont = require("ui/NumberFont")
 local ManualUiChrome = require("ui/ManualUiChrome")
 local Audio = require("core/AudioService")
 
+local Cargo = require("phase1/RaidCargo")
+local Pack = require("ui/RaidPack")
 local RaidScavenge = {}
 
 local floor, min, max, sin, cos, abs, pi = math.floor, math.min, math.max, math.sin, math.cos, math.abs, math.pi
@@ -46,13 +48,6 @@ local TIER_DELTA_BG = {
     gold   = { 232, 156,  28 },
     red    = { 220,  62,  60 },
 }
-local TIER_VAL_RANGE = {
-    gray   = { 8, 18 },    -- ¥0.8万 ~ ¥1.8万 -> 展示为 ¥1.2万 等
-    blue   = { 24, 52 },
-    purple = { 85, 165 },
-    gold   = { 280, 560 },
-    red    = { 1280, 2680 },
-}
 local PATROL_COVERS = {
     { name = "左箱",   rx = 0.18, ry = 0.59 },
     { name = "中门",   rx = 0.50, ry = 0.47 },
@@ -63,7 +58,7 @@ local PATROL_COVERS = {
 local SCAN_DUR = { gray = 0.52, blue = 0.68, purple = 0.90, gold = 1.18, red = 1.55 }
 local SEEK_DUR = 1.95
 
-local SECONDARY_W = { { "gray", 48 }, { "blue", 30 }, { "purple", 15 }, { "gold", 5 }, { "red", 2 } }
+local SECONDARY_W = { { "gray", 48 }, { "blue", 30 }, { "purple", 15 }, { "gold", 5 }, { "red", 0.3 } }
 
 -- 18 种战利品映射到 2 张 3x3 图集
 local ART_MAP = {
@@ -87,6 +82,7 @@ local ART_MAP = {
     mandel_core = { sheet = LOOT_SHEET2, idx = 9, name = "曼德尔超算" },
 }
 
+---@type {key:string,name:string,sub:string,tierBonus:number,crack:boolean,contIdx:number,threatAdd:number,color:number[],items:table[]}[]
 RaidScavenge.SPOTS = {
     {
         key = "safe", name = "核心保险箱", sub = "高爆大红 · 需破译", tierBonus = 2, crack = true,
@@ -179,7 +175,7 @@ local S = {
     hp = 100,
     maxHp = 100,
     threat = 15,
-    safeBox = {},          -- 最多 4 格受保护珍宝
+    safeBox = {},          -- 与 cargo.safe 共用物品引用
     bagCount = 0,
     phase = "idle",        -- synced with spot.phase or run-level patrol/extract/extracted/failed
     patrol = nil,          -- { goalKills, kills, spawnT, wantExtract, slots, vfxList, missPops, hintT }
@@ -223,22 +219,13 @@ local function setFont(nvg, size, col, a)
     nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], a == nil and 255 or a))
 end
 
-local function formatHaulVal(tier)
-    local r = TIER_VAL_RANGE[tier] or TIER_VAL_RANGE.gray
-    local raw = nextInt(r[1], r[2])
-    if raw >= 100 then
-        return string.format("¥%d万", floor(raw / 10 + 0.5))
-    end
-    return string.format("¥%.1f万", raw / 10)
-end
-
 local function buildItems(def)
     local list = {}
     for i, tpl in ipairs(def.items) do
         local meta = ART_MAP[tpl.art] or ART_MAP.gold
         list[i] = {
             art = tpl.art, gw = tpl.gw, gh = tpl.gh, col = tpl.col, row = tpl.row,
-            tier = "gray", name = meta.name, valText = formatHaulVal("gray"),
+            tier = "gray", name = meta.name, valText = "",
             dur = nextInt(48, 99), revealed = false, revealT = 0, secured = false,
         }
     end
@@ -330,7 +317,10 @@ function RaidScavenge.Reset()
     S.hp = 100
     S.maxHp = 100
     S.threat = 15
-    S.safeBox = {}
+    S.confirmAction,S.confirmTime=nil,0
+    S.cargo = Cargo.New(S.owner)
+    S.pack = nil
+    S.safeBox = S.cargo.safe
     S.bagCount = 0
     S.patrol = nil
     S.extract = nil
@@ -341,6 +331,7 @@ function RaidScavenge.Reset()
 end
 
 function RaidScavenge.NextSpot()
+    S.cargo.ground = {}
     S.spotIdx = S.spotIdx + 1
     S.spot = newSpotState(S.spotIdx)
     S.phase = "idle"
@@ -350,30 +341,45 @@ function RaidScavenge.GetState()
     return S
 end
 
-function RaidScavenge.SetCallbacks(onSettle, onRefresh, rng, canAfford)
+function RaidScavenge.SetCallbacks(onSettle, onRefresh, rng, canAfford, owner)
+    S.owner = owner
     S.onSettle = onSettle
     S.onRefresh = onRefresh
     S.rng = rng
     S.canAfford = canAfford
 end
 
---- 退出保护：中途切自动或返回桌面时结算安全箱未领取的保底奖励
+local function bank(success)
+    local result = Cargo.Finish(S.cargo,success)
+    if result and S.onSettle then S.onSettle(result) end
+    return result
+end
+
+function RaidScavenge.ConfirmLeave(action)
+    local c=S.cargo
+    if not c or c.result or #c.bag==0 then return true end
+    if S.confirmAction==action and S.confirmTime>0 then return true end
+    S.confirmAction,S.confirmTime=action,3
+    local hint="离开将丢失背包物资，再点确认"
+    if S.pack then S.pack.confirm=nil; S.pack.msg=hint end
+    S.findBanner={text=hint,col=TIER_COL.gold,t=3}
+    Audio.Play("wb_alert")
+    return false
+end
+
 function RaidScavenge.OnExit()
-    if S.extract and S.extract.settled then return end
-    if #S.safeBox > 0 and S.onSettle then
-        local bestTier = 0
-        for _, sb in ipairs(S.safeBox) do
-            bestTier = max(bestTier, (TIER_RANK[sb.tier] or 1) - 1)
-        end
-        S.onSettle({ chargeEn = 0, tierBonus = bestTier, yieldMul = 0.25 * #S.safeBox })
-        S.safeBox = {}
+    if bank(false) then
+        local r=S.cargo.result
+        require("core/State").Toast(string.format("中途离场 · 保住%d件，遗失%d件",r.kept,r.lost))
     end
+    S.pack=nil
 end
 
 --- 统一底栏文案反馈给 PcMiniPlayStage
 function RaidScavenge.GetHudStatus()
     local st = S.spot
     local ph = (st and st.phase) or S.phase
+    if S.pack then return "摸金熟练 "..floor(S.owner.p1.skill.raid or 5), "返回搜刮", "cyan" end
     local statusText = string.format("搜点%d/%d·威胁%d%%", min(MAX_SPOTS_PER_RUN, max(1, S.spotIdx)), MAX_SPOTS_PER_RUN, floor(S.threat))
     if ph == "idle" then
         return statusText, "搜刮这里", "gold"
@@ -390,7 +396,7 @@ function RaidScavenge.GetHudStatus()
         if S.spotsCleared >= MAX_SPOTS_PER_RUN then
             return "已搜满4点", "呼叫撤离", "green"
         end
-        return string.format("安全箱 %d/4", #S.safeBox), "继续深入", "gold"
+        return string.format("背包 %d/%d格", Cargo.Used(S.cargo.bag),S.cargo.bagCap), "继续深入", "gold"
     elseif ph == "patrol" then
         local pt = S.patrol
         local kills = pt and (pt.kills or 0) or 0
@@ -466,55 +472,35 @@ function RaidScavenge.ReelRect(x, y, w, h)
 end
 
 local function putInSafeBox(it)
-    if not it or not it.revealed or it.secured then return false end
-    if #S.safeBox >= 4 then
-        -- 若安全箱已满，替出最低阶物品
-        local minIdx, minR = nil, TIER_RANK[it.tier] or 1
-        for k, sb in ipairs(S.safeBox) do
-            local r = TIER_RANK[sb.tier] or 1
-            if r < minR then minR = r; minIdx = k end
-        end
-        if not minIdx then
-            Audio.Play("wb_alert")
-            return false
-        end
-        S.safeBox[minIdx] = { art = it.art, tier = it.tier, name = it.name }
-    else
-        S.safeBox[#S.safeBox + 1] = { art = it.art, tier = it.tier, name = it.name }
-    end
-    it.secured = true
-    Audio.Play("sfx_lock_latch")
+    if not it or not it.revealed then return false end
+    local locked = it.secured
+    local ok
+    if locked then ok = Cargo.Unlock(S.cargo,it) else ok = Cargo.Lock(S.cargo,it) end
+    S.bagCount=#S.cargo.bag
+    S.findBanner = { text=ok and (locked and "已放回背包" or ("已保护 · "..it.name.."  "..it.size.."格"))
+        or (locked and "背包放不下" or "安全箱已满 · 点整理腾出空格"), col=ok and TIER_COL.gold or TIER_COL.red, t=1.05 }
+    Audio.Play(ok and "sfx_lock_latch" or "wb_alert")
     RaidScavenge._refresh()
-    return true
+    return ok
 end
 
--- ---------------------------------------------------------------------------
--- 状态机流转：搜点 -> 扫描 -> 安全箱 -> 巡逻兵 -> 撤离
--- ---------------------------------------------------------------------------
+---@param st {items:table[],def:table,[string]:any}
 function RaidScavenge.BeginScan(st)
-    local spotTierBonus = (st.def.tierBonus or 0) + max(0, S.spotsCleared)
-    local yieldMul = 1.0 + S.spotsCleared * 0.30
-    local tier = S.onSettle and S.onSettle({
-        chargeEn = SPOT_EN_COST,
-        tierBonus = spotTierBonus,
-        yieldMul = yieldMul,
-        fxX = 0.5,
-        fxY = 0.48,
-    }) or nil
+    if S.pack or st~=S.spot or st.paid or (st.phase~="idle" and st.phase~="crack") then return false end
+    local tier = Cargo.Search(S.cargo,S.rng,SPOT_EN_COST)
     if not tier then
-        st.phase = "idle"
-        st.openT = 0
+        st.phase,S.phase,st.openT = "idle","idle",0
         RaidScavenge._refresh()
         return false
     end
-    st.mainTier = tier
-    for i, it in ipairs(st.items) do
-        local tVal = (i == #st.items) and tier or pickSecondaryTier()
-        it.tier = tVal
-        it.valText = formatHaulVal(tVal)
-        it.revealed = false
-        it.revealT = 0
-        it.secured = false
+    st.paid=true
+    -- 深入提高主货品质，避免高层搜点稳定刷出可出售的红货。
+    local bonus = (st.def.tierBonus or 0) + S.spotsCleared
+    if tier~="red" and nextFloat(0,1)<0.012*bonus then tier="red"
+    elseif bonus>=2 and TIER_RANK[tier]<3 then tier="purple" end
+    st.mainTier=tier
+    for i,it in ipairs(st.items) do
+        Cargo.Roll(S.cargo,it,i==#st.items and tier or pickSecondaryTier(),S.rng)
     end
     st.phase = "seek"
     S.phase = "seek"
@@ -534,7 +520,7 @@ end
 
 function RaidScavenge.TapScene()
     local st = S.spot
-    if not st or st.phase ~= "idle" then return false end
+    if S.pack or not st or st.phase ~= "idle" then return false end
     if S.canAfford and not S.canAfford(SPOT_EN_COST, true) then
         Audio.Play("wb_alert")
         if S.spotsCleared > 0 then
@@ -674,25 +660,12 @@ function RaidScavenge.ShootPatrol(slotIdx)
         S.threat = max(12, S.threat - 28)
         st.flashT = 0.45
         st.flashCol = { 100, 238, 175 }
-        local bName = "战利品"
-        local bTier = "blue"
-        if S.onSettle then
-            local tOut, dropOut = S.onSettle({
-                chargeEn = 0,
-                tierBonus = 2,
-                yieldMul = 0.85,
-                minTier = "blue",
-                fxX = sl.rx or 0.5,
-                fxY = sl.ry or 0.48,
-            })
-            if tOut then bTier = tOut end
-            if dropOut and dropOut.name then bName = dropOut.name end
-        end
-        S.findBanner = {
-            text = "★ 全歼巡逻队! 缴获 " .. bName .. "!",
-            col = TIER_COL[bTier] or TIER_COL.gold,
-            t = 2.4,
-        }
+        local loot={art="keycard",name="航天门禁卡",gw=1,gh=1,revealed=true}
+        Cargo.Roll(S.cargo,loot,"gold",S.rng)
+        local picked=Cargo.Pick(S.cargo,loot)
+        S.bagCount=#S.cargo.bag
+        S.findBanner = { text = picked and "巡逻队已清 · 缴获金色门禁卡" or "巡逻队已清 · 背包保留了更贵的货",
+            col = TIER_COL.gold, t = 1.8 }
         S.patrol = nil
         if pt.wantExtract then
             RaidScavenge.StartExtract()
@@ -708,7 +681,8 @@ end
 
 function RaidScavenge.StartExtract()
     local st = S.spot
-    if not st then return false end
+    if not st or S.pack or S.cargo.result or S.spotsCleared<1 or (st.phase~="idle" and st.phase~="reveal" and st.phase~="patrol") then return false end
+    if st.phase=="patrol" and S.patrol then return false end
     st.phase = "extract"
     S.phase = "extract"
     S.extract = { timer = 0, dur = 4.2, settled = false }
@@ -725,18 +699,7 @@ local function finishExtractSuccess()
     S.phase = "extracted"
     st.flashT = 0.55
     st.flashCol = { 110, 245, 165 }
-    local bonusMul = 0.35 + (#S.safeBox * 0.22) + (S.spotsCleared * 0.18)
-    if S.onSettle then
-        S.onSettle({
-            chargeEn = 0,
-            tierBonus = min(3, S.spotsCleared),
-            yieldMul = bonusMul,
-            fxX = 0.5,
-            fxY = 0.42,
-            isRoundEnd = true,
-        })
-    end
-    S.safeBox = {}
+    bank(true)
     Audio.Play("sfx_victory")
     RaidScavenge._refresh()
 end
@@ -745,18 +708,9 @@ end
 function RaidScavenge.AdvanceNextSpot()
     local st = S.spot
     if not st or st.phase ~= "reveal" then return false end
-    -- 自动顺手装入本箱最高阶且尚未进安全箱的一件货
-    local best = nil
-    for _, it in ipairs(st.items) do
-        if it.revealed and not it.secured then
-            if not best or (TIER_RANK[it.tier] or 1) > (TIER_RANK[best.tier] or 1) then
-                best = it
-            end
-        end
-    end
-    if best and #S.safeBox < 4 and (TIER_RANK[best.tier] or 1) >= 3 then
-        putInSafeBox(best)
-    end
+    if S.pack then return false end
+    Cargo.SecureBest(S.cargo)
+    S.bagCount=#S.cargo.bag
 
     if S.spotsCleared >= MAX_SPOTS_PER_RUN or (S.canAfford and not S.canAfford(SPOT_EN_COST, true)) then
         if S.threat >= 68 then
@@ -781,6 +735,7 @@ function RaidScavenge.Collect()
 end
 
 function RaidScavenge.StartNewRun()
+    if not S.cargo.result then return false end
     if S.canAfford and not S.canAfford(SPOT_EN_COST, true) then
         Audio.Play("wb_alert")
         RaidScavenge._refresh()
@@ -796,6 +751,13 @@ end
 function RaidScavenge.TapCanvas(wx, wy, x, y, w, h)
     local st = S.spot
     if not st then return false end
+    S.confirmTime=0
+    if S.pack then
+        Pack.Tap(S,wx-x,wy-y,w,h)
+        S.bagCount=#S.cargo.bag
+        RaidScavenge._refresh()
+        return true
+    end
     if st.phase == "crack" then
         local rx, ry, rw, rh = RaidScavenge.ReelRect(x, y, w, h)
         if wx >= rx and wx <= rx + rw and wy >= ry and wy <= ry + rh then
@@ -804,16 +766,24 @@ function RaidScavenge.TapCanvas(wx, wy, x, y, w, h)
         end
         return false
     elseif st.phase == "idle" then
-        -- 若已搜过至少1点，允许点右侧撤离快捷钮
-        if S.spotsCleared > 0 and wx > x + w * 0.62 and wy > y + h - 62 then
-            return RaidScavenge.StartExtract()
+        if wx>=x+w*0.63 then
+            if S.spotsCleared>0 and wy>=y+h-54 then return RaidScavenge.StartExtract() end
+            Pack.Open(S)
+            RaidScavenge._refresh()
+            return true
         end
         return RaidScavenge.TapScene()
     elseif st.phase == "reveal" or st.phase == "scan" then
         if st.phase == "reveal" then
             local btns = RaidScavenge.RevealButtonRects(x, y, w, h)
             local b1, b2 = btns.nextBtn, btns.extractBtn
-            if wx >= b1.x and wx <= b1.x + b1.w and wy >= b1.y and wy <= b1.y + b1.h then
+            if wx>=b1.x-4 and wy>=y+26 and wy<b1.y then
+                Pack.Open(S)
+                RaidScavenge._refresh()
+                return true
+            end
+            if wx >= b1.x and wx <= b1.x + b1.w and wy >= b1.y and wy <= b1.y + b1.h
+                and S.spotsCleared<MAX_SPOTS_PER_RUN and (not S.canAfford or S.canAfford(SPOT_EN_COST,true)) then
                 return RaidScavenge.AdvanceNextSpot()
             end
             if wx >= b2.x and wx <= b2.x + b2.w and wy >= b2.y and wy <= b2.y + b2.h then
@@ -855,6 +825,8 @@ function RaidScavenge.TapCanvas(wx, wy, x, y, w, h)
 end
 
 function RaidScavenge.PrimaryAction()
+    S.confirmTime=0
+    if S.pack then S.pack=nil; RaidScavenge._refresh(); return true end
     local st = S.spot
     if not st then return false end
     if st.phase == "idle" then
@@ -884,6 +856,10 @@ function RaidScavenge.Tick(dt)
     local st = S.spot
     if not st then return end
     local step = min(0.05, max(0, dt or 0))
+    if S.confirmTime>0 then
+        S.confirmTime=max(0,S.confirmTime-step)
+        if S.confirmTime==0 and S.pack then S.pack.msg=nil end
+    end
     st.magRot = (st.magRot or 0) + step * 3.8
     if st.shakeT > 0 then st.shakeT = max(0, st.shakeT - step) end
     if st.flashT > 0 then st.flashT = max(0, st.flashT - step) end
@@ -987,10 +963,7 @@ function RaidScavenge.Tick(dt)
                         st.phase = "failed"
                         S.phase = "failed"
                         S.extract = { timer = 0, dur = 1, settled = true }
-                        if #S.safeBox > 0 and S.onSettle then
-                            S.onSettle({ chargeEn = 0, tierBonus = 1, yieldMul = 0.25 * #S.safeBox, fxX = 0.5, fxY = 0.5, isRoundEnd = true })
-                            S.safeBox = {}
-                        end
+                        bank(false)
                         RaidScavenge._refresh()
                         return
                     end
@@ -1038,24 +1011,17 @@ function RaidScavenge.Tick(dt)
             if st.scanT >= st.scanDur then
                 it.revealed = true
                 it.revealT = 0
-                S.bagCount = S.bagCount + 1
+                local picked=Cargo.Pick(S.cargo,it)
+                S.bagCount=#S.cargo.bag
                 local ix, iy, iw, ih = RaidScavenge.ItemRect(st, it, view.x, view.y, view.w, view.h)
                 spawnSparks(ix + iw * 0.5, iy + ih * 0.5, it.tier)
-                if S.onSettle and (it.tier == "red" or it.tier == "gold" or it.tier == "purple") then
-                    local vw, vh = max(1, view.w or 320), max(1, view.h or 264)
-                    S.onSettle({
-                        chargeEn = 0,
-                        forceTier = it.tier,
-                        yieldMul = (it.tier == "red" and 0.58) or (it.tier == "gold" and 0.36) or 0.20,
-                        fxX = (ix + iw * 0.5 - view.x) / vw,
-                        fxY = (iy + ih * 0.5 - view.y) / vh,
-                        fxLabel = it.name,
-                    })
+                if not picked and it.tier~="red" then
+                    S.findBanner={text="背包已满 · 自动保留高价货", col=TIER_COL.blue, t=0.8}
                 end
                 if it.tier == "red" or it.tier == "gold" then
                     S.findBanner = {
                         text = (it.tier == "red")
-                            and ("★★ 发现大红 · " .. it.name .. "! 快锁入安全箱!")
+                            and ("大红 · " .. it.name .. (picked and "  点选保护" or "  还未装包！"))
                             or ("★ 发现金货 · " .. it.name .. "!"),
                         col = TIER_COL[it.tier],
                         t = 2.4,
@@ -1258,8 +1224,12 @@ local function drawHdItem(nvg, it, sx, sy, sw, sh, t)
     local availW = max(12, sw - pad * 2)
     local availH = max(12, sh - topSpace - 8)
     local iconSz = min(availW, availH)
-    SpriteSheet.DrawGridIcon(nvg, meta.sheet, meta.idx, 3, 3,
-        sx + (sw - iconSz) * 0.5, sy + topSpace + (availH - iconSz) * 0.5, iconSz, iconSz, { alpha = a })
+    local ix,iy=sx+(sw-iconSz)*0.5,sy+topSpace+(availH-iconSz)*0.5
+    if it.tier=="red" then
+        UITheme.DrawImageFit(nvg,it.icon,ix,iy,iconSz,iconSz,a,"contain")
+    else
+        SpriteSheet.DrawGridIcon(nvg,meta.sheet,meta.idx,3,3,ix,iy,iconSz,iconSz,{alpha=a})
+    end
     nvgRestore(nvg)
 
     -- 3) 锐利品阶外框（大红/大金带微弱呼吸高光）
@@ -1279,7 +1249,7 @@ local function drawHdItem(nvg, it, sx, sy, sw, sh, t)
 
         setFont(nvg, 8.0, isHigh and { 255, 238, 150 } or { 216, 228, 240 }, floor(235 * a))
         nvgTextAlign(nvg, NVG_ALIGN_RIGHT + NVG_ALIGN_MIDDLE)
-        nvgText(nvg, sx + sw - 3, sy + sh - 6, it.secured and "已锁" or (it.valText or ""), nil)
+        nvgText(nvg, sx + sw - 3, sy + sh - 6, it.secured and "已锁" or it.place=="left" and "未装" or (it.valText or ""), nil)
     end
 end
 
@@ -1289,39 +1259,40 @@ local function drawSafePanel(nvg, x, y, w, h, st)
 
     setFont(nvg, 10, { 255, 214, 112 }, 245)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-    nvgText(nvg, px + pw * 0.5, py + 14, string.format("钛金安全箱 %d/4", #S.safeBox), nil)
-
-    local sGap = 4
-    local slotSz = min(floor((pw - 18 - sGap) * 0.5), 40)
-    local gridW = slotSz * 2 + sGap
-    local gx = px + (pw - gridW) * 0.5
-    local gy = py + 26
-    for i = 1, 4 do
-        local c = (i - 1) % 2
-        local r = floor((i - 1) / 2)
-        local sx = gx + c * (slotSz + sGap)
-        local sy = gy + r * (slotSz + sGap)
-        local sb = S.safeBox[i]
-        if sb then
-            local col = TIER_COL[sb.tier] or TIER_COL.gold
-            local meta = ART_MAP[sb.art] or ART_MAP.gold
-            ManualUiChrome.DrawNineSlice(nvg, "raid_slot_gold", sx, sy, slotSz, slotSz)
-            nvgBeginPath(nvg)
-            nvgRect(nvg, sx + 3, sy + 3, slotSz - 6, slotSz - 6)
-            nvgFillColor(nvg, nvgRGBA(col[1], col[2], col[3], 42))
-            nvgFill(nvg)
-            SpriteSheet.DrawGridIcon(nvg, meta.sheet, meta.idx, 3, 3, sx + 4, sy + 4, slotSz - 8, slotSz - 8)
-        else
-            drawHatchSlot(nvg, sx, sy, slotSz, slotSz, 175)
+    local c=S.cargo
+    nvgText(nvg, px+pw/2,py+14,string.format("安全箱 %d/%d格",Cargo.Used(c.safe),c.safeCap),nil)
+    local btns = RaidScavenge.RevealButtonRects(x,y,w,h)
+    local cols=c.safeCap==4 and 2 or 3
+    local rows=math.ceil(c.safeCap/cols)
+    local size=min(36,floor((pw-14)/cols),floor((btns.nextBtn.y-py-72)/rows))
+    local gx,gy=px+(pw-cols*size)/2,py+24
+    local cell=0
+    for _,sb in ipairs(c.safe) do
+        for k=1,sb.size do
+            local sx,sy=gx+(cell%cols)*size,gy+floor(cell/cols)*size
+            ManualUiChrome.DrawNineSlice(nvg,"raid_slot_gold",sx,sy,size-1,size-1)
+            local meta=ART_MAP[sb.art]
+            if k==1 then
+                if sb.tier=="red" then UITheme.DrawImageFit(nvg,sb.icon,sx+2,sy+2,size-5,size-5,1,"contain")
+                else SpriteSheet.DrawGridIcon(nvg,meta.sheet,meta.idx,3,3,sx+2,sy+2,size-5,size-5) end
+            else
+                setFont(nvg,10,TIER_COL[sb.tier],255)
+                nvgText(nvg,sx+size/2,sy+size/2,"+",nil)
+            end
+            cell=cell+1
         end
     end
-
-    if st.phase == "reveal" then
-        setFont(nvg, 10.5, { 218, 234, 252 }, 245)
-        nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-        nvgText(nvg, px + pw * 0.5, gy + slotSz * 2 + sGap + 12, "点左格锁入好货", nil)
-
-        local btns = RaidScavenge.RevealButtonRects(x, y, w, h)
+    for i=cell,c.safeCap-1 do
+        drawHatchSlot(nvg,gx+(i%cols)*size,gy+floor(i/cols)*size,size-2,size-2,175)
+    end
+    setFont(nvg,10.5,{209,233,246},245)
+    nvgText(nvg,px+pw/2,gy+rows*size+9,string.format("背包 %d/%d格",Cargo.Used(c.bag),c.bagCap),nil)
+    if st.phase=="reveal" then
+        local gapY=btns.nextBtn.y-28-(gy+rows*size+17)
+        if gapY>=16 then
+            setFont(nvg,9.5,{186,228,213},240)
+            nvgText(nvg,px+pw/2,gy+rows*size+17+gapY/2,"点物品保护",nil)
+        end
         local function drawMiniBtn(r, text, btnKey, txtC)
             ManualUiChrome.DrawNineSlice(nvg, btnKey, r.x, r.y, r.w, r.h)
             setFont(nvg, 11, txtC, 255)
@@ -1329,14 +1300,17 @@ local function drawSafePanel(nvg, x, y, w, h, st)
             nvgText(nvg, r.x + r.w * 0.5, r.y + r.h * 0.5, text, nil)
         end
         local canNext = S.spotsCleared < MAX_SPOTS_PER_RUN and (not S.canAfford or S.canAfford(SPOT_EN_COST, true))
-        drawMiniBtn(btns.nextBtn, canNext and "继续深入" or ((S.spotsCleared < MAX_SPOTS_PER_RUN) and "精力见底" or "已满4点"),
-            canNext and "raid_btn_blue" or "deck_btn_slate",
-            { 242, 248, 255 })
+        drawMiniBtn({x=px+4,y=btns.nextBtn.y-28,w=pw-8,h=25},"整理 / 扩容","raid_btn_blue",{246,245,208})
+        if canNext then drawMiniBtn(btns.nextBtn,"继续深入","raid_btn_blue",{242,248,255})
+        else
+            setFont(nvg,10,{218,230,242},245)
+            nvgText(nvg,px+pw/2,btns.nextBtn.y+13,"准备撤离",nil)
+        end
         drawMiniBtn(btns.extractBtn, "呼叫撤离", "raid_btn_green", { 236, 255, 242 })
     else
         setFont(nvg, 9.5, { 155, 178, 204 }, 215)
         nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-        nvgText(nvg, px + pw * 0.5, py + ph - 16, "撤离落袋+35%", nil)
+        nvgText(nvg, px + pw * 0.5, py + ph - 16, "点物品锁入箱", nil)
     end
 end
 
@@ -1370,11 +1344,16 @@ local function drawClosedContainer(nvg, x, y, w, h, st, t)
 
     setFont(nvg, 11, { 126, 228, 255 }, 245)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
-    nvgText(nvg, rx + rw * 0.5, ry + 18, string.format("第 %d 局搜索", S.runIdx), nil)
-    setFont(nvg, 10, { 205, 220, 238 }, 235)
-    nvgText(nvg, rx + rw * 0.5, ry + 42, string.format("已搜 %d/%d 点", S.spotsCleared, MAX_SPOTS_PER_RUN), nil)
-    nvgText(nvg, rx + rw * 0.5, ry + 62, string.format("安全箱 %d/4", #S.safeBox), nil)
-    nvgText(nvg, rx + rw * 0.5, ry + 82, string.format("背包 %d 件", S.bagCount), nil)
+    local c=S.cargo
+    local line=min(23,(rh-72)/4)
+    nvgText(nvg,rx+rw/2,ry+line,string.format("背包 %d/%d格",Cargo.Used(c.bag),c.bagCap),nil)
+    setFont(nvg,10.5,{255,216,120},245)
+    nvgText(nvg,rx+rw/2,ry+2*line,string.format("安全箱 %d/%d格",Cargo.Used(c.safe),c.safeCap),nil)
+    setFont(nvg,10,{205,220,238},240)
+    nvgText(nvg,rx+rw/2,ry+3*line,"失手只保箱内",nil)
+    ManualUiChrome.DrawNineSlice(nvg,"raid_btn_blue",rx+5,ry+4*line,rw-10,31)
+    setFont(nvg,11,{239,249,255},255)
+    nvgText(nvg,rx+rw/2,ry+4*line+15,"整理 / 扩容",nil)
 
     if S.spotsCleared > 0 then
         local bx, by, bw, bh = rx + 8, ry + rh - 36, rw - 16, 28
@@ -1383,7 +1362,7 @@ local function drawClosedContainer(nvg, x, y, w, h, st, t)
         nvgText(nvg, bx + bw * 0.5, by + bh * 0.5, "立即撤离", nil)
     else
         setFont(nvg, 10, { 172, 188, 210 }, 210)
-        nvgText(nvg, rx + rw * 0.5, ry + rh - 18, "点箱开搜", nil)
+        nvgText(nvg, rx + rw * 0.5, ry + rh - 18, "撤离兑币 +35%", nil)
     end
 end
 
@@ -1650,7 +1629,7 @@ local function drawExtractOrEnd(nvg, x, y, w, h, st)
         local prog = min(1, S.extract.timer / S.extract.dur)
         nvgText(nvg, cx, cy - 22, "撤离读秒中…", nil)
         setFont(nvg, 11, { 216, 232, 244 }, 235)
-        nvgText(nvg, cx, cy, string.format("搜点 %d · 安全箱 %d 格落袋", S.spotsCleared, #S.safeBox), nil)
+        nvgText(nvg, cx, cy, string.format("背包 %d 件 · 安全箱 %d 件",#S.cargo.bag,#S.safeBox), nil)
         nvgBeginPath(nvg)
         nvgRoundedRect(nvg, cx - bw * 0.4, cy + 20, bw * 0.8, 10, 5)
         nvgFillColor(nvg, nvgRGBA(255, 255, 255, 30))
@@ -1659,18 +1638,19 @@ local function drawExtractOrEnd(nvg, x, y, w, h, st)
         nvgRoundedRect(nvg, cx - bw * 0.4, cy + 20, max(6, bw * 0.8 * prog), 10, 5)
         nvgFillColor(nvg, nvgRGBA(96, 236, 158, 245))
         nvgFill(nvg)
-    elseif st.phase == "extracted" then
-        nvgText(nvg, cx, cy - 22, "直升机撤离成功!", nil)
-        setFont(nvg, 11.5, { 255, 224, 118 }, 245)
-        nvgText(nvg, cx, cy + 2, string.format("共摸 %d 处 · 获撤离+35%%加成", S.spotsCleared), nil)
-        setFont(nvg, 10.5, { 166, 236, 198 }, 225)
-        nvgText(nvg, cx, cy + 28, "点击屏幕或下方「再开一局」", nil)
     else
-        nvgText(nvg, cx, cy - 22, "掩体失手 · 撤离失败", nil)
-        setFont(nvg, 11, { 236, 206, 206 }, 235)
-        nvgText(nvg, cx, cy + 2, "背包遗落 · 安全箱已保底入账", nil)
-        setFont(nvg, 10.5, { 255, 204, 128 }, 225)
-        nvgText(nvg, cx, cy + 28, "点击屏幕或下方「再开一局」", nil)
+        local r=S.cargo.result
+        if not r then return end
+        nvgText(nvg,cx,cy-32,isFail and "撤离失败 · 保险生效" or "撤离成功",nil)
+        setFont(nvg,11.5,{222,237,248},255)
+        nvgText(nvg,cx,cy-8,string.format("带回 %d 件 · 已保 %d 件 · 遗失 %d 件",r.kept,r.insured,r.lost),nil)
+        setFont(nvg,12,{255,223,122},255)
+        nvgText(nvg,cx,cy+15,string.format("摸金币 +%.1f万%s",r.gold,isFail and "" or "（含35%加成）"),nil)
+        setFont(nvg,10.5,r.reds>0 and {255,146,133} or {174,220,218},255)
+        local detail = r.kept>0 and "普通物资已兑币" or "没有带回物资"
+        if r.reds==1 then detail=r.name.."已入藏品袋"
+        elseif r.reds>1 then detail=string.format("%s等%d件大红已入藏品袋",r.name,r.reds) end
+        nvgText(nvg,cx,cy+38,detail,nil)
     end
 end
 
@@ -1694,11 +1674,19 @@ function RaidScavenge.Render(nvg, x, y, w, h, t)
         nvgRGBA(8, 12, 18, 95), nvgRGBA(8, 12, 18, 175)))
     nvgFill(nvg)
 
+    if S.pack then
+        Pack.Draw(nvg,S,x,y,w,h,ART_MAP,TIER_COL)
+        nvgRestore(nvg)
+        return
+    end
+
     local shakeX = (st.shakeT > 0) and sin(t * 76) * 5 * (st.shakeT / 0.32) or 0
     local shakeY = (st.shakeT > 0) and cos(t * 61) * 3 * (st.shakeT / 0.32) or 0
     nvgTranslate(nvg, shakeX, shakeY)
 
-    drawTopHudBar(nvg, x, y, w, st, t)
+    if not S.findBanner or st.phase=="failed" or st.phase=="extracted" then
+        drawTopHudBar(nvg, x, y, w, st, t)
+    end
 
     if st.phase == "idle" then
         drawClosedContainer(nvg, x, y, w, h, st, t)
@@ -1722,11 +1710,11 @@ function RaidScavenge.Render(nvg, x, y, w, h, t)
         nvgFill(nvg)
     end
 
-    if S.findBanner then
+    if S.findBanner and st.phase~="extracted" and st.phase~="failed" then
         local fb = S.findBanner
         local a = min(1, fb.t * 1.8)
-        local bw, bh = min(w - 28, 250), 30
-        local bx, by = x + (w - bw) * 0.5, y + 28
+        local bw, bh = w, 24
+        local bx, by = x, y
         ManualUiChrome.DrawNineSlice(nvg, "raid_slot_gold", bx, by, bw, bh, nil, nil, nil, nil, 0.95 * a)
         setFont(nvg, 10.5, fb.col or TIER_COL.gold, floor(255 * a))
         nvgTextAlign(nvg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
