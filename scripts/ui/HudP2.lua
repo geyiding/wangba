@@ -152,6 +152,7 @@ function HudP2.Build(actions)
     }
     taskSummaryBase_ = "阶1 · 0/3"
     local taskChip = UI.Panel {
+        id = "p2HudTaskChip",
         width = 118, height = 26, paddingHorizontal = 8, gap = 5,
         flexDirection = "row", alignItems = "center", justifyContent = "center",
         borderWidth = 0, backgroundColor = UITheme.C.transparent,
@@ -163,6 +164,19 @@ function HudP2.Build(actions)
             UITheme.NineSlice { preset = "pill" },
             HudControls.Icon { kind = "task", width = 15, height = 15 },
             refs.taskSummaryLbl,
+        },
+    }
+    -- 与任务条同排的一键入口，无需先进入头像/股份界面。
+    refs.blueprintChip = UI.Panel {
+        id = "p2HudBlueprint",
+        width = 56, height = 26, paddingHorizontal = 6, gap = 4,
+        flexDirection = "row", alignItems = "center", justifyContent = "center",
+        borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        onClick = wrapCloseMore(actions.onBlueprint),
+        children = {
+            UITheme.NineSlice { preset = "pill", accent = "gold" },
+            HudControls.Icon { kind = "trophy", tint = UITheme.C.gold, width = 14, height = 14 },
+            UI.Label { text = "蓝图", fontSize = 10.5, fontWeight = "bold", color = UITheme.C.text, whiteSpace = "nowrap", pointerEvents = "none" },
         },
     }
 
@@ -359,8 +373,14 @@ function HudP2.Build(actions)
                         pointerEvents = "box-none",
                         children = {
                             UI.Column {
-                                width = 166, gap = 5, pointerEvents = "box-none",
-                                children = { taskChip, refs.taskCard },
+                                width = 180, gap = 5, pointerEvents = "box-none",
+                                children = {
+                                    UI.Row {
+                                        width = "100%", height = 26, gap = 5, alignItems = "center",
+                                        children = { taskChip, refs.blueprintChip },
+                                    },
+                                    refs.taskCard,
+                                },
                             },
                             UI.Panel { flexGrow = 1, pointerEvents = "none", backgroundColor = UITheme.C.transparent },
                             UI.Column {
