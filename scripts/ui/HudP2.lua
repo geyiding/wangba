@@ -3,11 +3,12 @@
 --   * 顶栏 1 行（老板头像/身份 + 现金，右上留空 104px 避让平台胶囊）
 --   * 顶栏下方单条横贯 KPI 玻璃条（星级 | 在座 | 分红倒计时 | 估值排行）
 --   * 左上默认 1 行可折叠「今日任务 X/3 ▾」，点击展开明细，完整让出网吧主场景
---   * 右侧仅留 4 枚单层无框满图按钮（老板台/早报/商战/更多）+ 2×3 更多抽屉
---   * 底部 5 枚单层满图标签导航（经营/升级/员工/宣传/商店）+ 左钱右柱营业额卡
+--   * 右侧 4 枚简洁图标按钮（老板台/早报/商战/更多）+ 2×3 更多抽屉
+--   * 底部 5 枚共享线性图标导航（经营/升级/员工/宣传/商店）+ 左钱右柱营业额卡
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
+local HudControls = require("ui/HudControls")
 local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 local Clock = require("core/Clock")
@@ -28,50 +29,6 @@ local taskRows = {}
 local tasksExpanded_ = false
 local moreOpen_ = false
 local taskSummaryBase_ = "任务 0/3"
-
--- 单层全幅圆角图标按钮控件（彻底消除「小框套字再套大框」多层嵌套）
-local HudIconTile = UI.Widget:Extend("HudIconTile")
-function HudIconTile:Init(props)
-    props = props or {}
-    local src = props.src or ""
-    local label = props.label or ""
-    local active = (props.active == true)
-    local radius = props.radius or 10
-    local labelSize = props.labelSize or 10.5
-    props.src = nil
-    props.label = nil
-    props.active = nil
-    props.radius = nil
-    props.labelSize = nil
-    props.pointerEvents = props.pointerEvents or "none"
-    props.position = "absolute"
-    props.left = 0
-    props.top = 0
-    props.width = "100%"
-    props.height = "100%"
-    UI.Widget.Init(self, props)
-    self._src = UITheme.ResolvePath(src)
-    self._label = label
-    self._active = active
-    self._radius = radius
-    self._labelSize = labelSize
-    self._pressed = false
-end
-
-function HudIconTile:SetActive(active)
-    self._active = (active == true)
-end
-
-function HudIconTile:SetContent(src, label)
-    if src and src ~= "" then self._src = UITheme.ResolvePath(src) end
-    if label and label ~= "" then self._label = label end
-end
-
-function HudIconTile:Render(nvg)
-    local l = self:GetAbsoluteLayout()
-    if not l or l.w <= 6 or l.h <= 6 then return end
-    UITheme.DrawIconTile(nvg, self._src, l.x, l.y, l.w, l.h, self._label, self._active, self._pressed, self._radius, self._labelSize)
-end
 
 -- 营业额卡：左侧金额+涨跌，右侧独立 5 根青蓝柱图（零叠字）
 local RevMiniCard = UI.Widget:Extend("RevMiniCard")
@@ -139,48 +96,13 @@ function RevMiniCard:Render(nvg)
     nvgRestore(nvg)
 end
 
-local function makeTileBtn(opts)
-    local tile = HudIconTile {
-        src = opts.icon,
-        label = opts.label,
-        active = opts.active,
-        radius = opts.radius or 10,
-        labelSize = opts.labelSize or 10.5,
-    }
-    local dot = opts.hasDot and UITheme.RedDot { right = -2, top = -2 } or nil
-    local panelProps = {
-        height = opts.height or 48,
-        padding = 0,
-        borderWidth = 0,
-        backgroundColor = UITheme.C.transparent,
-        overflow = "visible",
-        transition = "scale 0.1s easeOut",
-        children = dot and { tile, dot } or { tile },
-        onPointerDown = function(_, w) tile._pressed = true; w:SetStyle({ scale = 0.93 }) end,
-        onPointerUp = function(_, w) tile._pressed = false; w:SetStyle({ scale = 1.0 }) end,
-        onPointerLeave = function(_, w) tile._pressed = false; w:SetStyle({ scale = 1.0 }) end,
-        onClick = function()
-            if opts.onClick then opts.onClick() end
-        end,
-    }
-    if opts.width then
-        panelProps.width = opts.width
-    else
-        panelProps.flexGrow = opts.flexGrow or 1
-        panelProps.flexBasis = 0
-        panelProps.minWidth = 0
-    end
-    local btn = UI.Panel(panelProps)
-    return { btn = btn, tile = tile, dot = dot }
-end
-
 local function setMoreOpen(open)
     moreOpen_ = (open == true)
     if refs.moreMenu then
         refs.moreMenu:SetVisible(moreOpen_)
     end
-    if refs.moreTile then
-        refs.moreTile:SetActive(moreOpen_)
+    if refs.moreBtn then
+        refs.moreBtn.setActive(moreOpen_)
     end
 end
 
@@ -239,7 +161,7 @@ function HudP2.Build(actions)
         end,
         children = {
             UITheme.NineSlice { preset = "pill" },
-            UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/hud_checkin.jpg", width = 15, height = 15 },
+            HudControls.Icon { kind = "task", width = 15, height = 15 },
             refs.taskSummaryLbl,
         },
     }
@@ -274,11 +196,11 @@ function HudP2.Build(actions)
     refs.taskCard:SetVisible(false)
     refs.taskCard:SetStyle({ display = "none" })
 
-    -- 右侧 4 枚单层全幅无框按钮（老板台 / 早报 / 商战 / 更多）
-    local btnBossOps = makeTileBtn { icon = "icons/cafe/hud_boss.jpg", label = "老板台", width = 48, height = 48, hasDot = true, onClick = wrapCloseMore(actions.onBossOps) }
-    local btnDaily   = makeTileBtn { icon = "icons/cafe/hud_news.jpg", label = "早报",   width = 48, height = 48, hasDot = true, onClick = wrapCloseMore(actions.onDaily) }
-    local btnRival   = makeTileBtn {
-        icon = "icons/cafe/rival_v2.jpg", label = "商战", width = 48, height = 48, hasDot = true,
+    -- 右侧工具：留座、商战和战队共用原来的同一个入口位置。
+    local btnBossOps = HudControls.Button { id = "p2HudBoss", icon = "boss", label = "老板台", width = 48, hasDot = true, onClick = wrapCloseMore(actions.onBossOps) }
+    local btnDaily   = HudControls.Button { id = "p2HudNews", icon = "news", label = "早报", width = 48, hasDot = true, onClick = wrapCloseMore(actions.onDaily) }
+    local btnRival   = HudControls.Button {
+        id = "p2HudRival", icon = "reserve", label = "留座", width = 48, hasDot = true,
         onClick = wrapCloseMore(function()
             local sNow = GameEngine.state
             if sNow and sNow.p2 and sNow.p2.competitor and sNow.p2.competitor.acquired then
@@ -288,32 +210,32 @@ function HudP2.Build(actions)
             end
         end),
     }
-    local btnMore    = makeTileBtn { icon = "icons/cafe/hud_more.jpg", label = "更多",   width = 48, height = 48, hasDot = true, onClick = function() setMoreOpen(not moreOpen_) end }
+    local btnMore = HudControls.Button { id = "p2HudMore", icon = "more", label = "更多", width = 48, hasDot = true, onClick = function() setMoreOpen(not moreOpen_) end }
     refs.bossDot  = btnBossOps.dot
     refs.dailyDot = btnDaily.dot
     refs.rivalDot = btnRival.dot
-    refs.rivalTile = btnRival.tile
+    refs.rivalBtn = btnRival
     refs.moreDot  = btnMore.dot
-    refs.moreTile = btnMore.tile
+    refs.moreBtn  = btnMore
 
-    -- 「更多」抽屉：2×3 单层无框按钮（签到 / 投诉 / 公告 / 成就 / 扩张 / 设置）
-    local mCheckin = makeTileBtn { icon = "icons/cafe/hud_checkin.jpg",   label = "签到", width = 48, height = 48, hasDot = true, onClick = wrapCloseMore(actions.onCheckin) }
-    local mComp    = makeTileBtn { icon = "icons/cafe/hud_complaint.jpg", label = "投诉", width = 48, height = 48, hasDot = true, onClick = wrapCloseMore(actions.onComplaints) }
-    local mNotice  = makeTileBtn { icon = "icons/cafe/bell.jpg",          label = "公告", width = 48, height = 48, hasDot = true, onClick = wrapCloseMore(actions.onNotice) }
-    local mAchieve = makeTileBtn { icon = "icons/cafe/medal.jpg",         label = "成就", width = 48, height = 48, onClick = wrapCloseMore(actions.onAchieve) }
-    local mExpand  = makeTileBtn { icon = "icons/cafe/branch.jpg",        label = "扩张", width = 48, height = 48, onClick = wrapCloseMore(actions.onExpand) }
-    local mSet     = makeTileBtn { icon = "icons/cafe/hud_settings.jpg",  label = "设置", width = 48, height = 48, onClick = wrapCloseMore(actions.onSettings) }
+    -- 「更多」抽屉：2×3 工具入口。
+    local mCheckin = HudControls.Button { id = "p2HudCheckin", icon = "checkin", label = "签到", width = 48, hasDot = true, onClick = wrapCloseMore(actions.onCheckin) }
+    local mComp    = HudControls.Button { id = "p2HudComplaint", icon = "complaint", label = "投诉", width = 48, hasDot = true, onClick = wrapCloseMore(actions.onComplaints) }
+    local mNotice  = HudControls.Button { id = "p2HudNotice", icon = "notice", label = "公告", width = 48, hasDot = true, onClick = wrapCloseMore(actions.onNotice) }
+    local mAchieve = HudControls.Button { id = "p2HudMedal", icon = "medal", label = "成就", width = 48, onClick = wrapCloseMore(actions.onAchieve) }
+    local mExpand  = HudControls.Button { id = "p2HudExpand", icon = "expand", label = "扩张", width = 48, onClick = wrapCloseMore(actions.onExpand) }
+    local mSet     = HudControls.Button { id = "p2HudSettings", icon = "settings", label = "设置", width = 48, onClick = wrapCloseMore(actions.onSettings) }
     refs.checkinDot = mCheckin.dot
     refs.compDot    = mComp.dot
     refs.noticeDot  = mNotice.dot
 
     refs.moreMenu = UI.Panel {
-        position = "absolute", right = 60, top = 90, width = 120, padding = 8, gap = 8,
-        flexDirection = "column", borderWidth = 0, backgroundColor = UITheme.C.transparent,
+        id = "p2HudMoreMenu", position = "absolute", right = 60, top = 90, width = 120, padding = 8, gap = 8,
+        flexDirection = "column", borderWidth = 1, borderRadius = 14,
+        borderColor = { 154, 188, 226, 100 }, backgroundColor = { 15, 22, 38, 250 },
         zIndex = 32, overflow = "visible",
         onClick = function() end,
         children = {
-            UITheme.NineSlice { preset = "panel", accent = "cyan" },
             UI.Row { width = "100%", gap = 8, justifyContent = "center", overflow = "visible", children = { mCheckin.btn, mComp.btn } },
             UI.Row { width = "100%", gap = 8, justifyContent = "center", overflow = "visible", children = { mNotice.btn, mAchieve.btn } },
             UI.Row { width = "100%", gap = 8, justifyContent = "center", overflow = "visible", children = { mExpand.btn, mSet.btn } },
@@ -329,12 +251,12 @@ function HudP2.Build(actions)
     }
     refs.revCard = RevMiniCard { width = 158, height = 58, onClick = wrapCloseMore(actions.onReport) }
 
-    -- 底部 5 格单层无嵌套满图导航
-    local navBiz  = makeTileBtn { icon = "icons/cafe/nav_biz.jpg",   label = "经营", active = true, height = 54, labelSize = 11, radius = 10, onClick = wrapCloseMore(actions.onManage) }
-    local navUpg  = makeTileBtn { icon = "icons/cafe/nav_upg.jpg",   label = "升级", height = 54, labelSize = 11, radius = 10, onClick = wrapCloseMore(actions.onUpgrade) }
-    local navStf  = makeTileBtn { icon = "icons/cafe/nav_staff.jpg", label = "员工", height = 54, labelSize = 11, radius = 10, onClick = wrapCloseMore(actions.onStaff) }
-    local navMkt  = makeTileBtn { icon = "icons/cafe/nav_mkt.jpg",   label = "宣传", height = 54, labelSize = 11, radius = 10, onClick = wrapCloseMore(actions.onMarketing) }
-    local navShop = makeTileBtn { icon = "icons/cafe/nav_shop.jpg",  label = "商店", height = 54, labelSize = 11, radius = 10, onClick = wrapCloseMore(actions.onShop) }
+    -- 底部常驻导航：留出文字空间，主入口使用暖金浅高亮。
+    local navBiz  = HudControls.Button { id = "p2NavManage", icon = "storefront", label = "经营", dock = true, active = true, height = 54, onClick = wrapCloseMore(actions.onManage) }
+    local navUpg  = HudControls.Button { id = "p2NavUpgrade", icon = "upgrade", label = "升级", dock = true, height = 54, onClick = wrapCloseMore(actions.onUpgrade) }
+    local navStf  = HudControls.Button { id = "p2NavStaff", icon = "staff", label = "员工", dock = true, height = 54, onClick = wrapCloseMore(actions.onStaff) }
+    local navMkt  = HudControls.Button { id = "p2NavMarketing", icon = "marketing", label = "宣传", dock = true, height = 54, onClick = wrapCloseMore(actions.onMarketing) }
+    local navShop = HudControls.Button { id = "p2NavShop", icon = "shop", label = "商店", dock = true, height = 54, onClick = wrapCloseMore(actions.onShop) }
 
     refs.cashBox = UI.Panel {
         flexGrow = 1, flexBasis = 0, height = 34, paddingHorizontal = 8, gap = 5,
@@ -343,7 +265,7 @@ function HudP2.Build(actions)
         onClick = wrapCloseMore(actions.onFinance or actions.onShares),
         children = {
             UITheme.NineSlice { preset = "pill" },
-            UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/cashdesk.jpg", width = 18, height = 18 },
+            HudControls.Icon { kind = "wallet", tint = UITheme.C.gold, width = 18, height = 18 },
             UI.Column {
                 flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 0, justifyContent = "center",
                 children = { refs.cashLbl, refs.personalLbl },
@@ -360,7 +282,7 @@ function HudP2.Build(actions)
             UI.Row {
                 width = 48, gap = 3, alignItems = "center", justifyContent = "center", flexShrink = 0,
                 children = {
-                    UITheme.HDImage { src = "Textures/ui_hd/icons/star.png", width = 14, height = 14 },
+                    HudControls.Icon { kind = "star", tint = UITheme.C.gold, width = 14, height = 14 },
                     refs.starLbl,
                 },
             },
@@ -368,7 +290,7 @@ function HudP2.Build(actions)
             UI.Row {
                 width = 64, gap = 3, alignItems = "center", justifyContent = "center", flexShrink = 0,
                 children = {
-                    UITheme.HDImage { src = "Textures/ui_hd/icons/seat_cnt.png", width = 14, height = 14 },
+                    HudControls.Icon { kind = "reserve", width = 14, height = 14 },
                     refs.seatsLbl,
                 },
             },
@@ -377,7 +299,7 @@ function HudP2.Build(actions)
                 flexGrow = 1, flexBasis = 0, minWidth = 0, gap = 3, alignItems = "center", justifyContent = "center",
                 onClick = wrapCloseMore(actions.onShares),
                 children = {
-                    UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/mkt_recharge.jpg", width = 14, height = 14 },
+                    HudControls.Icon { kind = "shares", tint = UITheme.C.gold, width = 14, height = 14 },
                     refs.shareLbl,
                 },
             },
@@ -386,7 +308,7 @@ function HudP2.Build(actions)
                 flexGrow = 1.15, flexBasis = 0, minWidth = 0, gap = 3, alignItems = "center", justifyContent = "center",
                 onClick = wrapCloseMore(actions.onLeaderboard),
                 children = {
-                    UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/trophy.jpg", width = 14, height = 14 },
+                    HudControls.Icon { kind = "trophy", width = 14, height = 14 },
                     refs.empireLbl,
                 },
             },
@@ -472,16 +394,8 @@ function HudP2.Build(actions)
                         },
                     },
 
-                    -- 底部简洁单层导航坞（5 枚满图圆角键，零框中框）
-                    UI.Panel {
-                        width = "100%", height = 64, paddingHorizontal = 6, paddingVertical = 4, gap = 7,
-                        flexDirection = "row", alignItems = "center",
-                        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
-                        children = {
-                            UITheme.NineSlice { preset = "dock" },
-                            navBiz.btn, navUpg.btn, navStf.btn, navMkt.btn, navShop.btn,
-                        },
-                    },
+                    -- 两阶段共享的底部导航坞。
+                    HudControls.Dock(64, { navBiz.btn, navUpg.btn, navStf.btn, navMkt.btn, navShop.btn }),
                 },
             },
             refs.moreMenu,
@@ -566,16 +480,19 @@ function HudP2.Refresh()
     if refs.dailyDot then refs.dailyDot:SetVisible(DailyLucky.HasRedDot(s)) end
     local rc = p2.competitor or {}
     if rc.acquired then
-        if refs.rivalTile then
-            refs.rivalTile:SetContent("icons/cafe/exp_team.jpg", "战队")
+        if refs.rivalBtn then
+            refs.rivalBtn.icon:SetKind("team")
+            refs.rivalBtn.lbl:SetText("战队")
         end
         if refs.rivalDot then
             local canClub = (p2.expansion and p2.expansion.esportsTeam and EsportsClub.CanPlayToday(s)) or false
             refs.rivalDot:SetVisible(canClub)
         end
     else
-        if refs.rivalTile then
-            refs.rivalTile:SetContent("icons/cafe/rival_v2.jpg", (s.chapter < 7 and not rc.active) and "留座" or "商战")
+        if refs.rivalBtn then
+            local reserve = s.chapter < 7 and not rc.active
+            refs.rivalBtn.icon:SetKind(reserve and "reserve" or "rival")
+            refs.rivalBtn.lbl:SetText(reserve and "留座" or "商战")
         end
         if refs.rivalDot then
             refs.rivalDot:SetVisible(rc.active and ((rc.priceWarDays or 0) > 0 or (rc.reviewAttackDays or 0) > 0))

@@ -5,6 +5,7 @@
 -- ============================================================================
 local UI = require("urhox-libs/UI")
 local UITheme = require("ui/UITheme")
+local HudControls = require("ui/HudControls")
 local GameEngine = require("core/GameEngine")
 local State = require("core/State")
 local Clock = require("core/Clock")
@@ -80,65 +81,6 @@ function SmoothBar:Render(nvg)
     nvgStroke(nvg)
 end
 
-local function makeRightToolBtn(iconPath, labelText, hasDot, accent, onClickFn)
-    local bg = UITheme.NineSlice { preset = "btn_slate" }
-    local dot = hasDot and UITheme.RedDot { right = -2, top = -2 } or nil
-    local lbl = UI.Label {
-        text = labelText, fontSize = 11.5, fontWeight = "normal", color = UITheme.ButtonTextColor("slate"),
-        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
-        pointerEvents = "none",
-    }
-    local btn
-    btn = UI.Panel {
-        width = 48, height = 45, paddingVertical = 3, paddingHorizontal = 2,
-        flexDirection = "column", alignItems = "center", justifyContent = "space-between",
-        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        overflow = "visible", transition = "scale 0.1s easeOut",
-        children = {
-            bg,
-            UITheme.HDImage { src = iconPath, width = 22, height = 22 },
-            lbl,
-            dot,
-        },
-        onPointerDown = function(_, w) bg._pressed = true; w:SetStyle({ scale = 0.94 }) end,
-        onPointerUp = function(_, w) bg._pressed = false; w:SetStyle({ scale = 1.0 }) end,
-        onPointerLeave = function(_, w) bg._pressed = false; w:SetStyle({ scale = 1.0 }) end,
-        onClick = function() if onClickFn then onClickFn() end end,
-    }
-    return { btn = btn, bg = bg, lbl = lbl, dot = dot }
-end
-
-local function makeNavBtn(iconPath, text, isPrimary, accent, onClickFn, hasDot)
-    local bg = UITheme.NineSlice {
-        preset = isPrimary and "nav_sel" or "btn_slate",
-    }
-    local dot = hasDot and UITheme.RedDot { right = 2, top = 2 } or nil
-    local lbl = UI.Label {
-        text = text, fontSize = 11.5, fontWeight = isPrimary and "bold" or "normal",
-        color = isPrimary and UITheme.C.gold or UITheme.C.white,
-        width = "100%", textAlign = "center", whiteSpace = "nowrap", overflow = "hidden",
-        pointerEvents = "none",
-    }
-    local w
-    w = UI.Panel {
-        flexGrow = 1, flexBasis = 0, height = 60, paddingVertical = 4, paddingHorizontal = 2,
-        flexDirection = "column", alignItems = "center", justifyContent = "space-between",
-        borderWidth = 0, backgroundColor = UITheme.C.transparent,
-        overflow = "visible", transition = "scale 0.1s easeOut",
-        children = {
-            bg,
-            UITheme.HDImage { src = iconPath, width = 28, height = 28 },
-            lbl,
-            dot,
-        },
-        onPointerDown = function(_, obj) bg._pressed = true; obj:SetStyle({ scale = 0.94 }) end,
-        onPointerUp = function(_, obj) bg._pressed = false; obj:SetStyle({ scale = 1.0 }) end,
-        onPointerLeave = function(_, obj) bg._pressed = false; obj:SetStyle({ scale = 1.0 }) end,
-        onClick = function() if onClickFn then onClickFn() end end,
-    }
-    return { btn = w, bg = bg, lbl = lbl, dot = dot }
-end
-
 function HudP1.Build(actions)
     actions = actions or {}
 
@@ -189,10 +131,10 @@ function HudP1.Build(actions)
     refs.warnBadge:SetVisible(false)
 
     -- 右侧工具按钮栏（早报 / 网吧 / 股份 / 设置）
-    local btnDaily  = makeRightToolBtn("Textures/ui_hd/icons/cafe/news.jpg", "早报", true, "gold", actions.onDaily)
-    local btnCrew   = makeRightToolBtn("Textures/ui_hd/icons/nav_sheet/nav_2.png", "网吧", true, "cyan", actions.onCrew or actions.onStudioOrPanDian)
-    local btnGoal   = makeRightToolBtn("Textures/ui_hd/icons/nav_sheet/nav_7.png", "股份", false, "gold", actions.onChapterGoal)
-    local btnSet    = makeRightToolBtn("Textures/ui_hd/icons/nav_sheet/nav_8.png", "设置", true, "cyan", actions.onSettings)
+    local btnDaily = HudControls.Button { id = "p1HudNews", icon = "news", label = "早报", width = 48, height = 45, hasDot = true, onClick = actions.onDaily }
+    local btnCrew  = HudControls.Button { id = "p1HudCafe", icon = "storefront", label = "网吧", width = 48, height = 45, hasDot = true, onClick = actions.onCrew or actions.onStudioOrPanDian }
+    local btnGoal  = HudControls.Button { id = "p1HudShares", icon = "shares", label = "股份", width = 48, height = 45, onClick = actions.onChapterGoal }
+    local btnSet   = HudControls.Button { id = "p1HudSettings", icon = "settings", label = "设置", width = 48, height = 45, hasDot = true, onClick = actions.onSettings }
     refs.ordersBtn  = nil
     refs.ordersDot  = nil
     refs.dailyBtn   = btnDaily
@@ -210,11 +152,11 @@ function HudP1.Build(actions)
     refs.actLbl  = UI.Label { text = "空闲 · 点下方开工赚钱", fontSize = 12, fontWeight = "bold", color = UITheme.C.cyan, width = "100%", whiteSpace = "nowrap", overflow = "hidden" }
 
     -- 底部 5 格常驻导航（开机 / 任务 / 手机 / 技能 / 出门）
-    local navWork  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_0.png", "开机", true, "gold", actions.onWork)
-    local navTask  = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_5.png", "任务", false, "cyan", actions.onTask, true)
-    local navPhone = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_6.png", "手机", false, "cyan", actions.onPhoneHome or actions.onPhone, true)
-    local navSkill = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_1.png", "技能", false, "amber", actions.onSkill, true)
-    local navOut   = makeNavBtn("Textures/ui_hd/icons/nav_sheet/nav_4.png", "出门", false, "magenta", actions.onOut)
+    local navWork  = HudControls.Button { id = "p1NavWork", icon = "monitor", label = "开机", dock = true, active = true, height = 60, onClick = actions.onWork }
+    local navTask  = HudControls.Button { id = "p1NavTask", icon = "task", label = "任务", dock = true, height = 60, hasDot = true, onClick = actions.onTask }
+    local navPhone = HudControls.Button { id = "p1NavPhone", icon = "phone", label = "手机", dock = true, height = 60, hasDot = true, onClick = actions.onPhoneHome or actions.onPhone }
+    local navSkill = HudControls.Button { id = "p1NavSkill", icon = "skill", label = "技能", dock = true, height = 60, hasDot = true, onClick = actions.onSkill }
+    local navOut   = HudControls.Button { id = "p1NavOut", icon = "exit", label = "出门", dock = true, height = 60, onClick = actions.onOut }
     refs.navWork = navWork
     refs.navTask = navTask
     refs.taskDot = navTask.dot
@@ -270,7 +212,7 @@ function HudP1.Build(actions)
                                     borderWidth = 0, backgroundColor = UITheme.C.transparent,
                                     children = {
                                         UITheme.NineSlice { preset = "pill" },
-                                        UITheme.HDImage { src = "Textures/ui_hd/icons/cafe/cashdesk.jpg", width = 13, height = 13 },
+                                        HudControls.Icon { kind = "wallet", tint = UITheme.C.gold, width = 13, height = 13 },
                                         refs.cashLbl,
                                     },
                                 }
@@ -394,15 +336,7 @@ function HudP1.Build(actions)
         },
     }
 
-    local bottomDockCard = UI.Panel {
-        width = "100%", height = 68, padding = 5, gap = 5,
-        flexDirection = "row", alignItems = "center",
-        borderWidth = 0, backgroundColor = UITheme.C.transparent, overflow = "visible",
-        children = {
-            UITheme.NineSlice { preset = "dock" },
-            navWork.btn, navTask.btn, navPhone.btn, navSkill.btn, navOut.btn,
-        },
-    }
+    local bottomDockCard = HudControls.Dock(68, { navWork.btn, navTask.btn, navPhone.btn, navSkill.btn, navOut.btn })
     dockOverlay = UI.Panel {
         position = "absolute", left = 0, top = 0, width = "100%", height = "100%",
         zIndex = 58, pointerEvents = "box-none",
@@ -540,8 +474,8 @@ function HudP1.Refresh()
     else
         refs.studioBtn.lbl:SetText("网吧")
     end
-    refs.studioBtn.bg:SetPreset((hasPayAlert or hasIdleCollect) and "nav_sel" or "btn_slate", nil, 1.0)
-    refs.studioBtn.lbl:SetFontColor((hasPayAlert or hasIdleCollect) and UITheme.C.gold or UITheme.C.white)
+    refs.studioBtn.setActive(hasPayAlert or hasIdleCollect)
+    refs.navWork.icon:SetKind(p1.mustRest and not p1.sleeping and p1.strongDaysLeft <= 0 and "sleep" or "monitor")
     if refs.crewDot then refs.crewDot:SetVisible(hasPayAlert or hasIdleCollect) end
 
     if p1.sleeping then
