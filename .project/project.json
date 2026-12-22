@@ -48,13 +48,13 @@
     "long": "网吧搬砖模拟器"
   },
   "metadata": {
-    "updated_at": "2026-12-22T08:19:45.694Z",
+    "updated_at": "2026-12-22T08:21:03.408Z",
     "promo_dependent_hash": "191215ae626ae140caab23313b324c58"
   },
   "dc_publish_sync": {
     "synced": true,
     "dcVersion": "V-20261222",
-    "dcStatus": "INIT",
+    "dcStatus": "WAITING",
     "baseFields": {
       "title": "我要买下这个网吧",
       "description": "揣68元去网吧打金，攒钱入股从网管逆袭买下整座网吧！",
