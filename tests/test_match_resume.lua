@@ -21,7 +21,9 @@ local function checkSponsorAmounts()
             assert(loss > 0 and loss + md.prize < fee)
             md.won, md.isFinal, md.prize = true, idx == #lg.stages, stage.stagePrize
             local win = assert(Club.GetSponsorPreview(md))
-            assert(win > previous and win > loss and win < md.prize)
+            local expected = math.floor(md.prize * (md.isFinal and 1.5 or 2.5) + 0.5)
+            assert(win == expected and win > previous and win > loss and win > md.prize,
+                "winner sponsor should be a large multiple of stage prize")
             previous = win
             md.committed = true
             assert(not Club.GetSponsorPreview(md))
@@ -104,18 +106,18 @@ function RunMatchTest()
         tap("clubReview")
     elseif frame == 255 then
         local md = Modal.GetMatchDataForTest()
-        assert(Club.GetSponsorPreview(md) == 27500)
+        assert(Club.GetSponsorPreview(md) == 270000)
         tap("clubSponsorPacket")
-        assert(md.sponsorClaimed == true and md.sponsorAmount == 27500)
+        assert(md.sponsorClaimed == true and md.sponsorAmount == 270000)
         assert(State.runtime.toast.text:find("赞助商夺冠红包", 1, true) ~= nil,
             "sponsor toast: " .. tostring(State.runtime.toast.text))
-        assert(State.GetCompanyCash(Engine.state) == 27500)
+        assert(State.GetCompanyCash(Engine.state) == 270000)
         tap("clubSponsorPacket")
         assert(not Club.ClaimSponsor(Engine.state, md), "same match cannot claim sponsor twice")
-        assert(State.GetCompanyCash(Engine.state) == 27500)
+        assert(State.GetCompanyCash(Engine.state) == 270000)
         local saved = assert(Save.PeekLocal())
         local smd = Club.Ensure(saved).pendingMatch
-        assert(smd and smd.sponsorClaimed == true and smd.sponsorAmount == 27500,
+        assert(smd and smd.sponsorClaimed == true and smd.sponsorAmount == 270000,
             "claimed sponsor state should survive save")
     elseif frame == 260 then
         local md = Modal.GetMatchDataForTest()
@@ -124,7 +126,7 @@ function RunMatchTest()
         local saved = assert(Save.PeekLocal())
         local club = Club.Ensure(saved)
         assert(not club.pendingMatch and club.totalSeries == 1 and club.cupsWon.provincial)
-        assert(not Club.CommitMatch(saved, md, {}) and State.GetCompanyCash(saved) == md.prize + 27500)
+        assert(not Club.CommitMatch(saved, md, {}) and State.GetCompanyCash(saved) == md.prize + 270000)
         assert(not Club.CanPlayToday(saved))
         saved.day = saved.day + 1
         assert(Club.CanPlayToday(saved))
@@ -165,13 +167,13 @@ function RunMatchTest()
         while md.awaitingCoachCall do
             Club.ApplyCoachCall(s, md, md.coachOptions[1].id, Engine.rng)
         end
-        assert(Club.GetSponsorPreview(md) == 160000)
+        assert(Club.GetSponsorPreview(md) == 2400000)
         Modal.SetMatchForPreview(md, "result")
     elseif frame == 430 then
         tap("clubSponsorPacket")
-        assert(Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 268000)
+        assert(Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 2508000)
         Modal.Close()
-        assert(not Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 1868000)
+        assert(not Modal.IsOpen() and State.GetCompanyCash(Engine.state) == 4108000)
         print("SPONSOR_RESULT_OK")
     elseif frame == 435 then
         local s = Engine.state

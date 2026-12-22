@@ -760,7 +760,8 @@ function EsportsClub.GetStageFee(lg, stageIdx)
     return math.floor(base * 0.4 + 0.5)
 end
 
--- 仅供赛后预览，不并入赛事奖金。惜败补贴最多覆盖净报名损失的八成。
+-- 仅供赛后预览，不并入赛事奖金。惜败补贴最多覆盖净报名损失的八成；
+-- 晋级/夺冠红包按本轮实际奖金放大，确保看广告领赞助明显高于常规赛果奖金。
 function EsportsClub.GetSponsorPreview(md)
     if not md or md.committed or md.awaitingCoachCall or not md.mvp or (md.pWins or 0) < 1 then return end
     local lg = LEAGUE_BY_ID[md.leagueId]
@@ -771,8 +772,13 @@ function EsportsClub.GetSponsorPreview(md)
         if amount > 0 then return amount, "拼搏红包" end
         return
     end
-    if md.isFinal then return daily * 5, "夺冠红包" end
-    return math.floor(daily * (2 + md.stageIdx * 0.5)), "晋级红包"
+    local stageCfg = lg.stages[md.stageIdx]
+    local basePrize = math.floor(tonumber(md.prize) or 0)
+    if basePrize <= 0 then basePrize = math.floor(tonumber(stageCfg.stagePrize) or 0) end
+    if md.isFinal then
+        return math.floor(basePrize * 1.5 + 0.5), "夺冠红包"
+    end
+    return math.floor(basePrize * 2.5 + 0.5), "晋级红包"
 end
 
 -- 看广告领取赛后赞助红包：每场仅一次，收入只进网吧公司公账。
