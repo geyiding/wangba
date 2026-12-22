@@ -776,32 +776,7 @@ end
 function ModalRouter.OpenCheckin()
     local s = GameEngine.state
     if not s or s.phase ~= 2 then return end
-    ModalGrid.Open({
-        title = "7日营业补给签到",
-        subtitle = function()
-            return (not CafeSim.CanClaimCheckinToday(s)) and "今日已领取补给，明天继续" or "每日签到可领经营启动资金与口碑加成"
-        end,
-        items = function()
-            local out = {}
-            local curDay = (s.p2.checkinStreak or 0) % 7 + 1
-            local canClaim = CafeSim.CanClaimCheckinToday(s)
-            for _, rw in ipairs(P2Data.CHECKIN_REWARDS) do
-                local isToday = (rw.day == curDay) and canClaim
-                local claimed = (rw.day <= (s.p2.checkinStreak or 0)) and not isToday
-                out[#out + 1] = {
-                    icon = "icons/cafe/hud_checkin.jpg", name = "第" .. rw.day .. "天",
-                    num = claimed and "已领" or ("+¥" .. rw.cash),
-                    fx = rw.label, desc = rw.rep and ("额外提升口碑 +" .. rw.rep .. "★") or "稳定补贴门店现金流",
-                    action = isToday and "立即签到" or (claimed and "已领取" or "未到日期"),
-                    disabled = not isToday,
-                }
-            end
-            return out
-        end,
-        onConfirm = function()
-            CafeSim.ClaimCheckin(s); markDirty(); return true
-        end,
-    })
+    require("ui/CheckinPanel").Open(markDirty)
 end
 
 function ModalRouter.OpenAchieve()
